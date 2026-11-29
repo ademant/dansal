@@ -75,3 +75,13 @@ func TestLogHTTPErrorCancelledIsDebug(t *testing.T) {
 		t.Fatalf("want 1 Debug line with the cause, got %q", dbg)
 	}
 }
+
+// #1919: same generator as the API: 8 lowercase base32 chars.
+func TestNewErrorIDFormat(t *testing.T) {
+	valid := regexp.MustCompile(`^[a-z2-7]{8}$`)
+	for range 200 {
+		if id := newErrorID(); !valid.MatchString(id) {
+			t.Fatalf("error id %q is not 8 lowercase base32 chars", id)
+		}
+	}
+}

@@ -13,6 +13,7 @@ import (
 	"runtime/debug"
 	"slices"
 	"strconv"
+	"strings"
 )
 
 // writeError answers with a JSON error. Server errors are logged once by
@@ -170,11 +171,11 @@ func requireRole(w http.ResponseWriter, userRole string, allowed ...string) bool
 	return true
 }
 
-// newErrorID returns a short random hex string suitable for use as an error ID.
+// newErrorID returns a short random ID for correlating errors across log
+// entries and user-visible messages: 8 lowercase base32 characters (40
+// bits) from crypto/rand.Text, which cannot fail (#1919).
 func newErrorID() string {
-	b := make([]byte, 4)
-	rand.Read(b)
-	return fmt.Sprintf("%08x", b)
+	return strings.ToLower(rand.Text()[:8])
 }
 
 // shouldCaptureError returns true for status codes that warrant an error_id:
@@ -279,8 +280,12 @@ func (e *errorIDWriter) flush() {
 	if e.cause != nil {
 		line += fmt.Sprintf(" cause=%v", e.cause)
 	}
-	// Server errors are Error, rate limits Warn, other client errors Debug (#1646).
+	// Server errors are Error, rate limits Warn, other client errors Debug
+	// (#1646). A request the client cancelled is Debug whatever its status,
+	// as on the web side (#1715, #1919): the disconnect caused it.
 	switch {
+	case e.req.Context().Err() != nil:
+		logging.Debugf("%s", line)
 	case e.code >= 500:
 		logging.Errorf("%s", line)
 	case e.code == 429:

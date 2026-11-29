@@ -1,9 +1,12 @@
 package main
 
 import (
+	"log/slog"
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/ademant/dansal/internal/logging/logtest"
 )
 
 func cityTestEvent(id int, title, venue string, start, end time.Time) Event {
@@ -169,5 +172,23 @@ func TestEventPageTitleTownInTitle(t *testing.T) {
 	e.Location.Town = "Dresden"
 	if got := eventPageTitle(e, "de"); !strings.Contains(got, "– Dresden") {
 		t.Errorf("town missing: %q", got)
+	}
+}
+
+// #1919: an event with an unparseable start is dropped from the intro (as
+// before) and leaves a Debug line to trace a "missing intro" report.
+func TestNotEndedEventsLogsUnparseableStart(t *testing.T) {
+	rec := logtest.Capture(t)
+	now := time.Date(2026, 11, 26, 12, 0, 0, 0, time.UTC)
+	good := cityTestEvent(1, "Bal", "Saal", now.Add(24*time.Hour), now.Add(27*time.Hour))
+	bad := Event{ID: 2, Title: "Broken", StartTime: "not-a-date"}
+
+	got := notEndedEvents([]Event{good, bad}, now)
+	if len(got) != 1 || got[0].ID != 1 {
+		t.Fatalf("notEndedEvents = %+v, want only event 1", got)
+	}
+	dbg := rec.At(slog.LevelDebug)
+	if len(dbg) != 1 || !strings.Contains(dbg[0], "event 2") || !strings.Contains(dbg[0], `"not-a-date"`) {
+		t.Fatalf("want 1 Debug line naming event 2 and its start, got %q", dbg)
 	}
 }

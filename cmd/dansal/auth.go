@@ -510,7 +510,14 @@ func logout(w http.ResponseWriter, r *http.Request) {
 		// tokens.token stores sha256Hex(token) (see createTokenInDB) — deleting
 		// by the raw token never matched any row, so logout never actually
 		// revoked the session server-side (#1004).
-		db.Exec("DELETE FROM tokens WHERE token = ?", sha256Hex(token))
+		//
+		// Logout stays idempotent and answers 204 either way, but a failed
+		// delete leaves the token usable until it expires, so an operator
+		// has to see it (#1919). Never log the token itself.
+		if _, err := db.Exec("DELETE FROM tokens WHERE token = ?", sha256Hex(token)); err != nil {
+			logging.Errorf("logout: could not revoke token, it stays valid until it expires: method=%s path=%s err=%v",
+				r.Method, r.URL.Path, err)
+		}
 		credentials.invalidate(token)
 		lastSeenMu.Lock()
 		delete(lastSeenCache, token)

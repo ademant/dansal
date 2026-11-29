@@ -316,6 +316,9 @@ func cityHubHandler(cfg *Config, tmpls *Templates, client *DansalClient, i18n *I
 		if len(city.OrgIDs) > 0 {
 			if all, oErr := client.GetOrganizations(r.Context()); oErr == nil {
 				orgs = cityOrgs(city.OrgIDs, all)
+			} else {
+				// Organisations are optional; the page renders without them (#1913).
+				logging.Errorf("city %q: could not load organisations: %v", city.Town, oErr)
 			}
 		}
 		now := time.Now()

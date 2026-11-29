@@ -1,11 +1,13 @@
 package main
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
+	"regexp"
 	"strings"
 	"testing"
 
@@ -112,5 +114,41 @@ func TestWriteInternalErrorWithoutMiddlewareStillLogs(t *testing.T) {
 	errs := rec.At(slog.LevelError)
 	if len(errs) != 1 || !strings.Contains(errs[0], "direct") {
 		t.Fatalf("want the fallback log line, got %q", errs)
+	}
+}
+
+// #1919: error IDs come from crypto/rand.Text: 8 lowercase base32 chars.
+func TestNewErrorIDFormatUnique(t *testing.T) {
+	valid := regexp.MustCompile(`^[a-z2-7]{8}$`)
+	seen := map[string]bool{}
+	for range 1000 {
+		id := newErrorID()
+		if !valid.MatchString(id) {
+			t.Fatalf("error id %q is not 8 lowercase base32 chars", id)
+		}
+		if seen[id] {
+			t.Fatalf("duplicate error id %q in 1000", id)
+		}
+		seen[id] = true
+	}
+}
+
+// #1919: a request the client cancelled logs at Debug, not Error, even as a
+// 500 — mirroring the web side's #1715 downgrade. The cause is kept.
+func TestErrorIDMiddlewareCancelledIsDebug(t *testing.T) {
+	rec := logtest.Capture(t)
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+	req := httptest.NewRequest(http.MethodGet, "/api/v1/things", nil).WithContext(ctx)
+	ErrorIDMiddleware(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		writeInternalError(w, context.Canceled)
+	})).ServeHTTP(httptest.NewRecorder(), req)
+
+	if errs := rec.At(slog.LevelError); len(errs) != 0 {
+		t.Fatalf("cancelled request logged at Error: %q", errs)
+	}
+	dbg := rec.At(slog.LevelDebug)
+	if len(dbg) != 1 || !strings.Contains(dbg[0], "status=500") || !strings.Contains(dbg[0], "cause=context canceled") {
+		t.Fatalf("want 1 Debug line with status and cause, got %q", dbg)
 	}
 }

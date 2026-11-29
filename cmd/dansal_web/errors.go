@@ -6,16 +6,16 @@ import (
 	"fmt"
 	"net/http"
 	"strconv"
+	"strings"
 
 	"github.com/ademant/dansal/internal/logging"
 )
 
-// newErrorID returns a short random hex string for correlating errors across
-// log entries and user-visible messages.
+// newErrorID returns a short random ID for correlating errors across log
+// entries and user-visible messages: 8 lowercase base32 characters (40
+// bits) from crypto/rand.Text, which cannot fail (#1919).
 func newErrorID() string {
-	b := make([]byte, 4)
-	rand.Read(b)
-	return fmt.Sprintf("%08x", b)
+	return strings.ToLower(rand.Text()[:8])
 }
 
 // writeJSONError writes a JSON error response that includes a unique error_id

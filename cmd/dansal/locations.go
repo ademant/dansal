@@ -11,6 +11,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/ademant/dansal/internal/logging"
 	"github.com/ademant/dansal/internal/strutil"
 )
 
@@ -1850,32 +1851,11 @@ func getCities(w http.ResponseWriter, r *http.Request) {
 	// Soonest upcoming published event per town, one extra query rather than
 	// a per-city correlated subquery (#981 — /cities city tiles show "next
 	// event"). ROW_NUMBER partitions by town, ordered by start_time.
+	// Enrichment only: on failure the cities go out without next-event data,
+	// but the failure is logged (#1918).
 	if len(cities) > 0 {
-		nextRows, err := db.Query(`
-			SELECT town, id, title, start_time FROM (
-				SELECT l.town AS town, e.id AS id, e.title AS title, e.start_time AS start_time,
-				       ROW_NUMBER() OVER (PARTITION BY l.town ORDER BY e.start_time) AS rn
-				FROM events e
-				JOIN locations l ON e.location_id = l.id
-				WHERE e.is_published = 1 AND e.end_time >= ?
-				  AND l.town IS NOT NULL AND l.town != ''
-			) WHERE rn = 1
-		`, now)
-		if err == nil {
-			defer nextRows.Close()
-			for nextRows.Next() {
-				var town, title string
-				var id int
-				var startTime int64
-				if err := nextRows.Scan(&town, &id, &title, &startTime); err != nil {
-					continue
-				}
-				if c, ok := cityByTown[town]; ok {
-					c.NextEventID = id
-					c.NextEventTitle = title
-					c.NextEventStart = epochToLocal(startTime)
-				}
-			}
+		if err := fillCityNextEvents(db, cityByTown, now); err != nil {
+			logging.Errorf("getCities next-event query: %v", err)
 		}
 	}
 
@@ -1883,6 +1863,41 @@ func getCities(w http.ResponseWriter, r *http.Request) {
 		cities = []CityInfo{}
 	}
 	writeJSON(w, cities)
+}
+
+// fillCityNextEvents sets each city's soonest not-yet-ended published event.
+// It returns a query or iteration error; a row that fails to scan is logged
+// and skipped, so one bad row doesn't cost the other cities their tile.
+func fillCityNextEvents(q querier, cityByTown map[string]*CityInfo, now int64) error {
+	rows, err := q.Query(`
+		SELECT town, id, title, start_time FROM (
+			SELECT l.town AS town, e.id AS id, e.title AS title, e.start_time AS start_time,
+			       ROW_NUMBER() OVER (PARTITION BY l.town ORDER BY e.start_time) AS rn
+			FROM events e
+			JOIN locations l ON e.location_id = l.id
+			WHERE e.is_published = 1 AND e.end_time >= ?
+			  AND l.town IS NOT NULL AND l.town != ''
+		) WHERE rn = 1
+	`, now)
+	if err != nil {
+		return err
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var town, title string
+		var id int
+		var startTime int64
+		if err := rows.Scan(&town, &id, &title, &startTime); err != nil {
+			logging.Errorf("getCities next-event scan: %v", err)
+			continue
+		}
+		if c, ok := cityByTown[town]; ok {
+			c.NextEventID = id
+			c.NextEventTitle = title
+			c.NextEventStart = epochToLocal(startTime)
+		}
+	}
+	return rows.Err()
 }
 
 // parseCSVIDs turns a GROUP_CONCAT of integer IDs ("3,1,7") into a sorted

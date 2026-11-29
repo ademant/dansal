@@ -51,7 +51,7 @@ func cityTiles(cities []City, now time.Time) []cityTile {
 	tiles := make([]cityTile, 0, len(cities))
 	for _, c := range cities {
 		t := cityTile{Town: c.Town, Slug: c.Slug, EventCount: c.EventCount}
-		if at, ok := parseEventStart(c.NextEventStart); ok {
+		if at, ok := parseTime(c.NextEventStart); ok {
 			t.HasNext = true
 			t.next = at
 			t.NextDays = calendarDaysBetween(now, at)
@@ -69,19 +69,6 @@ func cityTiles(cities []City, now time.Time) []cityTile {
 		return a.Town < b.Town
 	})
 	return tiles
-}
-
-// parseEventStart reads an RFC3339 event start. ok is false when it is empty
-// or malformed.
-func parseEventStart(s string) (time.Time, bool) {
-	if s == "" {
-		return time.Time{}, false
-	}
-	t, err := time.Parse(time.RFC3339, s)
-	if err != nil {
-		return time.Time{}, false
-	}
-	return t, true
 }
 
 // calendarDaysBetween returns the whole calendar days from the day of now to
@@ -229,7 +216,7 @@ func citiesHandler(cfg *Config, tmpls *Templates, client *DansalClient, i18n *I1
 			http.Error(w, "could not load cities", http.StatusBadGateway)
 			return
 		}
-		tiles := cityTiles(cities, time.Now())
+		tiles := cityTiles(cities, client.InstanceNow(r.Context()))
 
 		var upcoming []City
 		for _, c := range cities {
@@ -321,7 +308,7 @@ func cityHubHandler(cfg *Config, tmpls *Templates, client *DansalClient, i18n *I
 				logging.Errorf("city %q: could not load organisations: %v", city.Town, oErr)
 			}
 		}
-		now := time.Now()
+		now := client.InstanceNow(r.Context())
 		upcoming := notEndedEvents(events, now)
 		intro := buildCityIntro(upcoming, orgs, now)
 

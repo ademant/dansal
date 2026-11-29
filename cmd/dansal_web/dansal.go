@@ -3714,6 +3714,7 @@ type DansalInfo struct {
 	SelfRegistrationEnabled  bool           `json:"self_registration_enabled"`
 	TelegramChannelAvailable bool           `json:"telegram_channel_available"`
 	PasswordPolicy           PasswordPolicy `json:"password_policy"`
+	Timezone                 string         `json:"timezone"` // instance IANA zone (#1911)
 }
 
 func (c *DansalClient) GetServiceInfo(ctx context.Context) (DansalInfo, error) {
@@ -3725,6 +3726,37 @@ func (c *DansalClient) GetServiceInfo(ctx context.Context) (DansalInfo, error) {
 		}
 		return info, err
 	})
+}
+
+// instanceLocs caches time.LoadLocation by zone name; the zone rarely changes.
+var instanceLocs sync.Map // string → *time.Location
+
+// InstanceLocation is the instance's configured time zone (server.timezone
+// on the API, via the 10-minute-cached /api/v1/info), so calendar-day
+// buckets ("today", "this weekend", "in 3 days") match the zone the API
+// formats event times in (#1911). When the API doesn't report a zone (older
+// API, unreachable) or it can't be loaded, it falls back to the process
+// zone — the behaviour before #1911 — rather than UTC.
+func (c *DansalClient) InstanceLocation(ctx context.Context) *time.Location {
+	info, err := c.GetServiceInfo(ctx)
+	if err != nil || info.Timezone == "" {
+		return time.Local
+	}
+	if loc, ok := instanceLocs.Load(info.Timezone); ok {
+		return loc.(*time.Location)
+	}
+	loc, err := time.LoadLocation(info.Timezone)
+	if err != nil {
+		logging.Warnf("instance timezone %q from /api/v1/info: %v; using the process zone", info.Timezone, err)
+		return time.Local
+	}
+	instanceLocs.Store(info.Timezone, loc)
+	return loc
+}
+
+// InstanceNow is time.Now in the instance's time zone (#1911).
+func (c *DansalClient) InstanceNow(ctx context.Context) time.Time {
+	return time.Now().In(c.InstanceLocation(ctx))
 }
 
 // PasswordPolicy is the instance's password rules (#1739), as /api/v1/info

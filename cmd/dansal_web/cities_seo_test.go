@@ -145,3 +145,82 @@ func TestCitiesPageRenders(t *testing.T) {
 		t.Error("the city with a future event must come before the one without")
 	}
 }
+
+// #1911: calendar days are counted in the zone of now. An event at 01:00 on
+// the 27th in Los Angeles, seen at 22:00 on the 26th there, is tomorrow;
+// the same instants read in UTC (06:00 and 09:00 on the 27th) would call
+// it today.
+func TestCityTilesUseInstanceZone(t *testing.T) {
+	la, err := time.LoadLocation("America/Los_Angeles")
+	if err != nil {
+		t.Skipf("no tzdata: %v", err)
+	}
+	nowLA := time.Date(2026, 11, 26, 22, 0, 0, 0, la)
+	ev := "2026-11-27T09:00:00Z" // 01:00 on the 27th in LA
+
+	tiles := cityTiles([]City{{Town: "Testville", Slug: "testville", NextEventStart: ev}}, nowLA)
+	if len(tiles) != 1 || !tiles[0].HasNext || tiles[0].NextDays != 1 {
+		t.Fatalf("in LA the event is tomorrow, got %+v", tiles)
+	}
+	if got := calendarDaysBetween(nowLA.UTC(), mustParse(t, ev)); got != 0 {
+		t.Fatalf("control: in UTC the same instants are the same day, got %d", got)
+	}
+}
+
+// parseTime is the one parser (#1911): it also takes the naive layouts
+// parseEventStart rejected, and still rejects "".
+func TestCityTilesAcceptAllEventTimeLayouts(t *testing.T) {
+	now := time.Date(2026, 11, 26, 12, 0, 0, 0, time.UTC)
+	tiles := cityTiles([]City{
+		{Town: "A", NextEventStart: "2026-11-28T19:00:00"},
+		{Town: "B", NextEventStart: ""},
+	}, now)
+	if !tiles[0].HasNext || tiles[0].Town != "A" || tiles[0].NextDays != 2 {
+		t.Errorf("naive timestamp not parsed: %+v", tiles[0])
+	}
+	if tiles[1].HasNext {
+		t.Errorf("empty start should have no next event: %+v", tiles[1])
+	}
+}
+
+func mustParse(t *testing.T, s string) time.Time {
+	t.Helper()
+	v, ok := parseTime(s)
+	if !ok {
+		t.Fatalf("parse %q", s)
+	}
+	return v
+}
+
+// #1911: the web takes the instance zone from /api/v1/info and falls back to
+// the process zone when the API doesn't report one (older API) or names one
+// it can't load.
+func TestInstanceLocationFromServiceInfo(t *testing.T) {
+	for _, tc := range []struct {
+		tz   string
+		want string
+	}{
+		{"America/Los_Angeles", "America/Los_Angeles"},
+		{"", time.Local.String()},
+		{"Not/AZone", time.Local.String()},
+	} {
+		api := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			w.Header().Set("Content-Type", "application/json")
+			json.NewEncoder(w).Encode(map[string]any{"service": "dansal", "timezone": tc.tz})
+		}))
+		c := &DansalClient{BaseURL: api.URL, HTTP: api.Client()}
+		if got := c.InstanceLocation(context.Background()).String(); got != tc.want {
+			t.Errorf("timezone %q: location = %q, want %q", tc.tz, got, tc.want)
+		}
+		if tc.tz == "America/Los_Angeles" {
+			info, err := c.GetServiceInfo(context.Background())
+			if err != nil || info.Timezone != tc.tz {
+				t.Errorf("DansalInfo.Timezone = %q (err %v), want %q", info.Timezone, err, tc.tz)
+			}
+			if got := c.InstanceNow(context.Background()).Location().String(); got != tc.tz {
+				t.Errorf("InstanceNow zone = %q, want %q", got, tc.tz)
+			}
+		}
+		api.Close()
+	}
+}

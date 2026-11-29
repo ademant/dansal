@@ -284,7 +284,7 @@ func cityHubHandler(cfg *Config, tmpls *Templates, client *DansalClient, i18n *I
 		filter := EventFilter{IsPublished: true, Town: city.Town, IncludePast: includePast}
 		events, err := client.GetEventsFiltered(r.Context(), filter.Values())
 		if err != nil {
-			logHTTPError(w, r, "could not load city events", http.StatusBadGateway)
+			logHTTPError(w, r, err, "could not load city events", http.StatusBadGateway)
 			return
 		}
 		if events == nil {

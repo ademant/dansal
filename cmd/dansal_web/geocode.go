@@ -134,13 +134,13 @@ func geocodeHandler(cfg *Config, db *sql.DB) http.HandlerFunc {
 
 		results, err := fetchNominatim(r.Context(), cfg, q)
 		if err != nil {
-			logHTTPError(w, r, "geocode lookup failed", http.StatusBadGateway)
+			logHTTPError(w, r, err, "geocode lookup failed", http.StatusBadGateway)
 			return
 		}
 
 		b, err := json.Marshal(results)
 		if err != nil {
-			logHTTPError(w, r, "could not encode results", http.StatusInternalServerError)
+			logHTTPError(w, r, err, "could not encode results", http.StatusInternalServerError)
 			return
 		}
 		_ = setGeocodeCache(db, cacheKey, string(b))
@@ -330,7 +330,7 @@ func nominatimGeocodeSearchHandler(cfg *Config) http.HandlerFunc {
 		}
 		body, err := nominatimGet(r.Context(), cfg, "/search", params)
 		if err != nil {
-			logHTTPError(w, r, "geocode search failed", http.StatusBadGateway)
+			logHTTPError(w, r, err, "geocode search failed", http.StatusBadGateway)
 			return
 		}
 		w.Write(body)
@@ -381,7 +381,7 @@ func nominatimGeocodeReverseHandler(cfg *Config, db *sql.DB) http.HandlerFunc {
 		}
 		body, err := nominatimGet(r.Context(), cfg, "/reverse", params)
 		if err != nil {
-			logHTTPError(w, r, "geocode reverse failed", http.StatusBadGateway)
+			logHTTPError(w, r, err, "geocode reverse failed", http.StatusBadGateway)
 			return
 		}
 		if len(body) > 0 {

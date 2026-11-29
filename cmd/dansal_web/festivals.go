@@ -138,7 +138,7 @@ func festivalsPageHandler(cfg *Config, tmpls *Templates, client *DansalClient, i
 			},
 		)
 		if err != nil {
-			logHTTPError(w, r, "could not load festivals", http.StatusBadGateway)
+			logHTTPError(w, r, err, "could not load festivals", http.StatusBadGateway)
 			return
 		}
 

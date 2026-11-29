@@ -496,7 +496,7 @@ func outboxHandler(cfg *Config, db *sql.DB, client *DansalClient) http.HandlerFu
 		offsetParam := r.URL.Query().Get("offset")
 		entry, ok := getAPOutboxResponse(cfg, client, actor, slug, pageParam, offsetParam)
 		if !ok {
-			logHTTPError(w, r, "could not load outbox events", http.StatusBadGateway)
+			logHTTPError(w, r, nil, "could not load outbox events", http.StatusBadGateway)
 			return
 		}
 		serveAPEventEntry(w, r, entry)

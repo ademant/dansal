@@ -61,7 +61,7 @@ func adminUsersHandler(cfg *Config, tmpls *Templates, client *DansalClient, i18n
 			var uErr error
 			users, uErr = client.GetAllUsers(r.Context(), token)
 			if uErr != nil {
-				logHTTPError(w, r, "could not load users", http.StatusBadGateway)
+				logHTTPError(w, r, uErr, "could not load users", http.StatusBadGateway)
 				return
 			}
 		} else {

@@ -134,7 +134,7 @@ var errorPageTextKeys = map[int][2]string{
 // site needing its own i18n keys for a one-off detail.
 func htmlError(w http.ResponseWriter, r *http.Request, status int) {
 	if !wantsHTML(r) || errorPageDeps.tmpls == nil {
-		logHTTPError(w, r, http.StatusText(status), status)
+		logHTTPError(w, r, nil, http.StatusText(status), status)
 		return
 	}
 	titleKey, msgKey := "error_page_generic_title", "error_page_generic_message"

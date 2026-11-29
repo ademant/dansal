@@ -40,7 +40,7 @@ func eventsPastHandler(tmpls *Templates, i18n *I18n, client *DansalClient) http.
 			}.Values())
 		})
 		if err != nil {
-			logHTTPError(w, r, "could not load past events", http.StatusBadGateway)
+			logHTTPError(w, r, err, "could not load past events", http.StatusBadGateway)
 			return
 		}
 

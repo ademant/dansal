@@ -102,7 +102,7 @@ func tagHandler(cfg *Config, tmpls *Templates, client *DansalClient, i18n *I18n)
 
 		events, err := client.GetEventsFiltered(r.Context(), (EventFilter{IsPublished: true, Tag: slug}).Values())
 		if err != nil {
-			logHTTPError(w, r, "could not load tag events", http.StatusBadGateway)
+			logHTTPError(w, r, err, "could not load tag events", http.StatusBadGateway)
 			return
 		}
 		if events == nil {

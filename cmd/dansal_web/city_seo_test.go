@@ -192,3 +192,29 @@ func TestNotEndedEventsLogsUnparseableStart(t *testing.T) {
 		t.Fatalf("want 1 Debug line naming event 2 and its start, got %q", dbg)
 	}
 }
+
+// #1911: today/weekend are the calendar days of now's zone. Late Thursday
+// evening in Los Angeles is already Friday in UTC: an event at Friday 01:00
+// LA time is not "today" in LA, but belongs to the weekend.
+func TestTodayAndWeekendInstanceZone(t *testing.T) {
+	la, err := time.LoadLocation("America/Los_Angeles")
+	if err != nil {
+		t.Skipf("no tzdata: %v", err)
+	}
+	nowLA := time.Date(2026, 11, 26, 22, 0, 0, 0, la) // Thursday 22:00 LA = Friday 06:00 UTC
+	ev := cityTestEvent(1, "Bal", "Saal",
+		time.Date(2026, 11, 27, 1, 0, 0, 0, la), time.Date(2026, 11, 27, 4, 0, 0, 0, la))
+
+	today, weekend := todayAndWeekend([]Event{ev}, nowLA)
+	if len(today) != 0 {
+		t.Errorf("Friday 01:00 is not today on Thursday evening in LA: %+v", today)
+	}
+	if len(weekend) != 1 {
+		t.Errorf("Friday 01:00 belongs to the coming weekend: %+v", weekend)
+	}
+
+	// Control: read in UTC (the process-zone bug), it is "today".
+	if today, _ := todayAndWeekend([]Event{ev}, nowLA.UTC()); len(today) != 1 {
+		t.Errorf("control: in UTC it is the same day, got today=%+v", today)
+	}
+}

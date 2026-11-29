@@ -138,10 +138,10 @@ func withParams(query string, extra url.Values) string {
 // eventEnded reports whether e ended before now. Without a parseable end, the
 // start decides; an undated event counts as upcoming.
 func eventEnded(e Event, now time.Time) bool {
-	if t, ok := parseEventStart(e.EndTime); ok {
+	if t, ok := parseTime(e.EndTime); ok {
 		return t.Before(now)
 	}
-	t, ok := parseEventStart(e.StartTime)
+	t, ok := parseTime(e.StartTime)
 	return ok && t.Before(now)
 }
 
@@ -152,8 +152,8 @@ func applyFeedWindow(events []Event, w feedWindow, now time.Time) []Event {
 	out := make([]Event, len(events))
 	copy(out, events)
 	sort.SliceStable(out, func(i, j int) bool {
-		ti, oki := parseEventStart(out[i].StartTime)
-		tj, okj := parseEventStart(out[j].StartTime)
+		ti, oki := parseTime(out[i].StartTime)
+		tj, okj := parseTime(out[j].StartTime)
 		if oki != okj {
 			return oki
 		}
@@ -163,7 +163,7 @@ func applyFeedWindow(events []Event, w feedWindow, now time.Time) []Event {
 		end := now.AddDate(0, 0, w.Days)
 		kept := out[:0]
 		for _, e := range out {
-			if t, ok := parseEventStart(e.StartTime); ok && t.After(end) {
+			if t, ok := parseTime(e.StartTime); ok && t.After(end) {
 				continue
 			}
 			kept = append(kept, e)

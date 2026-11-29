@@ -25,6 +25,10 @@ type ServiceInfo struct {
 	TelegramChannelAvailable bool   `json:"telegram_channel_available"`
 	// PasswordPolicy lets the web forms show the rules before submission (#1739).
 	PasswordPolicy PasswordConfig `json:"password_policy"`
+	// Timezone is the instance's IANA zone (server.timezone), so the web
+	// front end buckets dates ("today", "this weekend") in the same zone the
+	// API formats event times in (#1911).
+	Timezone string `json:"timezone"`
 }
 
 // GET /api/v1/info
@@ -80,6 +84,7 @@ func getInfo(w http.ResponseWriter, r *http.Request) {
 		SelfRegistrationEnabled:  selfRegEnabled(),
 		TelegramChannelAvailable: config.Server.TelegramBotToken != "",
 		PasswordPolicy:           activePasswordPolicy(),
+		Timezone:                 instanceTimezone.String(),
 	}
 
 	writeJSON(w, info)

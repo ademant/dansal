@@ -11,6 +11,7 @@ import (
 	"net"
 	"net/http"
 	"net/url"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -1609,10 +1610,80 @@ func extractVCalendarBody(body []byte) []byte {
 	return body[start : end+len(vcalendarEnd)]
 }
 
+// icalCalendarOnlyProps are calendar-level properties (RFC 7986 and common
+// vendor extensions) that the golang-ical parser rejects after VTIMEZONE, and
+// that the import does not use. Matched by name, case-insensitively.
+var icalCalendarOnlyProps = []string{"REFRESH-INTERVAL", "X-PUBLISHED-TTL"}
+
+// icalCalendarOnlyPrefixes are name prefixes removed the same way (Outlook's
+// X-MS-OLK-* calendar properties).
+var icalCalendarOnlyPrefixes = []string{"X-MS-OLK-"}
+
+// stripCalendarLevelProps removes the properties above when they sit directly
+// in VCALENDAR (depth 1, outside any sub-component), with their folded
+// continuation lines. Everything else, including properties inside VEVENT and
+// VTIMEZONE, is returned unchanged. Feeds sending these (#1926) would otherwise
+// fail the whole import with "expected begin or end".
+func stripCalendarLevelProps(body []byte) []byte {
+	var out bytes.Buffer
+	out.Grow(len(body))
+	depth := 0
+	skipping := false
+	for _, line := range bytes.SplitAfter(body, []byte("\n")) {
+		if len(line) == 0 {
+			continue
+		}
+		trimmed := bytes.TrimRight(line, "\r\n")
+		if len(trimmed) > 0 && (trimmed[0] == ' ' || trimmed[0] == '\t') {
+			if !skipping {
+				out.Write(line)
+			}
+			continue
+		}
+		skipping = false
+		upper := strings.ToUpper(string(trimmed))
+		switch {
+		case strings.HasPrefix(upper, "BEGIN:"):
+			depth++
+		case strings.HasPrefix(upper, "END:"):
+			depth--
+		case depth == 1 && icalCalendarOnlyPropLine(upper):
+			skipping = true
+			continue
+		}
+		out.Write(line)
+	}
+	return out.Bytes()
+}
+
+// icalCalendarOnlyPropLine reports whether an unfolded, upper-cased content line
+// names one of icalCalendarOnlyProps or starts with one of its prefixes.
+func icalCalendarOnlyPropLine(upper string) bool {
+	name := upper
+	if i := strings.IndexAny(upper, ";:"); i >= 0 {
+		name = upper[:i]
+	}
+	if slices.Contains(icalCalendarOnlyProps, name) {
+		return true
+	}
+	for _, p := range icalCalendarOnlyPrefixes {
+		if strings.HasPrefix(name, p) {
+			return true
+		}
+	}
+	return false
+}
+
+// icalBodyForParse is the body handed to the iCal parser: the VCALENDAR block
+// with calendar-level properties the parser can't handle removed.
+func icalBodyForParse(body []byte) []byte {
+	return stripCalendarLevelProps(extractVCalendarBody(body))
+}
+
 // parseICalBody parses an iCal body into event requests, expanding RRULE
 // occurrences, without touching the database.
 func parseICalBody(body []byte, src FetchSource, rep *icalParseReport) ([]icalImportEntry, error) {
-	cal, err := ics.ParseCalendar(bytes.NewReader(extractVCalendarBody(body)))
+	cal, err := ics.ParseCalendar(bytes.NewReader(icalBodyForParse(body)))
 	if err != nil {
 		return nil, fmt.Errorf("parse iCal: %w", err)
 	}

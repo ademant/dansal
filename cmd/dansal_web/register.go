@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"net/http"
 	"strconv"
 	"strings"
@@ -199,7 +200,7 @@ func registerPageHandler(cfg *Config, tmpls *Templates, client *DansalClient, i1
 		orgs, err := client.GetOrganizations(r.Context())
 		info, err2 := client.GetServiceInfo(r.Context())
 		if err != nil || err2 != nil {
-			logHTTPError(w, r, "could not load register data", http.StatusBadGateway)
+			logHTTPError(w, r, errors.Join(err, err2), "could not load register data", http.StatusBadGateway)
 			return
 		}
 		regType, prefOrgID, orgName, orgActorName, orgDesc, orgWebsite, orgContactEmail, email := readRegisterPrefill(r)

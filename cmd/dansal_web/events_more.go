@@ -87,7 +87,7 @@ func eventsMoreHandler(tmpls *Templates, i18n *I18n, client *DansalClient) http.
 			return fetchEventsUntil(r.Context(), client, after, target)
 		})
 		if err != nil {
-			logHTTPError(w, r, "could not load events", http.StatusBadGateway)
+			logHTTPError(w, r, err, "could not load events", http.StatusBadGateway)
 			return
 		}
 

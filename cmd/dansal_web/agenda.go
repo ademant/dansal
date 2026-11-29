@@ -124,12 +124,12 @@ func agendaHandler(cfg *Config, tmpls *Templates, client *DansalClient, i18n *I1
 	return func(w http.ResponseWriter, r *http.Request) {
 		allEvents, err := client.GetEvents(r.Context(), "")
 		if err != nil {
-			logHTTPError(w, r, "agenda: could not load events", http.StatusBadGateway)
+			logHTTPError(w, r, err, "agenda: could not load events", http.StatusBadGateway)
 			return
 		}
 		allOrgs, err := client.GetOrganizations(r.Context())
 		if err != nil {
-			logHTTPError(w, r, "agenda: could not load organisations", http.StatusBadGateway)
+			logHTTPError(w, r, err, "agenda: could not load organisations", http.StatusBadGateway)
 			return
 		}
 		q := r.URL.Query()

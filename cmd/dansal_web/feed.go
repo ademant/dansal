@@ -295,7 +295,7 @@ func feedTypeHandler(cfg *Config, client *DansalClient, feedType string, i18n *I
 		}
 		events, err := client.feedEventsQuery(r.Context(), withParams("is_published=true&tag="+url.QueryEscape(tag), past))
 		if err != nil {
-			logHTTPError(w, r, "could not load feed events", http.StatusBadGateway)
+			logHTTPError(w, r, err, "could not load feed events", http.StatusBadGateway)
 			return
 		}
 		if events == nil {
@@ -672,7 +672,7 @@ func tagAtomHandler(cfg *Config, client *DansalClient) http.HandlerFunc {
 		slug := r.PathValue("slug")
 		tag, events, ok, err := tagFeedEvents(r.Context(), client, slug)
 		if err != nil {
-			logHTTPError(w, r, "could not load tag feed", http.StatusBadGateway)
+			logHTTPError(w, r, err, "could not load tag feed", http.StatusBadGateway)
 			return
 		}
 		if !ok {
@@ -697,7 +697,7 @@ func tagJSONFeedHandler(cfg *Config, client *DansalClient) http.HandlerFunc {
 		slug := r.PathValue("slug")
 		tag, events, ok, err := tagFeedEvents(r.Context(), client, slug)
 		if err != nil {
-			logHTTPError(w, r, "could not load tag feed", http.StatusBadGateway)
+			logHTTPError(w, r, err, "could not load tag feed", http.StatusBadGateway)
 			return
 		}
 		if !ok {

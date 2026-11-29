@@ -101,7 +101,7 @@ func searchPageHandler(cfg *Config, tmpls *Templates, client *DansalClient, i18n
 			},
 		)
 		if err != nil {
-			logHTTPError(w, r, "could not load search data", http.StatusBadGateway)
+			logHTTPError(w, r, err, "could not load search data", http.StatusBadGateway)
 			return
 		}
 
@@ -178,7 +178,7 @@ func searchResultsHandler(tmpls *Templates, i18n *I18n, client *DansalClient) ht
 		}
 		events, total, err := client.GetEventsFilteredWithTotal(r.Context(), filter.Values())
 		if err != nil {
-			logHTTPError(w, r, "could not load events", http.StatusBadGateway)
+			logHTTPError(w, r, err, "could not load events", http.StatusBadGateway)
 			return
 		}
 
@@ -191,7 +191,7 @@ func searchResultsHandler(tmpls *Templates, i18n *I18n, client *DansalClient) ht
 			return events, nil
 		})
 		if err != nil {
-			logHTTPError(w, r, "could not render events", http.StatusInternalServerError)
+			logHTTPError(w, r, err, "could not render events", http.StatusInternalServerError)
 			return
 		}
 

@@ -1007,7 +1007,7 @@ func federatedEventHandler(db *sql.DB) http.HandlerFunc {
 		}
 		var eventURL string
 		if err := rows.Scan(&eventURL); err != nil {
-			logHTTPError(w, r, "could not read federated event URL", http.StatusInternalServerError)
+			logHTTPError(w, r, err, "could not read federated event URL", http.StatusInternalServerError)
 			return
 		}
 		// Defense-in-depth (#1000): apObjectToFederatedEvent already drops
@@ -1080,7 +1080,7 @@ func indexHandler(cfg *Config, tmpls *Templates, db *sql.DB, client *DansalClien
 			},
 		)
 		if err != nil {
-			logHTTPError(w, r, "could not load events", http.StatusBadGateway)
+			logHTTPError(w, r, err, "could not load events", http.StatusBadGateway)
 			return
 		}
 		orgMap := orgMapByID(orgs)
@@ -1088,7 +1088,7 @@ func indexHandler(cfg *Config, tmpls *Templates, db *sql.DB, client *DansalClien
 		if cfg.ShowFederatedEvents {
 			fedEvents, err = listFederatedEvents(db)
 			if err != nil {
-				logHTTPError(w, r, "could not load federated events", http.StatusBadGateway)
+				logHTTPError(w, r, err, "could not load federated events", http.StatusBadGateway)
 				return
 			}
 		}
@@ -1185,7 +1185,7 @@ func eventHandler(cfg *Config, tmpls *Templates, client *DansalClient, i18n *I18
 					http.NotFound(w, r)
 				}
 			} else {
-				logHTTPError(w, r, "could not load event", http.StatusBadGateway)
+				logHTTPError(w, r, err, "could not load event", http.StatusBadGateway)
 			}
 			return
 		}
@@ -1291,18 +1291,18 @@ func eventAssignOrgHandler(cfg *Config, client *DansalClient) http.HandlerFunc {
 			return
 		}
 		if err := r.ParseForm(); err != nil {
-			logHTTPError(w, r, "bad request", http.StatusBadRequest)
+			logHTTPError(w, r, err, "bad request", http.StatusBadRequest)
 			return
 		}
 		orgID, err := strconv.Atoi(r.FormValue("org_id"))
 		if err != nil || orgID == 0 {
-			logHTTPError(w, r, "invalid org_id", http.StatusBadRequest)
+			logHTTPError(w, r, err, "invalid org_id", http.StatusBadRequest)
 			return
 		}
 		token := getSessionToken(r)
 		members, err := client.GetOrganizationMembers(r.Context(), orgID, token)
 		if err != nil {
-			logHTTPError(w, r, "forbidden", http.StatusForbidden)
+			logHTTPError(w, r, err, "forbidden", http.StatusForbidden)
 			return
 		}
 		isMember := false
@@ -1313,11 +1313,11 @@ func eventAssignOrgHandler(cfg *Config, client *DansalClient) http.HandlerFunc {
 			}
 		}
 		if !isMember {
-			logHTTPError(w, r, "forbidden", http.StatusForbidden)
+			logHTTPError(w, r, nil, "forbidden", http.StatusForbidden)
 			return
 		}
 		if err := client.AssignEventOrg(r.Context(), id, orgID, token); err != nil {
-			logHTTPError(w, r, "assign failed: "+err.Error(), http.StatusBadGateway)
+			logHTTPError(w, r, err, "assign failed", http.StatusBadGateway)
 			return
 		}
 		http.Redirect(w, r, fmt.Sprintf("/events/%d", id), http.StatusSeeOther)
@@ -1339,7 +1339,7 @@ func orgFrontendHandler(cfg *Config, tmpls *Templates, db *sql.DB, client *Dansa
 		if err == sql.ErrNoRows {
 			orgs, oErr := client.GetOrganizations(r.Context())
 			if oErr != nil {
-				logHTTPError(w, r, "upstream error", http.StatusBadGateway)
+				logHTTPError(w, r, oErr, "upstream error", http.StatusBadGateway)
 				return
 			}
 			for _, o := range orgs {
@@ -1362,7 +1362,7 @@ func orgFrontendHandler(cfg *Config, tmpls *Templates, db *sql.DB, client *Dansa
 				return
 			}
 		} else if err != nil {
-			logHTTPError(w, r, "database error", http.StatusInternalServerError)
+			logHTTPError(w, r, err, "database error", http.StatusInternalServerError)
 			return
 		}
 
@@ -1385,17 +1385,17 @@ func orgFrontendHandler(cfg *Config, tmpls *Templates, db *sql.DB, client *Dansa
 
 		allEvents, err := client.GetAllEventsByOrg(r.Context(), actor.OrgID)
 		if err != nil {
-			logHTTPError(w, r, "could not load org events", http.StatusBadGateway)
+			logHTTPError(w, r, err, "could not load org events", http.StatusBadGateway)
 			return
 		}
 		musicians, err := client.GetMusiciansByOrg(r.Context(), actor.OrgID)
 		if err != nil {
-			logHTTPError(w, r, "could not load org musicians", http.StatusBadGateway)
+			logHTTPError(w, r, err, "could not load org musicians", http.StatusBadGateway)
 			return
 		}
 		followerCount, err := countFollowers(db, actor.OrgID)
 		if err != nil {
-			logHTTPError(w, r, "could not load follower count", http.StatusBadGateway)
+			logHTTPError(w, r, err, "could not load follower count", http.StatusBadGateway)
 			return
 		}
 
@@ -1455,7 +1455,7 @@ func locationPageHandler(cfg *Config, tmpls *Templates, client *DansalClient, i1
 					http.NotFound(w, r)
 				}
 			} else {
-				logHTTPError(w, r, "could not load location", http.StatusBadGateway)
+				logHTTPError(w, r, err, "could not load location", http.StatusBadGateway)
 			}
 			return
 		}
@@ -1482,7 +1482,7 @@ func locationPageHandler(cfg *Config, tmpls *Templates, client *DansalClient, i1
 			}
 		}
 		if err := fetchParallel(fns...); err != nil {
-			logHTTPError(w, r, "could not load location events", http.StatusBadGateway)
+			logHTTPError(w, r, err, "could not load location events", http.StatusBadGateway)
 			return
 		}
 		var events []Event
@@ -1576,7 +1576,7 @@ func orgsHandler(cfg *Config, tmpls *Templates, db *sql.DB, client *DansalClient
 			},
 		)
 		if err != nil {
-			logHTTPError(w, r, "could not load organizations", http.StatusBadGateway)
+			logHTTPError(w, r, err, "could not load organizations", http.StatusBadGateway)
 			return
 		}
 
@@ -1729,7 +1729,7 @@ func imageProxyHandler(client *DansalClient, prefix, idParam string) http.Handle
 		}
 		req, err := http.NewRequestWithContext(r.Context(), http.MethodGet, apiURL, nil)
 		if err != nil {
-			logHTTPError(w, r, "proxy error", http.StatusBadGateway)
+			logHTTPError(w, r, err, "proxy error", http.StatusBadGateway)
 			return
 		}
 		// A caller-supplied If-None-Match / If-Modified-Since is passed
@@ -1742,7 +1742,7 @@ func imageProxyHandler(client *DansalClient, prefix, idParam string) http.Handle
 		}
 		resp, err := client.HTTP.Do(req)
 		if err != nil {
-			logHTTPError(w, r, "proxy error", http.StatusBadGateway)
+			logHTTPError(w, r, err, "proxy error", http.StatusBadGateway)
 			return
 		}
 		defer resp.Body.Close()
@@ -1944,14 +1944,14 @@ func boardHandler(cfg *Config, tmpls *Templates, client *DansalClient, i18n *I18
 				},
 			)
 			if err != nil {
-				logHTTPError(w, r, "could not load board posts", http.StatusBadGateway)
+				logHTTPError(w, r, err, "could not load board posts", http.StatusBadGateway)
 				return
 			}
 		} else {
 			var err error
 			posts, err = client.GetAllContactPosts(r.Context(), params)
 			if err != nil {
-				logHTTPError(w, r, "could not load board posts", http.StatusBadGateway)
+				logHTTPError(w, r, err, "could not load board posts", http.StatusBadGateway)
 				return
 			}
 			allPosts = posts

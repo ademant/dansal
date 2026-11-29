@@ -7,6 +7,9 @@ import (
 	"net/http/httptest"
 	"strings"
 	"testing"
+	"time"
+
+	"github.com/ademant/dansal/internal/logging/logtest"
 )
 
 // TestCityPageNoUpcomingNearbyHint covers #1506: a town with no upcoming
@@ -207,5 +210,53 @@ func TestCityPageIntro(t *testing.T) {
 	}
 	if strings.Contains(body, `<h2 class="city-soon-title">Today</h2>`) {
 		t.Error("empty Today section must be left out")
+	}
+}
+
+// TestCityHubOrgFetchFailureIsLoggedPageStillRenders covers #1913: when the
+// organisations can't be loaded, the city page still renders (organisations
+// are optional), and the failure is logged instead of silently dropped.
+func TestCityHubOrgFetchFailureIsLoggedPageStillRenders(t *testing.T) {
+	db, err := sql.Open("sqlite3", ":memory:")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	db.Exec(`CREATE TABLE site_settings (key TEXT PRIMARY KEY, value TEXT)`)
+	siteCfg = newSiteSettingsCache(db)
+
+	start := time.Now().Add(72 * time.Hour).UTC().Format(time.RFC3339)
+	api := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		switch r.URL.Path {
+		case "/api/v1/locations/cities":
+			io.WriteString(w, `[{"town":"Testville","slug":"testville","event_count":1,"org_ids":[5]}]`)
+		case "/api/v1/events":
+			io.WriteString(w, `[{"id":1,"title":"Bal de Testville","start_time":"`+start+`","is_published":true}]`)
+		case "/api/v1/organizations":
+			http.Error(w, `{"error":"Internal server error"}`, http.StatusInternalServerError)
+		default:
+			io.WriteString(w, `[]`)
+		}
+	}))
+	defer api.Close()
+
+	rec := logtest.Capture(t)
+	h := cityHubHandler(&Config{Domain: "example.test"}, loadTemplates(),
+		&DansalClient{BaseURL: api.URL, HTTP: api.Client()}, loadI18n(""))
+	req := httptest.NewRequest(http.MethodGet, "/city/testville", nil)
+	req.SetPathValue("slug", "testville")
+	req.Header.Set("Accept-Language", "en")
+	rr := httptest.NewRecorder()
+	h(rr, req)
+
+	if rr.Code != http.StatusOK {
+		t.Fatalf("status = %d, want 200; body: %.300s", rr.Code, rr.Body.String())
+	}
+	if !strings.Contains(rr.Body.String(), "Bal de Testville") {
+		t.Error("city page should still list its events")
+	}
+	if len(rec.Containing(`city "Testville": could not load organisations`)) == 0 {
+		t.Errorf("organisation fetch failure not logged; got %v", rec.Records())
 	}
 }

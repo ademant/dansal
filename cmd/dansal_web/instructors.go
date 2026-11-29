@@ -45,7 +45,7 @@ func instructorHandler(cfg *Config, tmpls *Templates, client *DansalClient, i18n
 
 		allEvents, err := client.GetAllPublicEventsByInstructor(r.Context(), id)
 		if err != nil {
-			logHTTPError(w, r, "could not load instructor events", http.StatusBadGateway)
+			logHTTPError(w, r, err, "could not load instructor events", http.StatusBadGateway)
 			return
 		}
 

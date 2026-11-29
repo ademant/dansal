@@ -284,7 +284,7 @@ func cityHubHandler(cfg *Config, tmpls *Templates, client *DansalClient, i18n *I
 		filter := EventFilter{IsPublished: true, Town: city.Town, IncludePast: includePast}
 		events, err := client.GetEventsFiltered(r.Context(), filter.Values())
 		if err != nil {
-			logHTTPError(w, r, "could not load city events", http.StatusBadGateway)
+			logHTTPError(w, r, err, "could not load city events", http.StatusBadGateway)
 			return
 		}
 		if events == nil {
@@ -316,6 +316,9 @@ func cityHubHandler(cfg *Config, tmpls *Templates, client *DansalClient, i18n *I
 		if len(city.OrgIDs) > 0 {
 			if all, oErr := client.GetOrganizations(r.Context()); oErr == nil {
 				orgs = cityOrgs(city.OrgIDs, all)
+			} else {
+				// Organisations are optional; the page renders without them (#1913).
+				logging.Errorf("city %q: could not load organisations: %v", city.Town, oErr)
 			}
 		}
 		now := time.Now()

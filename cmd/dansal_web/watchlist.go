@@ -186,7 +186,7 @@ func watchlistLookupHandler(client *DansalClient) http.HandlerFunc {
 		}
 		resp, err := resolveWatchlist(r.Context(), client, ids, time.Now())
 		if err != nil {
-			logHTTPError(w, r, "watchlist lookup failed", http.StatusBadGateway)
+			logHTTPError(w, r, err, "watchlist lookup failed", http.StatusBadGateway)
 			return
 		}
 		w.Header().Set("Content-Type", "application/json")

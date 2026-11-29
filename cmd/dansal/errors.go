@@ -13,6 +13,7 @@ import (
 	"runtime/debug"
 	"slices"
 	"strconv"
+	"strings"
 )
 
 // writeError answers with a JSON error. Server errors are logged once by
@@ -38,10 +39,16 @@ func writeErrorCode(w http.ResponseWriter, code string, msg string, status int) 
 	json.NewEncoder(w).Encode(map[string]string{"error": msg, "error_code": code})
 }
 
-// writeInternalError logs the raw error detail server-side and sends a generic
-// 500 message to the client, preventing internal DB/system details from leaking.
+// writeInternalError sends a generic 500 message to the client, preventing
+// internal DB/system details from leaking. The raw error goes to the
+// errorIDWriter, which logs it once as cause= on the same line as the
+// error_id, method and path (#1917). Only when no errorIDWriter wraps w (a
+// handler called directly, outside ErrorIDMiddleware) is it logged here, so
+// the cause is never lost.
 func writeInternalError(w http.ResponseWriter, err error) {
-	logging.Errorf("internal error: %v", err)
+	if !setErrorCause(w, err) {
+		logging.Errorf("internal error: %v", err)
+	}
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(http.StatusInternalServerError)
 	json.NewEncoder(w).Encode(map[string]string{"error": "Internal server error"})
@@ -164,11 +171,11 @@ func requireRole(w http.ResponseWriter, userRole string, allowed ...string) bool
 	return true
 }
 
-// newErrorID returns a short random hex string suitable for use as an error ID.
+// newErrorID returns a short random ID for correlating errors across log
+// entries and user-visible messages: 8 lowercase base32 characters (40
+// bits) from crypto/rand.Text, which cannot fail (#1919).
 func newErrorID() string {
-	b := make([]byte, 4)
-	rand.Read(b)
-	return fmt.Sprintf("%08x", b)
+	return strings.ToLower(rand.Text()[:8])
 }
 
 // shouldCaptureError returns true for status codes that warrant an error_id:
@@ -189,6 +196,33 @@ type errorIDWriter struct {
 	buf       bytes.Buffer
 	capture   bool
 	committed bool
+	cause     error // underlying error, logged as cause= (#1917)
+}
+
+// setErrorCause records the first cause; a later one would describe a
+// follow-on failure, not why the request failed.
+func (e *errorIDWriter) setErrorCause(err error) {
+	if e.cause == nil {
+		e.cause = err
+	}
+}
+
+// setErrorCause hands err to the errorIDWriter wrapping w, looking through
+// any wrapper with an Unwrap method (gzip, metrics, deprecation, …). It
+// reports whether one was found.
+func setErrorCause(w http.ResponseWriter, err error) bool {
+	for w != nil {
+		if e, ok := w.(*errorIDWriter); ok {
+			e.setErrorCause(err)
+			return true
+		}
+		u, ok := w.(interface{ Unwrap() http.ResponseWriter })
+		if !ok {
+			return false
+		}
+		w = u.Unwrap()
+	}
+	return false
 }
 
 func (e *errorIDWriter) WriteHeader(code int) {
@@ -237,26 +271,27 @@ func (e *errorIDWriter) flush() {
 	// exact error message.
 	msg, _ := v["error"].(string)
 	userID, _ := strconv.Atoi(e.req.Header.Get("X-User-ID"))
-	// Server errors are Error, rate limits Warn, other client errors Debug (#1646).
+	line := fmt.Sprintf("error_id=%s status=%d method=%s path=%s", errorID, e.code, e.req.Method, e.req.URL.Path)
+	if userID > 0 {
+		line += fmt.Sprintf(" user_id=%d", userID)
+	}
+	line += fmt.Sprintf(" msg=%q", msg)
+	// Last, since a cause can contain spaces (#1917).
+	if e.cause != nil {
+		line += fmt.Sprintf(" cause=%v", e.cause)
+	}
+	// Server errors are Error, rate limits Warn, other client errors Debug
+	// (#1646). A request the client cancelled is Debug whatever its status,
+	// as on the web side (#1715, #1919): the disconnect caused it.
 	switch {
-	case e.code >= 500 && userID > 0:
-		logging.Errorf("error_id=%s status=%d method=%s path=%s user_id=%d msg=%q",
-			errorID, e.code, e.req.Method, e.req.URL.Path, userID, msg)
+	case e.req.Context().Err() != nil:
+		logging.Debugf("%s", line)
 	case e.code >= 500:
-		logging.Errorf("error_id=%s status=%d method=%s path=%s msg=%q",
-			errorID, e.code, e.req.Method, e.req.URL.Path, msg)
-	case e.code == 429 && userID > 0:
-		logging.Warnf("error_id=%s status=%d method=%s path=%s user_id=%d msg=%q",
-			errorID, e.code, e.req.Method, e.req.URL.Path, userID, msg)
+		logging.Errorf("%s", line)
 	case e.code == 429:
-		logging.Warnf("error_id=%s status=%d method=%s path=%s msg=%q",
-			errorID, e.code, e.req.Method, e.req.URL.Path, msg)
-	case userID > 0:
-		logging.Debugf("error_id=%s status=%d method=%s path=%s user_id=%d msg=%q",
-			errorID, e.code, e.req.Method, e.req.URL.Path, userID, msg)
+		logging.Warnf("%s", line)
 	default:
-		logging.Debugf("error_id=%s status=%d method=%s path=%s msg=%q",
-			errorID, e.code, e.req.Method, e.req.URL.Path, msg)
+		logging.Debugf("%s", line)
 	}
 
 	e.ResponseWriter.WriteHeader(e.code)

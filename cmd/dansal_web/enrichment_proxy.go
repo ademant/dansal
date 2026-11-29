@@ -124,7 +124,7 @@ func musicBrainzSearchHandler(cfg *Config) http.HandlerFunc {
 		}.Encode()
 		body, err := externalAPIGet(r.Context(), musicBrainzPacer, endpoint, musicBrainzUserAgent(cfg))
 		if err != nil {
-			logHTTPError(w, r, "musicbrainz search failed", http.StatusBadGateway)
+			logHTTPError(w, r, err, "musicbrainz search failed", http.StatusBadGateway)
 			return
 		}
 		w.Header().Set("Content-Type", "application/json")
@@ -162,7 +162,7 @@ func musicBrainzArtistHandler(cfg *Config) http.HandlerFunc {
 		}.Encode()
 		body, err := externalAPIGet(r.Context(), musicBrainzPacer, endpoint, musicBrainzUserAgent(cfg))
 		if err != nil {
-			logHTTPError(w, r, "musicbrainz artist lookup failed", http.StatusBadGateway)
+			logHTTPError(w, r, err, "musicbrainz artist lookup failed", http.StatusBadGateway)
 			return
 		}
 		w.Header().Set("Content-Type", "application/json")
@@ -211,7 +211,7 @@ func discogsSearchHandler(cfg *Config) http.HandlerFunc {
 		}.Encode()
 		body, err := externalAPIGet(r.Context(), discogsPacer, endpoint, discogsUserAgent(cfg))
 		if err != nil {
-			logHTTPError(w, r, "discogs search failed", http.StatusBadGateway)
+			logHTTPError(w, r, err, "discogs search failed", http.StatusBadGateway)
 			return
 		}
 		w.Header().Set("Content-Type", "application/json")

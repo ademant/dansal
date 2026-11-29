@@ -6,16 +6,16 @@ import (
 	"fmt"
 	"net/http"
 	"strconv"
+	"strings"
 
 	"github.com/ademant/dansal/internal/logging"
 )
 
-// newErrorID returns a short random hex string for correlating errors across
-// log entries and user-visible messages.
+// newErrorID returns a short random ID for correlating errors across log
+// entries and user-visible messages: 8 lowercase base32 characters (40
+// bits) from crypto/rand.Text, which cannot fail (#1919).
 func newErrorID() string {
-	b := make([]byte, 4)
-	rand.Read(b)
-	return fmt.Sprintf("%08x", b)
+	return strings.ToLower(rand.Text()[:8])
 }
 
 // writeJSONError writes a JSON error response that includes a unique error_id
@@ -43,16 +43,23 @@ func writeJSONError(w http.ResponseWriter, r *http.Request, status int, msg stri
 // logHTTPError logs an error with a unique error_id and writes a plain-text
 // HTTP error response. The error_id is appended to the response body so users
 // can quote it when reporting issues.
-func logHTTPError(w http.ResponseWriter, r *http.Request, msg string, code int) {
+//
+// cause is the underlying error and goes only to the log, as cause= (#1916);
+// publicMsg is all the client sees. cause may be nil where there is none.
+func logHTTPError(w http.ResponseWriter, r *http.Request, cause error, publicMsg string, code int) {
 	id := newErrorID()
+	line := fmt.Sprintf("error_id=%s status=%d method=%s path=%s: %s", id, code, r.Method, r.URL.Path, publicMsg)
+	if cause != nil {
+		line += fmt.Sprintf(" cause=%v", cause)
+	}
 	// Downgrade to Debug when the client cancelled the request (#1715) — the
 	// context cancellation is the cause, not a real server error.
 	if r.Context().Err() != nil || code < 500 {
-		logging.Debugf("error_id=%s status=%d method=%s path=%s: %s", id, code, r.Method, r.URL.Path, msg)
+		logging.Debugf("%s", line)
 	} else {
-		logging.Errorf("error_id=%s status=%d method=%s path=%s: %s", id, code, r.Method, r.URL.Path, msg)
+		logging.Errorf("%s", line)
 	}
-	http.Error(w, msg+" (error_id: "+id+")", code)
+	http.Error(w, publicMsg+" (error_id: "+id+")", code)
 }
 
 // intPathValueOr404 parses the named path value as an integer, writing a 404

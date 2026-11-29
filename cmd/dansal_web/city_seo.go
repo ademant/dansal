@@ -11,6 +11,8 @@ import (
 	"strconv"
 	"strings"
 	"time"
+
+	"github.com/ademant/dansal/internal/logging"
 )
 
 // cityIntroMonths is the look-ahead of the intro's event count.
@@ -55,7 +57,14 @@ func eventSpan(e Event) (time.Time, time.Time, bool) {
 func notEndedEvents(events []Event, now time.Time) []Event {
 	var out []Event
 	for _, e := range events {
-		if _, end, ok := eventSpan(e); ok && !end.Before(now) {
+		_, end, ok := eventSpan(e)
+		if !ok {
+			// Dropped from the intro (fail-soft); Debug so a "missing intro"
+			// report can be traced (#1919).
+			logging.Debugf("city intro: event %d %q has an unparseable start_time %q, skipped", e.ID, e.Title, e.StartTime)
+			continue
+		}
+		if !end.Before(now) {
 			out = append(out, e)
 		}
 	}

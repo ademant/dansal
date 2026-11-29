@@ -104,7 +104,7 @@ func embedEventsHandler(cfg *Config, tmpls *Templates, client *DansalClient, i18
 		}
 		allOrgs, err := client.GetOrganizations(r.Context())
 		if err != nil {
-			logHTTPError(w, r, "could not load organizations", http.StatusBadGateway)
+			logHTTPError(w, r, err, "could not load organizations", http.StatusBadGateway)
 			return
 		}
 		orgFilter := resolveOrgSlugs(allOrgs, orgSlugs)
@@ -270,7 +270,7 @@ func embedNextHandler(cfg *Config, tmpls *Templates, client *DansalClient, i18n 
 		}
 		allOrgs, err := client.GetOrganizations(r.Context())
 		if err != nil {
-			logHTTPError(w, r, "could not load organizations", http.StatusBadGateway)
+			logHTTPError(w, r, err, "could not load organizations", http.StatusBadGateway)
 			return
 		}
 		orgFilter := resolveOrgSlugs(allOrgs, orgSlugs)
@@ -338,7 +338,7 @@ func embedLocationsHandler(cfg *Config, tmpls *Templates, client *DansalClient, 
 		}
 		allOrgs, err := client.GetOrganizations(r.Context())
 		if err != nil {
-			logHTTPError(w, r, "could not load organizations", http.StatusBadGateway)
+			logHTTPError(w, r, err, "could not load organizations", http.StatusBadGateway)
 			return
 		}
 		orgFilter := resolveOrgSlugs(allOrgs, q["org"])
@@ -445,7 +445,7 @@ func embedCalendarHandler(cfg *Config, tmpls *Templates, client *DansalClient, i
 
 		allOrgs, err := client.GetOrganizations(r.Context())
 		if err != nil {
-			logHTTPError(w, r, "could not load organizations", http.StatusBadGateway)
+			logHTTPError(w, r, err, "could not load organizations", http.StatusBadGateway)
 			return
 		}
 		orgFilter := resolveOrgSlugs(allOrgs, q["org"])

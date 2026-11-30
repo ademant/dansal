@@ -252,7 +252,7 @@ func parseBodyToRequests(body []byte, src FetchSource, rep *icalParseReport) ([]
 	case "jsonld":
 		return parseJSONLDBody(body, src, rep)
 	default:
-		cal, err := ics.ParseCalendar(bytes.NewReader(extractVCalendarBody(body)))
+		cal, err := ics.ParseCalendar(bytes.NewReader(icalBodyForParse(body)))
 		if err != nil {
 			return nil, fmt.Errorf("parse iCal: %w", err)
 		}

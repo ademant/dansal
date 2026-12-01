@@ -83,7 +83,7 @@ func TestCityMetaDescriptionVariants(t *testing.T) {
 	orgs := []cityOrgRef{{Name: "Alpha"}, {Name: "Beta"}, {Name: "Gamma"}}
 
 	// No upcoming events: the old count wording.
-	if got := cityMetaDescription(strs, "de", "de", city, nil, nil, nil, orgs); !strings.Contains(got, "3 Organisationen") {
+	if got := cityMetaDescription(strs, "de", "de", city, CityIntro{}, orgs); !strings.Contains(got, "3 Organisationen") {
 		t.Errorf("no events: %q", got)
 	}
 
@@ -95,7 +95,7 @@ func TestCityMetaDescriptionVariants(t *testing.T) {
 		cityTestEvent(4, "Ball", "Hall", at(1, 9).AddDate(1, 0, 0), at(1, 9).AddDate(1, 0, 0)),
 		cityTestEvent(5, "Ball", "Hall", at(1, 16).AddDate(1, 0, 0), at(1, 16).AddDate(1, 0, 0)),
 	}
-	got := cityMetaDescription(strs, "de", "de", city, next, nil, nil, orgs)
+	got := cityMetaDescription(strs, "de", "de", city, CityIntro{Upcoming: next}, orgs)
 	want := "Balfolk-Termine von Alpha, Beta und weitere in Köln: nächste Termine am 12.12.2026, 19.12.2026 und 09.01.2027"
 	if got != want {
 		t.Errorf("dates:\n got %q\nwant %q", got, want)
@@ -103,7 +103,7 @@ func TestCityMetaDescriptionVariants(t *testing.T) {
 
 	// Organisation names too long: dropped, the dates stay.
 	long := []cityOrgRef{{Name: strings.Repeat("Sehr langer Vereinsname ", 4)}, {Name: strings.Repeat("Noch ein langer Name ", 4)}}
-	got = cityMetaDescription(strs, "de", "de", city, next, nil, nil, long)
+	got = cityMetaDescription(strs, "de", "de", city, CityIntro{Upcoming: next}, long)
 	if want := "Balfolk in Köln: nächste Termine am 12.12.2026, 19.12.2026 und 09.01.2027"; got != want {
 		t.Errorf("long orgs:\n got %q\nwant %q", got, want)
 	}
@@ -112,14 +112,14 @@ func TestCityMetaDescriptionVariants(t *testing.T) {
 	today := []Event{cityTestEvent(6, "Tanzabend", "Bürgerhaus", now, now)}
 	cancelled := cityTestEvent(7, "Abgesagt", "Saal", now, now)
 	cancelled.IsCancelled = true
-	got = cityMetaDescription(strs, "de", "de", city, next, append(today, cancelled), nil, orgs)
+	got = cityMetaDescription(strs, "de", "de", city, CityIntro{Upcoming: next, Today: append(today, cancelled)}, orgs)
 	if want := "Heute Balfolk in Köln: Tanzabend, Bürgerhaus"; got != want {
 		t.Errorf("today:\n got %q\nwant %q", got, want)
 	}
 
 	// Only a cancelled event today: fall through to the weekend.
 	weekend := []Event{cityTestEvent(8, "Bal", "Saal", at(11, 28), at(11, 28)), cityTestEvent(9, "Session", "Kneipe", at(11, 29), at(11, 29))}
-	got = cityMetaDescription(strs, "de", "de", city, next, []Event{cancelled}, weekend, orgs)
+	got = cityMetaDescription(strs, "de", "de", city, CityIntro{Upcoming: next, Today: []Event{cancelled}, Weekend: weekend}, orgs)
 	if want := "Dieses Wochenende Balfolk in Köln: Bal, Saal und Session, Kneipe"; got != want {
 		t.Errorf("weekend:\n got %q\nwant %q", got, want)
 	}
@@ -172,6 +172,54 @@ func TestEventPageTitleTownInTitle(t *testing.T) {
 	e.Location.Town = "Dresden"
 	if got := eventPageTitle(e, "de"); !strings.Contains(got, "– Dresden") {
 		t.Errorf("town missing: %q", got)
+	}
+	// #1912: case-insensitive, and a town that is only a word prefix in the
+	// title is still named.
+	e = Event{Title: "folkfest hohnstein", StartTime: "2026-06-12T18:00:00Z", Location: &Location{Town: "Hohnstein"}}
+	if got := eventPageTitle(e, "de"); strings.Contains(got, "– Hohnstein") {
+		t.Errorf("lowercase town in title repeated: %q", got)
+	}
+	e = Event{Title: "Saalburgfest", StartTime: "2026-06-12T18:00:00Z", Location: &Location{Town: "Saal"}}
+	if got := eventPageTitle(e, "de"); !strings.Contains(got, "– Saal") {
+		t.Errorf("prefix collision suppressed the town: %q", got)
+	}
+}
+
+// #1912: eventLabel uses the same check as eventPageTitle.
+func TestEventLabelMentions(t *testing.T) {
+	cases := []struct{ title, venue, want string }{
+		{"Ball im Bürgerhaus", "Bürgerhaus", "Ball im Bürgerhaus"},
+		{"ball im bürgerhaus", "Bürgerhaus", "ball im bürgerhaus"},
+		{"Saalburgfest", "Saal", "Saalburgfest, Saal"},
+		{"Tanzabend", "Saal", "Tanzabend, Saal"},
+	}
+	for _, c := range cases {
+		e := Event{Title: c.title, Location: &Location{Location: c.venue}}
+		if got := eventLabel(e); got != c.want {
+			t.Errorf("eventLabel(%q, %q) = %q, want %q", c.title, c.venue, got, c.want)
+		}
+	}
+}
+
+func TestMentions(t *testing.T) {
+	cases := []struct {
+		hay, needle string
+		want        bool
+	}{
+		{"Folkfest Hohnstein", "Hohnstein", true},
+		{"folkfest hohnstein", "Hohnstein", true},
+		{"Saalburgfest", "Saal", false},
+		{"Kulturhaus Marburg", "Marburg", true},
+		{"Bal (Köln)", "köln", true},
+		{"Kölner Tanzabend", "Köln", false},
+		{"Saalburg im Saal", "Saal", true}, // second occurrence is a word
+		{"Bad Homburg Ball", "Bad Homburg", true},
+		{"Tanz", "", false},
+	}
+	for _, c := range cases {
+		if got := mentions(c.hay, c.needle); got != c.want {
+			t.Errorf("mentions(%q, %q) = %v, want %v", c.hay, c.needle, got, c.want)
+		}
 	}
 }
 

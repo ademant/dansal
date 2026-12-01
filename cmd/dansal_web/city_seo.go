@@ -11,6 +11,8 @@ import (
 	"strconv"
 	"strings"
 	"time"
+	"unicode"
+	"unicode/utf8"
 
 	"github.com/ademant/dansal/internal/logging"
 )
@@ -29,6 +31,7 @@ type cityOrgRef struct {
 
 // CityIntro is the generated top of a city page (#1891).
 type CityIntro struct {
+	Upcoming   []Event // events that have not ended yet, in chronological order
 	Today      []Event // events taking place today
 	Weekend    []Event // events on the coming (or current) weekend, without today's
 	SoonCount  int     // upcoming events in the next cityIntroMonths months
@@ -132,7 +135,7 @@ func cityOrgs(ids []int, orgs []Organization) []cityOrgRef {
 
 // buildCityIntro assembles the generated intro of a city page.
 func buildCityIntro(upcoming []Event, orgs []cityOrgRef, now time.Time) CityIntro {
-	in := CityIntro{Orgs: orgs}
+	in := CityIntro{Upcoming: upcoming, Orgs: orgs}
 	in.Today, in.Weekend = todayAndWeekend(upcoming, now)
 	limit := now.AddDate(0, cityIntroMonths, 0)
 	seenVenue := map[string]bool{}
@@ -186,9 +189,37 @@ func cityOrgPhrase(strs I18nStrings, orgs []cityOrgRef) string {
 	return strs.TF("city_orgs_and_more", orgs[0].Name+", "+orgs[1].Name)
 }
 
+// mentions reports whether hay contains needle as a whole word or phrase,
+// ignoring case (#1912): "Folkfest hohnstein" mentions "Hohnstein", but
+// "Saalburgfest" does not mention "Saal". A word is a run of letters and
+// digits in any script, so the check is not limited to ASCII. An empty
+// needle is never mentioned.
+func mentions(hay, needle string) bool {
+	if needle == "" {
+		return false
+	}
+	h, n := strings.ToLower(hay), strings.ToLower(needle)
+	isWord := func(r rune) bool { return unicode.IsLetter(r) || unicode.IsDigit(r) }
+	for i := 0; i < len(h); {
+		j := strings.Index(h[i:], n)
+		if j < 0 {
+			return false
+		}
+		start, end := i+j, i+j+len(n)
+		before, _ := utf8.DecodeLastRuneInString(h[:start])
+		after, _ := utf8.DecodeRuneInString(h[end:])
+		if (start == 0 || !isWord(before)) && (end == len(h) || !isWord(after)) {
+			return true
+		}
+		_, size := utf8.DecodeRuneInString(h[start:])
+		i = start + size
+	}
+	return false
+}
+
 // eventLabel is "Title, Venue" for a description.
 func eventLabel(e Event) string {
-	if e.Location != nil && e.Location.Location != "" && !strings.Contains(e.Title, e.Location.Location) {
+	if e.Location != nil && e.Location.Location != "" && !mentions(e.Title, e.Location.Location) {
 		return e.Title + ", " + e.Location.Location
 	}
 	return e.Title
@@ -197,8 +228,9 @@ func eventLabel(e Event) string {
 // cityMetaDescription builds the city page description (#1891). Order of
 // preference: today's events, this weekend's, the next dates (with the
 // organisations named in front when they fit), and finally the count of
-// organisations and venues for a city with no upcoming events.
-func cityMetaDescription(strs I18nStrings, lang, dateFormat string, city City, upcoming, today, weekend []Event, orgs []cityOrgRef) string {
+// organisations and venues for a city with no upcoming events. The events
+// come from intro (#1914).
+func cityMetaDescription(strs I18nStrings, lang, dateFormat string, city City, intro CityIntro, orgs []cityOrgRef) string {
 	fits := func(s string) bool { return len([]rune(s)) <= metaDescMaxLen }
 	active := func(events []Event) []Event {
 		var out []Event
@@ -217,13 +249,13 @@ func cityMetaDescription(strs I18nStrings, lang, dateFormat string, city City, u
 		return out
 	}
 
-	if t := active(today); len(t) > 0 {
+	if t := active(intro.Today); len(t) > 0 {
 		return metaDesc(strs.TF("city_desc_today", city.Town, joinList(strs, labels(t))), metaDescMaxLen)
 	}
-	if wk := active(weekend); len(wk) > 0 {
+	if wk := active(intro.Weekend); len(wk) > 0 {
 		return metaDesc(strs.TF("city_desc_weekend", city.Town, joinList(strs, labels(wk))), metaDescMaxLen)
 	}
-	next := active(upcoming)
+	next := active(intro.Upcoming)
 	if len(next) == 0 {
 		return metaDesc(strs.TF("city_meta_desc", city.Town, city.OrgCount, city.LocationCount), metaDescMaxLen)
 	}

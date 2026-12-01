@@ -329,7 +329,7 @@ func cityHubHandler(cfg *Config, tmpls *Templates, client *DansalClient, i18n *I
 		// organisations and locations (#1588).
 		lang := i18n.detectLang(r)
 		strs := i18n.Strings(lang)
-		td.MetaDescription = cityMetaDescription(strs, lang, siteCfg.DateFormat(), city, upcoming, intro.Today, intro.Weekend, orgs)
+		td.MetaDescription = cityMetaDescription(strs, lang, siteCfg.DateFormat(), city, intro, orgs)
 		if strings.HasPrefix(banner, "/") {
 			td.OGImage = "https://" + cfg.Domain + banner
 		} else {

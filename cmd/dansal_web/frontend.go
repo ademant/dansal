@@ -1531,7 +1531,7 @@ func locationPageHandler(cfg *Config, tmpls *Templates, client *DansalClient, i1
 			parts = append(parts, loc.Country)
 		}
 		venueName := title
-		if loc.Town != "" && !strings.Contains(title, loc.Town) {
+		if loc.Town != "" && !mentions(title, loc.Town) {
 			venueName = title + ", " + loc.Town
 		}
 		locDesc := entityDescription(seoStrs, "seo_venue_desc", venueName, events, seoLang, seoDateFormat, "")

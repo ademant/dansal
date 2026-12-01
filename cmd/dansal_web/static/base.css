@@ -222,6 +222,11 @@ footer{color:var(--fg-hint);font-size:.8rem;padding:.75rem 1rem;border-top:1px s
   /* #1671-#1675: panels of the tab pages. dansalMtabs (base.js) sets data-off
      on inactive panels; desktop never sees data-off, so nothing is hidden there. */
   .mtab-root .mtab-panel[data-off]{display:none!important}
+  /* #1928: a tab switch scrolls to the breadcrumb. Firefox Android limits the
+     visible scroll to scrollHeight - 100lvh (address bar hidden), so on a short
+     tab the screen stayed at the top while the page was scrolled, leaving the
+     nav bar unpainted. At least 100lvh below the breadcrumb keeps it reachable. */
+  .mtab-root,#evt-tabs,#home-tabs{min-height:100vh;min-height:100lvh}
   .mtab-root .mtab-empty[data-show]{display:block}
   .mtab-phone-only{display:block}
   .mtab-desk-only{display:none!important}

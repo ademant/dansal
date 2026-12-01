@@ -8,6 +8,7 @@ package webcommon
 import (
 	"context"
 	"database/sql"
+	"fmt"
 	"github.com/ademant/dansal/internal/logging"
 	"net"
 	"net/http"
@@ -203,19 +204,73 @@ func ParseLangYAML(raw string) map[string]string {
 // is empty (never set, or already migrated and cleared) — so dansal-web and
 // dansal-webmin can both call it without coordinating which one runs first
 // or tracking whether it already ran.
-func MigrateLegacyLangBlob(db *sql.DB, key string, langs []string) {
-	old := GetSiteSetting(db, key)
-	if old == "" {
-		return
+//
+// #1921: the language rows and the clearing of the blob are one
+// transaction, so a failed write leaves the blob, the only other copy of
+// the text, in place; the error is returned and the next start retries.
+// BEGIN IMMEDIATE takes the write lock up front, so both binaries starting
+// at once wait on each other (busy timeout) instead of failing on a stale
+// read snapshot. Malformed YAML is an error and leaves the blob as it is.
+// A nil db (webmin without a web DB) and a missing table are no-ops.
+func MigrateLegacyLangBlob(db *sql.DB, key string, langs []string) error {
+	if db == nil {
+		return nil
 	}
-	parsed := ParseLangYAML(old)
-	for _, lang := range langs {
-		if text, ok := parsed[lang]; ok && text != "" {
-			SetSiteSetting(db, key+"_"+lang, text)
+	ctx := context.Background()
+	// One connection: BEGIN/COMMIT are plain statements here, so every
+	// statement of the transaction must run on the same connection.
+	conn, err := db.Conn(ctx)
+	if err != nil {
+		return fmt.Errorf("migrate %s: %w", key, err)
+	}
+	defer conn.Close()
+	if _, err := conn.ExecContext(ctx, "BEGIN IMMEDIATE"); err != nil {
+		return fmt.Errorf("migrate %s: begin: %w", key, err)
+	}
+	committed := false
+	defer func() {
+		if !committed {
+			conn.ExecContext(ctx, "ROLLBACK")
 		}
+	}()
+
+	// Read inside the transaction: the other binary may have migrated it
+	// between our start and taking the lock.
+	var old string
+	err = conn.QueryRowContext(ctx, "SELECT value FROM site_settings WHERE key = ?", key).Scan(&old)
+	switch {
+	case err == sql.ErrNoRows, err != nil && strings.Contains(err.Error(), "no such table"):
+		return nil
+	case err != nil:
+		return fmt.Errorf("migrate %s: read: %w", key, err)
+	case old == "":
+		return nil
 	}
-	// Clear the old blob now that it's been split out, so this function is
-	// a true no-op on every future startup instead of re-parsing it forever.
-	SetSiteSetting(db, key, "")
-	logging.Infof("migrated legacy %s site setting into per-language keys", key)
+	parsed := map[string]string{}
+	if err := yaml.Unmarshal([]byte(old), &parsed); err != nil {
+		return fmt.Errorf("migrate %s: legacy value is not lang-YAML, left as it is: %w", key, err)
+	}
+	n := 0
+	for _, lang := range langs {
+		text, ok := parsed[lang]
+		if !ok || text == "" {
+			continue
+		}
+		if _, err := conn.ExecContext(ctx,
+			"INSERT INTO site_settings(key,value) VALUES(?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value",
+			key+"_"+lang, text); err != nil {
+			return fmt.Errorf("migrate %s: write %s_%s: %w", key, key, lang, err)
+		}
+		n++
+	}
+	// Clear only the value that was migrated.
+	if _, err := conn.ExecContext(ctx, "UPDATE site_settings SET value = '' WHERE key = ? AND value = ?", key, old); err != nil {
+		return fmt.Errorf("migrate %s: clear: %w", key, err)
+	}
+	if _, err := conn.ExecContext(ctx, "COMMIT"); err != nil {
+		return fmt.Errorf("migrate %s: commit: %w", key, err)
+	}
+	committed = true
+	logging.Infof("migrated legacy %s site setting into %d per-language keys", key, n)
+	return nil
 }

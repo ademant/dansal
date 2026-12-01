@@ -19,7 +19,10 @@ import (
 // #1429: saving Site config stores the normalized country list and starts a
 // background place sync; the re-import button forces one.
 func TestSiteConfigPlaceCountries(t *testing.T) {
-	db := openWebDB(filepath.Join(t.TempDir(), "web.db"))
+	db, err := openWebDB(filepath.Join(t.TempDir(), "web.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
 	defer db.Close()
 	db.Exec(`CREATE TABLE site_settings (key TEXT PRIMARY KEY, value TEXT)`)
 	setSiteSetting(db, "privacy_en", "# Existing privacy")
@@ -145,7 +148,10 @@ func TestSiteConfigRendersLegalPageEditors(t *testing.T) {
 }
 
 func TestSiteConfigLegalTextExportHandler(t *testing.T) {
-	db := openWebDB(filepath.Join(t.TempDir(), "web.db"))
+	db, err := openWebDB(filepath.Join(t.TempDir(), "web.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
 	defer db.Close()
 	if _, err := db.Exec(`CREATE TABLE site_settings (key TEXT PRIMARY KEY, value TEXT)`); err != nil {
 		t.Fatal(err)
@@ -180,7 +186,10 @@ func TestSiteConfigLegalTextExportHandler(t *testing.T) {
 }
 
 func TestSiteConfigLegalTextImportHandler(t *testing.T) {
-	db := openWebDB(filepath.Join(t.TempDir(), "web.db"))
+	db, err := openWebDB(filepath.Join(t.TempDir(), "web.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
 	defer db.Close()
 	if _, err := db.Exec(`CREATE TABLE site_settings (key TEXT PRIMARY KEY, value TEXT)`); err != nil {
 		t.Fatal(err)
@@ -256,7 +265,10 @@ func TestSiteConfigLegalTextImportHandler(t *testing.T) {
 // #1461: a save now carries all 12 languages of one field in a single POST
 // (text_<lang> per language) instead of one language per request.
 func TestSiteConfigLegalTextSaveHandler(t *testing.T) {
-	db := openWebDB(filepath.Join(t.TempDir(), "web.db"))
+	db, err := openWebDB(filepath.Join(t.TempDir(), "web.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
 	defer db.Close()
 	if _, err := db.Exec(`CREATE TABLE site_settings (key TEXT PRIMARY KEY, value TEXT)`); err != nil {
 		t.Fatal(err)

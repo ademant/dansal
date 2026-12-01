@@ -132,7 +132,9 @@ func main() {
 	// Harmless to also run from dansal-webmin's startup — see
 	// MigrateLegacyLangBlob's own doc comment for why order doesn't matter.
 	for _, key := range []string{"home_intro", "default_desc_ball", "default_desc_workshop", "default_desc_festival"} {
-		webcommon.MigrateLegacyLangBlob(db, key, legalPageLangs)
+		if err := webcommon.MigrateLegacyLangBlob(db, key, legalPageLangs); err != nil {
+			logging.Errorf("startup: %v", err) // #1921: legacy value kept, retried next start
+		}
 	}
 	siteCfg = newSiteSettingsCache(db)
 	locAliasCache = newLocationAliasCache(db)

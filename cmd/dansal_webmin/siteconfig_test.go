@@ -1,6 +1,11 @@
 package main
 
-import "testing"
+import (
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+)
 
 // TestBuildTimezoneOptions covers #1394's dropdown source: the curated list
 // must always include the instance's actual effective value, even when an
@@ -43,4 +48,38 @@ func contains(ss []string, s string) bool {
 		}
 	}
 	return false
+}
+
+// TestOpenWebDB covers #1922: an empty path disables the web DB, a usable
+// path opens it, and a configured but unusable path is an error naming it.
+func TestOpenWebDB(t *testing.T) {
+	if db, err := openWebDB(""); db != nil || err != nil {
+		t.Errorf("empty path: db=%v err=%v, want nil, nil", db, err)
+	}
+
+	dir := t.TempDir()
+	db, err := openWebDB(filepath.Join(dir, "web.db"))
+	if err != nil || db == nil {
+		t.Fatalf("usable path: db=%v err=%v", db, err)
+	}
+	if st := db.Stats(); st.MaxOpenConnections != 4 {
+		t.Errorf("max open conns = %d, want 4", st.MaxOpenConnections)
+	}
+	db.Close()
+
+	missingDir := filepath.Join(dir, "nope", "web.db")
+	notSQLite := filepath.Join(dir, "garbage.db")
+	if err := os.WriteFile(notSQLite, []byte(strings.Repeat("not a database ", 100)), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	for _, p := range []string{missingDir, notSQLite} {
+		db, err := openWebDB(p)
+		if err == nil || db != nil {
+			t.Errorf("%s: db=%v err=%v, want an error", p, db, err)
+			continue
+		}
+		if !strings.Contains(err.Error(), p) {
+			t.Errorf("%s: error %q does not name the path", p, err)
+		}
+	}
 }

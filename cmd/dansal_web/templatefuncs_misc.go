@@ -89,6 +89,10 @@ var tmplFuncsMisc = template.FuncMap{
 	"join": func(ss []string) string {
 		return strings.Join(ss, ", ")
 	},
+	// joinList / cityOrgLinks (#1915): prose lists with the language's
+	// "and", matching the descriptions.
+	"joinList":           joinList,
+	"cityOrgLinks":       cityOrgLinks,
 	"emailLocal":         emailLocal,
 	"displayNameOrEmail": displayNameOrEmail,
 	"jsStr": func(s string) template.JS {

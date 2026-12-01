@@ -24,7 +24,7 @@ func TestSmokeRenderEventPage(t *testing.T) {
 
 	req := httptest.NewRequest(http.MethodGet, "/events/1", nil)
 
-	render := func(name string, ev Event) {
+	render := func(name string, ev Event) (out string) {
 		t.Run(name, func(t *testing.T) {
 			td := tmplData(req, cfg, i18n, ev.Title, EventData{Event: ev})
 			rec := httptest.NewRecorder()
@@ -39,7 +39,9 @@ func TestSmokeRenderEventPage(t *testing.T) {
 			if !strings.Contains(string(body), "</html>") {
 				t.Fatalf("truncated render (no closing </html>), body tail: %s", body[max(0, len(body)-300):])
 			}
+			out = string(body)
 		})
+		return out
 	}
 
 	render("no-location", Event{ID: 1, Title: "No venue", StartTime: "2026-07-01T20:00:00"})
@@ -55,6 +57,33 @@ func TestSmokeRenderEventPage(t *testing.T) {
 		ID: 3, Title: "In a room", StartTime: "2026-07-01T20:00:00",
 		Location: &Location{ID: 11, Location: "Studio 2", ParentID: &roomParent, Address: "Main St 1", Town: "Testville"},
 	})
+
+	// #1920: the town links to its city page only with both coordinates,
+	// since the API lists only such towns as cities.
+	lat, lng := 50.1, 8.7
+	for _, c := range []struct {
+		name     string
+		lat, lng *float64
+		links    int
+	}{
+		{"latitude-only", &lat, nil, 0},
+		{"longitude-only", nil, &lng, 0},
+		{"complete-coordinates", &lat, &lng, 2},
+	} {
+		body := render(c.name, Event{
+			ID: 4, Title: "Geo test", StartTime: "2026-07-01T20:00:00",
+			Location: &Location{ID: 12, Location: "Hall", Zipcode: "12345", Town: "Testville", Latitude: c.lat, Longitude: c.lng},
+		})
+		if got := strings.Count(body, `href="/city/testville"`); got != c.links {
+			t.Errorf("%s: %d city links, want %d", c.name, got, c.links)
+		}
+		if c.links > 0 && !strings.Contains(body, `class="evt-city-link"`) {
+			t.Errorf("%s: address city link missing", c.name)
+		}
+		if !strings.Contains(body, "Testville") {
+			t.Errorf("%s: town text missing", c.name)
+		}
+	}
 }
 
 // TestSmokeRenderEventPageTimetableHistory exercises the "Recent schedule

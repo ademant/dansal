@@ -260,3 +260,90 @@ func TestCityHubOrgFetchFailureIsLoggedPageStillRenders(t *testing.T) {
 		t.Errorf("organisation fetch failure not logged; got %v", rec.Records())
 	}
 }
+
+// TestCityPageIntroListsUseAnd covers #1915: the organisation and venue
+// lists in the intro are joined with the language's "and", like the
+// descriptions, and organisation names stay escaped inside their links.
+func TestCityPageIntroListsUseAnd(t *testing.T) {
+	db, err := sql.Open("sqlite3", ":memory:")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	db.Exec(`CREATE TABLE site_settings (key TEXT PRIMARY KEY, value TEXT)`)
+	siteCfg = newSiteSettingsCache(db)
+
+	req := httptest.NewRequest(http.MethodGet, "/city/koeln", nil)
+	req.Header.Set("Accept-Language", "de")
+	data := CityData{
+		City: City{Town: "Köln", Slug: "koeln"},
+		Intro: CityIntro{
+			Orgs: []cityOrgRef{
+				{Name: "Alpha", Slug: "alpha"},
+				{Name: "Beta & Co", Slug: "beta"},
+				{Name: "<Gamma>", Slug: "gamma"},
+			},
+			Venues:     []string{"Saal", "Kneipe", "Hof"},
+			HasContent: true,
+		},
+	}
+	rec := httptest.NewRecorder()
+	renderTemplate(rec, loadTemplates().city, tmplData(req, &Config{Domain: "example.test"}, loadI18n(""), "Balfolk in Köln", data))
+	body := rec.Body.String()
+	for _, want := range []string{
+		`<a href="/org/alpha">Alpha</a>, <a href="/org/beta">Beta &amp; Co</a> und <a href="/org/gamma">&lt;Gamma&gt;</a>`,
+		"Saal, Kneipe und Hof",
+	} {
+		if !strings.Contains(body, want) {
+			t.Errorf("city intro missing %q", want)
+		}
+	}
+}
+
+// TestCityHubOrgCountWithoutOrgIDs covers #1915: a city whose API entry
+// counts organisations but lists no org_ids renders without organisation
+// links in the intro.
+func TestCityHubOrgCountWithoutOrgIDs(t *testing.T) {
+	db, err := sql.Open("sqlite3", ":memory:")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	db.Exec(`CREATE TABLE site_settings (key TEXT PRIMARY KEY, value TEXT)`)
+	siteCfg = newSiteSettingsCache(db)
+
+	start := time.Now().Add(72 * time.Hour).UTC().Format(time.RFC3339)
+	api := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		switch r.URL.Path {
+		case "/api/v1/locations/cities":
+			io.WriteString(w, `[{"town":"Testville","slug":"testville","event_count":1,"org_count":2}]`)
+		case "/api/v1/events":
+			io.WriteString(w, `[{"id":1,"title":"Bal de Testville","start_time":"`+start+`","is_published":true}]`)
+		case "/api/v1/organizations":
+			io.WriteString(w, `[{"id":5,"name":"Folkclub"}]`)
+		default:
+			io.WriteString(w, `[]`)
+		}
+	}))
+	defer api.Close()
+
+	h := cityHubHandler(&Config{Domain: "example.test"}, loadTemplates(),
+		&DansalClient{BaseURL: api.URL, HTTP: api.Client()}, loadI18n(""))
+	req := httptest.NewRequest(http.MethodGet, "/city/testville", nil)
+	req.SetPathValue("slug", "testville")
+	req.Header.Set("Accept-Language", "en")
+	rr := httptest.NewRecorder()
+	h(rr, req)
+
+	if rr.Code != http.StatusOK {
+		t.Fatalf("status = %d, want 200; body: %.300s", rr.Code, rr.Body.String())
+	}
+	body := rr.Body.String()
+	if !strings.Contains(body, "Bal de Testville") {
+		t.Error("city page should list its events")
+	}
+	if strings.Contains(body, `href="/org/`) {
+		t.Error("no organisation links expected without org_ids")
+	}
+}

@@ -3,6 +3,7 @@ package main
 import (
 	"encoding/json"
 	"net/http/httptest"
+	"slices"
 	"testing"
 )
 
@@ -60,5 +61,23 @@ func TestGetCitiesOrganisationCounts(t *testing.T) {
 	}
 	if len(bonn.OrgIDs) != 1 || bonn.OrgIDs[0] != 1 {
 		t.Errorf("Bonn org_ids = %v, want [1]", bonn.OrgIDs)
+	}
+}
+
+// TestParseCSVIDs covers #1915: malformed and empty entries are skipped and
+// the result is sorted.
+func TestParseCSVIDs(t *testing.T) {
+	for _, c := range []struct {
+		in   string
+		want []int
+	}{
+		{"3,1,7", []int{1, 3, 7}},
+		{"1,,x,3", []int{1, 3}},
+		{" 2 , 1", []int{1, 2}},
+		{"", nil},
+	} {
+		if got := parseCSVIDs(c.in); !slices.Equal(got, c.want) {
+			t.Errorf("parseCSVIDs(%q) = %v, want %v", c.in, got, c.want)
+		}
 	}
 }

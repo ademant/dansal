@@ -60,8 +60,8 @@
 {{if .HasContent}}
 <div class="city-intro">
   {{if .SoonCount}}<p>{{$.Strings.TF "city_intro_events" .SoonCount}}</p>{{end}}
-  {{if .Orgs}}<p><strong>{{$.Strings.T "city_intro_orgs"}}</strong> {{range $i, $o := .Orgs}}{{if $i}}, {{end}}<a href="/org/{{$o.Slug}}">{{$o.Name}}</a>{{end}}</p>{{end}}
-  {{if .Venues}}<p><strong>{{$.Strings.T "city_intro_venues"}}</strong> {{range $i, $v := .Venues}}{{if $i}}, {{end}}{{$v}}{{end}}</p>{{end}}
+  {{if .Orgs}}<p><strong>{{$.Strings.T "city_intro_orgs"}}</strong> {{cityOrgLinks $.Strings .Orgs}}</p>{{end}}
+  {{if .Venues}}<p><strong>{{$.Strings.T "city_intro_venues"}}</strong> {{joinList $.Strings .Venues}}</p>{{end}}
   {{with .AgendaURL}}<p><a href="{{.}}">{{$.Strings.TF "city_intro_agenda" $.Data.City.Town}}</a></p>{{end}}
 </div>
 {{end}}

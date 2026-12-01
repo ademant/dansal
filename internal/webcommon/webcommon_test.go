@@ -4,6 +4,9 @@ import (
 	"database/sql"
 	"net/http"
 	"net/http/httptest"
+	"path/filepath"
+	"strings"
+	"sync"
 	"testing"
 
 	_ "github.com/mattn/go-sqlite3"
@@ -77,6 +80,8 @@ func openTestDB(t *testing.T) *sql.DB {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { db.Close() })
+	// One connection: each ":memory:" connection is its own database.
+	db.SetMaxOpenConns(1)
 	if _, err := db.Exec(`CREATE TABLE site_settings (key TEXT PRIMARY KEY, value TEXT)`); err != nil {
 		t.Fatal(err)
 	}
@@ -105,7 +110,9 @@ func TestMigrateLegacyLangBlob(t *testing.T) {
 	langs := []string{"de", "en", "fr"}
 
 	t.Run("no legacy blob is a no-op", func(t *testing.T) {
-		MigrateLegacyLangBlob(db, "home_intro", langs)
+		if err := MigrateLegacyLangBlob(db, "home_intro", langs); err != nil {
+			t.Fatal(err)
+		}
 		for _, lang := range langs {
 			if v := GetSiteSetting(db, "home_intro_"+lang); v != "" {
 				t.Errorf("home_intro_%s = %q, want empty (nothing to migrate)", lang, v)
@@ -117,7 +124,9 @@ func TestMigrateLegacyLangBlob(t *testing.T) {
 		SetSiteSetting(db, "default_desc_ball", `en: "English text."
 de: "Deutscher Text."
 `)
-		MigrateLegacyLangBlob(db, "default_desc_ball", langs)
+		if err := MigrateLegacyLangBlob(db, "default_desc_ball", langs); err != nil {
+			t.Fatal(err)
+		}
 
 		if got := GetSiteSetting(db, "default_desc_ball_en"); got != "English text." {
 			t.Errorf("default_desc_ball_en = %q, want migrated English text", got)
@@ -135,9 +144,109 @@ de: "Deutscher Text."
 
 	t.Run("idempotent: a second call is a no-op since the blob is already cleared", func(t *testing.T) {
 		SetSiteSetting(db, "default_desc_ball_en", "Edited after migration.")
-		MigrateLegacyLangBlob(db, "default_desc_ball", langs)
+		if err := MigrateLegacyLangBlob(db, "default_desc_ball", langs); err != nil {
+			t.Fatal(err)
+		}
 		if got := GetSiteSetting(db, "default_desc_ball_en"); got != "Edited after migration." {
 			t.Errorf("default_desc_ball_en = %q, a second migrate call must not overwrite a post-migration edit", got)
 		}
 	})
+}
+
+// TestMigrateLegacyLangBlobFailSafe covers #1921: a failed language write,
+// malformed YAML, a nil DB and a missing table leave the legacy value in
+// place.
+func TestMigrateLegacyLangBlobFailSafe(t *testing.T) {
+	langs := []string{"en", "de"}
+	blob := "en: \"English.\"\nde: \"Deutsch.\"\n"
+
+	t.Run("a failed language write rolls back and keeps the blob", func(t *testing.T) {
+		db := openTestDB(t)
+		SetSiteSetting(db, "home_intro", blob)
+		if _, err := db.Exec(`CREATE TRIGGER fail_de BEFORE INSERT ON site_settings
+			WHEN NEW.key = 'home_intro_de' BEGIN SELECT RAISE(ABORT, 'boom'); END`); err != nil {
+			t.Fatal(err)
+		}
+		err := MigrateLegacyLangBlob(db, "home_intro", langs)
+		if err == nil || !strings.Contains(err.Error(), "home_intro_de") {
+			t.Fatalf("err = %v, want a write error naming home_intro_de", err)
+		}
+		if got := GetSiteSetting(db, "home_intro"); got != blob {
+			t.Errorf("blob = %q, want it kept", got)
+		}
+		if got := GetSiteSetting(db, "home_intro_en"); got != "" {
+			t.Errorf("home_intro_en = %q, want rolled back", got)
+		}
+	})
+
+	t.Run("malformed YAML is an error and the blob stays", func(t *testing.T) {
+		db := openTestDB(t)
+		SetSiteSetting(db, "home_intro", "not: [valid: yaml")
+		if err := MigrateLegacyLangBlob(db, "home_intro", langs); err == nil {
+			t.Fatal("want an error for malformed YAML")
+		}
+		if got := GetSiteSetting(db, "home_intro"); got != "not: [valid: yaml" {
+			t.Errorf("blob = %q, want it unchanged", got)
+		}
+	})
+
+	t.Run("nil DB is a no-op", func(t *testing.T) {
+		if err := MigrateLegacyLangBlob(nil, "home_intro", langs); err != nil {
+			t.Errorf("err = %v, want nil", err)
+		}
+	})
+
+	t.Run("missing table is a no-op", func(t *testing.T) {
+		db, err := sql.Open("sqlite3", ":memory:")
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer db.Close()
+		db.SetMaxOpenConns(1)
+		if err := MigrateLegacyLangBlob(db, "home_intro", langs); err != nil {
+			t.Errorf("err = %v, want nil", err)
+		}
+	})
+}
+
+// TestMigrateLegacyLangBlobConcurrent covers #1921: dansal-web and
+// dansal-webmin migrating the same DB at once both succeed and leave one
+// consistent result.
+func TestMigrateLegacyLangBlobConcurrent(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "web.db")
+	open := func() *sql.DB {
+		db, err := sql.Open("sqlite3", path+"?_busy_timeout=5000&_journal_mode=WAL")
+		if err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(func() { db.Close() })
+		return db
+	}
+	a, b := open(), open()
+	if _, err := a.Exec(`CREATE TABLE site_settings (key TEXT PRIMARY KEY, value TEXT)`); err != nil {
+		t.Fatal(err)
+	}
+	SetSiteSetting(a, "home_intro", "en: \"English.\"\nde: \"Deutsch.\"\n")
+
+	var wg sync.WaitGroup
+	errs := make([]error, 2)
+	for i, db := range []*sql.DB{a, b} {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			errs[i] = MigrateLegacyLangBlob(db, "home_intro", []string{"en", "de"})
+		}()
+	}
+	wg.Wait()
+	for i, err := range errs {
+		if err != nil {
+			t.Errorf("migration %d: %v", i, err)
+		}
+	}
+	if got := GetSiteSetting(a, "home_intro"); got != "" {
+		t.Errorf("blob = %q, want cleared", got)
+	}
+	if GetSiteSetting(a, "home_intro_en") != "English." || GetSiteSetting(a, "home_intro_de") != "Deutsch." {
+		t.Errorf("language rows missing: en=%q de=%q", GetSiteSetting(a, "home_intro_en"), GetSiteSetting(a, "home_intro_de"))
+	}
 }

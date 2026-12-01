@@ -141,19 +141,37 @@ type dance struct {
 	Name string `json:"name"`
 }
 
-func openWebDB(path string) *sql.DB {
+// openWebDB opens dansal-web's database (web_db_path). An empty path means
+// the web DB is not configured: (nil, nil), and the pages that need it say
+// so. A configured path is checked here (#1922): sql.Open is lazy, so a
+// wrong path, missing permissions or a file that is not SQLite would
+// otherwise only surface on the first settings query. The DB is opened once
+// at startup; a SIGHUP reload does not re-open it, so a changed web_db_path
+// needs a restart.
+func openWebDB(path string) (*sql.DB, error) {
 	if path == "" {
-		return nil
+		return nil, nil
 	}
 	db, err := sql.Open("sqlite3", path+"?_busy_timeout=5000&_journal_mode=WAL&_foreign_keys=ON")
 	if err != nil {
-		logging.Errorf("open web db %s: %v", path, err)
-		return nil
+		return nil, fmt.Errorf("open web db %s: %w", path, err)
 	}
 	db.SetMaxOpenConns(4)
 	db.SetMaxIdleConns(2)
 	db.SetConnMaxLifetime(time.Hour)
-	return db
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	// Ping opens the file; reading the schema proves it is a SQLite database.
+	var n int
+	err = db.PingContext(ctx)
+	if err == nil {
+		err = db.QueryRowContext(ctx, "SELECT COUNT(*) FROM sqlite_master").Scan(&n)
+	}
+	if err != nil {
+		db.Close()
+		return nil, fmt.Errorf("web db %s is not usable: %w", path, err)
+	}
+	return db, nil
 }
 
 func getSiteSetting(db *sql.DB, key string) string {

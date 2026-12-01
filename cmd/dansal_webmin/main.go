@@ -55,12 +55,25 @@ func main() {
 	}
 
 	tmpls := loadTemplates()
-	webDB := openWebDB(cfg.WebDBPath)
+	// #1922: a configured but unusable web DB stops the start; an empty
+	// web_db_path keeps the site-config pages disabled, as documented.
+	webDB, err := openWebDB(cfg.WebDBPath)
+	if err != nil {
+		log.Fatalf("startup: %v", err)
+	}
+	if webDB == nil {
+		logging.Infof("web db disabled (web_db_path empty)")
+	} else {
+		logging.Infof("web db OK: %s", cfg.WebDBPath)
+	}
 	// #1461: one-time, idempotent backfill from the pre-#1461 single-blob
 	// home_intro/default_desc_* site settings into per-language rows. Safe
 	// to also run from dansal-web's startup (see MigrateLegacyLangBlob).
+	// A failure keeps the legacy value and is retried on the next start (#1921).
 	for _, key := range []string{"home_intro", "default_desc_ball", "default_desc_workshop", "default_desc_festival"} {
-		webcommon.MigrateLegacyLangBlob(webDB, key, legalPageLangs)
+		if err := webcommon.MigrateLegacyLangBlob(webDB, key, legalPageLangs); err != nil {
+			logging.Errorf("startup: %v", err)
+		}
 	}
 
 	buildHandler := func(cfg *Config) http.Handler {

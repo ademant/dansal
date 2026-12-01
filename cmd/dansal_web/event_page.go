@@ -293,7 +293,7 @@ func eventCanManage(su *SessionUser, event Event, members []OrgMember) bool {
 func eventPageTitle(event Event, lang string) string {
 	var suffix []string
 	if event.Location != nil && event.Location.Town != "" &&
-		!strings.Contains(strings.ToLower(event.Title), strings.ToLower(event.Location.Town)) {
+		!mentions(event.Title, event.Location.Town) {
 		suffix = append(suffix, event.Location.Town)
 	}
 	if d := formatDateStr(lang, siteCfg.DateFormat(), event.StartTime); d != event.StartTime {

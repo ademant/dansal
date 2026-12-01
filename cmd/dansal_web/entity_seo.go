@@ -6,7 +6,6 @@ package main
 
 import (
 	"net/http"
-	"strings"
 	"time"
 )
 
@@ -93,7 +92,7 @@ func orgSEOTitle(strs I18nStrings, name string, events []Event) string {
 // venueSEOTitle is "<Name> <Town> – Balfolk" unless the name already names
 // the town.
 func venueSEOTitle(strs I18nStrings, name, town string) string {
-	if town == "" || strings.Contains(name, town) {
+	if town == "" || mentions(name, town) {
 		return name
 	}
 	return strs.TF("seo_venue_title", name, town)

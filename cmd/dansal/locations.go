@@ -1736,11 +1736,13 @@ type CityInfo struct {
 	NextEventTitle string   `json:"next_event_title,omitempty"`
 	NextEventStart string   `json:"next_event_start,omitempty"` // RFC3339
 	// OrgCount is the number of organisations with a geo-tagged location in
-	// the town (#1588). SingleOrgID is set only when there is exactly one.
+	// the town (#1588). SingleOrgID is set only when there is exactly one; it
+	// is legacy, derivable from OrgIDs (#1915), and kept for API clients.
 	OrgCount    int  `json:"org_count"`
 	SingleOrgID *int `json:"single_org_id,omitempty"`
 	// OrgIDs lists those organisations (#1891), ascending, so the city page
-	// can name them in its description and intro text.
+	// can name them in its description and intro text. Omitted when the town
+	// has none.
 	OrgIDs []int `json:"org_ids,omitempty"`
 }
 
@@ -1901,7 +1903,10 @@ func fillCityNextEvents(q querier, cityByTown map[string]*CityInfo, now int64) e
 }
 
 // parseCSVIDs turns a GROUP_CONCAT of integer IDs ("3,1,7") into a sorted
-// slice. Malformed entries are skipped.
+// slice. Malformed entries are skipped. Its one caller scans the GROUP_CONCAT
+// into a plain string, which is safe only because the inner JOIN on
+// location_organizations guarantees at least one row per group, so the value
+// is never NULL; a LEFT JOIN there would need sql.NullString (#1915).
 func parseCSVIDs(s string) []int {
 	var ids []int
 	for _, part := range strings.Split(s, ",") {

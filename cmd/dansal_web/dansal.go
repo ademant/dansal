@@ -574,7 +574,8 @@ type City struct {
 	NextEventTitle string   `json:"next_event_title,omitempty"`
 	NextEventStart string   `json:"next_event_start,omitempty"`
 	// OrgCount and SingleOrgID mirror the API (#1588): SingleOrgID is set only
-	// when exactly one organisation has a location in the town.
+	// when exactly one organisation has a location in the town. It is legacy:
+	// OrgIDs (#1891) carries the same information (#1915).
 	OrgCount    int   `json:"org_count"`
 	SingleOrgID *int  `json:"single_org_id,omitempty"`
 	OrgIDs      []int `json:"org_ids,omitempty"` // #1891

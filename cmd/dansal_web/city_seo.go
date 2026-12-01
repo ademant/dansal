@@ -6,8 +6,9 @@ package main
 // it is derived from the events and organisations the handler already has.
 
 import (
+	"html/template"
 	"net/url"
-	"sort"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -117,18 +118,14 @@ func todayAndWeekend(upcoming []Event, now time.Time) (today, weekend []Event) {
 
 // cityOrgs resolves the city's organisation IDs to names, sorted by name.
 func cityOrgs(ids []int, orgs []Organization) []cityOrgRef {
-	want := make(map[int]bool, len(ids))
-	for _, id := range ids {
-		want[id] = true
-	}
 	var out []cityOrgRef
 	for _, o := range orgs {
-		if want[o.ID] && o.Name != "" {
+		if o.Name != "" && slices.Contains(ids, o.ID) {
 			out = append(out, cityOrgRef{Name: o.Name, Slug: effectiveSlug(o)})
 		}
 	}
-	sort.Slice(out, func(i, j int) bool {
-		return strings.ToLower(out[i].Name) < strings.ToLower(out[j].Name)
+	slices.SortFunc(out, func(a, b cityOrgRef) int {
+		return strings.Compare(strings.ToLower(a.Name), strings.ToLower(b.Name))
 	})
 	return out
 }
@@ -173,6 +170,38 @@ func joinList(strs I18nStrings, items []string) string {
 		return items[0]
 	}
 	return strs.TF("city_list_and", strings.Join(items[:len(items)-1], ", "), items[len(items)-1])
+}
+
+// joinListHTML is joinList for items that are already HTML (#1915): the
+// language's "and" text is escaped, the items are inserted as they are.
+func joinListHTML(strs I18nStrings, items []template.HTML) template.HTML {
+	switch len(items) {
+	case 0:
+		return ""
+	case 1:
+		return items[0]
+	}
+	// Placeholders that survive HTML escaping and never occur in i18n text.
+	const head, last = "\x01head\x01", "\x01last\x01"
+	s := template.HTMLEscapeString(strs.TF("city_list_and", head, last))
+	rest := make([]string, len(items)-1)
+	for i, it := range items[:len(items)-1] {
+		rest[i] = string(it)
+	}
+	s = strings.Replace(s, head, strings.Join(rest, ", "), 1)
+	s = strings.Replace(s, last, string(items[len(items)-1]), 1)
+	return template.HTML(s)
+}
+
+// cityOrgLinks lists the organisations as links to their pages, joined like
+// the descriptions ("A, B and C"), for the city page intro (#1915).
+func cityOrgLinks(strs I18nStrings, orgs []cityOrgRef) template.HTML {
+	links := make([]template.HTML, len(orgs))
+	for i, o := range orgs {
+		links[i] = template.HTML(`<a href="/org/` + template.HTMLEscapeString(url.PathEscape(o.Slug)) + `">` +
+			template.HTMLEscapeString(o.Name) + `</a>`)
+	}
+	return joinListHTML(strs, links)
 }
 
 // cityOrgPhrase names one or two organisations, with "and others" when the
@@ -231,7 +260,7 @@ func eventLabel(e Event) string {
 // organisations and venues for a city with no upcoming events. The events
 // come from intro (#1914).
 func cityMetaDescription(strs I18nStrings, lang, dateFormat string, city City, intro CityIntro, orgs []cityOrgRef) string {
-	fits := func(s string) bool { return len([]rune(s)) <= metaDescMaxLen }
+	fits := func(s string) bool { return utf8.RuneCountInString(s) <= metaDescMaxLen }
 	active := func(events []Event) []Event {
 		var out []Event
 		for _, e := range events {

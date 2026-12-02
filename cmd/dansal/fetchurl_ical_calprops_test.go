@@ -28,8 +28,8 @@ const calPropsFixture = "BEGIN:VCALENDAR\r\n" +
 	"BEGIN:VEVENT\r\n" +
 	"UID:spree-1926-1\r\n" +
 	"DTSTAMP:20261001T000000Z\r\n" +
-	"DTSTART;TZID=Europe/Berlin:20261201T190000\r\n" +
-	"DTEND;TZID=Europe/Berlin:20261201T230000\r\n" +
+	"DTSTART;TZID=Europe/Berlin:20991201T190000\r\n" +
+	"DTEND;TZID=Europe/Berlin:20991201T230000\r\n" +
 	"SUMMARY:Spree Ball\r\n" +
 	"X-MS-OLK-CONFTYPE:0\r\n" +
 	"END:VEVENT\r\n" +

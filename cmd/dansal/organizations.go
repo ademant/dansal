@@ -45,6 +45,12 @@ type Organization struct {
 	PastEventCount   int      `json:"past_event_count,omitempty"`
 	Latitude         *float64 `json:"latitude,omitempty"`
 	Longitude        *float64 `json:"longitude,omitempty"`
+
+	// HomeTown/HomeRegion/HomeCountryCode (#1936): the one town this org
+	// demonstrably acts in (resolveOrgHome); empty when it is spread out.
+	HomeTown        string `json:"home_town,omitempty"`
+	HomeRegion      string `json:"home_region,omitempty"`
+	HomeCountryCode string `json:"home_country_code,omitempty"`
 }
 
 type OrganizationMember struct {
@@ -326,8 +332,10 @@ func getOrganizations(w http.ResponseWriter, r *http.Request) {
 			}
 			rows2.Close()
 		}
+		homes := loadOrgHomes(db)
 		for i := range orgs {
 			orgs[i].FetchSourceIDs = byOrg[orgs[i].ID]
+			orgs[i].setOrgHome(homes[orgs[i].ID])
 		}
 	}
 
@@ -483,6 +491,7 @@ func getOrganization(w http.ResponseWriter, r *http.Request) {
 			}
 		}
 	}
+	o.setOrgHome(loadOrgHomes(db)[o.ID])
 	w.Header().Set("ETag", weakEtag(o.UpdatedAt))
 
 	accept := r.Header.Get("Accept")

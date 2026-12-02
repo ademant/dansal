@@ -685,6 +685,12 @@ type Organization struct {
 	// Media is the external link list (#1361), read from the single-
 	// organization GET; see orgWrite for how writes send it.
 	Media []MediaLink `json:"media,omitempty"`
+	// HomeTown/HomeRegion/HomeCountryCode (#1936): read-only, resolved by
+	// the API; the event page's JSON-LD fallback uses them via
+	// orgFallbackPlace, never directly.
+	HomeTown        string `json:"home_town,omitempty"`
+	HomeRegion      string `json:"home_region,omitempty"`
+	HomeCountryCode string `json:"home_country_code,omitempty"`
 }
 
 // ChatLink is one entry in an organization's chat_links: a community

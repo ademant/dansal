@@ -356,6 +356,12 @@ type EventData struct {
 	VenueUpcomingCount int
 	ShowOrgUpcoming    bool
 	ShowVenueUpcoming  bool
+	// NoIndex (#1934): the event started more than staleEventMonths ago, so
+	// the page carries noindex,follow (meta tag + X-Robots-Tag header).
+	NoIndex bool
+	// OrgFallback (#1936): city-level Place for the JSON-LD of an event
+	// without a location; nil when not safe (see orgFallbackPlace).
+	OrgFallback *OrgFallbackPlace
 }
 
 type OrgData struct {
@@ -1231,6 +1237,7 @@ func eventHandler(cfg *Config, tmpls *Templates, client *DansalClient, i18n *I18
 			defaultDesc = defaultEventDescription(i18n.Strings(lang), lang, event, epd.danceDescByName)
 		}
 
+		noIndex := eventIsStale(event, time.Now())
 		td := tmplData(r, cfg, i18n, pageTitle, EventData{
 			Event:                  event,
 			Org:                    epd.org,
@@ -1263,7 +1270,18 @@ func eventHandler(cfg *Config, tmpls *Templates, client *DansalClient, i18n *I18
 			VenueUpcomingCount:     epd.venueUpcomingCount,
 			ShowOrgUpcoming:        epd.showOrgUpcoming,
 			ShowVenueUpcoming:      epd.showVenueUpcoming,
+			NoIndex:                noIndex,
+			OrgFallback: orgFallbackPlace(event, epd.org, func() ([]Location, error) {
+				locs, err := client.GetLocations(r.Context())
+				if err != nil {
+					logging.Errorf("event %d: locations for the JSON-LD title guard: %v", event.ID, err)
+				}
+				return locs, err
+			}),
 		})
+		if noIndex {
+			w.Header().Set("X-Robots-Tag", "noindex, follow")
+		}
 		// OGImage: use JPEG variant so WhatsApp/Facebook/some messengers can
 		// render it (#1721). Without an own image the generated banner is used
 		// (#1897): series or org banner, else a plain per-event canvas.

@@ -14,14 +14,27 @@ import (
 
 // The sitemap is an index (#1900) pointing to two child sitemaps:
 // /sitemap-current.xml holds all non-event pages plus events that are upcoming
-// or started within the last sitemapRecentMonths; /sitemap-archive.xml holds
-// older events and cancelled events. Both stay reachable: no event is noindexed.
+// or started within the last staleEventMonths; /sitemap-archive.xml holds the
+// cancelled ones of those. Events older than staleEventMonths are left out
+// entirely: their pages are noindex,follow (#1934).
 const (
-	sitemapIndexName    = "index"
-	sitemapCurrentName  = "current"
-	sitemapArchiveName  = "archive"
-	sitemapRecentMonths = 12
+	sitemapIndexName   = "index"
+	sitemapCurrentName = "current"
+	sitemapArchiveName = "archive"
 )
+
+// staleEventMonths (#1934): an event that started longer ago than this has
+// no search value left (its lost&found board closed long before), so its page
+// is noindex,follow and it is not listed in the sitemap. follow keeps the
+// links to venue and organiser pages crawlable.
+const staleEventMonths = 6
+
+// eventIsStale reports whether e started more than staleEventMonths before
+// now. An unparseable start time is never stale.
+func eventIsStale(e Event, now time.Time) bool {
+	st, err := parseUnixOrRFC3339(e.StartTime)
+	return err == nil && st.Before(now.AddDate(0, -staleEventMonths, 0))
+}
 
 // sitemapXML is the root element of a sitemap document.
 type sitemapXML struct {
@@ -149,15 +162,14 @@ func buildSitemaps(r *http.Request, cfg *Config, client *DansalClient) (map[stri
 		urls = append(urls, sitemapURL{Loc: base + page, Priority: "0.3"})
 	}
 
-	// Events — all published (past + future) so archived pages stay indexed,
-	// split between the two child sitemaps below.
+	// Events — all published ones except those older than staleEventMonths
+	// (#1934), split between the two child sitemaps below.
 	events, err := client.GetAllEvents(ctx)
 	if err != nil {
 		logging.Errorf("sitemap: could not load events: %v", err)
 	}
 	now := time.Now()
 	nowUnix := now.Unix()
-	recentFrom := now.AddDate(0, -sitemapRecentMonths, 0)
 
 	// Entities that have events, and the newest event change per venue (#1895).
 	eventLocs := map[int]bool{}
@@ -184,6 +196,12 @@ func buildSitemaps(r *http.Request, cfg *Config, client *DansalClient) (map[stri
 		}
 		for _, ins := range e.Instructors {
 			eventInstructors[ins.ID] = true
+		}
+
+		// Stale events (#1934) still count for the venue/musician/instructor
+		// listings above, but their own pages are noindex.
+		if eventIsStale(e, now) {
+			continue
 		}
 
 		lastMod := ""
@@ -213,8 +231,8 @@ func buildSitemaps(r *http.Request, cfg *Config, client *DansalClient) (map[stri
 			LastMod:  lastMod,
 			Priority: priority,
 		}
-		// Cancelled events and events older than the recent window go to the archive.
-		if e.IsCancelled || (stErr == nil && st.Before(recentFrom)) {
+		// Cancelled events go to the archive.
+		if e.IsCancelled {
 			archiveEvents = append(archiveEvents, u)
 		} else {
 			currentEvents = append(currentEvents, u)

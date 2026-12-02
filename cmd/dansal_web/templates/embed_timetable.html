@@ -78,7 +78,7 @@ body{font-family:system-ui,sans-serif;font-size:.9rem;color:#222;background:#fff
 {{if .Event.Timetable}}
 <div class="tt-toolbar">
   <button type="button" id="tt-my-toggle">{{.Strings.T "tt_my_timetable"}}</button>
-  <a id="tt-export-link" href="#" hidden>{{.Strings.T "tt_export_starred"}}</a>
+  <a id="tt-export-link" href="#" rel="nofollow" hidden>{{.Strings.T "tt_export_starred"}}</a>
 </div>
 <div id="tt-nextup" class="tt-nextup" hidden></div>
 {{end}}

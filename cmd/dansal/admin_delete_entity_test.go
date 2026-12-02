@@ -156,3 +156,25 @@ func TestDeleteUnknownKindRefused(t *testing.T) {
 		t.Fatalf("unknown kind should be refused")
 	}
 }
+
+// TestAdminDeleteEventsWriteTombstones (#1933): the admin CLI delete paths
+// record a tombstone like hardDeleteEvent, so the public page answers 410.
+func TestAdminDeleteEventsWriteTombstones(t *testing.T) {
+	defer setupDeleteEntityDB(t)()
+	start := time.Now().Add(24 * time.Hour).Unix()
+	a := mustExec(t, "INSERT INTO events (title, start_time, end_time) VALUES ('A', ?, ?)", start, start)
+	b := mustExec(t, "INSERT INTO events (title, start_time, end_time) VALUES ('B', ?, ?)", start, start)
+	c := mustExec(t, "INSERT INTO events (title, start_time, end_time) VALUES ('C', ?, ?)", start, start)
+
+	if resp := adminDeleteEvent(adminRequest{EventID: int(a)}); !resp.OK {
+		t.Fatalf("adminDeleteEvent: %s", resp.Error)
+	}
+	if resp := adminDeleteAllEvents(adminRequest{}); !resp.OK {
+		t.Fatalf("adminDeleteAllEvents: %s", resp.Error)
+	}
+	for _, id := range []int64{a, b, c} {
+		if n := count(t, "SELECT COUNT(*) FROM entity_redirects WHERE entity='event' AND old_id=? AND new_id=0", id); n != 1 {
+			t.Errorf("event %d: tombstones = %d, want 1", id, n)
+		}
+	}
+}

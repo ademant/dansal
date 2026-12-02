@@ -1042,6 +1042,9 @@ func adminDeleteEvent(req adminRequest) adminResponse {
 		return adminResponse{OK: false, Error: "event not found"}
 	}
 
+	// Tombstone first (#1933) so the public page answers 410 Gone, as for a
+	// delete through the API (hardDeleteEvent).
+	insertEntityTombstone("event", req.EventID)
 	// Delete the event (cascade will handle related tables)
 	result, err := db.Exec("DELETE FROM events WHERE id = ?", req.EventID)
 	if err != nil {
@@ -1066,6 +1069,10 @@ func adminDeleteAllEvents(req adminRequest) adminResponse {
 		return adminResponse{OK: true, Data: map[string]int{"deleted": 0}}
 	}
 
+	// Tombstone every id first (#1933) so their public pages answer 410 Gone.
+	db.Exec(`INSERT INTO entity_redirects(entity,old_id,new_id,created_at)
+		SELECT 'event', id, 0, unixepoch() FROM events WHERE true
+		ON CONFLICT(entity,old_id) DO NOTHING`)
 	// Delete all events (cascade will handle related tables)
 	result, err := db.Exec("DELETE FROM events")
 	if err != nil {

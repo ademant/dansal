@@ -1,6 +1,7 @@
 {{define "head_styles"}}<link rel="stylesheet" href="/static/event.css?v={{.AppVersion}}">{{end}}
 {{template "base" .}}
-{{define "head_extra"}}{{with .Data.Event}}
+{{define "head_extra"}}{{if .Data.NoIndex}}<meta name="robots" content="noindex, follow">
+{{end}}{{with .Data.Event}}
 {{- if .StartTime}}<meta property="event:start_time" content="{{.StartTime}}">{{end}}
 {{- if .EndTime}}<meta property="event:end_time" content="{{.EndTime}}">{{end}}
 {{$ev := .}}<script type="application/ld+json">
@@ -26,6 +27,13 @@
     "name": "{{.Location}}"
     {{- with .Address}}, "address": {"@type": "PostalAddress", "streetAddress": "{{.}}"{{with $.Data.Event.Location.Town}}, "addressLocality": "{{.}}"{{end}}{{with $.Data.Event.Location.Zipcode}}, "postalCode": "{{.}}"{{end}}{{with $.Data.Event.Location.DisplayRegion}}, "addressRegion": "{{.}}"{{end}}{{with $.Data.Event.Location.DisplayCountry}}, "addressCountry": "{{.}}"{{end}}}{{end}}
     {{- if and .Latitude .Longitude}}, "geo": {"@type": "GeoCoordinates", "latitude": {{.Latitude}}, "longitude": {{.Longitude}}}{{end}}
+  }{{end}}
+  {{- else}}{{with $.Data.OrgFallback}}
+  {{- /* #1936: city-level Place from the organiser's home town — no @id
+       (not a venue page), no geo (no invented coordinates). */}}, "location": {
+    "@type": "Place",
+    "name": "{{.Town}}",
+    "address": {"@type": "PostalAddress", "addressLocality": "{{.Town}}"{{with .Region}}, "addressRegion": "{{.}}"{{end}}, "addressCountry": "{{.Country}}"}
   }{{end}}
   {{- end}}
   , "url": "{{$.CanonicalURL}}"
@@ -210,7 +218,7 @@
   <div class="cal-dd">
     <button type="button" class="btn-icon" data-fn="toggleInfoPopup" data-args='["@this"]' title="{{$.Strings.T "evt_add_to_calendar"}}" aria-label="{{$.Strings.T "evt_add_to_calendar"}}">📅</button>
     <div class="cal-menu" hidden>
-      <a href="/events/{{.ID}}.ics">{{$.Strings.T "evt_add_to_calendar"}}</a>
+      <a href="/events/{{.ID}}.ics" rel="nofollow">{{$.Strings.T "evt_add_to_calendar"}}</a>
       {{if $.Data.Org}}<a href="webcal://{{$.Domain}}/feed/org/{{$.Data.OrgSlug}}/events.ics">{{$.Strings.T "cal_subscribe"}}</a>{{else}}<a href="webcal://{{$.Domain}}/feed/events.ics">{{$.Strings.T "cal_subscribe"}}</a>{{end}}
     </div>
   </div>
@@ -359,7 +367,7 @@
       <h2>{{$.Strings.T "evt_timetable"}}</h2>
       <div class="tt-toolbar">
         <button type="button" id="tt-my-toggle" data-fn="toggleMyTimetable" data-args="[]">{{$.Strings.T "tt_my_timetable"}}</button>
-        <a id="tt-export-link" href="#" hidden>{{$.Strings.T "tt_export_starred"}}</a>
+        <a id="tt-export-link" href="#" rel="nofollow" hidden>{{$.Strings.T "tt_export_starred"}}</a>
       </div>
       <div id="tt-nextup" class="tt-nextup" hidden></div>
       {{$days := timetableDays .Timetable .StartTime .EndTime}}

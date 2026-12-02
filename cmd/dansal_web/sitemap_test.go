@@ -64,6 +64,27 @@ func contains(list []string, s string) bool {
 	return false
 }
 
+// TestEventIsStale covers the #1934 cutoff shared by the event page
+// (noindex) and the sitemap.
+func TestEventIsStale(t *testing.T) {
+	now := time.Date(2026, 12, 2, 12, 0, 0, 0, time.UTC)
+	for _, tc := range []struct {
+		start string
+		want  bool
+	}{
+		{now.AddDate(0, -7, 0).Format(time.RFC3339), true},
+		{strconv.FormatInt(now.AddDate(0, -7, 0).Unix(), 10), true},
+		{now.AddDate(0, -5, 0).Format(time.RFC3339), false},
+		{now.AddDate(0, 1, 0).Format(time.RFC3339), false},
+		{"", false},
+		{"garbage", false},
+	} {
+		if got := eventIsStale(Event{StartTime: tc.start}, now); got != tc.want {
+			t.Errorf("eventIsStale(%q) = %v, want %v", tc.start, got, tc.want)
+		}
+	}
+}
+
 // TestSitemapSplitsEventsAndFiltersEntities covers #1900 (index with current
 // and archive children, no changefreq) and #1895 (entities with no events and
 // no own text left out).
@@ -81,6 +102,7 @@ func TestSitemapSplitsEventsAndFiltersEntities(t *testing.T) {
 			"location": map[string]any{"id": 5, "location": "Room", "town": "Marburg"}},
 		map[string]any{"id": 3, "title": "Old", "start_time": old, "is_published": true},
 		map[string]any{"id": 4, "title": "Cancelled", "start_time": upcoming, "is_published": true, "is_cancelled": true},
+		map[string]any{"id": 5, "title": "Old cancelled", "start_time": old, "is_published": true, "is_cancelled": true},
 	}
 	locations := []any{
 		map[string]any{"id": 1, "location": "Hall", "town": "Marburg", "created_at": "2020-01-01T00:00:00Z"},
@@ -132,15 +154,21 @@ func TestSitemapSplitsEventsAndFiltersEntities(t *testing.T) {
 	current := parseURLs(t, parts[sitemapCurrentName].data)
 	archive := parseURLs(t, parts[sitemapArchiveName].data)
 
-	// Events: upcoming and recent in current; old and cancelled in archive.
+	// Events: upcoming and recent in current; cancelled in archive; events
+	// older than staleEventMonths nowhere (#1934), cancelled or not.
 	if !contains(current, "/events/1") || !contains(current, "/events/2") {
 		t.Errorf("current sitemap misses upcoming or recent event: %v", current)
 	}
-	if contains(current, "/events/3") || contains(current, "/events/4") {
-		t.Errorf("current sitemap lists old or cancelled event: %v", current)
+	if contains(current, "/events/4") {
+		t.Errorf("current sitemap lists cancelled event: %v", current)
 	}
-	if !contains(archive, "/events/3") || !contains(archive, "/events/4") {
-		t.Errorf("archive sitemap misses old or cancelled event: %v", archive)
+	if !contains(archive, "/events/4") {
+		t.Errorf("archive sitemap misses cancelled event: %v", archive)
+	}
+	for _, stale := range []string{"/events/3", "/events/5"} {
+		if contains(current, stale) || contains(archive, stale) {
+			t.Errorf("stale event %s still listed: current=%v archive=%v", stale, current, archive)
+		}
 	}
 
 	// #1895: venues with events or notes, rooms only with their own events, and

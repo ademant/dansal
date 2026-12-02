@@ -44,6 +44,16 @@ export const MAGIC_USER = {
   role: "user",
 };
 
+// magicUserFor gives each Playwright project its own magic-link user (#1938):
+// the API allows one magic link per user every magic_login_rate_secs (10 s),
+// and the web form hides the resulting 429, so a mobile run starting within
+// 10 s of the desktop one with a shared user waited for a mail never sent.
+// The desktop project keeps the original address.
+export function magicUserFor(project: string): typeof MAGIC_USER {
+  if (project === "desktop") return MAGIC_USER;
+  return { ...MAGIC_USER, email: `e2e-magic-${project}@dansal.test` };
+}
+
 export const ORG = {
   name: "Bal Test Association",
   website: "https://bta.example.com",

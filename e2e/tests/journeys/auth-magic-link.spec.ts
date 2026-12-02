@@ -2,7 +2,8 @@
  * Passwordless magic-link login (#1262).
  *
  * requestMagicLogin (magic.go) only sends a link for an email-verified
- * user, so this first gets MAGIC_USER (fixtures/data.ts) into that state
+ * user, so this first gets the project's magic user (magicUserFor in
+ * fixtures/data.ts) into that state
  * using the same self-service flow a real user follows from /settings:
  * POST /api/v1/users/{id}/verify (channel=email, self-call — no admin
  * needed) sends a /verify/{token} link; visiting it flips email_verified.
@@ -14,7 +15,7 @@
  * the same link can't be replayed.
  */
 import { test, expect } from "@playwright/test";
-import { MAGIC_USER } from "../../fixtures/data";
+import { magicUserFor } from "../../fixtures/data";
 import { createUser, loginViaApi } from "../../helpers/seed";
 import { clearMailbox, waitForMagicLoginToken, waitForVerifyToken } from "../../helpers/mailbox";
 import { skipWithoutMailbox } from "../../helpers/mailguard";
@@ -28,16 +29,17 @@ function extractHidden(html: string, name: string): string {
   return m[1];
 }
 
-test("magic link: request, receive by email, log in, then can't replay", async ({ browser }) => {
+test("magic link: request, receive by email, log in, then can't replay", async ({ browser }, testInfo) => {
   skipWithoutMailbox(); // #1423
-  const userId = createUser(MAGIC_USER.email, MAGIC_USER.password, "user");
+  const magicUser = magicUserFor(testInfo.project.name);
+  const userId = createUser(magicUser.email, magicUser.password, "user");
   clearMailbox();
 
-  // ── Bootstrap: get MAGIC_USER to email_verified=1 (self-service) ──────────
+  // ── Bootstrap: get the magic user to email_verified=1 (self-service) ──────────
   const { context: selfCtx, page: selfPage, token } = await loginViaApi(
     browser,
-    MAGIC_USER.email,
-    MAGIC_USER.password
+    magicUser.email,
+    magicUser.password
   );
   try {
     const verifyReqResp = await selfPage.request.fetch(`${API_BASE}/api/v1/users/${userId}/verify`, {
@@ -86,7 +88,7 @@ test("magic link: request, receive by email, log in, then can't replay", async (
       form: {
         _form_token: formToken,
         phone2: "",
-        identifier: MAGIC_USER.email,
+        identifier: magicUser.email,
         channel: "email",
       },
     });

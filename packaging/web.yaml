@@ -115,6 +115,13 @@ logo_height_sub: 32
 # Colour scheme: auto (follow OS preference), light, or dark.
 dark_mode: auto
 
+# Keep this whole instance out of search indexes (#1940): set true on dev and
+# test instances so they don't compete with production. Every response gets
+# X-Robots-Tag: noindex, nofollow and every page a robots meta tag; the
+# sitemaps are empty and IndexNow pings are skipped. robots.txt stays
+# crawlable so search engines refetch indexed pages and drop them.
+noindex: false
+
 # --- External map overlay (#1220) ---
 #
 # Optional: show live map pins sourced from an external site (e.g.

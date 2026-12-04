@@ -157,6 +157,7 @@ Key settings (all others have sensible defaults):
 | `site_name` | Display name in navigation header (can also be set in the webmin UI) |
 | `banner_height_main` | Banner height in pixels on the main page (0 to hide) |
 | `dark_mode` | Colour scheme: `auto`, `light`, or `dark` |
+| `noindex` | `true` keeps the whole instance out of search indexes (set it on dev/test): `X-Robots-Tag: noindex, nofollow` on every response, a robots meta tag, empty sitemaps, no IndexNow pings. `robots.txt` stays crawlable so already-indexed pages get dropped |
 | `telegram_webhook_secret` | Token to validate Telegram webhook calls |
 | `telegram_bot_token` | Enable event suggestions with Telegram notification |
 | `smtp_host` / `smtp_sendmail` | Enable event suggestions with email verification |

@@ -16,6 +16,12 @@ import (
 // eventFrontendHandler does.
 func renderEventPageForTest(t *testing.T, ev Event, data EventData) string {
 	t.Helper()
+	return renderEventPageWithConfig(t, &Config{Domain: "example.test"}, ev, data)
+}
+
+// renderEventPageWithConfig is renderEventPageForTest with a given config.
+func renderEventPageWithConfig(t *testing.T, cfg *Config, ev Event, data EventData) string {
+	t.Helper()
 	db, err := sql.Open("sqlite3", ":memory:")
 	if err != nil {
 		t.Fatal(err)
@@ -27,7 +33,7 @@ func renderEventPageForTest(t *testing.T, ev Event, data EventData) string {
 	req := httptest.NewRequest(http.MethodGet, "/events/1", nil)
 	req.AddCookie(&http.Cookie{Name: "dsw_lang", Value: "en"})
 	data.Event = ev
-	td := tmplData(req, &Config{Domain: "example.test"}, loadI18n(""), ev.Title, data)
+	td := tmplData(req, cfg, loadI18n(""), ev.Title, data)
 	rec := httptest.NewRecorder()
 	renderTemplate(rec, loadTemplates().event, td)
 	body, _ := io.ReadAll(rec.Body)

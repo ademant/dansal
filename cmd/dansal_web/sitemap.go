@@ -104,8 +104,20 @@ func (c *sitemapCache) load(r *http.Request, cfg *Config, client *DansalClient, 
 	return parts[name], fetchedAt, nil
 }
 
+// emptySitemap is served for every sitemap part on a noindex instance
+// (#1940): a valid, empty urlset announces nothing.
+var emptySitemap = func() sitemapPart {
+	b, _ := marshalURLSet(nil)
+	return newSitemapPart(b)
+}()
+
 func sitemapHandler(cfg *Config, client *DansalClient, name string) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
+		if cfg.NoIndex {
+			w.Header().Set("Content-Type", "application/xml; charset=utf-8")
+			w.Write(emptySitemap.data)
+			return
+		}
 		part, fetchedAt, err := smCache.load(r, cfg, client, name)
 		if err != nil {
 			http.Error(w, "could not generate sitemap", http.StatusInternalServerError)

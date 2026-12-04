@@ -1,6 +1,6 @@
 {{define "head_styles"}}<link rel="stylesheet" href="/static/event.css?v={{.AppVersion}}">{{end}}
 {{template "base" .}}
-{{define "head_extra"}}{{if .Data.NoIndex}}<meta name="robots" content="noindex, follow">
+{{define "head_extra"}}{{if and .Data.NoIndex (not .SiteNoIndex)}}<meta name="robots" content="noindex, follow">
 {{end}}{{with .Data.Event}}
 {{- if .StartTime}}<meta property="event:start_time" content="{{.StartTime}}">{{end}}
 {{- if .EndTime}}<meta property="event:end_time" content="{{.EndTime}}">{{end}}

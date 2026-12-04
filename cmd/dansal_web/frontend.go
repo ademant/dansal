@@ -48,6 +48,7 @@ type TemplateData struct {
 	BannerSrcset           template.Srcset // #1343; empty = no variants
 	LogoHeight             int
 	DarkMode               string // "auto", "light", or "dark"
+	SiteNoIndex            bool   // #1940: web.yaml noindex — robots meta on every page
 	TimeFormat             string // "24h" or "12h"
 	DateFormat             string // "de" for DD.MM.YYYY; "" for locale-based
 	AppVersion             string
@@ -244,6 +245,7 @@ func tmplData(r *http.Request, cfg *Config, i18n *I18n, title string, data any) 
 		BannerSrcset:   bannerSrcsetVal,
 		LogoHeight:     logoHeight,
 		DarkMode:       cfg.DarkMode,
+		SiteNoIndex:    cfg.NoIndex,
 		TimeFormat: func() string {
 			if tf := siteCfg.TimeFormatSite(); tf != "" {
 				return tf
@@ -1279,7 +1281,7 @@ func eventHandler(cfg *Config, tmpls *Templates, client *DansalClient, i18n *I18
 				return locs, err
 			}),
 		})
-		if noIndex {
+		if noIndex && !cfg.NoIndex { // instance-wide noindex,nofollow (#1940) wins
 			w.Header().Set("X-Robots-Tag", "noindex, follow")
 		}
 		// OGImage: use JPEG variant so WhatsApp/Facebook/some messengers can

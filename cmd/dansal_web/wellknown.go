@@ -140,6 +140,10 @@ func robotsTxtHandler(cfg *Config) http.HandlerFunc {
 		base := cfg.publicBaseURL()
 		w.Header().Set("Content-Type", "text/plain; charset=utf-8")
 		w.Header().Set("Cache-Control", "public, max-age=86400")
+		if cfg.NoIndex { // #1940: stay crawlable so noindex is seen, but announce nothing
+			fmt.Fprintf(w, "User-agent: *\n%s", robotsDisallowBlock)
+			return
+		}
 		fmt.Fprintf(w, "User-agent: *\n%sSitemap: %s/sitemap.xml\n", robotsDisallowBlock, base)
 	}
 }

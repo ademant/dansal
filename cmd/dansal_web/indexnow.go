@@ -8,6 +8,7 @@ import (
 	"github.com/ademant/dansal/internal/logging"
 	"net/http"
 	"strings"
+	"sync/atomic"
 	"time"
 )
 
@@ -52,8 +53,13 @@ func notifyIndexNowPaths(baseURL, key string, paths []string) {
 	notifyIndexNowURLs(baseURL, key, urls)
 }
 
+// indexNowDisabled is set from web.yaml noindex (#1940) whenever the handler
+// is (re)built: an instance kept out of search indexes must not announce its
+// URLs either.
+var indexNowDisabled atomic.Bool
+
 func notifyIndexNowURLs(baseURL, key string, urls []string) {
-	if key == "" || len(urls) == 0 {
+	if indexNowDisabled.Load() || key == "" || len(urls) == 0 {
 		return
 	}
 	host := strings.TrimPrefix(strings.TrimPrefix(baseURL, "https://"), "http://")

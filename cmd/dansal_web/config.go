@@ -93,7 +93,13 @@ type Config struct {
 	LogoHeightMain   int    `yaml:"logo_height_main"`   // px in nav on main page
 	LogoHeightSub    int    `yaml:"logo_height_sub"`    // px in nav on sub pages
 	DarkMode         string `yaml:"dark_mode"`          // "auto" (default), "light", "dark"
-	TimeFormat       string `yaml:"time_format"`        // "24h" (default), "12h"
+
+	// NoIndex (#1940) keeps a whole instance (dev, test) out of search
+	// indexes: X-Robots-Tag + robots meta on every page, empty sitemaps,
+	// no IndexNow pings. robots.txt stays crawlable on purpose, so crawlers
+	// refetch already-indexed pages and see the noindex.
+	NoIndex    bool   `yaml:"noindex"`
+	TimeFormat string `yaml:"time_format"` // "24h" (default), "12h"
 
 	// External event overlay (opt-in, #1220): live map pins sourced from
 	// external sites (e.g. folkbalbende.be), fetched periodically via

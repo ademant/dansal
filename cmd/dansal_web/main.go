@@ -692,7 +692,8 @@ func main() {
 		r.HandleFunc("GET /embed/locations", embedLocationsHandler(cfg, tmpls, client, i18n))
 		r.HandleFunc("GET /embed/manifest.json", embedManifestHandler(cfg))
 
-		return authRefreshMiddleware(client)(dashboardAttentionMiddleware(client)(certAuthMiddleware(client)(adminAuthMiddleware(feedRouter(cfg, db, client, i18n)(r)))))
+		indexNowDisabled.Store(cfg.NoIndex)
+		return noindexMiddleware(cfg.NoIndex)(authRefreshMiddleware(client)(dashboardAttentionMiddleware(client)(certAuthMiddleware(client)(adminAuthMiddleware(feedRouter(cfg, db, client, i18n)(r))))))
 	}
 
 	i18n := loadI18n(cfg.I18nFile)
@@ -940,4 +941,19 @@ func fetchMetadataMiddleware(next http.Handler) http.Handler {
 		}
 		next.ServeHTTP(w, r)
 	})
+}
+
+// noindexMiddleware sets X-Robots-Tag: noindex, nofollow on every response
+// of a noindex instance (web.yaml noindex, #1940). The header also covers
+// non-HTML responses (feeds, images, .ics) that a robots meta tag can't.
+func noindexMiddleware(on bool) func(http.Handler) http.Handler {
+	return func(next http.Handler) http.Handler {
+		if !on {
+			return next
+		}
+		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			w.Header().Set("X-Robots-Tag", "noindex, nofollow")
+			next.ServeHTTP(w, r)
+		})
+	}
 }

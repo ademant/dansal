@@ -84,6 +84,18 @@ test.describe("Festivals page month calendar (#1519)", () => {
     const expectedCurrent = new Date().getMonth(); // 0-based, matches the page's startMonth-1
     await expect.poll(monthIndex).toBe(expectedCurrent);
 
+    // The carousel holds January..December of the current year (#1938): in
+    // December it opens on the last month, so Next is disabled there and the
+    // round trip goes back one month first.
+    if (expectedCurrent === 11) {
+      await expect(page.locator("#fest-cal-next")).toBeDisabled();
+      await page.locator("#fest-cal-prev").click();
+      await expect.poll(monthIndex).toBe(expectedCurrent - 1);
+      await page.locator("#fest-cal-next").click();
+      await expect.poll(monthIndex).toBe(expectedCurrent);
+      return;
+    }
+
     await page.locator("#fest-cal-next").click();
     await expect.poll(monthIndex).toBe(expectedCurrent + 1);
 

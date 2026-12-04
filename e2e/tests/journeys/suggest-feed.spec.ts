@@ -135,14 +135,6 @@ test.describe("Suggest a feed (#1333)", () => {
     const orgName = unique("E2E FeedSuggest Org");
     const orgId = await createOrg(page, orgName);
 
-    // One of the festival feed's real venue names, chosen because it has no
-    // address baked into it (unlike most of the others, which carry a full
-    // OSM-style address string as part of the name) — forces an auto-match
-    // in the preview's location-mapping table (buildUniqueFeedLocs'
-    // locByName-with-aliases lookup, the same one adminImportEventsHandler
-    // uses) instead of every row defaulting to "create new".
-    const matchedLocName = "Gemeinschaft Sonnenwald";
-    await createLocation(page, matchedLocName);
 
     const memberEmail = `e2e-feedsuggest-member-${Date.now()}@example.com`;
     const memberPassword = "Xk7vQm2pLr9wZaFj";
@@ -161,7 +153,8 @@ test.describe("Suggest a feed (#1333)", () => {
       userAgent: `Mozilla/5.0 (E2E suggest-feed test ${Date.now()})`,
     });
     const anonPage = await anonCtx.newPage();
-    try {
+    // Fills the existing-org form and opens its preview.
+    const openPreview = async () => {
       await anonPage.goto("/feeds/suggest");
       await anonPage.fill("#field-email", submitterEmail);
       // The "existing org" tab is already active by default.
@@ -171,18 +164,38 @@ test.describe("Suggest a feed (#1333)", () => {
       // token-age check — only the final submit below is — so no wait is
       // needed before this click.
       await anonPage.locator('button[type="submit"]').click();
-
       await waitForPreviewOrRateLimit(anonPage);
+    };
+    try {
+      // The feed is a live one (testFeedURL), so its venues change as events
+      // pass: a hardcoded venue name broke this test once its event lost its
+      // venue (#1938). Read the venue names the feed carries now from a first
+      // preview (the hidden loc_feed_N inputs hold the exact name the
+      // matching uses), then create a location with one of them so the real
+      // preview below must auto-match it (buildUniqueFeedLocs' locByName
+      // lookup, the same one adminImportEventsHandler uses) instead of every
+      // row defaulting to "create new".
+      await openPreview();
+      const feedLocNames = await anonPage
+        .locator('.fetch-loc-row input[type="hidden"][name^="loc_feed_"]')
+        .evaluateAll((els) => els.map((el) => (el as HTMLInputElement).value).filter(Boolean));
+      test.skip(feedLocNames.length === 0, `the feed ${feedURL} currently carries no venue to match`);
+      const matchedLocName = feedLocNames[0];
+      await createLocation(page, matchedLocName);
+
+      await openPreview();
       const locRows = anonPage.locator(".fetch-loc-row");
       await expect(locRows.first()).toBeVisible();
 
-      // Match on the row's own feed-location label, not the whole row: the
+      // Find the row by its hidden feed-location name, not by text: the
       // created location is also an <option> in every row's <select>, so a
       // whole-row hasText filter matches all of them.
-      const matchedRow = locRows.filter({
-        has: anonPage.locator(".fetch-loc-name", { hasText: matchedLocName }),
-      });
-      await expect(matchedRow).toHaveCount(1);
+      const rowNames = await locRows
+        .locator('input[type="hidden"][name^="loc_feed_"]')
+        .evaluateAll((els) => els.map((el) => (el as HTMLInputElement).value));
+      const rowIdx = rowNames.indexOf(matchedLocName);
+      expect(rowIdx, `preview rows ${JSON.stringify(rowNames)} lack ${matchedLocName}`).toBeGreaterThanOrEqual(0);
+      const matchedRow = locRows.nth(rowIdx);
       // An auto-matched row pre-selects the existing location and hides the
       // "create new location" fields (toggleNewLocFields).
       await expect(matchedRow.locator("select")).not.toHaveValue("");

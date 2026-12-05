@@ -418,6 +418,9 @@ func createOrganization(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	req.Name = decodeHTMLEntities(req.Name)
+	if !checkWebsite(w, "website", &req.Website) {
+		return
+	}
 	if req.ActorName != "" {
 		if req.ActorName == "relay" {
 			writeError(w, "actor_name 'relay' is reserved", http.StatusConflict)
@@ -584,6 +587,9 @@ func updateOrganization(w http.ResponseWriter, r *http.Request) {
 		o.ActorName = req.ActorName
 	}
 	o.Description = req.Description
+	if !checkWebsite(w, "website", &req.Website) {
+		return
+	}
 	o.Website = req.Website
 	o.Instagram = req.Instagram
 	o.Mastodon = req.Mastodon
@@ -669,6 +675,9 @@ func patchOrganization(w http.ResponseWriter, r *http.Request) {
 		o.Description = *req.Description
 	}
 	if req.Website != nil {
+		if !checkWebsite(w, "website", req.Website) {
+			return
+		}
 		o.Website = *req.Website
 	}
 	if req.Instagram != nil {

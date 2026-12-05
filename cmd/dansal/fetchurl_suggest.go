@@ -245,6 +245,10 @@ func fetchSuggestHandler(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	if !checkWebsite(w, "org_website", &req.OrgWebsite) {
+		return
+	}
+
 	locMapJSON, err := json.Marshal(req.LocationMappings)
 	if err != nil {
 		writeError(w, "invalid location_mappings", http.StatusBadRequest)

@@ -90,8 +90,8 @@
     {{if .DisplayCountry}}<br><span>{{.DisplayCountry}}</span>{{end}}
   </address>
   {{end}}
-  {{if .Internetsite}}
-  <div class="loc-website"><a href="{{.Internetsite}}" target="_blank" rel="noopener">{{.Internetsite}}</a></div>
+  {{with websiteURL .Internetsite}}
+  <div class="loc-website"><a href="{{.}}" target="_blank" rel="noopener">{{.}}</a></div>
   {{end}}
   {{if or (index .Attributes "wheelchair") (index .Attributes "hearing_loop") (index .Attributes "visual_support") (index .Attributes "bar") (index .Attributes "kitchen") (ne (attrState .Attributes "toilet") "") .Parking .FloorCondition .Capacity .SizeSqm}}
   <div class="loc-attrs">

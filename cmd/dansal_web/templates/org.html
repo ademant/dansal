@@ -8,12 +8,12 @@
   "@type": "Organization",
   "@id": "https://{{$.Domain}}/org/{{$.Data.Slug}}",
   "name": "{{.Name}}"
-  {{- with .Website}}, "url": "{{.}}"{{end}}
+  {{- with websiteURL .Website}}, "url": "{{.}}"{{end}}
   {{- with .ImageURL}}, "logo": "{{.}}"{{end}}
   {{- with .Description}}, "description": "{{. | plainTextDesc}}"{{end}}
-  {{- if or .Website .Mastodon .Instagram .Facebook}}, "sameAs": [
+  {{- if or (websiteURL .Website) .Mastodon .Instagram .Facebook}}, "sameAs": [
     {{- $first := true}}
-    {{- with .Website}}{{if not $first}}, {{end}}"{{.}}"{{$first = false}}{{end}}
+    {{- with websiteURL .Website}}{{if not $first}}, {{end}}"{{.}}"{{$first = false}}{{end}}
     {{- with .Mastodon}}{{if not $first}}, {{end}}"{{mastodonURL .}}"{{$first = false}}{{end}}
     {{- with .Instagram}}{{if not $first}}, {{end}}"{{printf "https://instagram.com/%s" .}}"{{$first = false}}{{end}}
     {{- with .Facebook}}{{if not $first}}, {{end}}"{{printf "https://facebook.com/%s" .}}"{{$first = false}}{{end}}
@@ -70,9 +70,9 @@
 {{with .Org.Description}}<div class="org-desc">{{markdownHTML .}}</div>{{end}}
 {{with .Org.NotesMd}}<div class="org-notes">{{markdownHTML .}}</div>{{end}}
 
-{{if or .Org.Website .Org.ContactEmail .Org.Mastodon .Org.Instagram .Org.Facebook}}
+{{if or (websiteURL .Org.Website) .Org.ContactEmail .Org.Mastodon .Org.Instagram .Org.Facebook}}
 <div class="org-links">
-  {{with .Org.Website}}<a href="{{.}}" class="org-link org-link-web" target="_blank" rel="noopener">{{$.Strings.T "org_website"}}</a>{{end}}
+  {{with websiteURL .Org.Website}}<a href="{{.}}" class="org-link org-link-web" target="_blank" rel="noopener">{{$.Strings.T "org_website"}}</a>{{end}}
   {{with .Org.ContactEmail}}<a href="mailto:{{.}}" class="org-link org-link-email">{{$.Strings.T "org_contact_email"}}</a>{{end}}
   {{with .Org.Mastodon}}
     {{$handle := .}}

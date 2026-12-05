@@ -13,7 +13,7 @@
   <div class="dash-orgs-list">
     <div class="dash-org-row">
       <span class="dash-org-name">{{$.Strings.T "musician_website"}}</span>
-      <div class="dash-org-actions">{{if .Musician.Internetsite}}<a href="{{.Musician.Internetsite}}" target="_blank" rel="noopener" class="btn-sm">{{.Musician.Internetsite}} ↗</a>{{end}}</div>
+      <div class="dash-org-actions">{{with websiteURL .Musician.Internetsite}}<a href="{{.}}" target="_blank" rel="noopener" class="btn-sm">{{.}} ↗</a>{{end}}</div>
     </div>
     {{if .Musician.Country}}
     <div class="dash-org-row">

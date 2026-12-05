@@ -26,7 +26,7 @@
     <td class="cell-events" data-mobile-icon="📅" data-val="{{.FutureEventCount}}">{{if .FutureEventCount}}{{.FutureEventCount}}{{end}}</td>
     <td class="cell-actions col-actions">
       <a href="/admin/musicians/{{.ID}}/edit" class="btn-icon" title="{{$.Strings.T "admin_edit"}}" aria-label="{{$.Strings.T "admin_edit"}}">✏️</a>
-      {{if .Internetsite}}<a href="{{.Internetsite}}" target="_blank" rel="noopener" class="btn-sm">{{$.Strings.T "musician_website"}} ↗</a>{{end}}
+      {{with websiteURL .Internetsite}}<a href="{{.}}" target="_blank" rel="noopener" class="btn-sm">{{$.Strings.T "musician_website"}} ↗</a>{{end}}
       {{if .MBID}}<a href="https://musicbrainz.org/artist/{{.MBID}}" target="_blank" rel="noopener" title="{{.MBID}}" class="btn-sm">MB ↗</a>{{end}}
       <button type="button" class="btn-icon btn-del mobile-hide" title="{{$.Strings.T "admin_delete"}}" aria-label="{{$.Strings.T "admin_delete"}}"
               data-confirm="{{$.Strings.T "musician_confirm_delete"}}" data-fn="delMusician" data-args="{{dargs .ID}}">🗑️</button>

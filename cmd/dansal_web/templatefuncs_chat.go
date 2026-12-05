@@ -3,6 +3,8 @@ package main
 import (
 	"html/template"
 	"strings"
+
+	"github.com/ademant/dansal/internal/weburl"
 )
 
 // Chat/contact template functions — one slice of the merged tmplFuncMap,
@@ -43,6 +45,12 @@ var tmplFuncsChat = template.FuncMap{
 		}
 		return platform
 	},
+	// websiteURL (#1951) returns a website/internetsite value as an absolute
+	// http(s) URL ("www.x.de" → "https://www.x.de"), or "" when it isn't a
+	// usable address — so a bad stored value hides the link instead of
+	// rendering a relative href or invalid JSON-LD. Use it for every href and
+	// JSON-LD url/sameAs built from these fields.
+	"websiteURL": weburl.Display,
 	// mastodonURL converts "@user@instance.tld" → "https://instance.tld/@user".
 	// If the value already starts with "http", it is returned unchanged.
 	"mastodonURL": func(handle string) string {

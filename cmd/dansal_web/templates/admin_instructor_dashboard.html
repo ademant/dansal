@@ -13,7 +13,7 @@
   <div class="dash-orgs-list">
     <div class="dash-org-row">
       <span class="dash-org-name">{{$.Strings.T "instructor_website"}}</span>
-      <div class="dash-org-actions">{{if .Instructor.Website}}<a href="{{.Instructor.Website}}" target="_blank" rel="noopener" class="btn-sm">{{.Instructor.Website}} ↗</a>{{end}}</div>
+      <div class="dash-org-actions">{{with websiteURL .Instructor.Website}}<a href="{{.}}" target="_blank" rel="noopener" class="btn-sm">{{.}} ↗</a>{{end}}</div>
     </div>
     {{with .Instructor.Bio}}<div class="dash-org-row"><div class="md-content">{{markdownHTML .}}</div></div>{{end}}
   </div>

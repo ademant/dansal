@@ -617,6 +617,13 @@ func createLocation(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 
+	// #1951: validate every website before inserting anything.
+	for i := range reqs {
+		if !checkWebsite(w, "internetsite", &reqs[i].Internetsite) {
+			return
+		}
+	}
+
 	results := make([]LocationCreateResponse, 0, len(reqs))
 	for reqIdx, req := range reqs {
 		req.Location = decodeHTMLEntities(req.Location)
@@ -1032,6 +1039,9 @@ func putLocation(w http.ResponseWriter, r *http.Request) {
 	if checkIfMatchConflict(w, r, existingUpdatedAt) {
 		return
 	}
+	if !checkWebsite(w, "internetsite", &req.Internetsite) {
+		return
+	}
 	idInt, _ := strconv.Atoi(id)
 	if !checkParentIDValid(w, req.ParentID, idInt) {
 		return
@@ -1163,6 +1173,9 @@ func patchLocation(w http.ResponseWriter, r *http.Request) {
 		loc.Longitude = req.Longitude
 	}
 	if req.Internetsite != nil {
+		if !checkWebsite(w, "internetsite", req.Internetsite) {
+			return
+		}
 		loc.Internetsite = *req.Internetsite
 	}
 	if req.OsmID != nil {

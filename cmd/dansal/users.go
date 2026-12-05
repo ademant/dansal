@@ -396,6 +396,9 @@ func updateUser(w http.ResponseWriter, r *http.Request) {
 		user.Mastodon = req.Mastodon
 	}
 	if req.Website != "" {
+		if !checkWebsite(w, "website", &req.Website) {
+			return
+		}
 		user.Website = req.Website
 	}
 	if req.EmailVerified != nil {

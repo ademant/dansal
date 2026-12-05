@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"github.com/ademant/dansal/internal/logging"
+	"github.com/ademant/dansal/internal/weburl"
 	"net/http"
 	"strconv"
 	"strings"
@@ -233,6 +234,10 @@ func registerHandler(w http.ResponseWriter, r *http.Request) {
 	}
 
 	expiresAt := time.Now().UTC().Add(7 * 24 * time.Hour).Unix()
+
+	if !checkWebsite(w, "org_website", &req.OrgWebsite) {
+		return
+	}
 
 	var orgIDArg any
 	if req.OrgID != nil {
@@ -706,7 +711,7 @@ func approveRegHandler(w http.ResponseWriter, r *http.Request) {
 			var orgID int64
 			if err := tx.QueryRow(
 				"INSERT INTO organizations (name, actor_name, description, website, contact_email) VALUES (?,?,?,?,?) RETURNING id",
-				pr.OrgName, pr.OrgActorName, pr.OrgDescription, pr.OrgWebsite, pr.OrgContactEmail,
+				pr.OrgName, pr.OrgActorName, pr.OrgDescription, weburl.Display(pr.OrgWebsite), pr.OrgContactEmail,
 			).Scan(&orgID); err != nil {
 				writeError(w, "failed to create organization", http.StatusInternalServerError)
 				return
@@ -767,7 +772,7 @@ func approveRegHandler(w http.ResponseWriter, r *http.Request) {
 	if pr.RegType == "new_org" {
 		if err := tx.QueryRow(
 			"INSERT INTO organizations (name, actor_name, description, website, contact_email) VALUES (?,?,?,?,?) RETURNING id",
-			pr.OrgName, pr.OrgActorName, pr.OrgDescription, pr.OrgWebsite, pr.OrgContactEmail,
+			pr.OrgName, pr.OrgActorName, pr.OrgDescription, weburl.Display(pr.OrgWebsite), pr.OrgContactEmail,
 		).Scan(&orgID); err != nil {
 			writeError(w, "failed to create organization", http.StatusInternalServerError)
 			return

@@ -7,9 +7,9 @@
   "@id": "https://{{$.Domain}}/instructors/{{.ID}}",
   "name": "{{.Name}}"
   {{- with .Bio}}, "description": "{{. | plainTextDesc}}"{{end}}
-  {{- if or .Website .Mastodon .Instagram .Facebook}}, "sameAs": [
+  {{- if or (websiteURL .Website) .Mastodon .Instagram .Facebook}}, "sameAs": [
     {{- $first := true}}
-    {{- with .Website}}"{{.}}"{{$first = false}}{{end}}
+    {{- with websiteURL .Website}}"{{.}}"{{$first = false}}{{end}}
     {{- with .Mastodon}}{{if not $first}}, {{end}}"{{mastodonURL .}}"{{$first = false}}{{end}}
     {{- with .Instagram}}{{if not $first}}, {{end}}"{{printf "https://instagram.com/%s" .}}"{{$first = false}}{{end}}
     {{- with .Facebook}}{{if not $first}}, {{end}}"{{printf "https://facebook.com/%s" .}}"{{$first = false}}{{end}}
@@ -51,10 +51,10 @@
 </div>
 {{end}}
 
-{{if or .Instructor.Website .Instructor.Mastodon .Instructor.Instagram .Instructor.Facebook}}
+{{if or (websiteURL .Instructor.Website) .Instructor.Mastodon .Instructor.Instagram .Instructor.Facebook}}
 <div class="page-section">
   <div class="musician-links">
-    {{with .Instructor.Website}}<a href="{{.}}" class="m-link m-link-web" target="_blank" rel="noopener">{{$.Strings.T "instructor_website"}}</a>{{end}}
+    {{with websiteURL .Instructor.Website}}<a href="{{.}}" class="m-link m-link-web" target="_blank" rel="noopener">{{$.Strings.T "instructor_website"}}</a>{{end}}
     {{with .Instructor.Mastodon}}<a href="{{mastodonURL .}}" class="m-link m-link-mastodon" target="_blank" rel="noopener me">Mastodon</a>{{end}}
     {{with .Instructor.Instagram}}<a href="https://instagram.com/{{.}}" class="m-link m-link-instagram" target="_blank" rel="noopener">Instagram</a>{{end}}
     {{with .Instructor.Facebook}}<a href="https://facebook.com/{{.}}" class="m-link m-link-facebook" target="_blank" rel="noopener">Facebook</a>{{end}}

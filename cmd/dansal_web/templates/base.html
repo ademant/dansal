@@ -272,6 +272,9 @@ var DANSAL_TILE_TOKEN="{{$.TileToken}}";
     <div class="footer-center">{{if .SiteName}}<span>{{.Strings.T "footer_presented_by"}} {{.SiteName}}</span> · {{end}}<a href="https://github.com/ademant/dansal" target="_blank" rel="noopener">{{.Strings.T "nav_footer"}}</a></div>
     <div class="footer-right"><a href="/help">{{.Strings.T "nav_help"}}</a>{{if .PrivacyURL}} · <a href="{{.PrivacyURL}}">{{.Strings.T "nav_privacy"}}</a>{{end}}{{if .TermsURL}} · <a href="{{.TermsURL}}">{{.Strings.T "nav_terms"}}</a>{{end}}{{if .ImpressumURL}} · <a href="{{.ImpressumURL}}">{{.Strings.T "nav_impressum"}}</a>{{end}}</div>
   </div>
+  {{/* #1953: crawlable language versions (the <select> above is JS-only).
+       Always from HreflangBaseURL, so ?lang= never chains (#1089). */}}
+  {{if .Languages}}<nav class="footer-langs" aria-label="Language">{{range .Languages}}<a href="{{$.HreflangBaseURL}}?lang={{.Code}}" hreflang="{{.Code}}" lang="{{.Code}}"{{if .Active}} aria-current="true"{{end}}>{{.Name}}</a>{{end}}</nav>{{end}}
 </footer>
 <div id="hm-backdrop" class="hm-backdrop" hidden data-self-only data-fn="closeHelpModal" data-args="[]">
   <div class="hm-box" role="dialog" aria-modal="true" aria-label="Quick help">

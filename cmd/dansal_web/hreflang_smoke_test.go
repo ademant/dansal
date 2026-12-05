@@ -58,8 +58,33 @@ func TestSmokeHreflangTags(t *testing.T) {
 		if rec.Code != http.StatusOK {
 			t.Fatalf("status=%d body=%s", rec.Code, body)
 		}
-		if strings.Contains(string(body), "hreflang=") {
+		if strings.Contains(string(body), `<link rel="alternate" hreflang=`) {
 			t.Fatalf("did not expect hreflang tags when Hreflang=false")
+		}
+	})
+
+	// #1953: every page links all language versions in the footer, always
+	// from the base URL — a ?lang= in the request never chains.
+	t.Run("footer language links", func(t *testing.T) {
+		req := httptest.NewRequest(http.MethodGet, "/festivals?lang=fr", nil)
+		rec := httptest.NewRecorder()
+		td := tmplData(req, cfg, i18n, "test", OrgsListData{})
+		renderTemplate(rec, tmpls.orgs, td)
+		body, _ := io.ReadAll(rec.Body)
+		out := string(body)
+		i := strings.Index(out, `<nav class="footer-langs"`)
+		if i < 0 {
+			t.Fatal("footer-langs nav missing")
+		}
+		nav := out[i : i+strings.Index(out[i:], "</nav>")]
+		for _, code := range []string{"br", "ca", "cs", "de", "en", "es", "fr", "it", "nl", "pl", "pt", "uk"} {
+			want := `href="https://example.test/festivals?lang=` + code + `" hreflang="` + code + `"`
+			if !strings.Contains(nav, want) {
+				t.Errorf("footer link for %s missing (want %s)", code, want)
+			}
+		}
+		if strings.Contains(nav, "lang=fr?lang") || strings.Contains(nav, "lang=fr&") {
+			t.Errorf("footer links chain ?lang=: %s", nav)
 		}
 	})
 }

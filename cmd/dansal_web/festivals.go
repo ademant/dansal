@@ -1,11 +1,15 @@
 package main
 
 import (
+	"encoding/json"
+	"fmt"
 	"github.com/ademant/dansal/internal/logging"
+	"html/template"
 	"net/http"
 	"net/url"
 	"sort"
 	"strconv"
+	"strings"
 	"time"
 )
 
@@ -31,6 +35,66 @@ type FestivalsData struct {
 	MapEvents []Event
 	OrgMap    map[int]Organization
 	TagMap    map[string]Tag
+	// Heading is the <h1> — the keyword title when the vocabulary has
+	// synonyms (#1953).
+	Heading string
+	// ItemListJSON is the schema.org ItemList of YearEvents (#1953).
+	ItemListJSON template.JS
+}
+
+// festivalItemListJSON renders the year's festivals as a schema.org ItemList
+// of Events (#1953). Folded entries are past editions and stay out. "" when
+// there is nothing to list.
+func festivalItemListJSON(domain string, events []Event) template.JS {
+	if len(events) == 0 {
+		return ""
+	}
+	elements := make([]map[string]any, 0, len(events))
+	for i, e := range events {
+		ev := map[string]any{
+			"@type":     "Event",
+			"name":      e.Title,
+			"startDate": e.StartTime,
+			"url":       fmt.Sprintf("https://%s/events/%d", domain, e.ID),
+		}
+		if e.EndTime != "" {
+			ev["endDate"] = e.EndTime
+		}
+		if e.IsCancelled {
+			ev["eventStatus"] = "https://schema.org/EventCancelled"
+		}
+		if l := e.Location; l != nil {
+			place := map[string]any{"@type": "Place", "name": l.Location}
+			addr := map[string]any{"@type": "PostalAddress"}
+			if l.Town != "" {
+				addr["addressLocality"] = l.Town
+			}
+			if c := l.CountryCode; c != "" {
+				addr["addressCountry"] = strings.ToUpper(c)
+			} else if l.Country != "" {
+				addr["addressCountry"] = l.Country
+			}
+			if len(addr) > 1 {
+				place["address"] = addr
+			}
+			ev["location"] = place
+		}
+		elements = append(elements, map[string]any{
+			"@type":    "ListItem",
+			"position": i + 1,
+			"item":     ev,
+		})
+	}
+	b, err := json.Marshal(map[string]any{
+		"@context":        "https://schema.org",
+		"@type":           "ItemList",
+		"numberOfItems":   len(elements),
+		"itemListElement": elements,
+	})
+	if err != nil {
+		return ""
+	}
+	return template.JS(b)
 }
 
 // groupFoldedFestivals splits all festival-tagged events into those starting
@@ -149,12 +213,18 @@ func festivalsPageHandler(cfg *Config, tmpls *Templates, client *DansalClient, i
 
 		lang := i18n.detectLang(r)
 		strs := i18n.Strings(lang)
-		// #1892: the page title names balfolk and the year shown; the <h1>
-		// keeps festivals_title.
-		title := strs.TF("festivals_page_title", year)
-		metaDesc := strs.TF("meta_desc_festivals", len(yearEvents), year, year+1)
+		// #1892/#1953: title and <h1> name the topic in the visitor's
+		// language ("Festivals de bal folk & bal trad 2026"); the description
+		// adds the "also known as" spellings. The content is i18n labels plus
+		// names/dates/towns, so the language versions get hreflang.
+		title, heading := festivalsHeading(strs, lang, year)
+		desc := strs.TF("meta_desc_festivals", len(yearEvents), year, year+1)
+		if line := siteSynonymsLine(strs, lang); line != "" {
+			desc += ". " + line
+		}
 		td := tmplData(r, cfg, i18n, title, FestivalsData{})
-		td.MetaDescription = metaDesc
+		td.MetaDescription = metaDesc(desc, metaDescMaxLen)
+		td.Hreflang = true
 		td.Data = FestivalsData{
 			Year:         year,
 			PrevYear:     year - 1,
@@ -164,6 +234,8 @@ func festivalsPageHandler(cfg *Config, tmpls *Templates, client *DansalClient, i
 			MapEvents:    mapEvents,
 			OrgMap:       orgMapByID(orgs),
 			TagMap:       tagMap,
+			Heading:      heading,
+			ItemListJSON: festivalItemListJSON(cfg.Domain, yearEvents),
 		}
 		renderTemplate(w, tmpls.festivals, td)
 	}

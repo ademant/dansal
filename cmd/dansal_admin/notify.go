@@ -9,8 +9,20 @@ import (
 )
 
 type telegramCfg struct {
-	BotToken string `json:"bot_token"`
-	BotName  string `json:"bot_name"`
+	BotToken string           `json:"bot_token"`
+	BotName  string           `json:"bot_name"`
+	Channel  *telegramChannel `json:"channel,omitempty"`
+}
+
+// telegramChannel is the instance group (#1944); Status is output only.
+type telegramChannel struct {
+	ChatID  string `json:"chat_id"`
+	Lang    string `json:"lang"`
+	Enabled bool   `json:"enabled"`
+	Status  *struct {
+		LastPostAt string `json:"last_post_at,omitempty"`
+		LastError  string `json:"last_error,omitempty"`
+	} `json:"status,omitempty"`
 }
 
 type matrixCfg struct {
@@ -29,6 +41,7 @@ type heartbeatStatus struct {
 	Email    heartbeatChannelStatus `json:"email"`
 	Telegram heartbeatChannelStatus `json:"telegram"`
 	Matrix   heartbeatChannelStatus `json:"matrix"`
+	Group    heartbeatChannelStatus `json:"telegram_group"`
 }
 
 func cmdTelegramShow(_ []string) {
@@ -41,6 +54,19 @@ func cmdTelegramShow(_ []string) {
 	tw := tabwriter.NewWriter(os.Stdout, 0, 0, 2, ' ', 0)
 	fmt.Fprintf(tw, "bot_token\t%s\n", cfg.BotToken)
 	fmt.Fprintf(tw, "bot_name\t%s\n", cfg.BotName)
+	if c := cfg.Channel; c != nil {
+		fmt.Fprintf(tw, "channel_chat_id\t%s\n", c.ChatID)
+		fmt.Fprintf(tw, "channel_lang\t%s\n", c.Lang)
+		fmt.Fprintf(tw, "channel_enabled\t%v\n", c.Enabled)
+		if s := c.Status; s != nil {
+			if s.LastPostAt != "" {
+				fmt.Fprintf(tw, "channel_last_post\t%s\n", s.LastPostAt)
+			}
+			if s.LastError != "" {
+				fmt.Fprintf(tw, "channel_last_error\t%s\n", s.LastError)
+			}
+		}
+	}
 	tw.Flush()
 }
 
@@ -49,15 +75,40 @@ func cmdTelegramSet(args []string) {
 	fs.Usage = func() { fmt.Println(commandHelp["telegram-set"]) }
 	token := fs.String("token", "", "Telegram bot token")
 	name := fs.String("name", "", "Telegram bot name")
+	chatID := fs.String("channel-chat-id", "", "group chat id")
+	lang := fs.String("channel-lang", "", "group message language")
+	enabled := fs.Bool("channel-enabled", false, "post events in the group")
 	fs.Parse(args)
-	if *token == "" && *name == "" {
+	given := map[string]bool{}
+	fs.Visit(func(f *flag.Flag) { given[f.Name] = true })
+	if len(given) == 0 {
 		die("at least one flag is required (see telegram-set --help)")
 	}
-	resp := send(socketPath, request{
-		Cmd:              "telegram-set",
-		TelegramBotToken: *token,
-		TelegramBotName:  *name,
-	})
+	req := request{Cmd: "telegram-set", TelegramBotToken: *token, TelegramBotName: *name}
+	if given["channel-chat-id"] || given["channel-lang"] || given["channel-enabled"] {
+		// The socket replaces the whole group block: start from the current one.
+		cur := send(socketPath, request{Cmd: "telegram-get"})
+		if !cur.OK {
+			die("%s", cur.Error)
+		}
+		var cfg telegramCfg
+		json.Unmarshal(cur.Data, &cfg)
+		ch := telegramChannel{}
+		if cfg.Channel != nil {
+			ch = telegramChannel{ChatID: cfg.Channel.ChatID, Lang: cfg.Channel.Lang, Enabled: cfg.Channel.Enabled}
+		}
+		if given["channel-chat-id"] {
+			ch.ChatID = *chatID
+		}
+		if given["channel-lang"] {
+			ch.Lang = *lang
+		}
+		if given["channel-enabled"] {
+			ch.Enabled = *enabled
+		}
+		req.TelegramChannel = &ch
+	}
+	resp := send(socketPath, req)
 	if !resp.OK {
 		die("%s", resp.Error)
 	}
@@ -157,6 +208,7 @@ func cmdHeartbeatShow(_ []string) {
 	printChannel("email", status.Email)
 	printChannel("telegram", status.Telegram)
 	printChannel("matrix", status.Matrix)
+	printChannel("telegram group", status.Group)
 	tw.Flush()
 }
 

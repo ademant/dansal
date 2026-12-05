@@ -8,16 +8,78 @@ import (
 	"strings"
 )
 
+// telegramChannelSettings is the instance group block of telegram-get/-set
+// (#1944). Status is output only.
+type telegramChannelSettings struct {
+	ChatID  string        `json:"chat_id"`
+	Lang    string        `json:"lang"`
+	Enabled bool          `json:"enabled"`
+	Status  *tgChatStatus `json:"status,omitempty"`
+}
+
 func adminTelegramGet() adminResponse {
-	return adminResponse{OK: true, Data: map[string]string{
-		"bot_token": config.Server.TelegramBotToken,
-		"bot_name":  config.Server.TelegramBotName,
+	s := config.Server
+	st := telegramChatStatus(s.TelegramChannelChatID)
+	return adminResponse{OK: true, Data: map[string]any{
+		"bot_token": s.TelegramBotToken,
+		"bot_name":  s.TelegramBotName,
+		"channel": telegramChannelSettings{
+			ChatID: s.TelegramChannelChatID, Lang: s.TelegramChannelLang, Enabled: s.TelegramChannelEnabled, Status: &st,
+		},
 	}}
 }
 
+// telegramGroupHeartbeat reports the instance group poster for heartbeat-get.
+func telegramGroupHeartbeat() ChannelStatus {
+	s := config.Server
+	cs := ChannelStatus{Configured: s.TelegramChannelEnabled && s.TelegramChannelChatID != ""}
+	if !cs.Configured {
+		return cs
+	}
+	st := telegramChatStatus(s.TelegramChannelChatID)
+	cs.LastChecked = st.LastRun
+	cs.OK = st.LastError == ""
+	cs.Error = st.LastError
+	return cs
+}
+
+// validTelegramLang: "" (site default) or one of the 12 languages.
+func validTelegramLang(lang string) bool {
+	_, ok := emailTexts[lang]
+	return lang == "" || ok
+}
+
 func adminTelegramSet(req adminRequest) adminResponse {
+	oldToken := config.Server.TelegramBotToken
 	if req.TelegramBotToken != "" {
 		config.Server.TelegramBotToken = req.TelegramBotToken
+	}
+	if c := req.TelegramChannel; c != nil {
+		c.ChatID = strings.TrimSpace(c.ChatID)
+		if !validTelegramLang(c.Lang) {
+			config.Server.TelegramBotToken = oldToken
+			return adminResponse{OK: false, Error: "unknown language " + c.Lang}
+		}
+		s := config.Server
+		changed := c.ChatID != s.TelegramChannelChatID || (c.Enabled && !s.TelegramChannelEnabled)
+		if c.Enabled && c.ChatID == "" {
+			config.Server.TelegramBotToken = oldToken
+			return adminResponse{OK: false, Error: "a chat id is required to enable the Telegram group"}
+		}
+		if c.Enabled && changed {
+			// The bot must be able to post there before the setting is saved.
+			if err := verifyTelegramChat(c.ChatID); err != nil {
+				config.Server.TelegramBotToken = oldToken
+				return adminResponse{OK: false, Error: "telegram group: " + err.Error()}
+			}
+			chat, lang := c.ChatID, c.Lang
+			go func() {
+				_ = tgCall("sendMessage", map[string]any{"chat_id": chat, "text": fmt.Sprintf(emailText(lang, "tg_connected"), publicBaseURL())}, nil)
+			}()
+		}
+		config.Server.TelegramChannelChatID = c.ChatID
+		config.Server.TelegramChannelLang = c.Lang
+		config.Server.TelegramChannelEnabled = c.Enabled
 	}
 	if req.TelegramBotName != "" {
 		config.Server.TelegramBotName = req.TelegramBotName
@@ -104,6 +166,7 @@ func adminHeartbeatGet() adminResponse {
 	status := heartbeatResult
 	heartbeatMu.RUnlock()
 	status.IntervalMins = config.Server.HeartbeatIntervalMins
+	status.TelegramGroup = telegramGroupHeartbeat()
 	return adminResponse{OK: true, Data: status}
 }
 

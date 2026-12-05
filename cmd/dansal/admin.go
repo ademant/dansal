@@ -36,31 +36,33 @@ type adminRequest struct {
 	PassphraseFile bool   `json:"passphrase_file,omitempty"`
 	// Paths is the archive chain for "restore", oldest first; StageDir receives
 	// config, nginx and systemd files from a chain restore instead of /etc.
-	Paths                 []string `json:"paths,omitempty"`
-	StageDir              string   `json:"stage_dir,omitempty"`
-	WipeCredentials       bool     `json:"wipe_credentials,omitempty"`
-	SessionID             int      `json:"session_id,omitempty"`
-	InviteToken           string   `json:"invite_token,omitempty"`
-	Telegram              string   `json:"telegram,omitempty"`
-	Matrix                string   `json:"matrix,omitempty"`
-	SMTPHost              string   `json:"smtp_host,omitempty"`
-	SMTPPort              int      `json:"smtp_port,omitempty"`
-	SMTPUsername          string   `json:"smtp_username,omitempty"`
-	SMTPFrom              string   `json:"smtp_from,omitempty"`
-	SMTPFromName          string   `json:"smtp_from_name,omitempty"`
-	SMTPTLS               string   `json:"smtp_tls,omitempty"`
-	SMTPTimeoutSecs       int      `json:"smtp_timeout_secs,omitempty"`
-	SMTPTo                string   `json:"smtp_to,omitempty"`
-	SMTPSendmail          string   `json:"smtp_sendmail,omitempty"`
-	TelegramBotToken      string   `json:"telegram_bot_token,omitempty"`
-	TelegramBotName       string   `json:"telegram_bot_name,omitempty"`
-	MatrixHomeserver      string   `json:"matrix_homeserver,omitempty"`
-	MatrixAccessToken     string   `json:"matrix_access_token,omitempty"`
-	MatrixUsername        string   `json:"matrix_username,omitempty"`
-	MatrixPassword        string   `json:"matrix_password,omitempty"`
-	HeartbeatIntervalMins int      `json:"heartbeat_interval_mins,omitempty"`
-	EventID               int      `json:"event_id,omitempty"`
-	Timezone              string   `json:"timezone,omitempty"`
+	Paths            []string `json:"paths,omitempty"`
+	StageDir         string   `json:"stage_dir,omitempty"`
+	WipeCredentials  bool     `json:"wipe_credentials,omitempty"`
+	SessionID        int      `json:"session_id,omitempty"`
+	InviteToken      string   `json:"invite_token,omitempty"`
+	Telegram         string   `json:"telegram,omitempty"`
+	Matrix           string   `json:"matrix,omitempty"`
+	SMTPHost         string   `json:"smtp_host,omitempty"`
+	SMTPPort         int      `json:"smtp_port,omitempty"`
+	SMTPUsername     string   `json:"smtp_username,omitempty"`
+	SMTPFrom         string   `json:"smtp_from,omitempty"`
+	SMTPFromName     string   `json:"smtp_from_name,omitempty"`
+	SMTPTLS          string   `json:"smtp_tls,omitempty"`
+	SMTPTimeoutSecs  int      `json:"smtp_timeout_secs,omitempty"`
+	SMTPTo           string   `json:"smtp_to,omitempty"`
+	SMTPSendmail     string   `json:"smtp_sendmail,omitempty"`
+	TelegramBotToken string   `json:"telegram_bot_token,omitempty"`
+	TelegramBotName  string   `json:"telegram_bot_name,omitempty"`
+	// TelegramChannel, when set, replaces the instance group settings (#1944).
+	TelegramChannel       *telegramChannelSettings `json:"telegram_channel,omitempty"`
+	MatrixHomeserver      string                   `json:"matrix_homeserver,omitempty"`
+	MatrixAccessToken     string                   `json:"matrix_access_token,omitempty"`
+	MatrixUsername        string                   `json:"matrix_username,omitempty"`
+	MatrixPassword        string                   `json:"matrix_password,omitempty"`
+	HeartbeatIntervalMins int                      `json:"heartbeat_interval_mins,omitempty"`
+	EventID               int                      `json:"event_id,omitempty"`
+	Timezone              string                   `json:"timezone,omitempty"`
 }
 
 type adminResponse struct {
@@ -166,6 +168,9 @@ func adminAuditTarget(req adminRequest) string {
 	case "smtp-set", "smtp-set-password":
 		return "smtp_host=" + req.SMTPHost
 	case "telegram-set":
+		if c := req.TelegramChannel; c != nil {
+			return fmt.Sprintf("telegram_bot_name=%s channel_chat_id=%s channel_lang=%s channel_enabled=%v", req.TelegramBotName, c.ChatID, c.Lang, c.Enabled)
+		}
 		return "telegram_bot_name=" + req.TelegramBotName
 	case "matrix-set", "matrix-login":
 		return fmt.Sprintf("matrix_homeserver=%s matrix_username=%s", req.MatrixHomeserver, req.MatrixUsername)

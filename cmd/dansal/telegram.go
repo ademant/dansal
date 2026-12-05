@@ -1,7 +1,6 @@
 package main
 
 import (
-	"bytes"
 	"database/sql"
 	"encoding/json"
 	"fmt"
@@ -19,33 +18,14 @@ var telegramClient = &http.Client{Timeout: 15 * time.Second}
 // sendTelegramMessage sends a plain-text message to a Telegram chat.
 // chatID is the numeric Telegram chat/user ID stored as a string.
 func sendTelegramMessage(chatID, text string) error {
-	botToken := config.Server.TelegramBotToken
-	if botToken == "" {
-		return fmt.Errorf("telegram_bot_token not configured")
-	}
-	payload, _ := json.Marshal(map[string]any{
+	return tgCall("sendMessage", map[string]any{
 		"chat_id": chatID,
 		"text":    text,
 		// Disable link previews: Telegram's preview fetcher hits any URL in the
 		// message server-side, which for one-time links (e.g. magic-login) burns
 		// the token before the human recipient ever clicks it (#1224).
 		"link_preview_options": map[string]any{"is_disabled": true},
-	})
-	apiURL := "https://api.telegram.org/bot" + botToken + "/sendMessage"
-	resp, err := telegramClient.Post(apiURL, "application/json", bytes.NewReader(payload))
-	if err != nil {
-		return fmt.Errorf("telegram API: %w", err)
-	}
-	defer resp.Body.Close()
-	var result struct {
-		OK          bool   `json:"ok"`
-		Description string `json:"description"`
-	}
-	json.NewDecoder(resp.Body).Decode(&result)
-	if !result.OK {
-		return fmt.Errorf("telegram API: %s", result.Description)
-	}
-	return nil
+	}, nil)
 }
 
 // tgUpdate is the subset of a Telegram Update object we care about.

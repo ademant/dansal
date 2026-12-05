@@ -74,23 +74,30 @@ type ServerConfig struct {
 	// the default, or to a negative value to disable that side of the window
 	// (e.g. an event with no end time, where the closing bound would otherwise
 	// be guesswork).
-	CheckinOpensBeforeMinutes int      `yaml:"checkin_opens_before_minutes"`
-	CheckinClosesAfterMinutes int      `yaml:"checkin_closes_after_minutes"`
-	APIKeyRenewGraceHours     int      `yaml:"api_key_renew_grace_hours"` // #1189: grace window past expires_at during which POST /apikeys/renew still succeeds
-	BaseURL                   string   `yaml:"base_url"`
-	TelegramBotToken          string   `yaml:"telegram_bot_token"`
-	TelegramBotName           string   `yaml:"telegram_bot_name"`
-	MatrixHomeserver          string   `yaml:"matrix_homeserver"`
-	MatrixAccessToken         string   `yaml:"matrix_access_token"`
-	MagicLoginExpirySecs      int      `yaml:"magic_login_expiry_secs"`
-	MagicLoginRateSecs        int      `yaml:"magic_login_rate_secs"`
-	MaxOpenTokensPerAddress   int      `yaml:"max_open_tokens_per_address"`
-	HeartbeatIntervalMins     int      `yaml:"heartbeat_interval_mins"`
-	SessionIdleTimeoutMins    int      `yaml:"session_idle_timeout_mins"` // 0 = disabled
-	SessionMaxConcurrent      int      `yaml:"session_max_concurrent"`    // 0 = unlimited
-	AllowedOrigins            []string `yaml:"allowed_origins"`
-	MetricsPort               int      `yaml:"metrics_port"`
-	MetricsAllowedIPs         []string `yaml:"metrics_allowed_ips"`
+	CheckinOpensBeforeMinutes int    `yaml:"checkin_opens_before_minutes"`
+	CheckinClosesAfterMinutes int    `yaml:"checkin_closes_after_minutes"`
+	APIKeyRenewGraceHours     int    `yaml:"api_key_renew_grace_hours"` // #1189: grace window past expires_at during which POST /apikeys/renew still succeeds
+	BaseURL                   string `yaml:"base_url"`
+	TelegramBotToken          string `yaml:"telegram_bot_token"`
+	TelegramBotName           string `yaml:"telegram_bot_name"`
+	// Instance-wide Telegram group for event announcements (#1944): the
+	// bot posts every newly published event there and edits the message on
+	// changes. Chat id: numeric (groups -100…) or @channelname. Lang: one of
+	// the 12 email_i18n.yaml languages; empty = site default.
+	TelegramChannelChatID   string   `yaml:"telegram_channel_chat_id"`
+	TelegramChannelLang     string   `yaml:"telegram_channel_lang"`
+	TelegramChannelEnabled  bool     `yaml:"telegram_channel_enabled"`
+	MatrixHomeserver        string   `yaml:"matrix_homeserver"`
+	MatrixAccessToken       string   `yaml:"matrix_access_token"`
+	MagicLoginExpirySecs    int      `yaml:"magic_login_expiry_secs"`
+	MagicLoginRateSecs      int      `yaml:"magic_login_rate_secs"`
+	MaxOpenTokensPerAddress int      `yaml:"max_open_tokens_per_address"`
+	HeartbeatIntervalMins   int      `yaml:"heartbeat_interval_mins"`
+	SessionIdleTimeoutMins  int      `yaml:"session_idle_timeout_mins"` // 0 = disabled
+	SessionMaxConcurrent    int      `yaml:"session_max_concurrent"`    // 0 = unlimited
+	AllowedOrigins          []string `yaml:"allowed_origins"`
+	MetricsPort             int      `yaml:"metrics_port"`
+	MetricsAllowedIPs       []string `yaml:"metrics_allowed_ips"`
 
 	// InternalSharedSecret, when set, exempts loopback requests that send a
 	// matching X-Dansal-Internal header from RateLimitMiddleware and

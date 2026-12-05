@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"github.com/ademant/dansal/internal/hashtags"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -31,17 +32,6 @@ func withVocab(t *testing.T, tags []Tag) {
 	t.Cleanup(func() { tagVocab.Store(old) })
 }
 
-func TestSlugHashtag(t *testing.T) {
-	for slug, want := range map[string]string{
-		"bal-folk": "BalFolk", "fest-noz": "FestNoz", "music-course": "MusicCourse",
-		"open-air": "OpenAir", "festival": "Festival", "dance-workshop": "DanceWorkshop",
-	} {
-		if got := slugHashtag(slug); got != want {
-			t.Errorf("slugHashtag(%q) = %q, want %q", slug, got, want)
-		}
-	}
-}
-
 // TestEventHashtags (#1942): no hyphen in any name, synonyms after the
 // derived ones, case-insensitive dedup (Balfolk = BalFolk), capped.
 func TestEventHashtags(t *testing.T) {
@@ -58,8 +48,8 @@ func TestEventHashtags(t *testing.T) {
 	}
 
 	many := []string{"a-1", "b-2", "c-3", "d-4", "e-5", "f-6", "g-7", "h-8", "i-9", "bal-folk"}
-	if n := len(eventHashtags(many)); n != maxEventHashtags {
-		t.Errorf("got %d hashtags, want the cap %d", n, maxEventHashtags)
+	if n := len(eventHashtags(many)); n != hashtags.Max {
+		t.Errorf("got %d hashtags, want the cap %d", n, hashtags.Max)
 	}
 
 	// Without a loaded vocabulary: slug-derived only.

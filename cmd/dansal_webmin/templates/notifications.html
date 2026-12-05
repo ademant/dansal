@@ -439,6 +439,36 @@ document.getElementById('smtp-wizard-overlay').addEventListener('click', functio
 </div>
 </div>
 
+{{/* Telegram group (#1944) */}}
+<div class="card notif-card">
+  <div class="notif-header">
+    <span class="notif-dot notif-{{.GroupStatus}}"></span>
+    <span class="notif-title">Telegram group</span>
+    <span class="notif-summary">
+      {{with .Telegram}}{{with .Channel}}{{if and .Enabled .ChatID}}Posting to {{.ChatID}}{{else if .ChatID}}Off ({{.ChatID}}){{else}}Not configured{{end}}{{else}}Not configured{{end}}{{else}}Not configured{{end}}
+    </span>
+  </div>
+  {{$ch := ""}}{{with .Telegram}}{{with .Channel}}{{$ch = .}}{{end}}{{end}}
+  {{with $ch}}{{with .Status}}
+  <p class="tg-group-status">{{if .LastError}}<span class="tg-group-error">Last error ({{.LastErrorAt.UTC.Format "2006-01-02 15:04"}} UTC): {{.LastError}}</span>{{else if not .LastPostAt.IsZero}}Last post {{.LastPostAt.UTC.Format "2006-01-02 15:04"}} UTC{{end}}</p>
+  {{end}}{{end}}
+  <details>
+    <summary>Configure</summary>
+    <p class="tg-group-hint">The bot announces every newly published event in this group and edits the message on changes and cancellations. Events published before the group is enabled are not posted. Add the bot to the group first (in a channel: as administrator allowed to post); saving checks that it can post there.</p>
+    <form method="post" action="/notifications/telegram-group" class="tg-group-form">
+      <label for="tgg-chat">Chat ID (numeric, e.g. -1001234567890, or @channelname)</label>
+      <input type="text" id="tgg-chat" name="chat_id" autocomplete="off" value="{{with $ch}}{{.ChatID}}{{end}}">
+      <label for="tgg-lang">Message language</label>
+      <select id="tgg-lang" name="lang">
+        {{$cur := ""}}{{with $ch}}{{$cur = .Lang}}{{end}}
+        {{range .GroupLangs}}<option value="{{.}}"{{if eq . $cur}} selected{{end}}>{{if .}}{{.}}{{else}}site default{{end}}</option>{{end}}
+      </select>
+      <label class="tg-group-check"><input type="checkbox" name="enabled"{{with $ch}}{{if .Enabled}} checked{{end}}{{end}}> Enabled</label>
+      <div><button type="submit" class="btn">Save</button></div>
+    </form>
+  </details>
+</div>
+
 {{/* Matrix — wizard */}}
 <div class="card notif-card">
   <div class="notif-header">
@@ -738,6 +768,12 @@ document.getElementById('mx-wizard-overlay').addEventListener('click',function(e
           {{else if $hb.Telegram.OK}}<span style="color:#166534;font-weight:600">OK</span>
           {{else}}<span style="color:#991b1b;font-weight:600">error: {{$hb.Telegram.Error}}</span>{{end}}</td>
       <td style="font-size:.8rem;color:var(--fg-muted);text-align:right">{{if not $hb.Telegram.LastChecked.IsZero}}{{$hb.Telegram.LastChecked.UTC.Format "2006-01-02 15:04"}}{{end}}</td></tr>
+    <tr><td style="padding:.2rem .5rem .2rem 0;font-weight:600">TG group</td>
+      <td>{{if not $hb.TelegramGroup.Configured}}<span style="color:var(--fg-muted)">not configured</span>
+          {{else if $hb.TelegramGroup.LastChecked.IsZero}}<span style="color:var(--fg-muted)">pending</span>
+          {{else if $hb.TelegramGroup.OK}}<span style="color:#166534;font-weight:600">OK</span>
+          {{else}}<span style="color:#991b1b;font-weight:600">error: {{$hb.TelegramGroup.Error}}</span>{{end}}</td>
+      <td style="font-size:.8rem;color:var(--fg-muted);text-align:right">{{if not $hb.TelegramGroup.LastChecked.IsZero}}{{$hb.TelegramGroup.LastChecked.UTC.Format "2006-01-02 15:04"}}{{end}}</td></tr>
     <tr><td style="padding:.2rem .5rem .2rem 0;font-weight:600">Matrix</td>
       <td>{{if not $hb.Matrix.Configured}}<span style="color:var(--fg-muted)">not configured</span>
           {{else if $hb.Matrix.LastChecked.IsZero}}<span style="color:var(--fg-muted)">pending</span>
@@ -764,6 +800,11 @@ document.getElementById('mx-wizard-overlay').addEventListener('click',function(e
 
 <style>
 .notif-card { padding: 1rem 1.25rem; }
+/* #1944: Telegram group card */
+.tg-group-form { display: grid; gap: .4rem; max-width: 28rem; margin-top: .5rem; }
+.tg-group-hint, .tg-group-status { font-size: .85rem; color: var(--fg-muted); margin: .4rem 0; }
+.tg-group-error { color: #991b1b; }
+.tg-group-check { display: flex; gap: .4rem; align-items: center; }
 .notif-header { display: flex; align-items: center; gap: .6rem; margin-bottom: .6rem; }
 .notif-dot {
   width: 14px; height: 14px; border-radius: 50%; flex-shrink: 0;

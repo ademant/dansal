@@ -124,3 +124,35 @@ func TestSMTPSetRequest(t *testing.T) {
 		t.Fatalf("to parsed wrong: %+v", req)
 	}
 }
+
+// TestNotificationsTelegramGroupRender (#1944): the group card renders with
+// and without settings, and shows the last error.
+func TestNotificationsTelegramGroupRender(t *testing.T) {
+	tmpls := loadTemplates()
+	cfg := &Config{}
+	ch := &telegramChannel{ChatID: "-1001234", Lang: "nl", Enabled: true}
+	ch.Status = &struct {
+		LastPostAt  time.Time `json:"last_post_at"`
+		LastError   string    `json:"last_error"`
+		LastErrorAt time.Time `json:"last_error_at"`
+	}{LastError: "chat not found"}
+	for name, nd := range map[string]notificationsData{
+		"empty":  {Errors: map[string]string{}, GroupLangs: telegramGroupLangs},
+		"no-ch":  {Errors: map[string]string{}, Telegram: &telegramConfig{BotName: "b"}, GroupLangs: telegramGroupLangs},
+		"filled": {Errors: map[string]string{}, Telegram: &telegramConfig{BotName: "b", Channel: ch}, GroupLangs: telegramGroupLangs, Heartbeat: &heartbeatConfig{IntervalMins: 5}},
+	} {
+		rec := httptest.NewRecorder()
+		renderTemplate(rec, tmpls.notifications, tmplData(httptest.NewRequest("GET", "/notifications", nil), cfg, "N", nd))
+		body := rec.Body.String()
+		if !strings.Contains(body, "Telegram group") {
+			t.Errorf("%s: card missing", name)
+		}
+		if name == "filled" && (!strings.Contains(body, `value="-1001234"`) || !strings.Contains(body, `<option value="nl" selected>`) ||
+			!strings.Contains(body, "chat not found") || !strings.Contains(body, "TG group")) {
+			t.Errorf("filled card wrong:\n%s", body)
+		}
+	}
+	if s := telegramGroupNotifStatus(&telegramConfig{Channel: ch}); s != statusPartial {
+		t.Errorf("status with error = %s", s)
+	}
+}

@@ -11,6 +11,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/ademant/dansal/internal/httpcond"
 	"golang.org/x/sync/singleflight"
 )
 
@@ -123,7 +124,7 @@ func serveAPEventEntry(w http.ResponseWriter, r *http.Request, entry apResponseE
 			}
 		}
 	}
-	if entry.etag != "" && r.Header.Get("If-None-Match") == entry.etag {
+	if entry.etag != "" && httpcond.ETagMatches(r.Header.Get("If-None-Match"), entry.etag) {
 		w.WriteHeader(http.StatusNotModified)
 		return
 	}

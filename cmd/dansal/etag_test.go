@@ -7,8 +7,8 @@ import (
 )
 
 func TestWeakEtag(t *testing.T) {
-	if got := weakEtag(1234); got != `"1234"` {
-		t.Fatalf("weakEtag(1234) = %q, want %q", got, `"1234"`)
+	if got := etagFromEpoch(1234); got != `"1234"` {
+		t.Fatalf("etagFromEpoch(1234) = %q, want %q", got, `"1234"`)
 	}
 }
 
@@ -27,7 +27,7 @@ func TestCheckIfMatchConflict(t *testing.T) {
 	t.Run("matching If-Match passes", func(t *testing.T) {
 		w := httptest.NewRecorder()
 		r := httptest.NewRequest(http.MethodPatch, "/api/v1/events/1", nil)
-		r.Header.Set("If-Match", weakEtag(100))
+		r.Header.Set("If-Match", etagFromEpoch(100))
 		if checkIfMatchConflict(w, r, 100) {
 			t.Fatal("expected no conflict when If-Match matches current etag")
 		}
@@ -45,7 +45,7 @@ func TestCheckIfMatchConflict(t *testing.T) {
 	t.Run("stale If-Match writes 412 and reports conflict", func(t *testing.T) {
 		w := httptest.NewRecorder()
 		r := httptest.NewRequest(http.MethodPatch, "/api/v1/events/1", nil)
-		r.Header.Set("If-Match", weakEtag(50))
+		r.Header.Set("If-Match", etagFromEpoch(50))
 		if !checkIfMatchConflict(w, r, 100) {
 			t.Fatal("expected a conflict when If-Match is stale")
 		}

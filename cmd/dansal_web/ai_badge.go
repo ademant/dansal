@@ -15,6 +15,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/ademant/dansal/internal/httpcond"
 	"github.com/gen2brain/avif"
 	"golang.org/x/image/draw"
 )
@@ -141,7 +142,7 @@ func aiBadgeHandler(imagesDir string, fallback []byte) http.HandlerFunc {
 			etag = `"avif-` + etag[1:]
 		}
 		w.Header().Set("ETag", etag)
-		if r.Header.Get("If-None-Match") == etag {
+		if httpcond.ETagMatches(r.Header.Get("If-None-Match"), etag) {
 			w.WriteHeader(http.StatusNotModified)
 			return
 		}

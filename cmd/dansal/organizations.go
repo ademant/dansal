@@ -495,7 +495,7 @@ func getOrganization(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	o.setOrgHome(loadOrgHomes(db)[o.ID])
-	w.Header().Set("ETag", weakEtag(o.UpdatedAt))
+	w.Header().Set("ETag", etagFromEpoch(o.UpdatedAt))
 
 	accept := r.Header.Get("Accept")
 	if strings.Contains(accept, "application/atom+xml") {
@@ -613,7 +613,7 @@ func updateOrganization(w http.ResponseWriter, r *http.Request) {
 	// writeOrganizationFields bumped updated_at server-side (#1128).
 	db.QueryRow("SELECT COALESCE(updated_at,0) FROM organizations WHERE id=?", o.ID).Scan(&o.UpdatedAt)
 	o.Media = loadOwnerMedia(db, ownerTypeOrganization, o.ID)
-	w.Header().Set("ETag", weakEtag(o.UpdatedAt))
+	w.Header().Set("ETag", etagFromEpoch(o.UpdatedAt))
 	json.NewEncoder(w).Encode(o)
 }
 
@@ -717,7 +717,7 @@ func patchOrganization(w http.ResponseWriter, r *http.Request) {
 	// writeOrganizationFields bumped updated_at server-side (#1128).
 	db.QueryRow("SELECT COALESCE(updated_at,0) FROM organizations WHERE id=?", o.ID).Scan(&o.UpdatedAt)
 	o.Media = loadOwnerMedia(db, ownerTypeOrganization, o.ID)
-	w.Header().Set("ETag", weakEtag(o.UpdatedAt))
+	w.Header().Set("ETag", etagFromEpoch(o.UpdatedAt))
 	json.NewEncoder(w).Encode(o)
 }
 

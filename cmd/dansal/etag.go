@@ -3,12 +3,14 @@ package main
 import (
 	"fmt"
 	"net/http"
+
+	"github.com/ademant/dansal/internal/httpcond"
 )
 
-// weakEtag formats a row's change-timestamp (Unix epoch seconds) as an ETag
+// etagFromEpoch formats a row's change-timestamp (Unix epoch seconds) as an ETag
 // value, for both emitting on GET and comparing against a client's If-Match
 // on PUT/PATCH (#1128).
-func weakEtag(epoch int64) string {
+func etagFromEpoch(epoch int64) string {
 	return fmt.Sprintf(`"%d"`, epoch)
 }
 
@@ -23,7 +25,7 @@ func checkIfMatchConflict(w http.ResponseWriter, r *http.Request, currentEpoch i
 	if ifMatch == "" {
 		return false
 	}
-	if ifMatch == weakEtag(currentEpoch) || ifMatch == "*" {
+	if httpcond.ETagMatches(ifMatch, etagFromEpoch(currentEpoch)) {
 		return false
 	}
 	writeError(w, "resource has been modified since it was fetched (If-Match mismatch)", http.StatusPreconditionFailed)

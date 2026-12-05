@@ -412,8 +412,8 @@ func tryAttachImageURL(ctx context.Context, eventID int, rawURL string) bool {
 
 // GET /api/v1/images/{event_id}
 func maybeServePrecompressed(w http.ResponseWriter, r *http.Request, path, contentType string) bool {
-	// Set Vary so caches know content varies by Accept-Encoding
-	w.Header().Set("Vary", "Accept-Encoding")
+	// Add (not Set) so a Vary: Origin from CORS is preserved (#1974)
+	w.Header().Add("Vary", "Accept-Encoding")
 	w.Header().Set("Cache-Control", "public, max-age=86400")
 
 	// If client prefers brotli and a .br file exists, serve it

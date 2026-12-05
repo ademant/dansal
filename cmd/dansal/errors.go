@@ -75,6 +75,17 @@ func readBodyOrError(w http.ResponseWriter, r *http.Request) (body []byte, ok bo
 	return nil, false
 }
 
+// writeRateLimited answers a 429 with a Retry-After header (#1969) so clients
+// back off for a known interval instead of guessing. retryAfterSecs is
+// clamped to at least 1. Shared by every per-IP / per-account limiter.
+func writeRateLimited(w http.ResponseWriter, retryAfterSecs int, msg string) {
+	if retryAfterSecs < 1 {
+		retryAfterSecs = 1
+	}
+	w.Header().Set("Retry-After", strconv.Itoa(retryAfterSecs))
+	writeError(w, msg, http.StatusTooManyRequests)
+}
+
 // writeJSON sets Content-Type and encodes v as JSON with HTTP 200.
 func writeJSON(w http.ResponseWriter, v any) {
 	w.Header().Set("Content-Type", "application/json")

@@ -60,7 +60,7 @@
     {{- range .Instructors}}{{if not $pfirst}}, {{end}}{{$iurl := printf "https://%s/instructors/%d" $.Domain .ID}}{"@type": "Person", "@id": "{{$iurl}}", "name": "{{.Name}}", "url": "{{$iurl}}"{{with .Website}}, "sameAs": ["{{.}}"]{{end}}}{{$pfirst = false}}{{end}}
   ]{{end}}
   {{- if $.Data.Org}}, "organizer": {"@id": "https://{{$.Domain}}/org/{{$.Data.OrgSlug}}"}{{end}}
-  {{- $keywords := eventKeywords $.Strings $.Data.TagMap .}}
+  {{- $keywords := eventKeywords $.Strings $.LangCode $.Data.TagMap .}}
   {{- if $keywords}}, "keywords": [{{range $i, $k := $keywords}}{{if $i}}, {{end}}"{{$k}}"{{end}}]{{end}}
   , "audience": {"@type": "Audience", "audienceType": "{{eventAudienceType .Tags}}"}
   {{- $offersURL := $.CanonicalURL}}

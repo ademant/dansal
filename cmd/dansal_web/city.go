@@ -231,7 +231,8 @@ func citiesHandler(cfg *Config, tmpls *Templates, client *DansalClient, i18n *I1
 			}
 		}
 
-		title := i18n.T(r, "cities_title")
+		lang := i18n.detectLang(r)
+		title := citiesPageTitle(i18n.Strings(lang), lang) // #1943
 		td := tmplData(r, cfg, i18n, title, CitiesData{
 			Tiles:        tiles,
 			MapJSON:      citiesMapJSON(upcoming),

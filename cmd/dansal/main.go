@@ -2045,6 +2045,7 @@ func migrateDB() {
 	if config != nil {
 		tagsFile = config.Server.TagsFile
 	}
+	ensureTagVocabColumns(db) // seedDefaultTags writes them (#1942, #1943)
 	seedDefaultTags(db, tagsFile)
 	// Index for location_organizations(location_id), used by syncLocationOrgs
 	// deletes and location merge/lookup queries.
@@ -3033,6 +3034,15 @@ func migrateDB() {
 			db.Exec("ALTER TABLE tokens ADD COLUMN login_method TEXT NOT NULL DEFAULT ''")
 		}
 	}
+	// #1942, #1943: per-language tag synonyms and extra fediverse hashtags,
+	// both JSON, seeded from tags.yaml. seedDefaultTags already ran above,
+	// so ensureTagVocabColumns was called before it; this block records the
+	// version, and the call doubles as the safety net.
+	if !applied(55) {
+		ensureTagVocabColumns(db)
+		mark(55)
+	}
+	ensureTagVocabColumns(db)
 	// Safety net: ensure the window columns exist even if migration 50 was pre-marked.
 	for col, def := range map[string]string{"max_past_days": "1", "max_future_days": "365"} {
 		var n int
@@ -4522,6 +4532,8 @@ func createTables() error {
 		home_group TEXT NOT NULL DEFAULT '',
 		color      TEXT NOT NULL DEFAULT '',
 		sort_order INTEGER NOT NULL DEFAULT 0,
+		synonyms   TEXT NOT NULL DEFAULT '{}',
+		hashtags   TEXT NOT NULL DEFAULT '[]',
 		created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
 		created_by_id INTEGER REFERENCES users(id),
 		updated_at INTEGER,
@@ -4635,6 +4647,7 @@ func createTables() error {
 	db.Exec("INSERT OR IGNORE INTO schema_migrations(version) VALUES(45)")
 	db.Exec("INSERT OR IGNORE INTO schema_migrations(version) VALUES(46)")
 	db.Exec("INSERT OR IGNORE INTO schema_migrations(version) VALUES(48)")
+	db.Exec("INSERT OR IGNORE INTO schema_migrations(version) VALUES(55)")
 	db.Exec(`CREATE UNIQUE INDEX IF NOT EXISTS idx_users_display_name_unique
 		ON users(display_name COLLATE NOCASE)
 		WHERE display_name IS NOT NULL AND display_name != ''`)

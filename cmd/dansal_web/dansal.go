@@ -560,6 +560,10 @@ type Tag struct {
 	Color      string `json:"color,omitempty"`
 	SortOrder  int    `json:"sort_order"`
 	EventCount int    `json:"event_count,omitempty"`
+	// Synonyms/Hashtags (#1942, #1943) come from tags.yaml; read them
+	// through tag_vocab.go, not directly.
+	Synonyms map[string][]string `json:"synonyms,omitempty"`
+	Hashtags []string            `json:"hashtags,omitempty"`
 }
 
 // City is a town with geo-tagged venues and upcoming events (#965).
@@ -3384,10 +3388,14 @@ func (c *DansalClient) GetDances(ctx context.Context) ([]Dance, error) {
 }
 
 func (c *DansalClient) GetTags(ctx context.Context) ([]Tag, error) {
-	return cached(&c.mu, &c.tagsCache, tagsTTL, func() ([]Tag, error) {
+	tags, err := cached(&c.mu, &c.tagsCache, tagsTTL, func() ([]Tag, error) {
 		var tags []Tag
 		return tags, c.get(ctx, "/api/v1/tags", &tags)
 	})
+	if err == nil {
+		setTagVocab(tags) // for code without a client: AP builders (#1942)
+	}
+	return tags, err
 }
 
 func (c *DansalClient) GetTagMap(ctx context.Context) (map[string]Tag, error) {

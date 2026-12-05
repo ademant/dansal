@@ -1034,13 +1034,9 @@ func buildAPEvent(cfg *Config, slug string, e Event) APEvent {
 			apEvent.Location = place
 		}
 	}
-	for _, tag := range e.Tags {
-		apEvent.Tag = append(apEvent.Tag, APHashtag{
-			Type: "Hashtag",
-			Name: "#" + tag,
-			Href: fmt.Sprintf("https://%s/tags/%s", cfg.Domain, tag),
-		})
-	}
+	// #1942: hashtag names without hyphens (Mastodon rejects #bal-folk),
+	// plus the tags' synonym hashtags.
+	apEvent.Tag = append(apEvent.Tag, apHashtags(cfg, e.Tags)...)
 	if e.ImageURL != "" {
 		apEvent.Attachment = []APDocument{{
 			Type:      "Document",
@@ -1115,14 +1111,16 @@ func buildNoteContent(cfg *Config, e Event) string {
 			b.WriteString(html.EscapeString(e.Description))
 		}
 	}
-	if len(e.Tags) > 0 {
+	// #1942: the same hashtags as the Hashtag objects, inline as links —
+	// Mastodon renders and indexes these.
+	if hs := eventHashtags(e.Tags); len(hs) > 0 {
 		b.WriteString("<p>")
-		for i, tag := range e.Tags {
+		for i, h := range hs {
 			if i > 0 {
 				b.WriteByte(' ')
 			}
 			fmt.Fprintf(&b, `<a href="https://%s/tags/%s" class="mention hashtag" rel="tag">#<span>%s</span></a>`,
-				cfg.Domain, html.EscapeString(tag), html.EscapeString(tag))
+				cfg.Domain, html.EscapeString(h.Slug), html.EscapeString(h.Name))
 		}
 		b.WriteString("</p>")
 	}
@@ -1156,13 +1154,7 @@ func buildNoteFromEvent(cfg *Config, slug string, e Event) APNote {
 		CC:           []string{base + "/followers"},
 		URL:          eventURL,
 	}
-	for _, tag := range e.Tags {
-		note.Tag = append(note.Tag, APHashtag{
-			Type: "Hashtag",
-			Name: "#" + tag,
-			Href: fmt.Sprintf("https://%s/tags/%s", cfg.Domain, tag),
-		})
-	}
+	note.Tag = append(note.Tag, apHashtags(cfg, e.Tags)...) // #1942
 	if e.ImageURL != "" {
 		note.Attachment = []APDocument{{
 			Type:      "Document",

@@ -4,6 +4,7 @@ import (
 	"database/sql"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 )
 
@@ -207,5 +208,56 @@ tags:
 	db.QueryRow("SELECT COUNT(*) FROM tags WHERE slug='good-tag'").Scan(&n)
 	if n != 1 {
 		t.Fatal("expected the valid entry to still be seeded")
+	}
+}
+
+// TestSeedTagSynonymsAndHashtags (#1942, #1943): synonyms and hashtags round
+// through the seed into their JSON columns; a hashtag Mastodon would reject
+// (hyphen) and a malformed language key are dropped.
+func TestSeedTagSynonymsAndHashtags(t *testing.T) {
+	conn, err := sql.Open("sqlite3", ":memory:")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer conn.Close()
+	old := db
+	db = conn
+	defer func() { db = old }()
+	if err := createTables(); err != nil {
+		t.Fatalf("createTables: %v", err)
+	}
+
+	path := filepath.Join(t.TempDir(), "tags.yaml")
+	custom := `
+tags:
+  - slug: tango
+    name: Tango
+    category: format
+    synonyms:
+      de: [Tango Argentino, " ", Milonga]
+      "Not-A-Lang": [x]
+    hashtags: ["#TangoArgentino", bad-tag, Milonga]
+`
+	if err := os.WriteFile(path, []byte(custom), 0644); err != nil {
+		t.Fatal(err)
+	}
+	seedDefaultTags(db, path)
+
+	var syn, hs string
+	if err := db.QueryRow("SELECT synonyms, hashtags FROM tags WHERE slug='tango'").Scan(&syn, &hs); err != nil {
+		t.Fatal(err)
+	}
+	if syn != `{"de":["Tango Argentino","Milonga"]}` {
+		t.Errorf("synonyms = %s", syn)
+	}
+	if hs != `["TangoArgentino","Milonga"]` {
+		t.Errorf("hashtags = %s", hs)
+	}
+
+	// The shipped vocabulary carries the bal-folk synonyms.
+	seedDefaultTags(db, "")
+	db.QueryRow("SELECT synonyms FROM tags WHERE slug='bal-folk'").Scan(&syn)
+	if !strings.Contains(syn, `"nl":["Balfolk","Folkbal"]`) {
+		t.Errorf("bal-folk synonyms = %s", syn)
 	}
 }

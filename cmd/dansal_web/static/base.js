@@ -459,6 +459,83 @@ function dansalFirstEventMonthIndex(calEvents, months){
   });
   return best;
 }
+// #1962: the mini calendar's day plan. days: "Y-M-D" -> events covering
+// that day, in lane order; color: event id -> palette index (0..3). Lanes
+// are assigned greedily in start order (ties by id) and kept for an event's
+// whole run, so it stays in the same position on every day. Colours restart
+// for every group of transitively overlapping events — in practice one
+// festival weekend — so a lone festival always gets the first colour.
+function miniCalPlan(calEvents){
+  function day0(d){return new Date(d.getFullYear(),d.getMonth(),d.getDate());}
+  function key(d){return d.getFullYear()+'-'+(d.getMonth()+1)+'-'+d.getDate();}
+  var items=[];
+  calEvents.forEach(function(ev){
+    var s=new Date(ev.s); if(isNaN(s)) return;
+    var e=ev.e?new Date(ev.e):s; if(isNaN(e)||e<s) e=s;
+    items.push({ev:ev,first:day0(s),last:day0(e)});
+  });
+  items.sort(function(a,b){return (a.first-b.first)||(a.ev.id-b.ev.id);});
+  var laneEnd=[], lane={}, color={}, groupEnd=null, groupIdx=0;
+  items.forEach(function(it){
+    var l=0; while(l<laneEnd.length&&laneEnd[l]>=it.first) l++;
+    laneEnd[l]=it.last; lane[it.ev.id]=l;
+    if(groupEnd===null||it.first>groupEnd){ groupIdx=0; groupEnd=it.last; }
+    else { groupIdx++; if(it.last>groupEnd) groupEnd=it.last; }
+    color[it.ev.id]=groupIdx%4;
+  });
+  var days={};
+  items.forEach(function(it){
+    for(var d=new Date(it.first);d<=it.last;d.setDate(d.getDate()+1)){
+      (days[key(d)]=days[key(d)]||[]).push(it.ev);
+    }
+  });
+  Object.keys(days).forEach(function(k){
+    days[k].sort(function(a,b){return lane[a.id]-lane[b.id];});
+  });
+  return {days:days,color:color,lane:lane};
+}
+
+// #1962: popover listing a day's events when several share it. One at a
+// time; closes on Escape, an outside click or a second click on the day.
+// Event titles go in via textContent.
+function miniCalTogglePopover(td,evs,color){
+  var open=document.getElementById('mc-pop');
+  if(open){
+    var same=open._mcFor===td;
+    open._mcClose();
+    if(same) return;
+  }
+  var pop=document.createElement('div');
+  pop.id='mc-pop'; pop.className='mc-pop'; pop.setAttribute('role','dialog');
+  pop.setAttribute('aria-label',td.getAttribute('aria-label')||'');
+  var ul=document.createElement('ul');
+  evs.forEach(function(ev){
+    var li=document.createElement('li'), a=document.createElement('a'), dot=document.createElement('span');
+    a.href='/events/'+ev.id;
+    dot.className='mc-dot mc-c'+color[ev.id]; dot.setAttribute('aria-hidden','true');
+    a.appendChild(dot); a.appendChild(document.createTextNode(ev.t));
+    li.appendChild(a); ul.appendChild(li);
+  });
+  pop.appendChild(ul);
+  document.body.appendChild(pop);
+  var r=td.getBoundingClientRect();
+  var left=Math.min(r.left+window.scrollX, window.scrollX+document.documentElement.clientWidth-pop.offsetWidth-8);
+  pop.style.left=Math.max(window.scrollX+8,left)+'px';
+  pop.style.top=(r.bottom+window.scrollY+4)+'px';
+  pop._mcFor=td;
+  function onKey(e){ if(e.key==='Escape'){ close(); td.focus(); } }
+  function onDoc(e){ if(!pop.contains(e.target)&&!td.contains(e.target)) close(); }
+  function close(){
+    document.removeEventListener('keydown',onKey);
+    document.removeEventListener('click',onDoc,true);
+    if(pop.parentNode) pop.parentNode.removeChild(pop);
+  }
+  pop._mcClose=close;
+  document.addEventListener('keydown',onKey);
+  document.addEventListener('click',onDoc,true);
+  var first=pop.querySelector('a'); if(first) first.focus();
+}
+
 function renderMiniCalendar(containerId, calEvents, months, opts){
   opts=opts||{};
   var cal=document.getElementById(containerId);
@@ -472,16 +549,10 @@ function renderMiniCalendar(containerId, calEvents, months, opts){
   var fmtMonth=new Intl.DateTimeFormat(lang,{month:'long',year:'numeric'});
   var fmtWd=new Intl.DateTimeFormat(lang,{weekday:'narrow'});
   function dayKey(d){return d.getFullYear()+'-'+(d.getMonth()+1)+'-'+d.getDate();}
-  // Map every day covered by an event (start..end) to the event shown there.
-  var dayMap={};
-  var titleById={};
-  calEvents.forEach(function(ev){
-    var start=new Date(ev.s);
-    var end=ev.e?new Date(ev.e):start;
-    var d=new Date(start.getFullYear(),start.getMonth(),start.getDate());
-    var last=new Date(end.getFullYear(),end.getMonth(),end.getDate());
-    while(d<=last){dayMap[dayKey(d)]=ev;d.setDate(d.getDate()+1);}
-  });
+  // #1962: every day keeps all its events (they used to overwrite each
+  // other), each event has a fixed lane and a colour for its whole run.
+  var plan=miniCalPlan(calEvents);
+  var dayMap=plan.days;
   var html='';
   months.forEach(function(monthDate){
     var year=monthDate.getFullYear(), month=monthDate.getMonth();
@@ -497,12 +568,19 @@ function renderMiniCalendar(containerId, calEvents, months, opts){
       html+='<tr>';
       for(var col=0;col<7;col++){
         var inMonth=cur.getMonth()===month;
-        var ev=dayMap[dayKey(cur)];
-        if(ev){
-          // The title is set through the DOM after the markup is inserted (below),
-          // so event text never goes into innerHTML (CodeQL js/xss-through-dom).
-          titleById[ev.id]=ev.t;
-          html+='<td class="fest-day" data-id="'+ev.id+'" data-href="/events/'+ev.id+'">'+cur.getDate()+'</td>';
+        var key=dayKey(cur);
+        var evs=dayMap[key];
+        if(evs){
+          // Up to 3 stripes in lane order, a "+" for more. Titles go in via
+          // the DOM after insertion (below), never innerHTML (CodeQL
+          // js/xss-through-dom); the markup only carries ids and numbers.
+          var stripes='';
+          for(var si=0;si<evs.length&&si<3;si++){
+            stripes+='<span class="mc-stripe mc-c'+plan.color[evs[si].id]+'"></span>';
+          }
+          html+='<td class="fest-day'+(inMonth?'':' fest-other')+'" data-day="'+key+'" tabindex="0" role="button">'+
+            '<span class="mc-stripes">'+stripes+'</span><span class="mc-num">'+cur.getDate()+'</span>'+
+            (evs.length>3?'<span class="mc-more" aria-hidden="true">+</span>':'')+'</td>';
         } else {
           html+='<td class="'+(inMonth?'':'fest-other')+'">'+cur.getDate()+'</td>';
         }
@@ -515,12 +593,35 @@ function renderMiniCalendar(containerId, calEvents, months, opts){
   });
   cal.innerHTML=html;
   cal.hidden=false;
+  // Tooltip: every event of the day, also those beyond the 3 stripes.
   cal.querySelectorAll('td.fest-day').forEach(function(td){
-    td.title=titleById[td.getAttribute('data-id')]||'';
+    var evs=dayMap[td.getAttribute('data-day')]||[];
+    var names=evs.map(function(e){return e.t;}).join('\n');
+    td.title=names;
+    td.setAttribute('aria-label',td.textContent.replace('+','')+': '+names.replace(/\n/g,', '));
   });
-  cal.querySelectorAll('td.fest-day').forEach(function(td){
-    td.addEventListener('click',function(){window.location.href=this.dataset.href;});
-  });
+  // Click/keyboard via delegation, bound once: /festivals re-renders the
+  // same container on carousel<->grid switches (#1519).
+  cal._miniCalPlan=plan;
+  if(!cal._miniCalDayBound){
+    var activate=function(td){
+      var p=cal._miniCalPlan, evs=p.days[td.getAttribute('data-day')]||[];
+      if(evs.length===1){ window.location.href='/events/'+evs[0].id; return; }
+      if(evs.length>1) miniCalTogglePopover(td,evs,p.color);
+    };
+    cal.addEventListener('click',function(e){
+      var td=e.target.closest&&e.target.closest('td.fest-day');
+      if(td&&cal.contains(td)) activate(td);
+    });
+    cal.addEventListener('keydown',function(e){
+      if(e.key!=='Enter'&&e.key!==' ') return;
+      var td=e.target.closest&&e.target.closest('td.fest-day');
+      if(!td||!cal.contains(td)) return;
+      e.preventDefault();
+      activate(td);
+    });
+    cal._miniCalDayBound=true;
+  }
   if(opts.carousel){
     cal.classList.add('fest-carousel');
     var prevBtn=opts.prevId&&document.getElementById(opts.prevId);

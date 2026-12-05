@@ -193,8 +193,22 @@ th.sortable-th:hover{background:#e8eef7}
 .fest-month-grid th{color:var(--fg-muted);font-weight:400;padding:.15rem;text-align:center}
 .fest-month-grid td{text-align:center;padding:.2rem 0;color:var(--fg-2)}
 .fest-month-grid td.fest-other{color:var(--fg-faint)}
-.fest-month-grid td.fest-day{cursor:pointer;background:var(--heading);color:#fff;border-radius:3px;font-weight:600}
+/* #1962: a day with festivals shows one stripe per event (max 3, "+" for
+   more) in the event's palette colour; the day number sits on top. */
+.fest-month-grid td.fest-day{cursor:pointer;position:relative;color:var(--mc-fg);font-weight:600;border-radius:3px;overflow:hidden}
 .fest-month-grid td.fest-day:hover{opacity:.85}
+.fest-month-grid td.fest-day:focus-visible{outline:2px solid var(--link);outline-offset:1px}
+.fest-month-grid td.fest-day.fest-other{color:var(--mc-fg)}
+.mc-stripes{position:absolute;inset:0;display:flex;flex-direction:column}
+.mc-stripe{flex:1 1 0}
+.mc-num{position:relative}
+.mc-more{position:absolute;top:0;right:1px;font-size:.6rem;line-height:1;font-weight:700}
+.mc-c0{background:var(--mc-0)}.mc-c1{background:var(--mc-1)}.mc-c2{background:var(--mc-2)}.mc-c3{background:var(--mc-3)}
+.mc-pop{position:absolute;z-index:1200;background:var(--bg-card);color:var(--fg);border:1px solid var(--border-mid);border-radius:6px;box-shadow:0 4px 14px rgba(0,0,0,.18);padding:.35rem 0;max-width:min(22rem,calc(100vw - 16px));font-size:.88rem}
+.mc-pop ul{list-style:none;margin:0;padding:0}
+.mc-pop a{display:flex;align-items:center;gap:.45rem;padding:.3rem .75rem;color:var(--link);text-decoration:none}
+.mc-pop a:hover,.mc-pop a:focus-visible{background:var(--bg-hover);text-decoration:underline}
+.mc-dot{flex:none;width:.7rem;height:.7rem;border-radius:2px}
 /* Carousel mode (#1167): a fixed number of months on one row, paged with
    arrow buttons instead of wrapping onto a second line. Opt-in via
    renderMiniCalendar's opts.carousel — /org/{slug}'s 6-month window always

@@ -37,6 +37,9 @@
 
 <div class="mtab-panel" data-tab="events">
 {{if .YearEvents}}
+{{/* #1961: past festivals of the year are hidden until the box is ticked;
+     only when the year has both past and upcoming ones. */}}
+{{if .ShowPastToggle}}<label class="fest-past-toggle"><input type="checkbox" id="fest-show-past"> {{$.Strings.TF "festivals_show_past" .PastCount}}</label>{{end}}
 <div class="table-wrap">
 <table class="event-table">
   <thead>
@@ -49,8 +52,8 @@
     </tr>
   </thead>
   <tbody>
-  {{range .YearEvents}}
-  {{template "event-row" (dict "Event" . "OrgMap" $orgMap "TagMap" $.Data.TagMap "Strings" $.Strings "DateRange" true "LangCode" $.LangCode "DateFormat" $.DateFormat)}}
+  {{range .Rows}}
+  {{template "event-row" (dict "Event" .Event "OrgMap" $orgMap "TagMap" $.Data.TagMap "Strings" $.Strings "DateRange" true "LangCode" $.LangCode "DateFormat" $.DateFormat "RowClass" .RowClass "Hidden" .Hidden "Countdown" .Countdown "CountdownKind" .CountdownKind)}}
   {{end}}
   </tbody>
 </table>
@@ -104,11 +107,27 @@
 table.fest-folded{background:var(--bg-subtle);border:1px dashed var(--border-mid);border-radius:6px}
 table.fest-folded .col-time,table.fest-folded .col-venue{color:var(--fg-muted)}
 .empty-state{color:var(--fg-muted);padding:1rem;text-align:center}
+/* #1961: past-festivals toggle, greyed past rows (token colour, no opacity —
+   #1426) and the countdown chip under the date. */
+.fest-past-toggle{display:inline-flex;align-items:center;gap:.4rem;margin:0 0 .6rem;font-size:.9rem;color:var(--fg-muted);cursor:pointer}
+tr.fest-past td,tr.fest-past td a{color:var(--fg-muted)}
+.fest-countdown{display:block;width:max-content;margin-top:.2rem;padding:.05rem .4rem;border-radius:3px;font-size:.75rem;font-weight:600;background:var(--badge-info-bg);color:var(--badge-info-fg)}
+.fest-countdown.fest-cd-running,.fest-countdown.fest-cd-today{background:var(--badge-ok-bg);color:var(--badge-ok-fg)}
 </style>
 
 <script nonce="{{$.Nonce}}" defer src="/static/leaflet/leaflet.js"></script>
 <script nonce="{{$.Nonce}}" defer src="/static/leaflet.markercluster/leaflet.markercluster.js"></script>
 <script nonce="{{$.Nonce}}">
+// #1961: show/hide the year's past festivals.
+(function(){
+  var box = document.getElementById('fest-show-past');
+  if (!box) return;
+  function apply(){
+    document.querySelectorAll('tr.fest-past').forEach(function(tr){ tr.hidden = !box.checked; });
+  }
+  box.addEventListener('change', apply);
+  apply(); // the browser may restore a ticked box on back-navigation
+})();
 (function(){
   var geoEl = document.getElementById('fest-map-geo');
   var calEl = document.getElementById('fest-cal-events');

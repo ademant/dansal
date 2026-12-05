@@ -35,11 +35,112 @@ type FestivalsData struct {
 	MapEvents []Event
 	OrgMap    map[int]Organization
 	TagMap    map[string]Tag
+	// Rows is YearEvents for the list (#1961): past festivals marked, the
+	// upcoming ones with a countdown. The map, calendar and JSON-LD keep
+	// using YearEvents.
+	Rows []FestivalRow
+	// PastCount is how many Rows are already over; ShowPastToggle is set
+	// when the year has both past and upcoming festivals — only then are
+	// the past rows hidden behind the checkbox.
+	PastCount      int
+	ShowPastToggle bool
 	// Heading is the <h1> — the keyword title when the vocabulary has
 	// synonyms (#1953).
 	Heading string
 	// ItemListJSON is the schema.org ItemList of YearEvents (#1953).
 	ItemListJSON template.JS
+}
+
+// FestivalRow is one festival in the /festivals list (#1961).
+type FestivalRow struct {
+	Event Event
+	// Past: the festival has ended. Hidden behind the checkbox only when
+	// FestivalsData.ShowPastToggle is set.
+	Past bool
+	// Countdown is the localized "in 12 days" / "tomorrow" / "today" /
+	// "running now" for festivals that haven't ended; CountdownKind is
+	// running/today/tomorrow/days, for styling.
+	Countdown     string
+	CountdownKind string
+	// Hidden/RowClass: set by markPastRows when the past rows go behind
+	// the checkbox.
+	Hidden   bool
+	RowClass string
+}
+
+// markPastRows hides the past rows behind the checkbox (#1961) when the
+// year has both past and upcoming festivals, and reports whether it did.
+// A past year (all over) or a future one (nothing over) shows every row.
+func markPastRows(rows []FestivalRow, pastCount int, hasUpcoming bool) bool {
+	if pastCount == 0 || !hasUpcoming {
+		return false
+	}
+	for i := range rows {
+		if rows[i].Past {
+			rows[i].Hidden = true
+			rows[i].RowClass = "fest-past"
+		}
+	}
+	return true
+}
+
+// festivalCountdown classifies a festival against now (#1961): "past" once
+// it has ended, "running" once it has started, else "today", "tomorrow" or
+// "days" with the number of calendar days until its start. Days are counted
+// between calendar dates in now's location (the instance zone), not in 24 h
+// steps, so a DST change or the time of day doesn't shift the count.
+func festivalCountdown(start, end, now time.Time) (kind string, days int) {
+	if end.Before(start) {
+		end = start
+	}
+	switch {
+	case end.Before(now):
+		return "past", 0
+	case !start.After(now):
+		return "running", 0
+	}
+	loc := now.Location()
+	sy, sm, sd := start.In(loc).Date()
+	ny, nm, nd := now.Date()
+	// Noon UTC on both dates: the difference is a whole number of days.
+	days = int(time.Date(sy, sm, sd, 12, 0, 0, 0, time.UTC).Sub(time.Date(ny, nm, nd, 12, 0, 0, 0, time.UTC)).Hours() / 24)
+	switch days {
+	case 0:
+		return "today", 0
+	case 1:
+		return "tomorrow", 1
+	}
+	return "days", days
+}
+
+// festivalRows builds the list rows for the year's festivals (#1961).
+func festivalRows(events []Event, now time.Time, strs I18nStrings) (rows []FestivalRow, pastCount int, hasUpcoming bool) {
+	rows = make([]FestivalRow, 0, len(events))
+	for _, e := range events {
+		row := FestivalRow{Event: e}
+		if start, end, ok := eventSpan(e); ok {
+			kind, days := festivalCountdown(start, end, now)
+			switch kind {
+			case "past":
+				row.Past = true
+				pastCount++
+			case "running":
+				row.Countdown = strs.T("fest_countdown_running")
+			case "today":
+				row.Countdown = strs.T("fest_countdown_today")
+			case "tomorrow":
+				row.Countdown = strs.T("fest_countdown_tomorrow")
+			default:
+				row.Countdown = strs.TF("fest_countdown_days", days)
+			}
+			if kind != "past" {
+				row.CountdownKind = kind
+				hasUpcoming = true
+			}
+		}
+		rows = append(rows, row)
+	}
+	return rows, pastCount, hasUpcoming
 }
 
 // festivalItemListJSON renders the year's festivals as a schema.org ItemList
@@ -99,14 +200,16 @@ func festivalItemListJSON(domain string, events []Event) template.JS {
 
 // groupFoldedFestivals splits all festival-tagged events into those starting
 // in the selected year and, for every location with no edition that year, a
-// single folded fallback entry: its most recent edition regardless of year.
+// single folded fallback entry: its most recent edition before that year
+// (#1963 — a venue whose only editions are later is not "not yet announced",
+// it simply shows up in its own year).
 // Mirrors wp-dansal's group_festivals() (includes/class-wpd-frontend.php),
 // grouped by location only for v1 (see #1144 — style-bucket grouping can be
 // added later if a venue ever hosts distinct festival series).
 func groupFoldedFestivals(all []Event, year int) (yearEvents, folded []Event) {
 	type locGroup struct {
 		yearEvents  []Event
-		latest      *Event // most recent edition across all years
+		latestPast  *Event // most recent edition starting before year
 		latestStart time.Time
 	}
 	groups := map[int]*locGroup{}
@@ -128,12 +231,13 @@ func groupFoldedFestivals(all []Event, year int) (yearEvents, folded []Event) {
 			groups[loc] = g
 			order = append(order, loc)
 		}
-		if start.UTC().Year() == year {
+		y := start.UTC().Year()
+		if y == year {
 			g.yearEvents = append(g.yearEvents, e)
 		}
-		if g.latest == nil || start.After(g.latestStart) {
+		if y < year && (g.latestPast == nil || start.After(g.latestStart)) {
 			cp := e
-			g.latest = &cp
+			g.latestPast = &cp
 			g.latestStart = start
 		}
 	}
@@ -144,8 +248,8 @@ func groupFoldedFestivals(all []Event, year int) (yearEvents, folded []Event) {
 			yearEvents = append(yearEvents, g.yearEvents...)
 			continue
 		}
-		if g.latest != nil {
-			folded = append(folded, *g.latest)
+		if g.latestPast != nil {
+			folded = append(folded, *g.latestPast)
 		}
 	}
 
@@ -225,17 +329,22 @@ func festivalsPageHandler(cfg *Config, tmpls *Templates, client *DansalClient, i
 		td := tmplData(r, cfg, i18n, title, FestivalsData{})
 		td.MetaDescription = metaDesc(desc, metaDescMaxLen)
 		td.Hreflang = true
+		rows, pastCount, hasUpcoming := festivalRows(yearEvents, client.InstanceNow(r.Context()), strs)
+		showPast := markPastRows(rows, pastCount, hasUpcoming)
 		td.Data = FestivalsData{
-			Year:         year,
-			PrevYear:     year - 1,
-			NextYear:     year + 1,
-			YearEvents:   yearEvents,
-			FoldedEvents: folded,
-			MapEvents:    mapEvents,
-			OrgMap:       orgMapByID(orgs),
-			TagMap:       tagMap,
-			Heading:      heading,
-			ItemListJSON: festivalItemListJSON(cfg.Domain, yearEvents),
+			Year:           year,
+			PrevYear:       year - 1,
+			NextYear:       year + 1,
+			YearEvents:     yearEvents,
+			FoldedEvents:   folded,
+			MapEvents:      mapEvents,
+			OrgMap:         orgMapByID(orgs),
+			TagMap:         tagMap,
+			Rows:           rows,
+			PastCount:      pastCount,
+			ShowPastToggle: showPast,
+			Heading:        heading,
+			ItemListJSON:   festivalItemListJSON(cfg.Domain, yearEvents),
 		}
 		renderTemplate(w, tmpls.festivals, td)
 	}

@@ -398,11 +398,14 @@ document.addEventListener('DOMContentLoaded', function(){
      Shared across index.html (initial render + /api/events-more) and search.html
      (/search/results), so rows can never drift between the pages that render them. */}}
 {{define "event-row"}}
+{{/* Optional dict keys (#1961, /festivals): RowClass (extra <tr> class),
+     Hidden (render the row hidden), Countdown/CountdownKind (chip under
+     the date). Other callers omit them. */}}
 {{$org := orgName .OrgMap .Event.OrganizationID}}
 {{$groups := homeGroups .Strings .TagMap}}
 {{with .Event}}
 {{$evTags := .Tags}}
-<tr class="event-row{{if .IsCancelled}} is-cancelled{{end}}"
+<tr class="event-row{{if .IsCancelled}} is-cancelled{{end}}{{with $.RowClass}} {{.}}{{end}}"{{if $.Hidden}} hidden{{end}}
     data-date="{{isoDate .StartTime}}"
     data-end-date="{{isoEndDate .StartTime .EndTime}}"
     data-title="{{.Title}}"
@@ -430,7 +433,7 @@ document.addEventListener('DOMContentLoaded', function(){
     data-visual-support="{{if index $ea "visual_support"}}1{{else}}0{{end}}"
     data-bar="{{if index $ea "bar"}}1{{else}}0{{end}}"
     data-kitchen="{{if index $ea "kitchen"}}1{{else}}0{{end}}">
-  <td class="col-time">{{if $.DateRange}}{{formatDateRange $.LangCode $.DateFormat .StartTime .EndTime}}{{else}}{{isoTime .StartTime}}{{end}}</td>
+  <td class="col-time">{{if $.DateRange}}{{formatDateRange $.LangCode $.DateFormat .StartTime .EndTime}}{{else}}{{isoTime .StartTime}}{{end}}{{with $.Countdown}}<span class="fest-countdown fest-cd-{{$.CountdownKind}}">{{.}}</span>{{end}}</td>
   <td>
     <button type="button" class="wl-row-star" data-wl-star="{{.ID}}" data-fn="watchlistToggle" data-args="[{{.ID}}]" aria-pressed="false" title="{{$.Strings.T "wl_header_title"}}" aria-label="{{$.Strings.T "wl_header_title"}}">☆</button>
     <a href="/events/{{.ID}}"{{if .IsCancelled}} class="title-cancelled"{{end}}>{{.Title}}</a>

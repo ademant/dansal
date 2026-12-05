@@ -103,3 +103,77 @@ test.describe("Festivals page month calendar (#1519)", () => {
     await expect.poll(monthIndex).toBe(expectedCurrent);
   });
 });
+
+// #1962: parallel festivals as stacked stripes. Rendered into a scratch
+// container on /festivals (base.js loaded), so no seeding is needed.
+test.describe("Mini calendar parallel festivals (#1962)", () => {
+  const ev = (id: number, s: string, e: string) => ({ id, t: `Fest ${id}`, s, e });
+  // 1026: Fri–Sun, 1263: Sat–Sun (overlaps), 500: a later lone weekend,
+  // 1–4: four festivals on the same September weekend.
+  const events = [
+    ev(1263, "2027-07-03T10:00:00", "2027-07-04T18:00:00"),
+    ev(1026, "2027-07-02T18:00:00", "2027-07-04T14:00:00"),
+    ev(500, "2027-07-17T10:00:00", "2027-07-18T18:00:00"),
+    ev(1, "2027-09-04T10:00:00", "2027-09-05T18:00:00"),
+    ev(2, "2027-09-04T10:00:00", "2027-09-05T18:00:00"),
+    ev(3, "2027-09-04T10:00:00", "2027-09-05T18:00:00"),
+    ev(4, "2027-09-04T10:00:00", "2027-09-05T18:00:00"),
+  ];
+
+  async function renderScratch(page: import("@playwright/test").Page) {
+    await page.goto("/festivals");
+    await page.evaluate((evs) => {
+      const div = document.createElement("div");
+      div.id = "mc-test";
+      div.className = "fest-calendar";
+      document.body.prepend(div);
+      // @ts-expect-error base.js global
+      renderMiniCalendar("mc-test", evs, [new Date(2027, 6, 1), new Date(2027, 8, 1)]);
+    }, events);
+  }
+  const day = (page: import("@playwright/test").Page, key: string) =>
+    page.locator(`#mc-test td.fest-day[data-day="${key}"]`).first();
+
+  test("overlapping festivals keep lane and colour across days", async ({ page }) => {
+    await renderScratch(page);
+    // 2 July: only 1026, one stripe in colour 0.
+    await expect(day(page, "2027-7-2").locator(".mc-stripe")).toHaveCount(1);
+    await expect(day(page, "2027-7-2").locator(".mc-stripe").first()).toHaveClass(/mc-c0/);
+    // 3 July: 1026 on top (colour 0), 1263 below (colour 1).
+    const stripes = day(page, "2027-7-3").locator(".mc-stripe");
+    await expect(stripes).toHaveCount(2);
+    await expect(stripes.nth(0)).toHaveClass(/mc-c0/);
+    await expect(stripes.nth(1)).toHaveClass(/mc-c1/);
+    // Tooltip lists both.
+    await expect(day(page, "2027-7-3")).toHaveAttribute("title", "Fest 1026\nFest 1263");
+    // The later lone weekend starts the palette again.
+    await expect(day(page, "2027-7-17").locator(".mc-stripe").first()).toHaveClass(/mc-c0/);
+  });
+
+  test("more than three parallel festivals: three stripes and a +", async ({ page }) => {
+    await renderScratch(page);
+    const cell = day(page, "2027-9-4");
+    await expect(cell.locator(".mc-stripe")).toHaveCount(3);
+    await expect(cell.locator(".mc-more")).toHaveText("+");
+    await expect(cell).toHaveAttribute("title", "Fest 1\nFest 2\nFest 3\nFest 4");
+  });
+
+  test("click: one festival navigates, several open a popover", async ({ page }) => {
+    await renderScratch(page);
+    await day(page, "2027-9-4").click();
+    const pop = page.locator("#mc-pop");
+    await expect(pop).toBeVisible();
+    await expect(pop.locator("a")).toHaveCount(4);
+    await expect(pop.locator("a").first()).toHaveAttribute("href", "/events/1");
+    await page.keyboard.press("Escape");
+    await expect(pop).toHaveCount(0);
+    // Second click on the same day toggles it closed.
+    await day(page, "2027-7-3").click();
+    await expect(pop).toBeVisible();
+    await day(page, "2027-7-3").click();
+    await expect(pop).toHaveCount(0);
+    // A single-festival day goes straight to the event.
+    await day(page, "2027-7-17").click();
+    await expect(page).toHaveURL(/\/events\/500$/);
+  });
+});

@@ -13,6 +13,8 @@
   --badge-ok-bg:#d4edda;--badge-ok-fg:#155724;
   --badge-warn-bg:#fff3cd;--badge-warn-fg:#856404;
   --badge-danger-bg:#f8d7da;--badge-danger-fg:#721c24;
+  /* #1962: mini-calendar festival palette; --mc-fg is the day number on it (all >= 5:1) */
+  --mc-0:#1a1a2e;--mc-1:#1e7a3e;--mc-2:#b4530a;--mc-3:#6b35b8;--mc-fg:#fff;
 }
 .dark{
   --bg:#111118;--bg-card:#1e1e2e;--bg-subtle:#1a1a2e;--bg-hover:#1e1e38;
@@ -30,6 +32,7 @@
   --badge-warn-bg:#2e2408;--badge-warn-fg:#d0a840;
   --badge-danger-bg:#2a1318;--badge-danger-fg:#f08088;
   --badge-info-bg:#0d2540;--badge-info-fg:#5ab8ff;
+  --mc-0:#b0b8f0;--mc-1:#7fd39a;--mc-2:#f0b060;--mc-3:#d0a0f0;--mc-fg:#111118;
 }
 @media(prefers-color-scheme:dark){
   :root:not(.light){
@@ -49,6 +52,7 @@
     --badge-danger-bg:#2a1318;--badge-danger-fg:#f08088;
     --badge-info-bg:#0d2540;--badge-info-fg:#5ab8ff;
     --badge-board-bg:#0d2030;--badge-board-fg:#6aabf5;
+    --mc-0:#b0b8f0;--mc-1:#7fd39a;--mc-2:#f0b060;--mc-3:#d0a0f0;--mc-fg:#111118;
   }
 }
 /* Dark-mode map tiles (#1169): CARTO's free dark_all basemap now requires a

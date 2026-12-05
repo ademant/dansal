@@ -292,7 +292,7 @@
     <h3 style="margin:0 0 .75rem">{{.Strings.T "admin_magic_link_title"}}</h3>
     <p id="magic-link-toast" hidden style="background:var(--badge-ok-bg);color:var(--badge-ok-fg);border-radius:4px;padding:.4rem .75rem;margin-bottom:.6rem;font-size:.88rem">{{.Strings.T "admin_magic_link_copied"}}</p>
     <p style="font-size:.85rem;color:var(--fg-muted);margin-bottom:.5rem">{{.Strings.T "admin_magic_link_hint"}}</p>
-    <p id="magic-link-sent-to" hidden style="font-size:.85rem;color:#065f46;background:#d1fae5;border-radius:4px;padding:.3rem .6rem;margin-bottom:.5rem"></p>
+    <p id="magic-link-sent-to" hidden style="font-size:.85rem;color:var(--badge-ok-fg);background:var(--badge-ok-bg);border-radius:4px;padding:.3rem .6rem;margin-bottom:.5rem"></p>
     <div style="display:flex;gap:.5rem;margin-bottom:.75rem">
       <input id="magic-link-input" type="text" readonly style="flex:1;padding:.4rem .6rem;border:1px solid var(--border-mid);border-radius:4px;font-size:.82rem;background:var(--bg);color:var(--fg);font-family:monospace">
       <button type="button" class="btn-sm" data-fn="copyMagicLink" data-args="[]">{{.Strings.T "admin_invite_copy"}}</button>
@@ -309,23 +309,23 @@
 .page-header h1{margin:0}
 .table-wrap{overflow-x:auto}
 .event-table{width:100%;border-collapse:collapse;font-size:.9rem}
-.event-table th,.event-table td{padding:.5rem .65rem;text-align:left;border-bottom:1px solid #eee;vertical-align:top}
-.event-table thead th{background:#f4f6fb;font-weight:600;color:#333;white-space:nowrap}
-.event-table tbody tr:hover{background:#f9f9ff}
+.event-table th,.event-table td{padding:.5rem .65rem;text-align:left;border-bottom:1px solid var(--border-lite);vertical-align:top}
+.event-table thead th{background:var(--bg-subtle);font-weight:600;color:var(--fg-2);white-space:nowrap}
+.event-table tbody tr:hover{background:var(--bg-subtle)}
 .col-cb{width:2rem;text-align:center}
 .col-actions{white-space:nowrap}
-.btn-sm{display:inline-block;padding:.2rem .5rem;border:1px solid #ccc;border-radius:3px;font-size:.8rem;text-decoration:none;color:#333;cursor:pointer;background:#fff}
-.btn-sm:hover{background:#f0f0f0}
+.btn-sm{display:inline-block;padding:.2rem .5rem;border:1px solid var(--border-mid);border-radius:3px;font-size:.8rem;text-decoration:none;color:var(--fg-2);cursor:pointer;background:var(--bg-card)}
+.btn-sm:hover{background:var(--bg-subtle)}
 .btn-primary-sm{display:inline-block;padding:.4rem 1rem;background:#1a6eb5;color:#fff;border:none;border-radius:4px;font-size:.9rem;cursor:pointer;margin-bottom:.5rem}
 .btn-primary-sm:hover{background:#14588f}
 .btn-del{background:#b00020;color:#fff;border:none}
 .btn-del:hover{background:#800016}
-.bulk-bar{display:flex;align-items:center;gap:.75rem;margin-bottom:.75rem;background:#f4f6fb;padding:.5rem .75rem;border-radius:6px;border:1px solid #ddd;flex-wrap:wrap}
-.bulk-bar select,.bulk-role-select{padding:.3rem .5rem;border:1px solid #ccc;border-radius:4px;font-size:.9rem}
-.inline-select{padding:.2rem .4rem;border:1px solid #ccc;border-radius:4px;font-size:.85rem}
-.org-tag{display:inline-flex;align-items:center;gap:.2rem;background:#e8eef7;border-radius:4px;padding:.1rem .4rem;font-size:.82rem;margin:.1rem .2rem .1rem 0}
-.rm-org-btn{background:none;border:none;cursor:pointer;color:#888;font-size:.9rem;padding:0;line-height:1}
-.rm-org-btn:hover{color:#b00020}
+.bulk-bar{display:flex;align-items:center;gap:.75rem;margin-bottom:.75rem;background:var(--bg-subtle);padding:.5rem .75rem;border-radius:6px;border:1px solid var(--border);flex-wrap:wrap}
+.bulk-bar select,.bulk-role-select{padding:.3rem .5rem;border:1px solid var(--border-mid);border-radius:4px;font-size:.9rem}
+.inline-select{padding:.2rem .4rem;border:1px solid var(--border-mid);border-radius:4px;font-size:.85rem}
+.org-tag{display:inline-flex;align-items:center;gap:.2rem;background:var(--bg-hover);border-radius:4px;padding:.1rem .4rem;font-size:.82rem;margin:.1rem .2rem .1rem 0}
+.rm-org-btn{background:none;border:none;cursor:pointer;color:var(--fg-hint);font-size:.9rem;padding:0;line-height:1}
+.rm-org-btn:hover{color:var(--badge-danger-fg)}
 .invite-section{margin-top:2rem}
 .invite-section h2{font-size:1.1rem;margin-bottom:.75rem}
 .invite-create-row{display:flex;gap:.5rem;align-items:center;margin-bottom:.75rem;flex-wrap:wrap}
@@ -349,26 +349,26 @@
 
 @media(max-width:640px){
   .event-table thead{display:none}
-  .event-table tbody tr{display:flex;flex-wrap:wrap;align-items:center;gap:.3rem .6rem;padding:.6rem .2rem;border-bottom:1px solid #eee}
+  .event-table tbody tr{display:flex;flex-wrap:wrap;align-items:center;gap:.3rem .6rem;padding:.6rem .2rem;border-bottom:1px solid var(--border-lite)}
   .event-table tbody td{border-bottom:none;padding:0}
   .event-table .col-cb{display:none}
   .event-table .col-actions{display:none}
 
   #user-table .cell-name{order:1;font-weight:600}
-  #user-table .cell-role{order:2;font-size:.85rem;color:#666}
-  #user-table .cell-org{order:3;flex-basis:100%;font-size:.85rem;color:#666}
+  #user-table .cell-role{order:2;font-size:.85rem;color:var(--fg-muted)}
+  #user-table .cell-org{order:3;flex-basis:100%;font-size:.85rem;color:var(--fg-muted)}
   #user-table .cell-org .inline-select{display:none}
   #user-table .cell-org .rm-org-btn{display:none}
 
   #publisher-table .cell-name{order:1;font-weight:600}
-  #publisher-table .cell-org{order:2;font-size:.85rem;color:#666}
+  #publisher-table .cell-org{order:2;font-size:.85rem;color:var(--fg-muted)}
   #publisher-table .cell-client{order:3;flex-basis:100%;font-size:.8rem}
 
   #invite-table .cell-link{order:1;flex-basis:100%;max-width:100%;overflow:hidden}
   #invite-table .cell-link code{max-width:70vw;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;display:inline-block;vertical-align:middle}
   #invite-table .cell-link button{display:none}
-  #invite-table .cell-type{order:2;font-size:.85rem;color:#666}
-  #invite-table .cell-org{order:3;font-size:.85rem;color:#666}
+  #invite-table .cell-type{order:2;font-size:.85rem;color:var(--fg-muted)}
+  #invite-table .cell-org{order:3;font-size:.85rem;color:var(--fg-muted)}
   #invite-table .cell-expires{order:4;font-size:.8rem}
 }
 </style>
@@ -507,7 +507,7 @@ async function createInvite() {
   var res = document.getElementById('invite-result');
   if (!orgVal) {
     res.hidden = false;
-    res.innerHTML = '<span style="color:#c06000">{{.Strings.T "admin_invite_org_required"}}</span>';
+    res.innerHTML = '<span style="color:var(--badge-warn-fg)">{{.Strings.T "admin_invite_org_required"}}</span>';
     return;
   }
   res.hidden = false;

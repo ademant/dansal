@@ -236,8 +236,8 @@
   {{if $.User}}<details class="evt-tpl-details" id="evt-tpl-details-{{.ID}}">
     <summary class="btn-icon btn-tpl-event" title="{{$.Strings.T "admin_save_as_template"}}" aria-label="{{$.Strings.T "admin_save_as_template"}}">🧩</summary>
     <div class="evt-tpl-form">
-      <input id="evt-tpl-name-{{.ID}}" type="text" placeholder="{{$.Strings.T "admin_template_name_label"}}" style="padding:.35rem .5rem;border:1px solid #ccc;border-radius:4px;font-size:.88rem;width:180px">
-      {{if $.Data.UserOrgs}}<select id="evt-tpl-org-{{.ID}}" style="padding:.35rem .5rem;border:1px solid #ccc;border-radius:4px;font-size:.88rem">
+      <input id="evt-tpl-name-{{.ID}}" type="text" placeholder="{{$.Strings.T "admin_template_name_label"}}" style="padding:.35rem .5rem;border:1px solid var(--border-mid);border-radius:4px;font-size:.88rem;width:180px">
+      {{if $.Data.UserOrgs}}<select id="evt-tpl-org-{{.ID}}" style="padding:.35rem .5rem;border:1px solid var(--border-mid);border-radius:4px;font-size:.88rem">
         <option value="">{{$.Strings.T "admin_template_personal"}}</option>
         {{range $.Data.UserOrgs}}<option value="{{.ID}}">{{.Name}}</option>{{end}}
       </select>{{end}}

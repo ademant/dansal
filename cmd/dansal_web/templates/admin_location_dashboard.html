@@ -141,7 +141,7 @@
   <tr>
     <td class="col-cb"><input type="checkbox" name="event_ids" value="{{.ID}}" class="event-cb"><input type="hidden" name="event_org_{{.ID}}" value="{{if .OrganizationID}}{{derefInt .OrganizationID}}{{end}}"></td>
     <td style="white-space:nowrap" data-val="{{.StartTime}}">{{formatDate $.LangCode .StartTime}}</td>
-    <td><a href="/events/{{.ID}}">{{.Title}}</a>{{if .URL}} <a href="{{.URL}}" target="_blank" rel="noopener" class="ext-link" title="{{.URL}}">↗</a>{{end}}{{if .NeedsDuplicateReview}} <span class="badge" style="background:#fde2e1;color:#c0392b" title="{{$.Strings.T "admin_duplicate_of"}} #{{derefInt .DuplicateOfID}}">⚠ {{$.Strings.T "admin_duplicate_badge"}}</span>{{end}}</td>
+    <td><a href="/events/{{.ID}}">{{.Title}}</a>{{if .URL}} <a href="{{.URL}}" target="_blank" rel="noopener" class="ext-link" title="{{.URL}}">↗</a>{{end}}{{if .NeedsDuplicateReview}} <span class="badge" style="background:var(--badge-danger-bg);color:var(--badge-danger-fg)" title="{{$.Strings.T "admin_duplicate_of"}} #{{derefInt .DuplicateOfID}}">⚠ {{$.Strings.T "admin_duplicate_badge"}}</span>{{end}}</td>
     <td style="font-size:.85rem;color:var(--fg-muted)">{{if .OrganizationID}}{{index $.Data.OrgMap (derefInt .OrganizationID)}}{{end}}</td>
     {{if $.Data.Location.Children}}<td style="font-size:.85rem;color:var(--fg-muted)">{{roomName $.Data.Location.Children .LocationID}}</td>{{end}}
     <td>
@@ -167,7 +167,7 @@
 </div>
 </form>
 
-<dialog id="bulk-attrs-dialog" style="padding:1.5rem;border:1px solid #ccc;border-radius:8px;min-width:360px;max-width:520px;width:90vw">
+<dialog id="bulk-attrs-dialog" style="padding:1.5rem;border:1px solid var(--border-mid);border-radius:8px;min-width:360px;max-width:520px;width:90vw">
   <h3 style="margin:0 0 1rem;font-size:1rem">{{$.Strings.T "evt_bulk_attrs_title"}}</h3>
   <form id="bulk-attrs-form" method="post" action="/admin/events/bulk-set-attributes">
     <div id="bulk-attrs-ids"></div>
@@ -226,7 +226,7 @@
       </div>
     </div>
     <div style="display:flex;gap:.5rem;justify-content:flex-end;margin-top:1.25rem">
-      <button type="button" data-fn="closeBulkAttrsDialog" data-args="[]" style="padding:.35rem .8rem;border:1px solid #ccc;border-radius:4px;background:#fff;cursor:pointer">{{$.Strings.T "filter_clear"}}</button>
+      <button type="button" data-fn="closeBulkAttrsDialog" data-args="[]" style="padding:.35rem .8rem;border:1px solid var(--border-mid);border-radius:4px;background:var(--bg-card);cursor:pointer">{{$.Strings.T "filter_clear"}}</button>
       <button type="submit" style="padding:.35rem .8rem;background:#1a6eb5;color:#fff;border:none;border-radius:4px;cursor:pointer">{{$.Strings.T "evt_bulk_attrs_apply"}}</button>
     </div>
   </form>
@@ -247,27 +247,27 @@
 .loc-rooms-mgmt .members-table{margin-top:.5rem}
 .loc-rooms-mgmt tr.is-active-filter{background:var(--bg-hover)}
 .loc-room-count{font-size:.85rem;color:var(--fg-muted);white-space:nowrap}
-.loc-room-filter-active{font-size:.9rem;background:#f0f7ff;border:1px solid #b3d4f5;color:#1a5f8a;border-radius:4px;padding:.5rem .75rem;margin-bottom:.75rem}
-.loc-room-filter-active a{color:#1a6eb5;margin-left:.5rem}
+.loc-room-filter-active{font-size:.9rem;background:var(--bg-hover);border:1px solid #b3d4f5;color:var(--link);border-radius:4px;padding:.5rem .75rem;margin-bottom:.75rem}
+.loc-room-filter-active a{color:var(--link);margin-left:.5rem}
 .dash-actions{display:flex;flex-wrap:wrap;gap:.6rem;margin:1.25rem 0}
 .dash-btn{display:inline-block;padding:.4rem 1rem;border-radius:4px;font-size:.9rem;text-decoration:none;color:#fff;background:#1a6eb5}
 .dash-btn:hover{background:#0d4a80}
 .event-filters{display:flex;flex-wrap:wrap;align-items:center;gap:.5rem;margin-bottom:1rem;padding:.6rem .75rem;background:var(--bg-subtle);border:1px solid var(--border-lite);border-radius:6px}
-.event-filters select{padding:.3rem .5rem;border:1px solid #ccc;border-radius:4px;font-size:.875rem;background:var(--bg-card)}
+.event-filters select{padding:.3rem .5rem;border:1px solid var(--border-mid);border-radius:4px;font-size:.875rem;background:var(--bg-card)}
 .filter-check{display:flex;align-items:center;gap:.3rem;font-size:.875rem;white-space:nowrap;cursor:pointer}
-.btn-reset{padding:.3rem .7rem;border:1px solid #ccc;border-radius:4px;font-size:.875rem;color:var(--fg-dim);text-decoration:none;background:var(--bg-card)}
+.btn-reset{padding:.3rem .7rem;border:1px solid var(--border-mid);border-radius:4px;font-size:.875rem;color:var(--fg-dim);text-decoration:none;background:var(--bg-card)}
 .btn-reset:hover{background:var(--bg-hover)}
 .result-count{font-size:.85rem;color:var(--fg-muted);margin:.25rem 0 .5rem}
 .table-wrap{overflow-x:auto}
-.ext-link{font-size:.75rem;color:#888;text-decoration:none;vertical-align:super;margin-left:.15rem}
+.ext-link{font-size:.75rem;color:var(--fg-hint);text-decoration:none;vertical-align:super;margin-left:.15rem}
 .event-table{width:100%;border-collapse:collapse;font-size:.9rem}
 .event-table th,.event-table td{padding:.5rem .65rem;text-align:left;border-bottom:1px solid var(--border-lite);vertical-align:top}
 .event-table thead th{background:var(--bg-subtle);font-weight:600;color:var(--fg-2);white-space:nowrap}
 .event-table tbody tr:hover{background:var(--bg-hover)}
-.badge.pub{background:#d4edda;color:#155724}
-.badge.unpub{background:#fff3cd;color:#856404}
-.btn-sm{display:inline-block;padding:.2rem .5rem;border:1px solid #ccc;border-radius:3px;font-size:.8rem;text-decoration:none;color:#333}
-.btn-sm:hover{background:#f0f0f0}
+.badge.pub{background:var(--badge-ok-bg);color:var(--badge-ok-fg)}
+.badge.unpub{background:var(--badge-warn-bg);color:var(--badge-warn-fg)}
+.btn-sm{display:inline-block;padding:.2rem .5rem;border:1px solid var(--border-mid);border-radius:3px;font-size:.8rem;text-decoration:none;color:var(--fg-2)}
+.btn-sm:hover{background:var(--bg-subtle)}
 .btn-del{background:#b00020;color:#fff;border:none}
 .btn-del:hover{background:#800016}
 .btn-merge{background:#856404;color:#fff;border:none}
@@ -278,7 +278,7 @@
 .btn-cancel-bulk:hover{background:#b85f00}
 .btn-attrs{background:#5e6ad2;color:#fff;border:none}
 .btn-attrs:hover{background:#3d4fb5}
-.bulk-sep{width:1px;height:1.4em;background:#ccc;margin:0 .1rem}
+.bulk-sep{width:1px;height:1.4em;background:var(--border-mid);margin:0 .1rem}
 .bulk-action-btn:disabled{opacity:.45;cursor:default}
 .bulk-edit-layout{display:grid;grid-template-columns:160px 1fr;gap:1.25rem;align-items:start}
 .bulk-side{position:sticky;top:1rem;display:flex;flex-direction:column;gap:.5rem;background:var(--bg-subtle);padding:.6rem;border-radius:6px;border:1px solid var(--border)}
@@ -287,15 +287,15 @@
 @media(max-width:900px){.bulk-edit-layout{display:block}.bulk-side{position:static;flex-direction:row;flex-wrap:wrap;margin-bottom:.75rem}.bulk-side .bulk-sep{display:block}.bulk-side .event-bulk-count{text-align:left}}
 .col-cb{width:2rem;text-align:center}
 .af-field{position:relative}
-.af-input{max-width:11rem;padding:.3rem .5rem;border:1px solid #ccc;border-radius:4px;font-size:.875rem;background:var(--bg-card)}
-.af-suggest{position:absolute;top:100%;left:0;min-width:100%;z-index:10;background:var(--bg-card);border:1px solid #ccc;border-radius:4px;max-height:200px;overflow-y:auto;box-shadow:0 2px 8px rgba(0,0,0,.15);white-space:nowrap}
+.af-input{max-width:11rem;padding:.3rem .5rem;border:1px solid var(--border-mid);border-radius:4px;font-size:.875rem;background:var(--bg-card)}
+.af-suggest{position:absolute;top:100%;left:0;min-width:100%;z-index:10;background:var(--bg-card);border:1px solid var(--border-mid);border-radius:4px;max-height:200px;overflow-y:auto;box-shadow:0 2px 8px rgba(0,0,0,.15);white-space:nowrap}
 .af-suggest div{padding:.35rem .6rem;cursor:pointer;font-size:.85rem}
 .af-suggest div:hover,.af-suggest div.af-active{background:var(--bg-hover)}
 .bq-group{display:flex;flex-direction:column;gap:.2rem;width:100%}
 .bq-label{font-size:.78rem;font-weight:600;color:var(--fg-muted)}
 .bq-af{width:100%}
 .bq-input{width:100%;max-width:none;box-sizing:border-box}
-.bq-select{padding:.3rem .5rem;border:1px solid #ccc;border-radius:4px;font-size:.85rem;width:100%;background:var(--bg-card)}
+.bq-select{padding:.3rem .5rem;border:1px solid var(--border-mid);border-radius:4px;font-size:.85rem;width:100%;background:var(--bg-card)}
 .bq-apply{width:100%;justify-content:center;background:#1a6eb5;color:#fff;border:none;margin-top:.15rem}
 .bq-apply:hover:not(:disabled){background:#0d4a80}
 @media(max-width:900px){.bq-group{flex-direction:row;align-items:center;gap:.35rem;width:auto}.bq-apply{width:auto}}

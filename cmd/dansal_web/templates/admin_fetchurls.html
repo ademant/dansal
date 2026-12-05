@@ -27,7 +27,7 @@
     {{range .Orgs}}<option value="{{.ID}}">{{.Name}}</option>{{end}}
   </select>
   {{end}}
-  <input type="text" name="new_tag" id="bulk-tag" placeholder="tag" style="display:none;padding:.3rem .5rem;border:1px solid #ccc;border-radius:4px;font-size:.875rem">
+  <input type="text" name="new_tag" id="bulk-tag" placeholder="tag" style="display:none;padding:.3rem .5rem;border:1px solid var(--border-mid);border-radius:4px;font-size:.875rem">
   <button type="submit" class="btn-sm">{{$.Strings.T "admin_apply"}}</button>
   <button type="button" class="btn-sm ms-close" id="ms-close" title="{{$.Strings.T "admin_magic_link_close"}}" aria-label="{{$.Strings.T "admin_magic_link_close"}}">✕</button>
 </div>
@@ -180,20 +180,20 @@ document.addEventListener('DOMContentLoaded', function(){
 .toast-err{background:#b00020;color:#fff}
 .table-wrap{overflow-x:auto}
 .event-table{width:100%;border-collapse:collapse;font-size:.9rem}
-.event-table th,.event-table td{padding:.5rem .65rem;text-align:left;border-bottom:1px solid #eee;vertical-align:top}
-.event-table thead th{background:#f4f6fb;font-weight:600;color:#333;white-space:nowrap}
-.event-table tbody tr:hover{background:#f9f9ff}
+.event-table th,.event-table td{padding:.5rem .65rem;text-align:left;border-bottom:1px solid var(--border-lite);vertical-align:top}
+.event-table thead th{background:var(--bg-subtle);font-weight:600;color:var(--fg-2);white-space:nowrap}
+.event-table tbody tr:hover{background:var(--bg-subtle)}
 .bulk-toolbar{display:flex;align-items:center;gap:.5rem;margin-bottom:.75rem;flex-wrap:wrap}
 .check-all-label{display:flex;align-items:center;gap:.3rem;font-size:.9rem;cursor:pointer}
 .col-check{width:2rem;text-align:center}
 .url-cell{max-width:260px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.date-cell{white-space:nowrap;color:#666;font-size:.85rem}
+.date-cell{white-space:nowrap;color:var(--fg-muted);font-size:.85rem}
 .result-cell{max-width:160px;font-size:.82rem;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.result-ok{color:#1a7f37;font-weight:600}
-.result-err{color:#b00020}
+.result-ok{color:var(--badge-ok-fg);font-weight:600}
+.result-err{color:var(--badge-danger-fg)}
 .col-actions{white-space:nowrap;display:flex;gap:.3rem;align-items:center}
-.btn-sm{display:inline-block;padding:.2rem .5rem;border:1px solid #ccc;border-radius:3px;font-size:.8rem;text-decoration:none;color:#333;cursor:pointer;background:#fff}
-.btn-sm:hover{background:#f0f0f0}
+.btn-sm{display:inline-block;padding:.2rem .5rem;border:1px solid var(--border-mid);border-radius:3px;font-size:.8rem;text-decoration:none;color:var(--fg-2);cursor:pointer;background:var(--bg-card)}
+.btn-sm:hover{background:var(--bg-subtle)}
 .btn-run{background:#2a7a2a;color:#fff;border:none}
 .btn-run:hover{background:#1a5a1a}
 .btn-del{background:#b00020;color:#fff;border:none}
@@ -201,17 +201,17 @@ document.addEventListener('DOMContentLoaded', function(){
 .ms-close{display:none}
 @media(max-width:640px){
   .event-table thead{display:none}
-  .event-table tbody tr{display:flex;flex-wrap:wrap;align-items:center;gap:.3rem .6rem;padding:.6rem .2rem;border-bottom:1px solid #eee}
+  .event-table tbody tr{display:flex;flex-wrap:wrap;align-items:center;gap:.3rem .6rem;padding:.6rem .2rem;border-bottom:1px solid var(--border-lite)}
   .event-table tbody td{border-bottom:none;padding:0}
   .event-table .col-check{display:none;order:0}
   .event-table .cell-url{order:1;font-weight:600;max-width:60vw;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
   .event-table .cell-actions{order:2;margin-left:auto}
-  .event-table .cell-org{order:3;flex-basis:100%;font-size:.85rem;color:#666}
-  .event-table .cell-type{order:4;font-size:.85rem;color:#666}
-  .event-table .cell-date{order:5;font-size:.85rem;color:#666}
+  .event-table .cell-org{order:3;flex-basis:100%;font-size:.85rem;color:var(--fg-muted)}
+  .event-table .cell-type{order:4;font-size:.85rem;color:var(--fg-muted)}
+  .event-table .cell-date{order:5;font-size:.85rem;color:var(--fg-muted)}
   .event-table .mobile-hide{display:none}
   body.ms-active .event-table .col-check{display:block}
-  body.ms-active .bulk-toolbar{position:fixed;top:0;left:0;right:0;z-index:100;background:#fff;box-shadow:0 2px 8px rgba(0,0,0,.2);border-radius:0;padding:.5rem .75rem}
+  body.ms-active .bulk-toolbar{position:fixed;top:0;left:0;right:0;z-index:100;background:var(--bg-card);box-shadow:0 2px 8px rgba(0,0,0,.2);border-radius:0;padding:.5rem .75rem}
   body.ms-active .ms-close{display:inline-block;margin-left:auto}
   body:not(.ms-active) .bulk-toolbar{display:none}
   body.ms-active{padding-top:3.2rem}

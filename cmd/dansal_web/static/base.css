@@ -13,6 +13,9 @@
   --badge-ok-bg:#d4edda;--badge-ok-fg:#155724;
   --badge-warn-bg:#fff3cd;--badge-warn-fg:#856404;
   --badge-danger-bg:#f8d7da;--badge-danger-fg:#721c24;
+  /* #1964: were dark-only; light values so status/info boxes work in both modes */
+  --badge-info-bg:#e8f4fd;--badge-info-fg:#0d3f6a;
+  --badge-board-bg:#e8f4ff;--badge-board-fg:#1a5f8a;
   /* #1962: mini-calendar festival palette; --mc-fg is the day number on it (all >= 5:1) */
   --mc-0:#1a1a2e;--mc-1:#1e7a3e;--mc-2:#b4530a;--mc-3:#6b35b8;--mc-fg:#fff;
 }
@@ -33,6 +36,7 @@
   --badge-danger-bg:#2a1318;--badge-danger-fg:#f08088;
   --badge-info-bg:#0d2540;--badge-info-fg:#5ab8ff;
   --mc-0:#b0b8f0;--mc-1:#7fd39a;--mc-2:#f0b060;--mc-3:#d0a0f0;--mc-fg:#111118;
+  --badge-board-bg:#0d2030;--badge-board-fg:#6aabf5;
 }
 @media(prefers-color-scheme:dark){
   :root:not(.light){
@@ -64,6 +68,12 @@
 .dark .leaflet-tile-pane{filter:invert(1) hue-rotate(180deg) brightness(.95) contrast(.9)}
 @media(prefers-color-scheme:dark){
   :root:not(.light) .leaflet-tile-pane{filter:invert(1) hue-rotate(180deg) brightness(.95) contrast(.9)}
+}
+/* #1964: leaflet.css paints popups white with #333 text; popup content uses
+   our tokens, which turn light in dark mode — so give the popup token colours. */
+.dark .leaflet-popup-content-wrapper,.dark .leaflet-popup-tip{background:var(--bg-card);color:var(--fg)}
+@media(prefers-color-scheme:dark){
+  :root:not(.light) .leaflet-popup-content-wrapper,:root:not(.light) .leaflet-popup-tip{background:var(--bg-card);color:var(--fg)}
 }
 *{box-sizing:border-box;margin:0;padding:0}
 [hidden]{display:none!important}

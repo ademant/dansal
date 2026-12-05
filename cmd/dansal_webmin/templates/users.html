@@ -45,9 +45,9 @@
 <div id="ml-modal" style="display:none;position:fixed;inset:0;background:rgba(0,0,0,.5);z-index:1000;align-items:center;justify-content:center">
   <div style="background:var(--bg-card,#fff);border-radius:8px;padding:1.5rem;max-width:480px;width:90%;box-shadow:0 4px 24px rgba(0,0,0,.3)">
     <h3 id="ml-title" style="margin:0 0 .75rem">Magic login link</h3>
-    <p id="ml-blurb" style="font-size:.85rem;color:#666;margin-bottom:.5rem">One-time login link for this admin. Share it securely — it expires after first use.</p>
+    <p id="ml-blurb" style="font-size:.85rem;color:var(--fg-muted);margin-bottom:.5rem">One-time login link for this admin. Share it securely — it expires after first use.</p>
     <div style="display:flex;gap:.4rem;margin-bottom:.75rem">
-      <input id="ml-url" type="text" readonly style="flex:1;font-family:monospace;font-size:.8rem;padding:.35rem .5rem;border:1px solid #ccc;border-radius:4px">
+      <input id="ml-url" type="text" readonly style="flex:1;font-family:monospace;font-size:.8rem;padding:.35rem .5rem;border:1px solid var(--border-mid);border-radius:4px">
       <button class="btn" data-fn="copyML" data-args="[]">Copy</button>
     </div>
     <p id="ml-copied" style="display:none;font-size:.82rem;color:green;margin-bottom:.5rem">Copied!</p>

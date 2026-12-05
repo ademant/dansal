@@ -2,7 +2,7 @@
 {{define "content"}}
 <div style="display:flex;align-items:center;gap:1rem;margin-bottom:1rem">
   <h1 style="margin:0">{{.Strings.T "admin_import_title"}}</h1>
-  <a href="/admin/events" style="font-size:.875rem;color:#555;text-decoration:none">← {{.Strings.T "admin_events_title"}}</a>
+  <a href="/admin/events" style="font-size:.875rem;color:var(--fg-dim);text-decoration:none">← {{.Strings.T "admin_events_title"}}</a>
 </div>
 
 {{with .Data}}
@@ -31,7 +31,7 @@
       <option value="">{{$.Strings.T "admin_import_template_none"}}</option>
       {{range $.Data.Templates}}<option value="{{.ID}}"{{if eq .ID $.Data.SelectedTemplateID}} selected{{end}}>{{.Name}}</option>{{end}}
     </select>
-    <p style="font-size:.8rem;color:#777;margin:.3rem 0 0">{{$.Strings.T "admin_import_template_hint"}}</p>
+    <p style="font-size:.8rem;color:var(--fg-muted);margin:.3rem 0 0">{{$.Strings.T "admin_import_template_hint"}}</p>
   </div>
   {{end}}
 
@@ -49,7 +49,7 @@
       {{$fl := .}}
       <tr>
         <td class="feed-loc-name">{{.Display}}</td>
-        <td style="padding:0 .5rem;color:#999">→</td>
+        <td style="padding:0 .5rem;color:var(--fg-hint)">→</td>
         <td>
           <input type="hidden" name="loc_feed_{{.Idx}}" value="{{.Name}}">
           {{if .MatchedDBLocID}}
@@ -61,7 +61,7 @@
               {{range $.Data.Locations}}<option value="{{.ID}}">{{.Location}}{{if .Town}}, {{.Town}}{{end}}</option>{{end}}
             </select>
           {{else}}
-            <span style="color:#999;font-size:.85rem">—</span>
+            <span style="color:var(--fg-hint);font-size:.85rem">—</span>
           {{end}}
         </td>
       </tr>
@@ -84,7 +84,7 @@
       {{range $.Data.UniqueFeedCategories}}
       <tr>
         <td class="feed-loc-name">{{.Name}}</td>
-        <td style="padding:0 .5rem;color:#999">→</td>
+        <td style="padding:0 .5rem;color:var(--fg-hint)">→</td>
         <td>
           <input type="hidden" name="cat_feed_{{.Idx}}" value="{{.Name}}">
           {{if .MatchedTagSlug}}
@@ -96,7 +96,7 @@
               {{range $.Data.Tags}}<option value="{{.Slug}}">{{.Name}}</option>{{end}}
             </select>
           {{else}}
-            <span style="color:#999;font-size:.85rem">—</span>
+            <span style="color:var(--fg-hint);font-size:.85rem">—</span>
           {{end}}
         </td>
       </tr>
@@ -169,7 +169,7 @@
 
   <div class="form-section">
     <label for="feed-type">Type</label>
-    <select id="feed-type" name="type" style="padding:.3rem .5rem;border:1px solid #ccc;border-radius:4px">
+    <select id="feed-type" name="type" style="padding:.3rem .5rem;border:1px solid var(--border-mid);border-radius:4px">
       <option value="ical" {{if eq .FeedType "ical"}}selected{{end}}>{{$.Strings.T "admin_import_type_ical"}}</option>
       <option value="json" {{if eq .FeedType "json"}}selected{{end}}>{{$.Strings.T "admin_import_type_json"}}</option>
     </select>
@@ -184,29 +184,29 @@
 <style>
 .import-form .form-section{margin-bottom:1rem}
 .import-form label{display:block;font-weight:600;margin-bottom:.3rem;font-size:.9rem}
-.form-error{color:#721c24;background:#f8d7da;border:1px solid #f5c6cb;border-radius:4px;padding:.5rem .75rem;margin-bottom:1rem}
+.form-error{color:var(--badge-danger-fg);background:var(--badge-danger-bg);border:1px solid #f5c6cb;border-radius:4px;padding:.5rem .75rem;margin-bottom:1rem}
 .table-wrap{overflow-x:auto}
 .event-table{width:100%;border-collapse:collapse;font-size:.9rem}
-.event-table th,.event-table td{padding:.5rem .65rem;text-align:left;border-bottom:1px solid #eee}
-.event-table thead th{background:#f4f6fb;font-weight:600}
-.event-table tbody tr:hover{background:#f9f9ff}
+.event-table th,.event-table td{padding:.5rem .65rem;text-align:left;border-bottom:1px solid var(--border-lite)}
+.event-table thead th{background:var(--bg-subtle);font-weight:600}
+.event-table tbody tr:hover{background:var(--bg-subtle)}
 .btn-primary{display:inline-block;padding:.4rem 1rem;background:#1a6eb5;color:#fff;border:none;border-radius:4px;font-size:.9rem;cursor:pointer;text-decoration:none}
 .btn-primary:hover{background:#155a9a}
 .check-label{display:flex;align-items:center;gap:.3rem;font-size:.875rem;cursor:pointer}
-.badge.cancelled{background:#f8d7da;color:#721c24;padding:.1rem .35rem;border-radius:3px;font-size:.78rem}
-.assign-section{margin-bottom:1rem;padding:.75rem;background:#f8f9fc;border:1px solid #e2e6ea;border-radius:6px}
-.past-events-notice{margin-bottom:.75rem;padding:.6rem .8rem;background:#fff8e6;border:1px solid #ffe8a1;border-radius:4px;font-size:.9rem}
+.badge.cancelled{background:var(--badge-danger-bg);color:var(--badge-danger-fg);padding:.1rem .35rem;border-radius:3px;font-size:.78rem}
+.assign-section{margin-bottom:1rem;padding:.75rem;background:var(--bg-subtle);border:1px solid #e2e6ea;border-radius:6px}
+.past-events-notice{margin-bottom:.75rem;padding:.6rem .8rem;background:var(--badge-warn-bg);border:1px solid #ffe8a1;border-radius:4px;font-size:.9rem}
 .assign-label{font-weight:600;font-size:.875rem;margin-bottom:.4rem}
-.assign-select{padding:.3rem .5rem;border:1px solid #ccc;border-radius:4px;font-size:.875rem;min-width:14rem}
+.assign-select{padding:.3rem .5rem;border:1px solid var(--border-mid);border-radius:4px;font-size:.875rem;min-width:14rem}
 .loc-map-table{border-collapse:collapse;font-size:.875rem}
-.loc-map-table th{text-align:left;padding:.3rem .5rem;color:#555;font-weight:600;border-bottom:1px solid #dde}
+.loc-map-table th{text-align:left;padding:.3rem .5rem;color:var(--fg-dim);font-weight:600;border-bottom:1px solid #dde}
 .loc-map-table td{padding:.35rem .5rem;vertical-align:middle}
-.feed-loc-name{max-width:20rem;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:#333}
-.loc-auto-matched{color:#155724;font-size:.875rem;font-weight:500}
-.badge.status-hint{background:#fde2e1;color:#a5281b;padding:.1rem .35rem;border-radius:3px;font-size:.78rem;text-decoration:none;white-space:nowrap}
-.badge.status-new{background:#d4edda;color:#155724;padding:.1rem .35rem;border-radius:3px;font-size:.78rem}
-.badge.status-exists{background:#e2e3e5;color:#383d41;padding:.1rem .35rem;border-radius:3px;font-size:.78rem}
-.badge.status-updated{background:#fff3cd;color:#856404;padding:.1rem .35rem;border-radius:3px;font-size:.78rem}
+.feed-loc-name{max-width:20rem;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--fg-2)}
+.loc-auto-matched{color:var(--badge-ok-fg);font-size:.875rem;font-weight:500}
+.badge.status-hint{background:var(--badge-danger-bg);color:var(--badge-danger-fg);padding:.1rem .35rem;border-radius:3px;font-size:.78rem;text-decoration:none;white-space:nowrap}
+.badge.status-new{background:var(--badge-ok-bg);color:var(--badge-ok-fg);padding:.1rem .35rem;border-radius:3px;font-size:.78rem}
+.badge.status-exists{background:var(--btn-bg-h);color:var(--fg-2);padding:.1rem .35rem;border-radius:3px;font-size:.78rem}
+.badge.status-updated{background:var(--badge-warn-bg);color:var(--badge-warn-fg);padding:.1rem .35rem;border-radius:3px;font-size:.78rem}
 </style>
 <script nonce="{{$.Nonce}}">
 function toggleAll(cb) {

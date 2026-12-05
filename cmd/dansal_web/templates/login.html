@@ -29,7 +29,7 @@
       <input type="text" name="phone2" class="hp-field" tabindex="-1" autocomplete="off">
       <input type="hidden" name="pending_token" value="{{.PendingToken}}">
       <span class="login-section-title">{{$.Strings.T "login_totp_title"}}</span>
-      <p style="font-size:.88rem;color:#555;margin:.2rem 0 .5rem">{{$.Strings.T "login_totp_hint"}}</p>
+      <p style="font-size:.88rem;color:var(--fg-dim);margin:.2rem 0 .5rem">{{$.Strings.T "login_totp_hint"}}</p>
       <label for="totp_code">{{$.Strings.T "login_totp_code"}}</label>
       <input id="totp_code" type="text" name="totp_code" inputmode="numeric" pattern="[0-9]{6}"
              maxlength="6" placeholder="000000" required autofocus autocomplete="one-time-code">
@@ -82,7 +82,7 @@
 
     <div id="wa-totp-section" hidden style="margin-top:1rem">
       <span class="login-section-title">{{$.Strings.T "login_totp_title"}}</span>
-      <p style="font-size:.88rem;color:#555;margin:.2rem 0 .5rem">{{$.Strings.T "login_totp_hint"}}</p>
+      <p style="font-size:.88rem;color:var(--fg-dim);margin:.2rem 0 .5rem">{{$.Strings.T "login_totp_hint"}}</p>
       <label for="wa-totp-code">{{$.Strings.T "login_totp_code"}}</label>
       <input id="wa-totp-code" type="text" inputmode="numeric" pattern="[0-9]{6}"
              maxlength="6" placeholder="000000" autocomplete="one-time-code">
@@ -232,8 +232,8 @@
 </script>
 <style>
 .login-wrap{max-width:360px;margin:2rem auto}
-.login-error{background:#f8d7da;color:#721c24;border:1px solid #f5c6cb;border-radius:4px;padding:.6rem .9rem;margin-bottom:1rem;font-size:.9rem}
-.login-info{background:#d4edda;color:#155724;border:1px solid #c3e6cb;border-radius:4px;padding:.6rem .9rem;margin-bottom:1rem;font-size:.9rem}
+.login-error{background:var(--badge-danger-bg);color:var(--badge-danger-fg);border:1px solid #f5c6cb;border-radius:4px;padding:.6rem .9rem;margin-bottom:1rem;font-size:.9rem}
+.login-info{background:var(--badge-ok-bg);color:var(--badge-ok-fg);border:1px solid #c3e6cb;border-radius:4px;padding:.6rem .9rem;margin-bottom:1rem;font-size:.9rem}
 .login-form{display:flex;flex-direction:column;gap:.6rem;background:var(--bg-card);border:1px solid var(--border);border-radius:6px;padding:1.5rem}
 .login-form label{font-weight:600;font-size:.9rem;color:var(--fg-2)}
 .login-form input[type=text],.login-form input[type=password],.login-form input[type=email]{padding:.45rem .6rem;border:1px solid var(--border-mid);border-radius:4px;font-size:1rem;width:100%;background:var(--bg);color:var(--fg)}
@@ -253,8 +253,8 @@
 .alt-btns{display:flex;gap:.4rem;flex-wrap:wrap;margin-top:.1rem}
 .btn-alt{flex:1;min-width:70px;margin-top:0!important;font-size:.82rem!important;padding:.4rem .3rem!important;background:var(--bg-subtle)!important;color:var(--fg-dim)!important;border:1px solid var(--border)!important;border-radius:4px;cursor:pointer}
 .btn-alt:hover{background:var(--bg-hover)!important}
-.btn-passkey-alt{background:#e8f0fe!important;color:#1a6eb5!important;border-color:#c8d4f5!important}
-.btn-passkey-alt:hover{background:#d0dffb!important}
+.btn-passkey-alt{background:var(--bg-hover)!important;color:var(--link)!important;border-color:#c8d4f5!important}
+.btn-passkey-alt:hover{background:var(--btn-bg-h)!important}
 .btn-telegram{background:#d6f0fa!important;color:#0d6a99!important;border-color:#a8d8ef!important}
 .btn-telegram:hover{background:#bde4f5!important}
 .btn-matrix{background:#d6f5ee!important;color:#0a7a5c!important;border-color:#a8e5d4!important}

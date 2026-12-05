@@ -95,6 +95,7 @@ func main() {
 		mux.HandleFunc("POST /notifications/matrix-login", requireLogin(cfg, notificationsMatrixLoginHandler(cfg)))
 		mux.HandleFunc("POST /notifications/matrix-test", requireLogin(cfg, notificationsMatrixTestHandler(cfg)))
 		mux.HandleFunc("POST /notifications/telegram", requireLogin(cfg, notificationsTelegramSaveHandler(cfg)))
+		mux.HandleFunc("POST /notifications/telegram-group", requireLogin(cfg, notificationsTelegramGroupSaveHandler(cfg))) // #1944
 		mux.HandleFunc("POST /notifications/matrix", requireLogin(cfg, notificationsMatrixSaveHandler(cfg)))
 		mux.HandleFunc("POST /notifications/heartbeat", requireLogin(cfg, notificationsHeartbeatSaveHandler(cfg)))
 		mux.HandleFunc("GET /maintenance", requireLogin(cfg, maintenancePageHandler(cfg, tmpls)))

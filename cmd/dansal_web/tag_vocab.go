@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"fmt"
+	"github.com/ademant/dansal/internal/hashtags"
 	"slices"
 	"strings"
 	"sync/atomic"
@@ -39,53 +40,15 @@ func vocabTag(slug string) (Tag, bool) {
 
 // maxEventHashtags caps the hashtags of one federated post (#1942): enough
 // for the tags and their synonyms, few enough not to look like spam.
-const maxEventHashtags = 8
-
-// slugHashtag derives a Mastodon-valid hashtag (letters, digits, underscore)
-// from a tag slug: bal-folk → BalFolk, fest-noz → FestNoz.
-func slugHashtag(slug string) string {
-	var b strings.Builder
-	for _, part := range strings.FieldsFunc(slug, func(r rune) bool {
-		return !unicode.IsLetter(r) && !unicode.IsDigit(r)
-	}) {
-		r, n := utf8.DecodeRuneInString(part)
-		b.WriteRune(unicode.ToUpper(r))
-		b.WriteString(part[n:])
-	}
-	return b.String()
-}
-
-// eventHashtag is one hashtag of a federated event: its name without "#",
-// and the tag slug its link points to.
-type eventHashtag struct {
-	Name, Slug string
-}
-
-// eventHashtags returns the hashtags for an event's tags (#1942): per tag
-// the slug-derived one, then the tag's extra hashtags, deduplicated
-// case-insensitively (Mastodon hashtags are) and capped at maxEventHashtags.
-func eventHashtags(tags []string) []eventHashtag {
-	var out []eventHashtag
-	seen := map[string]bool{}
-	add := func(name, slug string) {
-		k := strings.ToLower(name)
-		if name == "" || seen[k] || len(out) >= maxEventHashtags {
-			return
-		}
-		seen[k] = true
-		out = append(out, eventHashtag{name, slug})
-	}
-	for _, slug := range tags {
-		add(slugHashtag(slug), slug)
-	}
-	for _, slug := range tags {
+// eventHashtags returns the hashtags for an event's tags (#1942); the
+// rules live in internal/hashtags, shared with the Telegram group posts.
+func eventHashtags(tags []string) []hashtags.Hashtag {
+	return hashtags.Build(tags, func(slug string) []string {
 		if t, ok := vocabTag(slug); ok {
-			for _, h := range t.Hashtags {
-				add(h, slug)
-			}
+			return t.Hashtags
 		}
-	}
-	return out
+		return nil
+	})
 }
 
 // apHashtags maps eventHashtags to ActivityStreams Hashtag objects.

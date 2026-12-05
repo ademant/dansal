@@ -680,6 +680,8 @@ func main() {
 		// Syndication (#971, #953)
 		r.HandleFunc("GET /admin/orgs/{id}/syndication", adminSyndicationGetHandler(cfg, client))
 		r.HandleFunc("POST /admin/orgs/{id}/syndication", adminRateLimit(adminSyndicationSaveHandler(cfg, client)))
+		r.HandleFunc("GET /admin/orgs/{id}/telegram", adminOrgTelegramGetHandler(client))                   // #1945
+		r.HandleFunc("POST /admin/orgs/{id}/telegram", adminRateLimit(adminOrgTelegramSaveHandler(client))) // #1945
 		r.HandleFunc("POST /admin/events/{id}/syndicate/{platform}", adminRateLimit(adminSyndicatePlatformHandler(cfg, client)))
 		r.HandleFunc("GET /admin/events/{id}/syndication", adminGetSyncStatusHandler(cfg, client))
 

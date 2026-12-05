@@ -40,45 +40,46 @@ func socketFromConfig() string {
 }
 
 type request struct {
-	Cmd                   string   `json:"cmd"`
-	Username              string   `json:"username,omitempty"`
-	Email                 string   `json:"email,omitempty"`
-	NewEmail              string   `json:"new_email,omitempty"`
-	Password              string   `json:"password,omitempty"`
-	Role                  string   `json:"role,omitempty"`
-	OrgID                 int      `json:"org_id,omitempty"`
-	Path                  string   `json:"path,omitempty"`
-	Since                 string   `json:"since,omitempty"`
-	Mode                  string   `json:"mode,omitempty"`
-	Passphrase            string   `json:"passphrase,omitempty"`
-	PassphraseFile        bool     `json:"passphrase_file,omitempty"`
-	Paths                 []string `json:"paths,omitempty"`
-	StageDir              string   `json:"stage_dir,omitempty"`
-	WipeCredentials       bool     `json:"wipe_credentials,omitempty"`
-	SessionID             int      `json:"session_id,omitempty"`
-	InviteToken           string   `json:"invite_token,omitempty"`
-	Telegram              string   `json:"telegram,omitempty"`
-	Matrix                string   `json:"matrix,omitempty"`
-	SMTPHost              string   `json:"smtp_host,omitempty"`
-	SMTPPort              int      `json:"smtp_port,omitempty"`
-	SMTPUsername          string   `json:"smtp_username,omitempty"`
-	SMTPFrom              string   `json:"smtp_from,omitempty"`
-	SMTPFromName          string   `json:"smtp_from_name,omitempty"`
-	SMTPTLS               string   `json:"smtp_tls,omitempty"`
-	SMTPTimeoutSecs       int      `json:"smtp_timeout_secs,omitempty"`
-	SMTPTo                string   `json:"smtp_to,omitempty"`
-	TelegramBotToken      string   `json:"telegram_bot_token,omitempty"`
-	TelegramBotName       string   `json:"telegram_bot_name,omitempty"`
-	MatrixHomeserver      string   `json:"matrix_homeserver,omitempty"`
-	MatrixAccessToken     string   `json:"matrix_access_token,omitempty"`
-	MatrixUsername        string   `json:"matrix_username,omitempty"`
-	MatrixPassword        string   `json:"matrix_password,omitempty"`
-	HeartbeatIntervalMins int      `json:"heartbeat_interval_mins,omitempty"`
-	EventID               int      `json:"event_id,omitempty"`
-	Kind                  string   `json:"kind,omitempty"`
-	EntityID              int      `json:"entity_id,omitempty"`
-	Confirm               bool     `json:"confirm,omitempty"`
-	Timezone              string   `json:"timezone,omitempty"`
+	Cmd                   string           `json:"cmd"`
+	Username              string           `json:"username,omitempty"`
+	Email                 string           `json:"email,omitempty"`
+	NewEmail              string           `json:"new_email,omitempty"`
+	Password              string           `json:"password,omitempty"`
+	Role                  string           `json:"role,omitempty"`
+	OrgID                 int              `json:"org_id,omitempty"`
+	Path                  string           `json:"path,omitempty"`
+	Since                 string           `json:"since,omitempty"`
+	Mode                  string           `json:"mode,omitempty"`
+	Passphrase            string           `json:"passphrase,omitempty"`
+	PassphraseFile        bool             `json:"passphrase_file,omitempty"`
+	Paths                 []string         `json:"paths,omitempty"`
+	StageDir              string           `json:"stage_dir,omitempty"`
+	WipeCredentials       bool             `json:"wipe_credentials,omitempty"`
+	SessionID             int              `json:"session_id,omitempty"`
+	InviteToken           string           `json:"invite_token,omitempty"`
+	Telegram              string           `json:"telegram,omitempty"`
+	Matrix                string           `json:"matrix,omitempty"`
+	SMTPHost              string           `json:"smtp_host,omitempty"`
+	SMTPPort              int              `json:"smtp_port,omitempty"`
+	SMTPUsername          string           `json:"smtp_username,omitempty"`
+	SMTPFrom              string           `json:"smtp_from,omitempty"`
+	SMTPFromName          string           `json:"smtp_from_name,omitempty"`
+	SMTPTLS               string           `json:"smtp_tls,omitempty"`
+	SMTPTimeoutSecs       int              `json:"smtp_timeout_secs,omitempty"`
+	SMTPTo                string           `json:"smtp_to,omitempty"`
+	TelegramBotToken      string           `json:"telegram_bot_token,omitempty"`
+	TelegramBotName       string           `json:"telegram_bot_name,omitempty"`
+	TelegramChannel       *telegramChannel `json:"telegram_channel,omitempty"` // #1944
+	MatrixHomeserver      string           `json:"matrix_homeserver,omitempty"`
+	MatrixAccessToken     string           `json:"matrix_access_token,omitempty"`
+	MatrixUsername        string           `json:"matrix_username,omitempty"`
+	MatrixPassword        string           `json:"matrix_password,omitempty"`
+	HeartbeatIntervalMins int              `json:"heartbeat_interval_mins,omitempty"`
+	EventID               int              `json:"event_id,omitempty"`
+	Kind                  string           `json:"kind,omitempty"`
+	EntityID              int              `json:"entity_id,omitempty"`
+	Confirm               bool             `json:"confirm,omitempty"`
+	Timezone              string           `json:"timezone,omitempty"`
 }
 
 type response struct {
@@ -552,15 +553,23 @@ Flags:
 
 	"telegram-show": `Usage: dansal_admin telegram-show
 
-Show the current Telegram bot configuration.`,
+Show the current Telegram bot configuration and the instance group (#1944).`,
 
 	"telegram-set": `Usage: dansal_admin telegram-set [--token T] [--name N]
+         [--channel-chat-id ID] [--channel-lang L] [--channel-enabled=true|false]
 
-Set the Telegram bot token and/or bot name.
+Set the Telegram bot token and/or bot name, and the instance-wide group the
+bot announces newly published events in. Only the flags given change; the
+other group settings are kept. Enabling the group (or changing its chat)
+checks with Telegram that the bot can post there; events published before
+are not announced.
 
 Flags:
-  --token  Telegram bot token
-  --name   Telegram bot username`,
+  --token            Telegram bot token
+  --name             Telegram bot username
+  --channel-chat-id  group chat id (numeric, e.g. -1001234567890) or @channelname
+  --channel-lang     message language (br ca cs de en es fr it nl pl pt uk; empty = site default)
+  --channel-enabled  post events in the group`,
 
 	"matrix-show": `Usage: dansal_admin matrix-show
 

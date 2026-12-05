@@ -3043,6 +3043,14 @@ func migrateDB() {
 		mark(55)
 	}
 	ensureTagVocabColumns(db)
+	// #1944, #1945: Telegram group announcements — telegram_channel_targets,
+	// telegram_channel_posts and organizations.telegram_{chat_id,enabled,lang}.
+	// The call is idempotent and doubles as the safety net.
+	if !applied(56) {
+		ensureTelegramChannelSchema(db)
+		mark(56)
+	}
+	ensureTelegramChannelSchema(db)
 	// Safety net: ensure the window columns exist even if migration 50 was pre-marked.
 	for col, def := range map[string]string{"max_past_days": "1", "max_future_days": "365"} {
 		var n int
@@ -4218,7 +4226,10 @@ func createTables() error {
 		image_ai_generated INTEGER DEFAULT 0,
 		created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
 		updated_at INTEGER,
-		updated_by TEXT DEFAULT ''
+		updated_by TEXT DEFAULT '',
+		telegram_chat_id TEXT NOT NULL DEFAULT '',
+		telegram_enabled INTEGER NOT NULL DEFAULT 0,
+		telegram_lang TEXT NOT NULL DEFAULT ''
 	);
 	CREATE TABLE IF NOT EXISTS organization_members (
 		organization_id INTEGER NOT NULL,
@@ -4648,6 +4659,8 @@ func createTables() error {
 	db.Exec("INSERT OR IGNORE INTO schema_migrations(version) VALUES(46)")
 	db.Exec("INSERT OR IGNORE INTO schema_migrations(version) VALUES(48)")
 	db.Exec("INSERT OR IGNORE INTO schema_migrations(version) VALUES(55)")
+	db.Exec(telegramChannelSchema)
+	db.Exec("INSERT OR IGNORE INTO schema_migrations(version) VALUES(56)")
 	db.Exec(`CREATE UNIQUE INDEX IF NOT EXISTS idx_users_display_name_unique
 		ON users(display_name COLLATE NOCASE)
 		WHERE display_name IS NOT NULL AND display_name != ''`)
@@ -5157,6 +5170,8 @@ func main() {
 	smux.Handle("DELETE /api/v1/organizations/{id}/members/{user_id}", auth(removeOrganizationMember))
 	smux.Handle("GET /api/v1/organizations/{id}/syndication", auth(http.HandlerFunc(getSyndicationConfig)))
 	smux.Handle("PUT /api/v1/organizations/{id}/syndication", auth(http.HandlerFunc(putSyndicationConfig)))
+	smux.Handle("GET /api/v1/organizations/{id}/telegram", auth(http.HandlerFunc(getOrgTelegram)))                       // #1945
+	smux.Handle("PUT /api/v1/organizations/{id}/telegram", auth(accountMutationLimit(http.HandlerFunc(putOrgTelegram)))) // #1945
 
 	// Fetch URL endpoints (protected)
 	smux.Handle("GET /api/v1/feeds", auth(getFetchSources))
@@ -5245,6 +5260,7 @@ func main() {
 	adminLn := startAdminSocket(config.Server.AdminSocket)
 	startMetricsServer()
 	go runHeartbeat()
+	go runTelegramChannels() // #1944, #1945: no-op until a group is configured
 
 	listenAddr := getListenAddr()
 	logging.Infof("dansal %s (built %s) starting on %s", Version, BuildTime, listenAddr)

@@ -21,6 +21,9 @@ type HeartbeatStatus struct {
 	Email        ChannelStatus `json:"email"`
 	Telegram     ChannelStatus `json:"telegram"`
 	Matrix       ChannelStatus `json:"matrix"`
+	// TelegramGroup is the instance group poster (#1944), filled from its
+	// last run rather than probed.
+	TelegramGroup ChannelStatus `json:"telegram_group"`
 }
 
 var (

@@ -154,6 +154,7 @@ var writeSchemaExemptions = map[string]string{
 	"/api/v1/organizations/{id}":             "organizations",
 	"/api/v1/organizations/{id}/members":     "organizations",
 	"/api/v1/organizations/{id}/syndication": "organizations",
+	"/api/v1/organizations/{id}/telegram":    "organizations", // #1945
 	// pending-invites: admin moderation queue
 	"/api/v1/pending-invites/{id}/resend": "pending-invites",
 	// pending-registrations: admin moderation queue

@@ -241,6 +241,69 @@
 </fieldset>
 {{end}}
 
+<!-- Telegram group (#1945) -->
+<fieldset class="members-fieldset" id="sec-telegram"
+  data-msg-help="{{$.Strings.T "org_telegram_help"}}"
+  data-msg-last-post="{{$.Strings.T "org_telegram_last_post"}}"
+  data-msg-last-error="{{$.Strings.T "org_telegram_last_error"}}"
+  data-msg-saved="{{$.Strings.T "admin_saved"}}"
+  data-msg-save-error="{{$.Strings.T "admin_save_error"}}">
+  <legend>{{$.Strings.T "org_telegram_title"}}</legend>
+  <p class="tg-hint" id="tg-unavailable" hidden>{{$.Strings.T "org_telegram_unavailable"}}</p>
+  <form id="tg-form" class="tg-form" hidden>
+    <p class="tg-hint" id="tg-help"></p>
+    <div class="tg-status" id="tg-status" aria-live="polite"></div>
+    <label for="tg-chat">{{$.Strings.T "org_telegram_chat_id"}}</label>
+    <input type="text" id="tg-chat" name="chat_id" autocomplete="off" placeholder="-1001234567890">
+    <span class="tg-hint">{{$.Strings.T "org_telegram_chat_id_hint"}}</span>
+    <label for="tg-lang">{{$.Strings.T "org_telegram_lang"}}</label>
+    <select id="tg-lang" name="lang">
+      <option value="">{{$.Strings.T "org_telegram_lang_default"}}</option>
+      {{range $.Languages}}<option value="{{.Code}}">{{.Name}}</option>{{end}}
+    </select>
+    <label class="tg-check"><input type="checkbox" id="tg-enabled" name="enabled"> {{$.Strings.T "org_telegram_enabled"}}</label>
+    <div><button type="submit" class="btn-primary">{{$.Strings.T "org_telegram_save"}}</button></div>
+  </form>
+  <script nonce="{{$.Nonce}}">
+  (function(){
+    var orgID = {{$orgID}};
+    var fs = document.getElementById('sec-telegram');
+    var form = document.getElementById('tg-form');
+    var stat = document.getElementById('tg-status');
+    function msg(k, v){ return (fs.dataset[k]||'').replace('%s', v); }
+    function show(t){
+      if(!t.available){ document.getElementById('tg-unavailable').hidden = false; return; }
+      form.hidden = false;
+      document.getElementById('tg-help').textContent = msg('msgHelp', t.bot_name ? '@'+t.bot_name.replace(/^@/,'') : 'the bot');
+      document.getElementById('tg-chat').value = t.chat_id||'';
+      document.getElementById('tg-lang').value = t.lang||'';
+      document.getElementById('tg-enabled').checked = !!t.enabled;
+      stat.classList.remove('tg-error');
+      var s = t.status||{};
+      if(s.last_error){ stat.textContent = msg('msgLastError', s.last_error); stat.classList.add('tg-error'); }
+      else if(s.last_post_at){ stat.textContent = msg('msgLastPost', new Date(s.last_post_at).toLocaleString()); }
+      else { stat.textContent = ''; }
+    }
+    fetch('/admin/orgs/'+orgID+'/telegram').then(function(r){ if(!r.ok) throw r; return r.json(); }).then(show)
+      .catch(function(){ fs.hidden = true; });
+    form.addEventListener('submit', function(ev){
+      ev.preventDefault();
+      stat.classList.remove('tg-error');
+      stat.textContent = '…';
+      fetch('/admin/orgs/'+orgID+'/telegram', {method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({
+        chat_id: document.getElementById('tg-chat').value.trim(),
+        lang: document.getElementById('tg-lang').value,
+        enabled: document.getElementById('tg-enabled').checked
+      })}).then(function(r){ return r.json().then(function(d){ return {ok:r.ok, d:d}; }); }).then(function(res){
+        if(res.ok){ show(res.d); stat.textContent = fs.dataset.msgSaved; return; }
+        stat.textContent = fs.dataset.msgSaveError + ' ' + (res.d.error||'');
+        stat.classList.add('tg-error');
+      }).catch(function(){ stat.textContent = fs.dataset.msgSaveError; stat.classList.add('tg-error'); });
+    });
+  })();
+  </script>
+</fieldset>
+
 <fieldset class="members-fieldset">
   <legend>Members</legend>
   {{if .Members}}
@@ -356,7 +419,13 @@
 {{end}}
 </div>
 
-<style>
+<style nonce="{{$.Nonce}}">
+/* #1945: Telegram group fieldset */
+.tg-form{display:grid;gap:.5rem}
+.tg-hint{font-size:.85rem;color:var(--fg-dim);margin:.25rem 0 .5rem}
+.tg-status{font-size:.85rem;color:var(--fg-dim);margin-bottom:.5rem}
+.tg-status.tg-error{color:#991b1b}
+.tg-check{display:flex;gap:.4rem;align-items:center}
 .edit-wrap{max-width:1100px}
 .org-action-bar{position:sticky;top:0;z-index:40;display:flex;gap:.75rem;align-items:center;flex-wrap:wrap;background:#fff;border-bottom:1px solid #ddd;padding:.6rem 0;margin-bottom:1rem}
 .org-edit-layout{display:grid;grid-template-columns:200px 1fr;gap:1.25rem;align-items:start}

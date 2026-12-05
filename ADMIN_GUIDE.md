@@ -125,6 +125,9 @@ Key settings (all others have sensible defaults):
 | `server.metrics_port` | Prometheus `/metrics` port (default 9090; 0 to disable) |
 | `server.internal_shared_secret` | Shared secret with `dansal-web` to exempt it from rate limiting |
 | `server.telegram_bot_token` | Telegram bot for event notifications (optional) |
+| `server.telegram_channel_chat_id` | Instance-wide Telegram group the bot announces newly published events in (#1944): numeric id (`-100…`) or `@channelname`. Set it with `dansal_admin telegram-set --channel-chat-id … --channel-enabled` or on the webmin notifications page, which first check that the bot can post there. Organizations can add their own group on their edit page (#1945) |
+| `server.telegram_channel_lang` | Language of the group messages (`br ca cs de en es fr it nl pl pt uk`; empty = site default) |
+| `server.telegram_channel_enabled` | Post to the group. Events published before it is enabled are not posted |
 | `server.matrix_homeserver` | Matrix bot for event notifications (optional) |
 | `smtp.host` | Remote SMTP server hostname |
 | `smtp.port` | SMTP port (default 587) |

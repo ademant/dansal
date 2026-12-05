@@ -166,6 +166,16 @@ Tier 4 fires as a fallback when tiers 1–3 all miss. This catches: (a) feeds us
 
 `Event.SeriesCadence` (`cmd/dansal`, mirrored in `cmd/dansal_web/dansal.go`) denormalizes `event_series.cadence` onto every event of that series via a scalar subquery in `eventListSelect`, the same pattern `SeriesImageURL`/`SeriesImageAIGenerated` already use — so `event.html` and the org page can show it without a separate series lookup. The org page's recurring-events section (`OrgData.RecurringSeries`, built by `recurringSeriesFromEvents` in `frontend.go`) derives its list from the org's already-loaded *upcoming* events rather than a dedicated API call: since `GetAllEventsByOrg` only returns published events and `upcoming` is by definition still in the future, "cadence set AND at least one published event" holds by construction rather than needing to be checked separately. That function also relies on `upcoming` being chronologically ordered (`e.start_time ASC`, guaranteed server-side) to pick each series' *soonest* occurrence as the link target.
 
+## Telegram group announcements (#1944, #1945)
+
+`cmd/dansal/telegram_channel.go` runs one loop in the **API** (`runTelegramChannels`, every minute) that reconciles the published, not-yet-started events against `telegram_channel_posts` for every enabled chat: the instance group (`server.telegram_channel_*` in config.yaml) and each org's own group (`organizations.telegram_{chat_id,enabled,lang}`, edited via `GET/PUT /api/v1/organizations/{id}/telegram`, kept out of the public org JSON). It lives in the API, not in dansal_web's `pollAndDeliver`, because only the DB shows deletions/unpublishing and every write path (UI, API clients, imports) at once. `planTelegram` is pure — extend its tests when changing behaviour:
+
+- new event → post; changed → `editMessageText` (keyed on a hash of the text); cancelled → edit + one short reply notice; deleted/unpublished → edit to a "removed" note; moved to another org → "moved" note in the old org's group, a new post in the new one. Messages are never deleted. A message a group admin deleted becomes `gone` and is never reposted.
+- **No backfill**: a target seen for the first time (or whose chat changed, or re-enabled after being off) gets `skipped` rows for every event already published (`telegram_channel_targets` records when). No `published_at` column needed.
+- Rate: ≤ 15 actions per chat per run, 3 s apart; a 429 (`retry_after`) or other error pauses that chat; the table is the queue, leftovers are found next run.
+- Enabling a chat checks with Telegram first (`verifyTelegramChat`: getChat + getChatMember) — a synchronous call in the handler/socket command by necessity, since the answer decides whether the setting is saved; the "connected" greeting goes in a goroutine.
+- Texts: `tg_*` keys in `cmd/dansal/email_i18n.yaml` (12 languages). Hashtags come from `internal/hashtags`, shared with the fediverse posts (#1942) — don't add a third hashtag rule.
+
 ## Location aliases
 
 The `location_aliases` table (`location_id`, `alias`; replaced the old `locations.aliases` JSON column in #740) stores alternate names a location is known by in external feeds. Used in:

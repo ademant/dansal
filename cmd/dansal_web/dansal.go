@@ -4808,3 +4808,36 @@ func (c *DansalClient) SyndicateTo(ctx context.Context, eventID int, platform, t
 	body, _ := json.Marshal(map[string]string{"target": platform})
 	return c.do(ctx, http.MethodPost, fmt.Sprintf("/api/v1/events/%d/syndication", eventID), token, body, nil)
 }
+
+// OrgTelegram is an organization's own Telegram group (#1945).
+type OrgTelegram struct {
+	ChatID    string `json:"chat_id"`
+	Enabled   bool   `json:"enabled"`
+	Lang      string `json:"lang"`
+	Available bool   `json:"available"`
+	BotName   string `json:"bot_name,omitempty"`
+	Status    *struct {
+		LastPostAt  *time.Time `json:"last_post_at,omitempty"`
+		LastError   string     `json:"last_error,omitempty"`
+		LastErrorAt *time.Time `json:"last_error_at,omitempty"`
+	} `json:"status,omitempty"`
+}
+
+func (c *DansalClient) GetOrgTelegram(ctx context.Context, orgID int, token string) (*OrgTelegram, error) {
+	var t OrgTelegram
+	if err := c.do(ctx, http.MethodGet, fmt.Sprintf("/api/v1/organizations/%d/telegram", orgID), token, nil, &t); err != nil {
+		return nil, err
+	}
+	return &t, nil
+}
+
+// PutOrgTelegram saves the settings; the API checks with Telegram that the
+// bot can post in the chat first, hence the longer timeout.
+func (c *DansalClient) PutOrgTelegram(ctx context.Context, orgID int, token string, t OrgTelegram) (*OrgTelegram, error) {
+	body, _ := json.Marshal(map[string]any{"chat_id": t.ChatID, "enabled": t.Enabled, "lang": t.Lang})
+	var out OrgTelegram
+	if err := c.doWithTimeout(ctx, 45*time.Second, http.MethodPut, fmt.Sprintf("/api/v1/organizations/%d/telegram", orgID), token, body, &out); err != nil {
+		return nil, err
+	}
+	return &out, nil
+}

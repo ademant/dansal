@@ -23,9 +23,26 @@ type smtpConfig struct {
 }
 
 type telegramConfig struct {
-	BotToken string `json:"bot_token"`
-	BotName  string `json:"bot_name"`
+	BotToken string           `json:"bot_token"`
+	BotName  string           `json:"bot_name"`
+	Channel  *telegramChannel `json:"channel,omitempty"`
 }
+
+// telegramChannel is the instance-wide Telegram group (#1944).
+type telegramChannel struct {
+	ChatID  string `json:"chat_id"`
+	Lang    string `json:"lang"`
+	Enabled bool   `json:"enabled"`
+	Status  *struct {
+		LastPostAt  time.Time `json:"last_post_at"`
+		LastError   string    `json:"last_error"`
+		LastErrorAt time.Time `json:"last_error_at"`
+	} `json:"status,omitempty"`
+}
+
+// telegramGroupLangs are the message languages of the group (the API's
+// email_i18n.yaml set); "" is the site default.
+var telegramGroupLangs = []string{"", "br", "ca", "cs", "de", "en", "es", "fr", "it", "nl", "pl", "pt", "uk"}
 
 type matrixConfig struct {
 	Homeserver string `json:"homeserver"`
@@ -41,10 +58,11 @@ type channelStatus struct {
 }
 
 type heartbeatConfig struct {
-	IntervalMins int           `json:"interval_mins"`
-	Email        channelStatus `json:"email"`
-	Telegram     channelStatus `json:"telegram"`
-	Matrix       channelStatus `json:"matrix"`
+	IntervalMins  int           `json:"interval_mins"`
+	Email         channelStatus `json:"email"`
+	Telegram      channelStatus `json:"telegram"`
+	Matrix        channelStatus `json:"matrix"`
+	TelegramGroup channelStatus `json:"telegram_group"`
 }
 
 // notifStatus values drive the colour indicator: "ok" = green, "partial" = red, "missing" = grey.
@@ -66,6 +84,8 @@ type notificationsData struct {
 
 	SMTPStatus      notifStatus
 	TelegramStatus  notifStatus
+	GroupStatus     notifStatus
+	GroupLangs      []string
 	MatrixStatus    notifStatus
 	HeartbeatStatus notifStatus
 }
@@ -102,6 +122,18 @@ func telegramNotifStatus(t *telegramConfig) notifStatus {
 	return statusMissing
 }
 
+// telegramGroupNotifStatus: green when enabled and the last post worked,
+// red on a recorded error, grey when off.
+func telegramGroupNotifStatus(t *telegramConfig) notifStatus {
+	if t == nil || t.Channel == nil || !t.Channel.Enabled || t.Channel.ChatID == "" {
+		return statusMissing
+	}
+	if t.Channel.Status != nil && t.Channel.Status.LastError != "" {
+		return statusPartial
+	}
+	return statusOK
+}
+
 func matrixNotifStatus(m *matrixConfig) notifStatus {
 	if m == nil {
 		return statusMissing
@@ -120,7 +152,7 @@ func heartbeatNotifStatus(h *heartbeatConfig) notifStatus {
 		return statusMissing
 	}
 	// If any configured channel has a probe failure, show partial.
-	for _, ch := range []channelStatus{h.Email, h.Telegram, h.Matrix} {
+	for _, ch := range []channelStatus{h.Email, h.Telegram, h.Matrix, h.TelegramGroup} {
 		if ch.Configured && !ch.OK && !ch.LastChecked.IsZero() {
 			return statusPartial
 		}
@@ -156,6 +188,8 @@ func loadNotificationsData(socketPath string) notificationsData {
 	}
 	d.SMTPStatus = smtpNotifStatus(d.SMTP)
 	d.TelegramStatus = telegramNotifStatus(d.Telegram)
+	d.GroupStatus = telegramGroupNotifStatus(d.Telegram)
+	d.GroupLangs = telegramGroupLangs
 	d.MatrixStatus = matrixNotifStatus(d.Matrix)
 	d.HeartbeatStatus = heartbeatNotifStatus(d.Heartbeat)
 	return d
@@ -232,6 +266,29 @@ func notificationsTelegramSaveHandler(cfg *Config) http.HandlerFunc {
 			return
 		}
 		http.Redirect(w, r, "/notifications?flash=Telegram+settings+saved", http.StatusSeeOther)
+	}
+}
+
+// notificationsTelegramGroupSaveHandler saves the instance group (#1944).
+// The API checks with Telegram that the bot can post there before saving;
+// a refusal comes back as the flash message.
+func notificationsTelegramGroupSaveHandler(cfg *Config) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		if err := r.ParseForm(); err != nil {
+			http.Redirect(w, r, "/notifications?flash="+url.QueryEscape("Error: bad request"), http.StatusSeeOther)
+			return
+		}
+		if _, ok := socketFlashRedirect(w, r, cfg, "/notifications", "Telegram group error", socketRequest{
+			Cmd: "telegram-set",
+			TelegramChannel: &telegramChannel{
+				ChatID:  r.FormValue("chat_id"),
+				Lang:    r.FormValue("lang"),
+				Enabled: r.FormValue("enabled") == "on",
+			},
+		}); !ok {
+			return
+		}
+		http.Redirect(w, r, "/notifications?flash=Telegram+group+saved", http.StatusSeeOther)
 	}
 }
 

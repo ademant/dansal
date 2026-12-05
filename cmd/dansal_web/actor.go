@@ -699,7 +699,8 @@ func handleUndoActivity(w http.ResponseWriter, r *http.Request, raw map[string]a
 	}
 	objType, _ := obj["type"].(string)
 	if objType != "Follow" {
-		writeJSONError(w, r, http.StatusBadRequest, "only Undo{Follow} supported")
+		// Undo{Like}, Undo{Announce}, …: nothing of ours to undo (#1949).
+		w.WriteHeader(http.StatusAccepted)
 		return
 	}
 	undoActor := actorField
@@ -741,6 +742,16 @@ func processInboxActivity(w http.ResponseWriter, r *http.Request, cfg *Config, d
 		if followActivityID := apObjectID(raw["object"]); followActivityID != "" {
 			if err := updateFollowStateByActivityID(db, followActivityID, "accepted"); err != nil {
 				logging.Errorf("inbox Accept: update follow state for %s: %v", followActivityID, err)
+			}
+		}
+		w.WriteHeader(http.StatusAccepted)
+
+	case "Reject":
+		// Reject{Follow} (#1949): the remote refused our outbound follow.
+		// Matched by our Follow's id, so a Reject of anything else is a no-op.
+		if followActivityID := apObjectID(raw["object"]); followActivityID != "" {
+			if err := updateFollowStateByActivityID(db, followActivityID, "rejected"); err != nil {
+				logging.Errorf("inbox Reject: update follow state for %s: %v", followActivityID, err)
 			}
 		}
 		w.WriteHeader(http.StatusAccepted)
@@ -793,6 +804,11 @@ func processInboxActivity(w http.ResponseWriter, r *http.Request, cfg *Config, d
 
 	case "Delete":
 		apID := apObjectID(raw["object"])
+		if apID != "" && apID == actorField {
+			handleActorSelfDelete(db, actorField)
+			w.WriteHeader(http.StatusAccepted)
+			return
+		}
 		if apID != "" {
 			// Only allow deletion by the actor that created the event.
 			if storedActor, err := getFederatedEventActor(db, apID); err == nil {
@@ -811,8 +827,33 @@ func processInboxActivity(w http.ResponseWriter, r *http.Request, cfg *Config, d
 		}
 		w.WriteHeader(http.StatusAccepted)
 
+	case "Move":
+		// A followed account moved (#1949). Re-following the target is a
+		// separate decision; for now just leave a trace.
+		logging.Infof("inbox: %s moved to %s", actorField, apObjectID(raw["target"]))
+		w.WriteHeader(http.StatusAccepted)
+
+	case "":
+		writeJSONError(w, r, http.StatusBadRequest, "missing activity type")
+
 	default:
-		writeJSONError(w, r, http.StatusBadRequest, "unsupported activity type")
+		// Like, Update{Person}, Block, Flag, Add, Remove, …: nothing to do,
+		// but a 4xx would be logged as a failed delivery by the sender (#1949).
+		w.WriteHeader(http.StatusAccepted)
+	}
+}
+
+// handleActorSelfDelete processes a verified Delete{actor} whose object is the
+// sending actor itself: the account is gone, so drop everything we keep about
+// it. Shared by the org/shared inbox and the tag inbox.
+func handleActorSelfDelete(db *sql.DB, actorURI string) {
+	n, err := removeRemoteActor(db, actorURI)
+	if err != nil {
+		logging.Errorf("inbox: remove deleted actor %s: %v", actorURI, err)
+		return
+	}
+	if n > 0 {
+		logging.Infof("inbox: deleted actor %s removed (%d rows)", actorURI, n)
 	}
 }
 

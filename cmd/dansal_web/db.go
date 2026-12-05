@@ -1082,6 +1082,33 @@ func deleteFederatedEvent(db *sql.DB, apID string) error {
 	return err
 }
 
+// removeRemoteActor forgets a remote actor that deleted itself (#1949): its
+// follows of org/relay actors and of tags, our outbound follows of it, and
+// the federated events it sent. Delivery would otherwise keep posting to a
+// dead inbox until enough give-ups pile up. Returns the rows removed.
+func removeRemoteActor(db *sql.DB, actorURI string) (int64, error) {
+	tx, err := db.Begin()
+	if err != nil {
+		return 0, err
+	}
+	defer tx.Rollback()
+	var total int64
+	for _, q := range []string{
+		"DELETE FROM followers WHERE actor_uri = ?",
+		"DELETE FROM tag_followers WHERE actor_uri = ?",
+		"DELETE FROM follows WHERE followee_ap_id = ?",
+		"DELETE FROM federated_events WHERE actor_id = ?",
+	} {
+		res, err := tx.Exec(q, actorURI)
+		if err != nil {
+			return 0, err
+		}
+		n, _ := res.RowsAffected()
+		total += n
+	}
+	return total, tx.Commit()
+}
+
 // getFederatedEventActor returns the actor_id stored for the given AP object ID,
 // or sql.ErrNoRows when the event is not in the database.
 func getFederatedEventActor(db *sql.DB, apID string) (string, error) {

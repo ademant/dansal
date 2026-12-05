@@ -92,6 +92,13 @@ func tagInboxHandler(cfg *Config, db *sql.DB, client *DansalClient) http.Handler
 				func(undoActor string) error { return removeTagFollower(db, slug, undoActor) },
 			)
 
+		case "Delete":
+			// Delete{actor} (#1949): a follower deleted its account.
+			if apObjectID(raw["object"]) == actorField {
+				handleActorSelfDelete(db, actorField)
+			}
+			w.WriteHeader(http.StatusAccepted)
+
 		default:
 			// Other activity types (Create, Announce, etc.) are silently accepted —
 			// we don't process them for tags, but returning 4xx would cause retries.

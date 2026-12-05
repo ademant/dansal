@@ -723,6 +723,13 @@ func main() {
 	} else {
 		setKeyFetchSigner(actorKeyID(cfg, relayActor.OrgSlug), relayActor.PrivateKeyPEM)
 	}
+	// Warm the tag vocabulary for the ActivityPub builders (#1942); until it
+	// loads they emit only slug-derived hashtags. Page renders refresh it.
+	go func() {
+		if _, err := client.GetTags(context.Background()); err != nil {
+			logging.Warnf("tag vocabulary not loaded at startup: %v", err)
+		}
+	}()
 	go startDelivery(cfg, db, client, relayActor)
 	go startExternalOverlay(cfg, client)
 	startFlashSweeper()

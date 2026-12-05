@@ -3846,6 +3846,9 @@ type Tag struct {
 	Color      string `json:"color,omitempty"`
 	SortOrder  int    `json:"sort_order"`
 	EventCount int    `json:"event_count,omitempty"`
+	// Synonyms/Hashtags (#1942, #1943): from tags.yaml, see tagSeedEntry.
+	Synonyms map[string][]string `json:"synonyms,omitempty"`
+	Hashtags []string            `json:"hashtags,omitempty"`
 }
 
 func knownTagSlugs() (map[string]bool, error) {
@@ -4056,10 +4059,10 @@ func validateTags(tags []string) error {
 func getTags(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Content-Type", "application/json")
 	rows, err := db.Query(`
-		SELECT t.slug, t.name, t.category, t.emoji, t.home_group, t.color, t.sort_order, COUNT(et.event_id) AS event_count
+		SELECT t.slug, t.name, t.category, t.emoji, t.home_group, t.color, t.sort_order, t.synonyms, t.hashtags, COUNT(et.event_id) AS event_count
 		FROM tags t
 		LEFT JOIN event_tags et ON et.tag = t.slug
-		GROUP BY t.slug, t.name, t.category, t.emoji, t.home_group, t.color, t.sort_order
+		GROUP BY t.slug, t.name, t.category, t.emoji, t.home_group, t.color, t.sort_order, t.synonyms, t.hashtags
 		ORDER BY t.category, t.name`)
 	if err != nil {
 		writeInternalError(w, err)
@@ -4069,10 +4072,13 @@ func getTags(w http.ResponseWriter, r *http.Request) {
 	tags := []Tag{}
 	for rows.Next() {
 		var t Tag
-		if err := rows.Scan(&t.Slug, &t.Name, &t.Category, &t.Emoji, &t.HomeGroup, &t.Color, &t.SortOrder, &t.EventCount); err != nil {
+		var synonyms, hashtags string
+		if err := rows.Scan(&t.Slug, &t.Name, &t.Category, &t.Emoji, &t.HomeGroup, &t.Color, &t.SortOrder, &synonyms, &hashtags, &t.EventCount); err != nil {
 			writeInternalError(w, err)
 			return
 		}
+		json.Unmarshal([]byte(synonyms), &t.Synonyms)
+		json.Unmarshal([]byte(hashtags), &t.Hashtags)
 		tags = append(tags, t)
 	}
 	json.NewEncoder(w).Encode(tags)

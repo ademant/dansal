@@ -18,6 +18,17 @@
 #              when emoji is set but home_group is omitted.
 #   color      optional hex color for that button/badge/map-marker; falls
 #              back to a neutral gray when omitted.
+#   synonyms   optional (#1943) — other spellings of the tag per i18n language
+#              code. The first tag (in declaration order) that has synonyms
+#              supplies the site's keywords: the "also known as" line on the
+#              home and city pages, the /cities title, the WebSite JSON-LD
+#              alternateName; every tag's synonyms go into its events'
+#              JSON-LD keywords, and a search for one leads to the tag page.
+#              A language without its own list uses "en".
+#   hashtags   optional (#1942) — extra fediverse hashtags, without "#",
+#              letters/digits/underscores only. A hashtag derived from the
+#              slug (bal-folk -> BalFolk) is always emitted first; duplicates
+#              are dropped case-insensitively.
 #
 # Declaration order becomes each tag's sort_order, which in turn is what
 # gives the home-page button row and the map-marker type priority (first
@@ -36,6 +47,12 @@ tags:
     emoji: "💃"
     home_group: ball
     color: "#1a6eb5"
+    synonyms:
+      de: [Balfolk, Bal Folk, Folkball]
+      nl: [Balfolk, Folkbal]
+      fr: [bal folk, bal trad]
+      en: [balfolk, bal folk, folk ball]
+    hashtags: [Balfolk, Folkbal, BalTrad]
   - slug: fest-noz
     name: Fest Noz
     category: format

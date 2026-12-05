@@ -242,6 +242,7 @@ td.heat-past-1,td.heat-past-2,td.heat-past-3,td.heat-past-4{color:#333!important
 {{end}}{{end}}
 {{define "content"}}
 <h1>{{.Strings.T "events_title"}}</h1>
+{{with .SiteSynonymsLine}}<p class="site-synonyms">{{.}}</p>{{end}}
 
 {{with .Data}}
 {{$orgMap := .OrgMap}}

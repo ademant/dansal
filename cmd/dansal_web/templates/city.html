@@ -37,6 +37,7 @@
 <style>.city-banner{display:block;width:100%;max-height:240px;object-fit:cover;border-radius:6px;margin-bottom:1rem}</style>
 <img class="city-banner" src="{{.Banner}}" alt="" loading="eager">
 <h1>{{$.Strings.T "city_title_prefix"}}{{.City.Town}}</h1>
+{{with $.SiteSynonymsLine}}<p class="site-synonyms">{{.}}</p>{{end}}
 
 {{/* #1891: today / this weekend, then a short intro generated from the
      city's events, organisations and venues. Empty sections are left out. */}}

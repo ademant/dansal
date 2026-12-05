@@ -50,7 +50,7 @@ func TestEventKeywords(t *testing.T) {
 			Location:   &Location{Town: "Rennes", Region: "Bretagne", CountryCode: "FR", Country: "France"},
 			Musicians:  []Musician{{Bandname: "Duo Vague"}},
 		}
-		got := eventKeywords(strs, tagMap, ev)
+		got := eventKeywords(strs, "en", tagMap, ev)
 		want := []string{"An Dro", "Ball", "Tango Argentino", "Rennes", "Bretagne", "France"}
 		// Musician name is appended last.
 		want = append(want, "Duo Vague")
@@ -65,7 +65,7 @@ func TestEventKeywords(t *testing.T) {
 	})
 
 	t.Run("nothing known returns nil, not empty slice", func(t *testing.T) {
-		if got := eventKeywords(strs, tagMap, Event{}); got != nil {
+		if got := eventKeywords(strs, "en", tagMap, Event{}); got != nil {
 			t.Errorf("eventKeywords(empty event) = %v, want nil", got)
 		}
 	})
@@ -79,7 +79,7 @@ func TestEventKeywords(t *testing.T) {
 			Tags:       []string{"bal-folk"},
 			Location:   &Location{},
 		}
-		got := eventKeywords(strs, tagMap, ev)
+		got := eventKeywords(strs, "en", tagMap, ev)
 		want := []string{"Ball"}
 		if len(got) != 1 || got[0] != want[0] {
 			t.Errorf("eventKeywords() = %v, want %v (dedup + blank location fields dropped)", got, want)

@@ -3,6 +3,7 @@ package main
 import (
 	"database/sql"
 	_ "embed"
+	"encoding/json"
 	"github.com/ademant/dansal/internal/logging"
 	"os"
 	"regexp"
@@ -23,6 +24,12 @@ type tagSeedEntry struct {
 	Emoji     string `yaml:"emoji,omitempty"`
 	HomeGroup string `yaml:"home_group,omitempty"`
 	Color     string `yaml:"color,omitempty"`
+	// Synonyms (#1943) are per-language spellings of the tag ("Folkbal",
+	// "bal trad"), keyed by i18n language code.
+	Synonyms map[string][]string `yaml:"synonyms,omitempty"`
+	// Hashtags (#1942) are extra fediverse hashtags (without "#") emitted
+	// next to the one derived from the slug.
+	Hashtags []string `yaml:"hashtags,omitempty"`
 }
 
 type tagSeedFile struct {
@@ -34,6 +41,47 @@ type tagSeedFile struct {
 // becomes e.g. data-ball="1" — see homeGroups in cmd/dansal_web). A
 // malformed custom tags_file shouldn't be able to break page rendering.
 var tagSeedSlugRe = regexp.MustCompile(`^[a-z0-9]+(-[a-z0-9]+)*$`)
+
+// tagHashtagRe: Mastodon hashtags are letters, digits and underscores only.
+var tagHashtagRe = regexp.MustCompile(`^[\p{L}\p{N}_]+$`)
+
+// tagSynonymLangRe: synonym keys are i18n language codes ("de", "pt").
+var tagSynonymLangRe = regexp.MustCompile(`^[a-z]{2,3}$`)
+
+// cleanTagSynonyms drops empty entries and malformed language keys.
+func cleanTagSynonyms(slug string, in map[string][]string) map[string][]string {
+	out := map[string][]string{}
+	for lang, list := range in {
+		if !tagSynonymLangRe.MatchString(lang) {
+			logging.Warnf("seedDefaultTags: tag %q: ignoring synonyms for invalid language %q", slug, lang)
+			continue
+		}
+		for _, s := range list {
+			if s = strings.TrimSpace(s); s != "" {
+				out[lang] = append(out[lang], s)
+			}
+		}
+	}
+	return out
+}
+
+// cleanTagHashtags drops a leading "#" and any hashtag Mastodon would not
+// accept (e.g. one with a hyphen).
+func cleanTagHashtags(slug string, in []string) []string {
+	out := []string{}
+	for _, h := range in {
+		h = strings.TrimPrefix(strings.TrimSpace(h), "#")
+		if h == "" {
+			continue
+		}
+		if !tagHashtagRe.MatchString(h) {
+			logging.Warnf("seedDefaultTags: tag %q: ignoring invalid hashtag %q", slug, h)
+			continue
+		}
+		out = append(out, h)
+	}
+	return out
+}
 
 // validTagCategories mirrors the tags.category CHECK constraint.
 var validTagCategories = map[string]bool{"format": true, "level": true, "type": true}
@@ -89,15 +137,31 @@ func seedDefaultTags(db *sql.DB, overridePath string) {
 			logging.Warnf("seedDefaultTags: skipping tag %q with invalid home_group %q", slug, t.HomeGroup)
 			continue
 		}
-		if _, err := db.Exec(`INSERT INTO tags (slug, name, category, emoji, home_group, color, sort_order)
-			VALUES (?, ?, ?, ?, ?, ?, ?)
+		synonyms, _ := json.Marshal(cleanTagSynonyms(slug, t.Synonyms))
+		hashtags, _ := json.Marshal(cleanTagHashtags(slug, t.Hashtags))
+		if _, err := db.Exec(`INSERT INTO tags (slug, name, category, emoji, home_group, color, sort_order, synonyms, hashtags)
+			VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
 			ON CONFLICT(slug) DO UPDATE SET
 				name=excluded.name, category=excluded.category,
 				emoji=excluded.emoji, home_group=excluded.home_group,
-				color=excluded.color, sort_order=excluded.sort_order`,
-			slug, t.Name, t.Category, t.Emoji, homeGroup, t.Color, i,
+				color=excluded.color, sort_order=excluded.sort_order,
+				synonyms=excluded.synonyms, hashtags=excluded.hashtags`,
+			slug, t.Name, t.Category, t.Emoji, homeGroup, t.Color, i, string(synonyms), string(hashtags),
 		); err != nil {
 			logging.Errorf("seedDefaultTags: upserting tag %q: %v", slug, err)
+		}
+	}
+}
+
+// ensureTagVocabColumns adds the synonyms/hashtags columns (#1942, #1943)
+// when missing. Called before seedDefaultTags, which runs in the middle of
+// migrateDB and writes them, and as the safety net of migration 55.
+func ensureTagVocabColumns(db *sql.DB) {
+	for col, def := range map[string]string{"synonyms": "'{}'", "hashtags": "'[]'"} {
+		var n int
+		db.QueryRow("SELECT COUNT(*) FROM pragma_table_info('tags') WHERE name=?", col).Scan(&n)
+		if n == 0 {
+			db.Exec("ALTER TABLE tags ADD COLUMN " + col + " TEXT NOT NULL DEFAULT " + def)
 		}
 	}
 }

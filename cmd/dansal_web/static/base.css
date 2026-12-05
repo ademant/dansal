@@ -333,3 +333,6 @@ footer{color:var(--fg-hint);font-size:.8rem;padding:.75rem 1rem;border-top:1px s
 .media-row-btns{display:flex;gap:.25rem}
 .media-row-btns button{padding:.2rem .5rem;cursor:pointer}
 @media(max-width:640px){.media-row{grid-template-columns:1fr auto}.media-row select,.media-row input{grid-column:1/-1}.media-row-btns{grid-column:1/-1}}
+
+/* #1943: the one visible mention of the site's keyword spellings (home, city pages). */
+.site-synonyms{margin:-.4rem 0 1rem;color:var(--fg-2);font-size:.95rem}

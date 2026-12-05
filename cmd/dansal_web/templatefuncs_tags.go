@@ -281,15 +281,16 @@ func eventAudienceType(tags []string) string {
 // specific term here would undermine that). Deduplicates and drops blanks;
 // returns nil (not an empty slice) when nothing is known, so the caller can
 // omit "keywords" entirely rather than emit an empty array.
-func eventKeywords(strs I18nStrings, tagMap map[string]Tag, ev Event) []string {
+func eventKeywords(strs I18nStrings, lang string, tagMap map[string]Tag, ev Event) []string {
 	var kw []string
 	seen := make(map[string]bool)
 	add := func(s string) {
 		s = strings.TrimSpace(s)
-		if s == "" || seen[s] {
+		k := strings.ToLower(s) // "Bal Folk" vs "bal folk": one keyword
+		if s == "" || seen[k] {
 			return
 		}
-		seen[s] = true
+		seen[k] = true
 		kw = append(kw, s)
 	}
 	for _, d := range ev.DanceNames {
@@ -297,6 +298,10 @@ func eventKeywords(strs I18nStrings, tagMap map[string]Tag, ev Event) []string {
 	}
 	for _, slug := range ev.Tags {
 		add(tagLabel(strs, slug, tagMap[slug].Name))
+		// #1943: the tag's other spellings in this language.
+		for _, syn := range tagSynonyms(slug, lang) {
+			add(syn)
+		}
 	}
 	if ev.Location != nil {
 		add(ev.Location.Town)

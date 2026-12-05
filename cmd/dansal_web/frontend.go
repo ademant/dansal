@@ -31,24 +31,29 @@ type TemplateData struct {
 	PasswordPolicy PasswordPolicy
 	// PublishFlash (#1413): one-time warning after publishing events with an
 	// unusual date, read from ?pubmsg= for logged-in users; see base.html.
-	PublishFlash           []PublishedUnusualEvent
-	Title                  string
-	Domain                 string
-	SiteName               string // display name; defaults to Domain when empty
-	User                   *SessionUser
-	Strings                I18nStrings
-	LangCode               string
-	Languages              []LangOption
-	Contact                string
-	ImpressumURL           string
-	PrivacyURL             string
-	TermsURL               string
-	Data                   any
-	BannerHeight           int
-	BannerSrcset           template.Srcset // #1343; empty = no variants
-	LogoHeight             int
-	DarkMode               string // "auto", "light", or "dark"
-	SiteNoIndex            bool   // #1940: web.yaml noindex — robots meta on every page
+	PublishFlash []PublishedUnusualEvent
+	Title        string
+	Domain       string
+	SiteName     string // display name; defaults to Domain when empty
+	User         *SessionUser
+	Strings      I18nStrings
+	LangCode     string
+	Languages    []LangOption
+	Contact      string
+	ImpressumURL string
+	PrivacyURL   string
+	TermsURL     string
+	Data         any
+	BannerHeight int
+	BannerSrcset template.Srcset // #1343; empty = no variants
+	LogoHeight   int
+	DarkMode     string // "auto", "light", or "dark"
+	SiteNoIndex  bool   // #1940: web.yaml noindex — robots meta on every page
+	// SiteKeywords (#1943): the site's keyword spellings in this language
+	// (siteKeywords); SiteSynonymsLine is the visible "also known as"
+	// sentence built from them. Both empty for a vocabulary without synonyms.
+	SiteKeywords           []string
+	SiteSynonymsLine       string
 	TimeFormat             string // "24h" or "12h"
 	DateFormat             string // "de" for DD.MM.YYYY; "" for locale-based
 	AppVersion             string
@@ -226,26 +231,28 @@ func tmplData(r *http.Request, cfg *Config, i18n *I18n, title string, data any) 
 	}
 
 	return TemplateData{
-		DocURL:         strings.TrimRight(cfg.DocURL, "/"),
-		PasswordPolicy: currentPasswordPolicy(),
-		PublishFlash:   publishFlash,
-		Title:          title,
-		Domain:         cfg.Domain,
-		SiteName:       siteName,
-		User:           user,
-		Strings:        strs,
-		LangCode:       lang,
-		Languages:      i18n.Options(lang),
-		Contact:        contact,
-		ImpressumURL:   impressumURL,
-		PrivacyURL:     privacyURL,
-		TermsURL:       termsURL,
-		Data:           data,
-		BannerHeight:   bannerHeight,
-		BannerSrcset:   bannerSrcsetVal,
-		LogoHeight:     logoHeight,
-		DarkMode:       cfg.DarkMode,
-		SiteNoIndex:    cfg.NoIndex,
+		DocURL:           strings.TrimRight(cfg.DocURL, "/"),
+		PasswordPolicy:   currentPasswordPolicy(),
+		PublishFlash:     publishFlash,
+		Title:            title,
+		Domain:           cfg.Domain,
+		SiteName:         siteName,
+		User:             user,
+		Strings:          strs,
+		LangCode:         lang,
+		Languages:        i18n.Options(lang),
+		Contact:          contact,
+		ImpressumURL:     impressumURL,
+		PrivacyURL:       privacyURL,
+		TermsURL:         termsURL,
+		Data:             data,
+		BannerHeight:     bannerHeight,
+		BannerSrcset:     bannerSrcsetVal,
+		LogoHeight:       logoHeight,
+		DarkMode:         cfg.DarkMode,
+		SiteNoIndex:      cfg.NoIndex,
+		SiteKeywords:     siteKeywords(lang),
+		SiteSynonymsLine: siteSynonymsLine(strs, lang),
 		TimeFormat: func() string {
 			if tf := siteCfg.TimeFormatSite(); tf != "" {
 				return tf
@@ -1054,6 +1061,13 @@ func indexHandler(cfg *Config, tmpls *Templates, db *sql.DB, client *DansalClien
 	return func(w http.ResponseWriter, r *http.Request) {
 		if r.URL.Path != "/" {
 			http.NotFound(w, r)
+			return
+		}
+		// #1943: the OpenSearch box sends /?town={searchTerms}; a term that
+		// is a tag spelling ("Folkbal", "bal trad") rather than a town leads
+		// to that tag's events.
+		if slug, ok := searchTermTag(r.Context(), client, r.URL.Query().Get("town")); ok {
+			http.Redirect(w, r, "/tags/"+slug, http.StatusFound)
 			return
 		}
 		var events []Event

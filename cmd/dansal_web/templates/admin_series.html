@@ -41,7 +41,7 @@
     </td>
   </tr>
   {{else}}
-  <tr><td colspan="4" style="text-align:center;color:#888;padding:1rem">—</td></tr>
+  <tr><td colspan="4" style="text-align:center;color:var(--fg-hint);padding:1rem">—</td></tr>
   {{end}}
   </tbody>
 </table>
@@ -53,33 +53,33 @@
 .page-header h1{margin:0}
 .table-wrap{overflow-x:auto}
 .event-table{width:100%;border-collapse:collapse;font-size:.9rem}
-.event-table th,.event-table td{padding:.5rem .65rem;text-align:left;border-bottom:1px solid #eee;vertical-align:top}
-.event-table thead th{background:#f4f6fb;font-weight:600;color:#333;white-space:nowrap}
-.event-table tbody tr:hover{background:#f9f9ff}
+.event-table th,.event-table td{padding:.5rem .65rem;text-align:left;border-bottom:1px solid var(--border-lite);vertical-align:top}
+.event-table thead th{background:var(--bg-subtle);font-weight:600;color:var(--fg-2);white-space:nowrap}
+.event-table tbody tr:hover{background:var(--bg-subtle)}
 .muted{color:var(--fg-muted,#666);font-size:.9rem}
 .col-num{text-align:right;white-space:nowrap;width:70px}
 .col-actions{display:flex;gap:.3rem;align-items:center}
-.btn-sm{display:inline-block;padding:.2rem .5rem;border:1px solid #ccc;border-radius:3px;font-size:.8rem;text-decoration:none;color:#333;cursor:pointer;background:#fff}
-.btn-sm:hover{background:#f0f0f0}
+.btn-sm{display:inline-block;padding:.2rem .5rem;border:1px solid var(--border-mid);border-radius:3px;font-size:.8rem;text-decoration:none;color:var(--fg-2);cursor:pointer;background:var(--bg-card)}
+.btn-sm:hover{background:var(--bg-subtle)}
 .btn-del{background:#b00020;color:#fff;border:none}
 .btn-del:hover{background:#800016}
-.series-filters{display:flex;flex-wrap:wrap;align-items:center;gap:.5rem;margin-bottom:.75rem;padding:.5rem .75rem;background:#f4f6fb;border:1px solid #e0e4ef;border-radius:6px}
-.btn-reset{padding:.3rem .7rem;border:1px solid #ccc;border-radius:4px;font-size:.875rem;color:#555;text-decoration:none;background:#fff;cursor:pointer}
-.btn-reset:hover{background:#f0f0f0;border-color:#888}
+.series-filters{display:flex;flex-wrap:wrap;align-items:center;gap:.5rem;margin-bottom:.75rem;padding:.5rem .75rem;background:var(--bg-subtle);border:1px solid var(--border);border-radius:6px}
+.btn-reset{padding:.3rem .7rem;border:1px solid var(--border-mid);border-radius:4px;font-size:.875rem;color:var(--fg-dim);text-decoration:none;background:var(--bg-card);cursor:pointer}
+.btn-reset:hover{background:var(--bg-subtle);border-color:#888}
 .af-field{position:relative}
-.af-input{max-width:11rem;padding:.3rem .5rem;border:1px solid #ccc;border-radius:4px;font-size:.875rem;background:#fff}
-.af-suggest{position:absolute;top:100%;left:0;min-width:100%;z-index:10;background:#fff;border:1px solid #ccc;border-radius:4px;max-height:200px;overflow-y:auto;box-shadow:0 2px 8px rgba(0,0,0,.15);white-space:nowrap}
+.af-input{max-width:11rem;padding:.3rem .5rem;border:1px solid var(--border-mid);border-radius:4px;font-size:.875rem;background:var(--bg-card)}
+.af-suggest{position:absolute;top:100%;left:0;min-width:100%;z-index:10;background:var(--bg-card);border:1px solid var(--border-mid);border-radius:4px;max-height:200px;overflow-y:auto;box-shadow:0 2px 8px rgba(0,0,0,.15);white-space:nowrap}
 .af-suggest div{padding:.35rem .6rem;cursor:pointer;font-size:.85rem}
-.af-suggest div:hover,.af-suggest div.af-active{background:#f0f4fb}
+.af-suggest div:hover,.af-suggest div.af-active{background:var(--bg-subtle)}
 @media(max-width:640px){
   .event-table thead{display:none}
-  .event-table tbody tr{display:flex;flex-wrap:wrap;align-items:center;gap:.3rem .6rem;padding:.6rem .2rem;border-bottom:1px solid #eee}
+  .event-table tbody tr{display:flex;flex-wrap:wrap;align-items:center;gap:.3rem .6rem;padding:.6rem .2rem;border-bottom:1px solid var(--border-lite)}
   .event-table tbody td{border-bottom:none;padding:0}
   .event-table .cell-title{order:1;font-weight:600}
   .event-table .cell-events{order:2;text-align:left;width:auto}
   .event-table .cell-events::before{content:attr(data-mobile-icon) " "}
   .event-table .cell-actions{order:3;margin-left:auto}
-  .event-table .cell-org{order:4;flex-basis:100%;font-size:.85rem;color:#555}
+  .event-table .cell-org{order:4;flex-basis:100%;font-size:.85rem;color:var(--fg-dim)}
   .event-table .mobile-hide{display:none}
 }
 </style>

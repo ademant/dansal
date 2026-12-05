@@ -4,15 +4,15 @@
 .org-merge-table{width:100%;border-collapse:collapse;margin:.75rem 0}
 .org-merge-table th,.org-merge-table td{padding:.35rem .5rem;vertical-align:top;text-align:left}
 .org-merge-table thead th{font-size:.9rem}
-.org-merge-legend{font-size:.9rem;color:#555}
+.org-merge-legend{font-size:.9rem;color:var(--fg-dim)}
 .merge-cell{display:block;position:relative;cursor:pointer;margin:0}
 .merge-cell input{position:absolute;opacity:0;width:1px;height:1px;margin:0}
-.merge-cell span{display:block;padding:.4rem .6rem;border:2px solid #c62828;border-radius:6px;background:#fdecea;word-break:break-word}
-.merge-cell span::before{content:"✕ ";font-weight:700;color:#c62828}
-.merge-cell input:checked + span{border-color:#2e7d32;background:#e6f4ea}
-.merge-cell input:checked + span::before{content:"✓ ";color:#2e7d32}
+.merge-cell span{display:block;padding:.4rem .6rem;border:2px solid #c62828;border-radius:6px;background:var(--badge-danger-bg);word-break:break-word}
+.merge-cell span::before{content:"✕ ";font-weight:700;color:var(--badge-danger-fg)}
+.merge-cell input:checked + span{border-color:#2e7d32;background:var(--badge-ok-bg)}
+.merge-cell input:checked + span::before{content:"✓ ";color:var(--badge-ok-fg)}
 .merge-cell input:focus-visible + span{outline:2px solid #1a6eb5;outline-offset:2px}
-.org-merge-auto{color:#555}
+.org-merge-auto{color:var(--fg-dim)}
 </style>
 
 <h1>{{.Strings.T "org_merge_title"}}</h1>

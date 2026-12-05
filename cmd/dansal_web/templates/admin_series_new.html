@@ -115,26 +115,26 @@
   </section>
 
   <button type="submit" class="btn-primary" style="background:#1a6eb5;color:#fff;border:none;padding:.5rem 1.5rem;border-radius:4px;cursor:pointer;font-size:1rem">{{$.Strings.T "admin_save"}}</button>
-  <a href="/admin/series" style="margin-left:1rem;color:#555;text-decoration:none">{{$.Strings.T "admin_cancel"}}</a>
+  <a href="/admin/series" style="margin-left:1rem;color:var(--fg-dim);text-decoration:none">{{$.Strings.T "admin_cancel"}}</a>
 </form>
 {{end}}
 
 <style>
 .evt-form{max-width:700px}
 .form-section{margin-bottom:1.5rem}
-.form-section h2{font-size:1rem;margin-bottom:.5rem;color:#333}
+.form-section h2{font-size:1rem;margin-bottom:.5rem;color:var(--fg-2)}
 .field-row{display:flex;gap:1rem;flex-wrap:wrap}
 .field-row>div{flex:1;min-width:120px}
 input[type=text],input[type=time],input[type=date],input[type=number],select,textarea{
-  width:100%;padding:.4rem .6rem;border:1px solid #ccc;border-radius:4px;font-size:.95rem;box-sizing:border-box}
+  width:100%;padding:.4rem .6rem;border:1px solid var(--border-mid);border-radius:4px;font-size:.95rem;box-sizing:border-box}
 .loc-filter-wrap{position:relative}
-.form-error{color:#b00020;background:#fff0f0;border:1px solid #f5c6cb;padding:.5rem .75rem;border-radius:4px}
+.form-error{color:var(--badge-danger-fg);background:var(--badge-danger-bg);border:1px solid #f5c6cb;padding:.5rem .75rem;border-radius:4px}
 .growing-table{border-collapse:collapse;width:100%}
-.growing-table th{text-align:left;font-size:.82rem;color:#555;padding:.2rem .4rem;border-bottom:1px solid #ddd}
+.growing-table th{text-align:left;font-size:.82rem;color:var(--fg-dim);padding:.2rem .4rem;border-bottom:1px solid var(--border)}
 .growing-table td{padding:.25rem .3rem;vertical-align:middle}
 .growing-table td input[type=date],.growing-table td input[type=time]{width:100%;min-width:0}
-.btn-del-row{background:none;border:none;color:#999;cursor:pointer;font-size:1.1rem;padding:0 .3rem;line-height:1}
-.btn-del-row:hover{color:#c00}
+.btn-del-row{background:none;border:none;color:var(--fg-hint);cursor:pointer;font-size:1.1rem;padding:0 .3rem;line-height:1}
+.btn-del-row:hover{color:var(--badge-danger-fg)}
 </style>
 <script nonce="{{$.Nonce}}">
 function filterLocOptions(q){

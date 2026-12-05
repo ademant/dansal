@@ -3,7 +3,7 @@
 <div class="page-header">
   <h1>{{.Strings.T "admin_category_mappings_title"}}</h1>
 </div>
-<p style="color:#666;font-size:.9rem;margin-top:-.25rem">{{.Strings.T "admin_category_mappings_hint"}}</p>
+<p style="color:var(--fg-muted);font-size:.9rem;margin-top:-.25rem">{{.Strings.T "admin_category_mappings_hint"}}</p>
 
 {{with .Data}}
 <div class="table-wrap">
@@ -55,7 +55,7 @@
 .add-section{margin-top:2rem}
 .add-section h2{font-size:1.1rem;margin-bottom:.75rem}
 .add-form{display:flex;gap:.5rem;align-items:center;flex-wrap:wrap}
-.add-form input,.add-form select{padding:.4rem .6rem;border:1px solid #ccc;border-radius:4px;font-size:.95rem;min-width:220px}
+.add-form input,.add-form select{padding:.4rem .6rem;border:1px solid var(--border-mid);border-radius:4px;font-size:.95rem;min-width:220px}
 .btn-primary{padding:.4rem 1rem;background:#1a6eb5;color:#fff;border:none;border-radius:4px;font-size:.9rem;cursor:pointer}
 .btn-primary:hover{background:#0d4a80}
 </style>

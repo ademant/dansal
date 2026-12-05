@@ -52,17 +52,17 @@ function delInstructor(id) {
 .page-header h1{margin:0}
 .table-wrap{overflow-x:auto}
 .event-table{width:100%;border-collapse:collapse;font-size:.9rem}
-.event-table th,.event-table td{padding:.5rem .65rem;text-align:left;border-bottom:1px solid #eee;vertical-align:top}
-.event-table thead th{background:#f4f6fb;font-weight:600;color:#333;white-space:nowrap}
-.event-table tbody tr:hover{background:#f9f9ff}
+.event-table th,.event-table td{padding:.5rem .65rem;text-align:left;border-bottom:1px solid var(--border-lite);vertical-align:top}
+.event-table thead th{background:var(--bg-subtle);font-weight:600;color:var(--fg-2);white-space:nowrap}
+.event-table tbody tr:hover{background:var(--bg-subtle)}
 .muted{color:var(--fg-muted,#666);font-size:.9rem}
 .col-actions{display:flex;gap:.3rem;align-items:center;white-space:nowrap}
-.btn-sm{display:inline-block;padding:.2rem .5rem;border:1px solid #ccc;border-radius:3px;font-size:.8rem;text-decoration:none;color:#333}
-.btn-del{color:#c33;border-color:#faa}
-.btn-del:hover{background:#fff0f0}
+.btn-sm{display:inline-block;padding:.2rem .5rem;border:1px solid var(--border-mid);border-radius:3px;font-size:.8rem;text-decoration:none;color:var(--fg-2)}
+.btn-del{color:var(--badge-danger-fg);border-color:#faa}
+.btn-del:hover{background:var(--badge-danger-bg)}
 @media(max-width:640px){
   .event-table thead{display:none}
-  .event-table tbody tr{display:flex;flex-wrap:wrap;align-items:center;gap:.3rem .6rem;padding:.6rem .2rem;border-bottom:1px solid #eee}
+  .event-table tbody tr{display:flex;flex-wrap:wrap;align-items:center;gap:.3rem .6rem;padding:.6rem .2rem;border-bottom:1px solid var(--border-lite)}
   .event-table tbody td{border-bottom:none;padding:0}
   .event-table .cell-name{order:1;font-weight:600}
   .event-table .cell-actions{order:2;margin-left:auto}

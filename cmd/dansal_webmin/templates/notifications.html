@@ -25,7 +25,7 @@
   <!-- Header -->
   <div style="background:var(--bg-subtle,#f8f9fa);border-bottom:1px solid var(--border,#e5e7eb);padding:1rem 1.25rem;display:flex;align-items:center;justify-content:space-between">
     <strong style="font-size:1rem">SMTP configuration</strong>
-    <button data-fn="smtpWizard.close" data-args="[]" style="background:none;border:none;font-size:1.3rem;cursor:pointer;color:#666;line-height:1">×</button>
+    <button data-fn="smtpWizard.close" data-args="[]" style="background:none;border:none;font-size:1.3rem;cursor:pointer;color:var(--fg-muted);line-height:1">×</button>
   </div>
 
   <!-- Step indicator -->
@@ -43,7 +43,7 @@
 
     <!-- Step 1: Provider -->
     <div id="wz-step-1">
-      <p style="margin:0 0 .75rem;font-size:.88rem;color:#555">Choose your email provider — settings will be pre-filled.</p>
+      <p style="margin:0 0 .75rem;font-size:.88rem;color:var(--fg-dim)">Choose your email provider — settings will be pre-filled.</p>
       <div class="provider-grid" id="provider-grid"></div>
     </div>
 
@@ -111,7 +111,7 @@
 
     <!-- Step 4: Test & Save -->
     <div id="wz-step-4" hidden>
-      <p style="font-size:.88rem;color:#555;margin:0 0 .9rem">Review your settings, then test the connection and save.</p>
+      <p style="font-size:.88rem;color:var(--fg-dim);margin:0 0 .9rem">Review your settings, then test the connection and save.</p>
       <table class="wz-review" id="wz-review"></table>
       <div id="wz-test-result" style="display:none;margin:.9rem 0;padding:.6rem .85rem;border-radius:5px;font-size:.88rem"></div>
       <div style="display:flex;gap:.5rem;flex-wrap:wrap;margin-top:.5rem">
@@ -366,15 +366,15 @@ document.getElementById('smtp-wizard-overlay').addEventListener('click', functio
 .provider-grid { display:grid; grid-template-columns:repeat(auto-fill,minmax(110px,1fr)); gap:.5rem; margin-bottom:.25rem; }
 .provider-btn  { padding:.55rem .5rem; border:2px solid var(--border,#e5e7eb); border-radius:6px; background:var(--bg-card,#fff); cursor:pointer; font-size:.88rem; text-align:center; color:var(--fg,#111); }
 .provider-btn:hover { border-color:#6b7280; }
-.provider-btn.selected { border-color:#1a6eb5; background:#eff6ff; color:#1a6eb5; font-weight:600; }
-.wz-step { font-size:.8rem; color:#9ca3af; white-space:nowrap; }
-.wz-step.wz-step-active { color:#1a6eb5; font-weight:700; }
+.provider-btn.selected { border-color:#1a6eb5; background:var(--badge-info-bg); color:var(--link); font-weight:600; }
+.wz-step { font-size:.8rem; color:var(--fg-hint); white-space:nowrap; }
+.wz-step.wz-step-active { color:var(--link); font-weight:700; }
 .wz-step.wz-step-done   { color:#22c55e; }
 .wz-sep  { font-size:.8rem; color:#d1d5db; }
 .wz-review { width:100%; border-collapse:collapse; font-size:.87rem; }
 .wz-review tr+tr td { border-top:1px solid var(--border,#e5e7eb); }
 .wz-review td { padding:.35rem .4rem; vertical-align:top; }
-.rv-label { color:#6b7280; white-space:nowrap; padding-right:.75rem; width:6rem; }
+.rv-label { color:var(--fg-muted); white-space:nowrap; padding-right:.75rem; width:6rem; }
 </style>
 
 {{/* Telegram — wizard */}}
@@ -393,7 +393,7 @@ document.getElementById('smtp-wizard-overlay').addEventListener('click', functio
 <div style="background:var(--bg-card,#fff);border-radius:10px;width:100%;max-width:480px;padding:0;overflow:hidden;box-shadow:0 8px 32px rgba(0,0,0,.3)">
   <div style="background:var(--bg-subtle,#f8f9fa);border-bottom:1px solid var(--border,#e5e7eb);padding:1rem 1.25rem;display:flex;align-items:center;justify-content:space-between">
     <strong style="font-size:1rem">Telegram bot configuration</strong>
-    <button data-fn="tgWizard.close" data-args="[]" style="background:none;border:none;font-size:1.3rem;cursor:pointer;color:#666;line-height:1">×</button>
+    <button data-fn="tgWizard.close" data-args="[]" style="background:none;border:none;font-size:1.3rem;cursor:pointer;color:var(--fg-muted);line-height:1">×</button>
   </div>
   <div style="display:flex;padding:.75rem 1.25rem;gap:.5rem;border-bottom:1px solid var(--border,#e5e7eb)">
     <div class="wz-step" id="tg-ind-1">1 Create bot</div>
@@ -404,14 +404,14 @@ document.getElementById('smtp-wizard-overlay').addEventListener('click', functio
   </div>
   <div style="padding:1.25rem">
     <div id="tg-step-1">
-      <p style="margin:0 0 .6rem;font-size:.88rem;color:#444;font-weight:600">How to create a Telegram bot:</p>
-      <ol style="margin:0 0 .75rem;padding-left:1.3rem;font-size:.87rem;color:#555;line-height:1.8">
+      <p style="margin:0 0 .6rem;font-size:.88rem;color:var(--fg-2);font-weight:600">How to create a Telegram bot:</p>
+      <ol style="margin:0 0 .75rem;padding-left:1.3rem;font-size:.87rem;color:var(--fg-dim);line-height:1.8">
         <li>Open Telegram and search for <strong>@BotFather</strong></li>
         <li>Send the command <code>/newbot</code></li>
         <li>Follow the prompts — choose a name and a username (must end in <code>bot</code>)</li>
         <li>BotFather will give you an <strong>API token</strong> — copy it</li>
       </ol>
-      <p style="font-size:.82rem;color:#6b7280;margin:0">The bot token looks like <code>123456789:AABBcc…</code></p>
+      <p style="font-size:.82rem;color:var(--fg-muted);margin:0">The bot token looks like <code>123456789:AABBcc…</code></p>
     </div>
     <div id="tg-step-2" hidden>
       <div class="form-group">
@@ -424,7 +424,7 @@ document.getElementById('smtp-wizard-overlay').addEventListener('click', functio
       </div>
     </div>
     <div id="tg-step-3" hidden>
-      <p style="font-size:.88rem;color:#555;margin:0 0 .75rem">Save the settings and verify the bot token is valid.</p>
+      <p style="font-size:.88rem;color:var(--fg-dim);margin:0 0 .75rem">Save the settings and verify the bot token is valid.</p>
       <div id="tg-test-result" style="display:none;margin-bottom:.75rem;padding:.6rem .85rem;border-radius:5px;font-size:.88rem"></div>
       <div style="display:flex;gap:.5rem;flex-wrap:wrap">
         <button class="btn" id="tg-test-btn" data-fn="tgWizard.test" data-args="[]">Verify &amp; Save</button>
@@ -485,7 +485,7 @@ document.getElementById('smtp-wizard-overlay').addEventListener('click', functio
 <div style="background:var(--bg-card,#fff);border-radius:10px;width:100%;max-width:480px;padding:0;overflow:hidden;box-shadow:0 8px 32px rgba(0,0,0,.3)">
   <div style="background:var(--bg-subtle,#f8f9fa);border-bottom:1px solid var(--border,#e5e7eb);padding:1rem 1.25rem;display:flex;align-items:center;justify-content:space-between">
     <strong style="font-size:1rem">Matrix configuration</strong>
-    <button data-fn="mxWizard.close" data-args="[]" style="background:none;border:none;font-size:1.3rem;cursor:pointer;color:#666;line-height:1">×</button>
+    <button data-fn="mxWizard.close" data-args="[]" style="background:none;border:none;font-size:1.3rem;cursor:pointer;color:var(--fg-muted);line-height:1">×</button>
   </div>
   <div style="display:flex;padding:.75rem 1.25rem;gap:.5rem;border-bottom:1px solid var(--border,#e5e7eb)">
     <div class="wz-step" id="mx-ind-1">1 Homeserver</div>
@@ -500,7 +500,7 @@ document.getElementById('smtp-wizard-overlay').addEventListener('click', functio
         <label>Homeserver URL</label>
         <input id="mx-hs" type="url" placeholder="https://matrix.example.com">
       </div>
-      <p style="font-size:.83rem;color:#6b7280;margin:.25rem 0 0">Enter the base URL of the Matrix homeserver where the bot account lives.</p>
+      <p style="font-size:.83rem;color:var(--fg-muted);margin:.25rem 0 0">Enter the base URL of the Matrix homeserver where the bot account lives.</p>
     </div>
     <div id="mx-step-2" hidden>
       <div style="display:flex;gap:.5rem;margin-bottom:.75rem">
@@ -508,7 +508,7 @@ document.getElementById('smtp-wizard-overlay').addEventListener('click', functio
         <button type="button" class="btn btn-secondary" id="mx-tab-token" data-fn="mxWizard.setTab" data-args='["token"]' style="font-size:.83rem">Paste access token</button>
       </div>
       <div id="mx-login-section">
-        <p style="font-size:.83rem;color:#555;margin:0 0 .6rem">The wizard will exchange your credentials for an access token automatically.</p>
+        <p style="font-size:.83rem;color:var(--fg-dim);margin:0 0 .6rem">The wizard will exchange your credentials for an access token automatically.</p>
         <div class="form-group">
           <label>Username or Matrix ID</label>
           <input id="mx-username" type="text" placeholder="@bot:example.com" autocomplete="off">
@@ -519,7 +519,7 @@ document.getElementById('smtp-wizard-overlay').addEventListener('click', functio
         </div>
       </div>
       <div id="mx-token-section" hidden>
-        <p style="font-size:.83rem;color:#555;margin:0 0 .6rem">Paste a pre-existing access token obtained from the homeserver.</p>
+        <p style="font-size:.83rem;color:var(--fg-dim);margin:0 0 .6rem">Paste a pre-existing access token obtained from the homeserver.</p>
         <div class="form-group">
           <label>Access token</label>
           <input id="mx-token" type="password" autocomplete="off" placeholder="syt_…">
@@ -528,7 +528,7 @@ document.getElementById('smtp-wizard-overlay').addEventListener('click', functio
       <div id="mx-login-result" style="display:none;margin-top:.5rem;padding:.5rem .75rem;border-radius:4px;font-size:.85rem"></div>
     </div>
     <div id="mx-step-3" hidden>
-      <p style="font-size:.88rem;color:#555;margin:0 0 .75rem">Verify the access token works against the homeserver.</p>
+      <p style="font-size:.88rem;color:var(--fg-dim);margin:0 0 .75rem">Verify the access token works against the homeserver.</p>
       <div id="mx-test-result" style="display:none;margin-bottom:.75rem;padding:.6rem .85rem;border-radius:5px;font-size:.88rem"></div>
       <div style="display:flex;gap:.5rem;flex-wrap:wrap">
         <button class="btn" id="mx-test-btn" data-fn="mxWizard.test" data-args="[]">Test connection</button>
@@ -759,26 +759,26 @@ document.getElementById('mx-wizard-overlay').addEventListener('click',function(e
     <tr><td style="padding:.2rem .5rem .2rem 0;font-weight:600;width:5.5rem">Email</td>
       <td>{{if not $hb.Email.Configured}}<span style="color:var(--fg-muted)">not configured</span>
           {{else if $hb.Email.LastChecked.IsZero}}<span style="color:var(--fg-muted)">pending</span>
-          {{else if $hb.Email.OK}}<span style="color:#166534;font-weight:600">OK</span>
-          {{else}}<span style="color:#991b1b;font-weight:600">error: {{$hb.Email.Error}}</span>{{end}}</td>
+          {{else if $hb.Email.OK}}<span style="color:var(--badge-ok-fg);font-weight:600">OK</span>
+          {{else}}<span style="color:var(--badge-danger-fg);font-weight:600">error: {{$hb.Email.Error}}</span>{{end}}</td>
       <td style="font-size:.8rem;color:var(--fg-muted);text-align:right">{{if not $hb.Email.LastChecked.IsZero}}{{$hb.Email.LastChecked.UTC.Format "2006-01-02 15:04"}}{{end}}</td></tr>
     <tr><td style="padding:.2rem .5rem .2rem 0;font-weight:600">Telegram</td>
       <td>{{if not $hb.Telegram.Configured}}<span style="color:var(--fg-muted)">not configured</span>
           {{else if $hb.Telegram.LastChecked.IsZero}}<span style="color:var(--fg-muted)">pending</span>
-          {{else if $hb.Telegram.OK}}<span style="color:#166534;font-weight:600">OK</span>
-          {{else}}<span style="color:#991b1b;font-weight:600">error: {{$hb.Telegram.Error}}</span>{{end}}</td>
+          {{else if $hb.Telegram.OK}}<span style="color:var(--badge-ok-fg);font-weight:600">OK</span>
+          {{else}}<span style="color:var(--badge-danger-fg);font-weight:600">error: {{$hb.Telegram.Error}}</span>{{end}}</td>
       <td style="font-size:.8rem;color:var(--fg-muted);text-align:right">{{if not $hb.Telegram.LastChecked.IsZero}}{{$hb.Telegram.LastChecked.UTC.Format "2006-01-02 15:04"}}{{end}}</td></tr>
     <tr><td style="padding:.2rem .5rem .2rem 0;font-weight:600">TG group</td>
       <td>{{if not $hb.TelegramGroup.Configured}}<span style="color:var(--fg-muted)">not configured</span>
           {{else if $hb.TelegramGroup.LastChecked.IsZero}}<span style="color:var(--fg-muted)">pending</span>
-          {{else if $hb.TelegramGroup.OK}}<span style="color:#166534;font-weight:600">OK</span>
-          {{else}}<span style="color:#991b1b;font-weight:600">error: {{$hb.TelegramGroup.Error}}</span>{{end}}</td>
+          {{else if $hb.TelegramGroup.OK}}<span style="color:var(--badge-ok-fg);font-weight:600">OK</span>
+          {{else}}<span style="color:var(--badge-danger-fg);font-weight:600">error: {{$hb.TelegramGroup.Error}}</span>{{end}}</td>
       <td style="font-size:.8rem;color:var(--fg-muted);text-align:right">{{if not $hb.TelegramGroup.LastChecked.IsZero}}{{$hb.TelegramGroup.LastChecked.UTC.Format "2006-01-02 15:04"}}{{end}}</td></tr>
     <tr><td style="padding:.2rem .5rem .2rem 0;font-weight:600">Matrix</td>
       <td>{{if not $hb.Matrix.Configured}}<span style="color:var(--fg-muted)">not configured</span>
           {{else if $hb.Matrix.LastChecked.IsZero}}<span style="color:var(--fg-muted)">pending</span>
-          {{else if $hb.Matrix.OK}}<span style="color:#166534;font-weight:600">OK</span>
-          {{else}}<span style="color:#991b1b;font-weight:600">error: {{$hb.Matrix.Error}}</span>{{end}}</td>
+          {{else if $hb.Matrix.OK}}<span style="color:var(--badge-ok-fg);font-weight:600">OK</span>
+          {{else}}<span style="color:var(--badge-danger-fg);font-weight:600">error: {{$hb.Matrix.Error}}</span>{{end}}</td>
       <td style="font-size:.8rem;color:var(--fg-muted);text-align:right">{{if not $hb.Matrix.LastChecked.IsZero}}{{$hb.Matrix.LastChecked.UTC.Format "2006-01-02 15:04"}}{{end}}</td></tr>
   </table>
   {{end}}{{end}}
@@ -803,7 +803,7 @@ document.getElementById('mx-wizard-overlay').addEventListener('click',function(e
 /* #1944: Telegram group card */
 .tg-group-form { display: grid; gap: .4rem; max-width: 28rem; margin-top: .5rem; }
 .tg-group-hint, .tg-group-status { font-size: .85rem; color: var(--fg-muted); margin: .4rem 0; }
-.tg-group-error { color: #991b1b; }
+.tg-group-error { color: var(--badge-danger-fg); }
 .tg-group-check { display: flex; gap: .4rem; align-items: center; }
 .notif-header { display: flex; align-items: center; gap: .6rem; margin-bottom: .6rem; }
 .notif-dot {

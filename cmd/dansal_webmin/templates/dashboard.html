@@ -80,7 +80,7 @@
     {{range .Events}}
     <tr{{if .IsPast}} class="evt-past" style="display:none;color:var(--fg-muted)"{{end}}>
       <td style="padding:.3rem .5rem;white-space:nowrap;font-variant-numeric:tabular-nums">{{.DateLabel}}</td>
-      <td style="padding:.3rem .5rem">{{.Title}}{{if .IsCancelled}} <span style="font-size:.75rem;background:#f8d7da;color:#721c24;padding:.05rem .3rem;border-radius:3px">cancelled</span>{{end}}</td>
+      <td style="padding:.3rem .5rem">{{.Title}}{{if .IsCancelled}} <span style="font-size:.75rem;background:var(--badge-danger-bg);color:var(--badge-danger-fg);padding:.05rem .3rem;border-radius:3px">cancelled</span>{{end}}</td>
       <td style="padding:.3rem .5rem;color:var(--fg-muted)">{{if .Town}}{{.Town}}{{else}}{{.Location}}{{end}}</td>
     </tr>
     {{end}}

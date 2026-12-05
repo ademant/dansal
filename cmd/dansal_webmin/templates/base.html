@@ -14,6 +14,9 @@
   --badge-ok-bg:#d4edda;--badge-ok-fg:#155724;
   --badge-warn-bg:#fff3cd;--badge-warn-fg:#856404;
   --badge-danger-bg:#f8d7da;--badge-danger-fg:#721c24;
+  /* #1964: same names as dansal_web base.css, used by the tokenized templates */
+  --fg-2:#333;--fg-hint:#737373;--heading:#1a1a2e;--border-mid:#ccc;
+  --badge-info-bg:#e8f4fd;--badge-info-fg:#0d3f6a;
 }
 *{box-sizing:border-box;margin:0;padding:0}
 body{font-family:system-ui,sans-serif;line-height:1.6;color:var(--fg);background:var(--bg);min-height:100vh}
@@ -39,14 +42,14 @@ nav{background:var(--nav-bg);color:var(--nav-fg);padding:.5rem 1.5rem;display:fl
   .nav-user-name{font-size:.85rem}
 }
 main{max-width:1100px;margin:0 auto;padding:1.5rem 1.5rem 3rem}
-h1{font-size:1.5rem;margin-bottom:1.25rem;color:#1a1a2e}
-h2{font-size:1.15rem;margin:1.5rem 0 .6rem;color:#333}
+h1{font-size:1.5rem;margin-bottom:1.25rem;color:var(--heading)}
+h2{font-size:1.15rem;margin:1.5rem 0 .6rem;color:var(--fg-2)}
 .card{background:var(--bg-card);border:1px solid var(--border);border-radius:6px;padding:1.25rem;margin-bottom:1rem}
-.card-title{font-size:1rem;font-weight:600;margin-bottom:.75rem;color:#333;border-bottom:1px solid var(--border);padding-bottom:.5rem}
+.card-title{font-size:1rem;font-weight:600;margin-bottom:.75rem;color:var(--fg-2);border-bottom:1px solid var(--border);padding-bottom:.5rem}
 label{display:block;font-size:.9rem;font-weight:500;margin-bottom:.25rem;color:var(--fg-dim)}
 input[type=text],input[type=password],input[type=email],select,textarea{
   width:100%;padding:.5rem .75rem;border:1px solid var(--border);border-radius:4px;
-  font-size:.95rem;font-family:inherit;background:#fff;color:var(--fg)}
+  font-size:.95rem;font-family:inherit;background:var(--bg-card);color:var(--fg)}
 input:focus,select:focus,textarea:focus{outline:none;border-color:#1a6eb5;box-shadow:0 0 0 2px rgba(26,110,181,.15)}
 .form-group{margin-bottom:1rem}
 .btn{display:inline-block;padding:.45rem 1.1rem;border:none;border-radius:4px;cursor:pointer;font-size:.95rem;font-family:inherit;text-decoration:none;background:var(--btn-bg);color:var(--btn-fg)}

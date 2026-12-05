@@ -27,7 +27,7 @@
   </div>
   {{end}}
   <div class="card" style="margin:0;text-align:center">
-    <div style="font-size:1.6rem;font-weight:700{{if gt .InboxFailures 0}};color:#e53935{{end}}">{{.InboxFailures}}</div>
+    <div style="font-size:1.6rem;font-weight:700{{if gt .InboxFailures 0}};color:var(--badge-danger-fg){{end}}">{{.InboxFailures}}</div>
     <div style="font-size:.8rem;color:var(--fg-dim)">Inbox failures</div>
   </div>
   {{with $.Data.LatestUser}}
@@ -36,7 +36,7 @@
     <div style="font-size:.8rem;color:var(--fg-dim)">Clicks/entry</div>
   </div>
   <div class="card" style="margin:0;text-align:center">
-    <div style="font-size:1.6rem;font-weight:700;color:#e53935">{{.ScannerSlip}}</div>
+    <div style="font-size:1.6rem;font-weight:700;color:var(--badge-danger-fg)">{{.ScannerSlip}}</div>
     <div style="font-size:.8rem;color:var(--fg-dim)">Scanner slipthrough</div>
   </div>
   {{end}}
@@ -127,7 +127,7 @@
       <td>{{index .Categories "empty_ua"}}</td>
       <td>{{index .Categories "ai_crawler"}}</td>
       <td>{{index .Categories "activitypub"}}</td>
-      <td>{{if gt .InboxFailures 0}}<span style="color:#e53935">{{.InboxFailures}}</span>{{else}}0{{end}}</td>
+      <td>{{if gt .InboxFailures 0}}<span style="color:var(--badge-danger-fg)">{{.InboxFailures}}</span>{{else}}0{{end}}</td>
       <td>{{if $u}}{{printf "%.2f" $u.ClicksPerEntry}}{{else}}—{{end}}</td>
     </tr>
     {{end}}
@@ -158,7 +158,7 @@
   </div>
   {{end}}
   <div class="card" style="margin:0;text-align:center">
-    <div style="font-size:1.6rem;font-weight:700{{if gt .FediLive.PendingDeliveryFailures 0}};color:#e53935{{end}}">{{.FediLive.PendingDeliveryFailures}}</div>
+    <div style="font-size:1.6rem;font-weight:700{{if gt .FediLive.PendingDeliveryFailures 0}};color:var(--badge-danger-fg){{end}}">{{.FediLive.PendingDeliveryFailures}}</div>
     <div style="font-size:.8rem;color:var(--fg-dim)">Pending delivery failures</div>
   </div>
 </div>
@@ -222,7 +222,7 @@
 .fedi-deliveries{margin-bottom:1rem}
 .fedi-scroll{overflow-x:auto}
 .fedi-subtitle{margin-top:1rem}
-.fedi-bad{color:#e53935;font-weight:600}
+.fedi-bad{color:var(--badge-danger-fg);font-weight:600}
 .fedi-none{color:var(--fg-dim);margin:0}
 </style>
 {{end}}{{/* FediLive */}}

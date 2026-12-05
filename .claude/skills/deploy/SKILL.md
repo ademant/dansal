@@ -37,3 +37,12 @@ VERIFY AFTER DEPLOY
 - `localhost:8080` and the public dev domain may be different instances/DBs — confirm which before concluding.
 - Schema change going to prod: run the db-migration skill's smoke test first.
 - First-time instance: `sudo scripts/install-instance` (interactive).
+
+FEDERATION SMOKE TEST (#1950; after a deploy touching ActivityPub/delivery)
+- Delivery health without Mastodon: `journalctl -u dansal-web@<i> | grep 'delivery: '` — one line per poll cycle with attempts, e.g. `delivery: 5 sent, 1 failed (Announce 2, Create 4)`. Per host/type/outcome for 30 days: `sudo -n sqlite3 -readonly /var/lib/dansal-web/<i>/web.db "SELECT * FROM delivery_stats ORDER BY day DESC, count DESC LIMIT 30"`; webmin Bot & Traffic Stats → Fediverse shows the 7-day summary and failing hosts.
+- End to end (needs the user's test Mastodon account, e.g. on talk.balfolk.social, following the relay and one org on that instance; ask them, don't create accounts):
+  1. Publish a test event for that org on the instance (the user, or via the API with their token).
+  2. Within a poll cycle or two: the org's account shows it as a post, the relay as a boost; `delivery: … sent (Announce …, Create …)` in the journal.
+  3. Access log: the receiver fetches `GET /events/<N>` with 200 (a boost whose Note fetch 404s is dropped — that was #1947).
+  4. Edit the event → Update arrives (post changes). Then delete the test event.
+- 2xx deliveries but nothing on Mastodon → the receiver accepted then dropped it (shape problem, like #1947): check what it fetched in the access log.

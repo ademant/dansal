@@ -1,5 +1,5 @@
 {{define "content"}}
-<style>.wl-offline-note{margin:.5rem 0;padding:.4rem .6rem;border-radius:4px;background:#fff3cd;color:#856404;font-size:.9rem}</style>
+<style>.wl-offline-note{margin:.5rem 0;padding:.4rem .6rem;border-radius:4px;background:var(--badge-warn-bg);color:var(--badge-warn-fg);font-size:.9rem}</style>
 {{/* #1554: the watchlist page is a shell. base.js reads the ids from
      localStorage and fills #wl-list through POST /watchlist/events. */}}
 <h1>{{.Title}}</h1>

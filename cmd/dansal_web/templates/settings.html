@@ -174,7 +174,7 @@
       {{range .Passkeys}}
       <tr>
         <td>{{.Name}}</td>
-        <td style="font-size:.82rem;color:#888">{{.CreatedAt}}</td>
+        <td style="font-size:.82rem;color:var(--fg-hint)">{{.CreatedAt}}</td>
         <td>
           <form method="post" action="/settings/passkeys/{{.ID}}/delete" style="display:inline">
             <button type="submit" class="btn-sm btn-del" data-confirm="{{$.Strings.T "settings_passkeys_confirm_delete"}}">{{$.Strings.T "settings_passkeys_delete"}}</button>
@@ -193,7 +193,7 @@
     <button type="button" class="btn-secondary" style="margin-top:.25rem" data-fn="generateSelfMagicLink" data-args="[]">{{$.Strings.T "settings_magic_link_device"}}</button>
     <div id="self-magic-result" hidden style="margin-top:.75rem;text-align:center">
       <div id="self-magic-qr" style="display:inline-block;max-width:100%"></div>
-      <p id="self-magic-cd" style="font-size:.85rem;color:#888;margin:.4rem 0 0"></p>
+      <p id="self-magic-cd" style="font-size:.85rem;color:var(--fg-hint);margin:.4rem 0 0"></p>
       <div style="display:flex;gap:.4rem;flex-wrap:wrap;justify-content:center;margin-top:.5rem">
         <button class="btn-sm" id="self-magic-share" data-fn="shareInviteURLSelfMagic" data-args="[]">{{$.Strings.T "admin_invite_share"}}</button>
         <button class="btn-sm" data-fn="copyTextSelfMagic" data-args="[]">{{$.Strings.T "admin_invite_copy"}}</button>
@@ -209,7 +209,7 @@
       {{range .OIDCIdentities}}
       <tr>
         <td>{{if .DisplayName}}{{.DisplayName}}{{else}}{{.IssuerURL}}{{end}}</td>
-        <td style="font-size:.82rem;color:#888">{{.LinkedAt}}</td>
+        <td style="font-size:.82rem;color:var(--fg-hint)">{{.LinkedAt}}</td>
         <td>
           <form method="post" action="/settings/oidc/{{.ID}}/unlink" style="display:inline">
             <button type="submit" class="btn-sm btn-del" data-confirm="{{$.Strings.T "settings_oidc_confirm_unlink"}}">{{$.Strings.T "settings_oidc_unlink"}}</button>
@@ -274,7 +274,7 @@
     {{if .TOTPSetupURI}}
     <p class="hint">{{$.Strings.T "settings_totp_scan_hint"}}</p>
     <div id="totp-qr" style="margin:.75rem 0"></div>
-    <p style="font-size:.82rem;color:#888">{{$.Strings.T "settings_totp_manual_entry"}}: <code id="totp-secret" style="user-select:all;font-size:.9rem">{{.TOTPSetupSecret}}</code></p>
+    <p style="font-size:.82rem;color:var(--fg-hint)">{{$.Strings.T "settings_totp_manual_entry"}}: <code id="totp-secret" style="user-select:all;font-size:.9rem">{{.TOTPSetupSecret}}</code></p>
     <form method="post" action="/settings/totp/confirm" class="settings-form" style="margin-top:.75rem">
       <label for="totp_confirm_code">{{$.Strings.T "settings_totp_confirm_code"}}</label>
       <input id="totp_confirm_code" type="text" name="code" inputmode="numeric" pattern="[0-9]{6}"
@@ -323,7 +323,7 @@
     {{if .NewAPIKey}}
     <div class="msg msg-ok" style="margin-bottom:.75rem">
       <strong>{{$.Strings.T "settings_apikeys_new_key"}}</strong><br>
-      <input type="text" value="{{.NewAPIKey.Key}}" readonly style="margin-top:.4rem;font-family:monospace;font-size:.85rem;width:100%;padding:.35rem .5rem;border:1px solid #ccc;border-radius:4px" data-fn="selectText" data-args='["@this"]'>
+      <input type="text" value="{{.NewAPIKey.Key}}" readonly style="margin-top:.4rem;font-family:monospace;font-size:.85rem;width:100%;padding:.35rem .5rem;border:1px solid var(--border-mid);border-radius:4px" data-fn="selectText" data-args='["@this"]'>
     </div>
     {{end}}
     {{if .APIKeys}}
@@ -369,7 +369,7 @@
   {{with .Data}}
   {{if ne .User.Role "admin"}}
   <div class="settings-card" style="border-color:#dc3545">
-    <h2 style="color:#dc3545">{{$.Strings.T "settings_delete_account"}}</h2>
+    <h2 style="color:var(--badge-danger-fg)">{{$.Strings.T "settings_delete_account"}}</h2>
     <form method="post" action="/settings/delete" style="display:flex;flex-direction:column;gap:.5rem"
           data-on="submit" data-confirm="{{$.Strings.T "settings_delete_confirm_dialog"}}">
       <p class="hint" style="margin:0">{{$.Strings.T "settings_delete_confirm_hint"}}</p>
@@ -390,44 +390,44 @@
 .settings-wrap{max-width:560px;margin:1.5rem auto;display:flex;flex-direction:column;gap:1.25rem}
 .pw-totp-code{max-width:120px;letter-spacing:.15em}
 .msg{border-radius:4px;padding:.6rem .9rem;font-size:.9rem}
-.msg-error{background:#f8d7da;color:#721c24;border:1px solid #f5c6cb}
-.msg-ok{background:#d4edda;color:#155724;border:1px solid #c3e6cb}
-.msg-warn{background:#fff3cd;color:#856404;border:1px solid #ffc107}
-.settings-card{background:#fff;border:1px solid #ddd;border-radius:6px;padding:1.25rem}
-.settings-card h2{font-size:1rem;margin:.9rem 0 .5rem;color:#333}
+.msg-error{background:var(--badge-danger-bg);color:var(--badge-danger-fg);border:1px solid #f5c6cb}
+.msg-ok{background:var(--badge-ok-bg);color:var(--badge-ok-fg);border:1px solid #c3e6cb}
+.msg-warn{background:var(--badge-warn-bg);color:var(--badge-warn-fg);border:1px solid #ffc107}
+.settings-card{background:var(--bg-card);border:1px solid var(--border);border-radius:6px;padding:1.25rem}
+.settings-card h2{font-size:1rem;margin:.9rem 0 .5rem;color:var(--fg-2)}
 .settings-card h2:first-child{margin-top:0}
 .settings-row{display:flex;gap:.75rem;margin-bottom:.5rem;font-size:.95rem}
-.settings-label{font-weight:600;color:#555;min-width:120px}
+.settings-label{font-weight:600;color:var(--fg-dim);min-width:120px}
 .settings-form{display:flex;flex-direction:column;gap:.45rem}
-.settings-form label{font-weight:600;font-size:.88rem;color:#444;margin-top:.35rem}
-.settings-form input,.settings-form textarea{padding:.45rem .6rem;border:1px solid #ccc;border-radius:4px;font-size:.95rem;width:100%;font-family:inherit}
+.settings-form label{font-weight:600;font-size:.88rem;color:var(--fg-2);margin-top:.35rem}
+.settings-form input,.settings-form textarea{padding:.45rem .6rem;border:1px solid var(--border-mid);border-radius:4px;font-size:.95rem;width:100%;font-family:inherit}
 .settings-form input:focus,.settings-form textarea:focus{outline:2px solid #1a6eb5;border-color:#1a6eb5}
 .field-row{display:flex;align-items:center;gap:.5rem}
 .field-row input{flex:1}
 .badge{display:inline-block;border-radius:3px;padding:.15rem .5rem;font-size:.8rem;font-weight:600;white-space:nowrap}
-.badge-ok{background:#d4edda;color:#155724}
-.badge-warn{background:#fff3cd;color:#856404}
-.badge-danger{background:#f8d7da;color:#721c24}
+.badge-ok{background:var(--badge-ok-bg);color:var(--badge-ok-fg)}
+.badge-warn{background:var(--badge-warn-bg);color:var(--badge-warn-fg)}
+.badge-danger{background:var(--badge-danger-bg);color:var(--badge-danger-fg)}
 .form-actions{margin-top:.75rem}
 .form-actions button{padding:.5rem 1.2rem;background:#1a6eb5;color:#fff;border:none;border-radius:4px;font-size:.95rem;cursor:pointer}
 .form-actions button:hover{background:#0d4a80}
-.hint{font-size:.88rem;color:#666;margin-bottom:.6rem}
-.btn-secondary{padding:.4rem .9rem;background:#fff;color:#1a6eb5;border:1px solid #1a6eb5;border-radius:4px;font-size:.9rem;cursor:pointer}
-.btn-secondary:hover{background:#e8f0fe}
+.hint{font-size:.88rem;color:var(--fg-muted);margin-bottom:.6rem}
+.btn-secondary{padding:.4rem .9rem;background:var(--bg-card);color:var(--link);border:1px solid #1a6eb5;border-radius:4px;font-size:.9rem;cursor:pointer}
+.btn-secondary:hover{background:var(--bg-hover)}
 .btn-telegram{display:inline-block;padding:.4rem .9rem;background:#0088cc;color:#fff;border-radius:4px;font-size:.9rem;text-decoration:none}
 .btn-telegram:hover{background:#006699}
 .apikey-table{width:100%;border-collapse:collapse;font-size:.88rem;margin-bottom:.75rem}
-.apikey-table th,.apikey-table td{padding:.35rem .5rem;text-align:left;border-bottom:1px solid #eee}
-.apikey-table thead th{font-weight:600;color:#555}
+.apikey-table th,.apikey-table td{padding:.35rem .5rem;text-align:left;border-bottom:1px solid var(--border-lite)}
+.apikey-table thead th{font-weight:600;color:var(--fg-dim)}
 .apikey-new-form{display:flex;gap:.5rem;flex-wrap:wrap;margin-top:.5rem}
-.btn-sm{display:inline-block;padding:.2rem .5rem;border:1px solid #ccc;border-radius:3px;font-size:.8rem;cursor:pointer;background:#fff;color:#333;text-decoration:none}
+.btn-sm{display:inline-block;padding:.2rem .5rem;border:1px solid var(--border-mid);border-radius:3px;font-size:.8rem;cursor:pointer;background:var(--bg-card);color:var(--fg-2);text-decoration:none}
 .btn-del{background:#b00020;color:#fff;border:none}
 .btn-del:hover{background:#800016}
 .oidc-link-btns{display:flex;gap:.5rem;flex-wrap:wrap;margin-top:.5rem}
 .oidc-link-btns .btn-secondary{text-decoration:none;display:inline-block}
-.session-current td{background:#f0f4ff}
-.session-ip{display:block;color:#888;font-size:.78rem}
-#idle-warning{position:fixed;bottom:1rem;left:50%;transform:translateX(-50%);background:#fff3cd;color:#856404;border:1px solid #ffc107;border-radius:6px;padding:.6rem 1.2rem;font-size:.9rem;box-shadow:0 2px 8px rgba(0,0,0,.15);z-index:999;display:none}
+.session-current td{background:var(--bg-hover)}
+.session-ip{display:block;color:var(--fg-hint);font-size:.78rem}
+#idle-warning{position:fixed;bottom:1rem;left:50%;transform:translateX(-50%);background:var(--badge-warn-bg);color:var(--badge-warn-fg);border:1px solid #ffc107;border-radius:6px;padding:.6rem 1.2rem;font-size:.9rem;box-shadow:0 2px 8px rgba(0,0,0,.15);z-index:999;display:none}
 </style>
 <script nonce="{{$.Nonce}}">
 (function(){

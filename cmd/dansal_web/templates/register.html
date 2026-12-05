@@ -86,7 +86,7 @@
   </div>
 
   {{if .DedupOffers}}
-  <style nonce="{{$.Nonce}}">.dedup-offer{border:2px solid #c62828;border-radius:8px;padding:.75rem 1rem;margin:0 0 1.25rem;background:#fdecea}.dedup-offer ul{margin:.25rem 0 .75rem 1.2rem}</style>
+  <style nonce="{{$.Nonce}}">.dedup-offer{border:2px solid #c62828;border-radius:8px;padding:.75rem 1rem;margin:0 0 1.25rem;background:var(--badge-danger-bg)}.dedup-offer ul{margin:.25rem 0 .75rem 1.2rem}</style>
   <div class="dedup-offer" role="alert">
     <p><strong>{{$.Strings.T "register_dedup_title"}}</strong> {{$.Strings.T "register_dedup_intro"}}</p>
     <ul>
@@ -197,11 +197,11 @@
 .pending-reg-notice p{margin:0 0 .75rem}
 .btn-link{background:none;border:none;color:var(--fg-muted);cursor:pointer;font-size:.88rem;text-decoration:underline;padding:0}
 .btn-secondary{background:var(--bg-card);color:var(--fg);border:1px solid var(--border-mid);border-radius:4px;padding:.5rem 1.25rem;font-size:1rem;cursor:pointer}
-.hint-recommended{font-weight:normal;font-size:.8rem;color:#1a6eb5;margin-left:.25rem}
+.hint-recommended{font-weight:normal;font-size:.8rem;color:var(--link);margin-left:.25rem}
 .passkey-bind-box{margin-top:.75rem;background:var(--bg-card);border:1px solid var(--border);border-radius:6px;padding:1rem 1.25rem}
 .bind-msg{margin-top:.6rem;padding:.45rem .65rem;border-radius:4px;font-size:.88rem}
-.bind-ok{background:#d1fae5;color:#065f46}
-.bind-err{background:#fee2e2;color:#991b1b}
+.bind-ok{background:var(--badge-ok-bg);color:var(--badge-ok-fg)}
+.bind-err{background:var(--badge-danger-bg);color:var(--badge-danger-fg)}
 .hint{font-size:.82rem;color:var(--fg-muted);font-weight:normal}
 </style>
 <script nonce="{{$.Nonce}}">

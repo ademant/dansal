@@ -121,7 +121,7 @@
 {{/* Map with event locations */}}
 <div class="mtab-panel" data-tab="map">
 {{if ne (printf "%s" $geo) "[]"}}
-<div id="org-map" style="height:280px;border-radius:6px;margin:1.25rem 0;border:1px solid #ddd"></div>
+<div id="org-map" style="height:280px;border-radius:6px;margin:1.25rem 0;border:1px solid var(--border)"></div>
 <script nonce="{{$.Nonce}}" defer src="/static/qrcode.min.js"></script>
 <script nonce="{{$.Nonce}}" defer src="/static/leaflet/leaflet.js"></script>
 <script nonce="{{$.Nonce}}">

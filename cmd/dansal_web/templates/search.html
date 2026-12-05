@@ -586,7 +586,7 @@
 
     function lookup(q, full){
       var myToken = ++geocodeReqToken;
-      box.innerHTML = '<div style="color:#999;padding:.35rem .5rem">…</div>';
+      box.innerHTML = '<div style="color:var(--fg-hint);padding:.35rem .5rem">…</div>';
       box.hidden = false;
       fetch('/search/geocode?q='+encodeURIComponent(q)+(full?'&full=1':''))
         .then(function(r){ return r.ok ? r.json() : []; })

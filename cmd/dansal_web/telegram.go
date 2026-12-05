@@ -2,6 +2,7 @@ package main
 
 import (
 	"bytes"
+	"crypto/subtle"
 	"github.com/ademant/dansal/internal/logging"
 	"io"
 	"net/http"
@@ -15,12 +16,19 @@ var telegramClient = &http.Client{Timeout: 10 * time.Second}
 // on loopback, keeping port 8000 off the internet.
 func telegramWebhookProxyHandler(cfg *Config) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		if cfg.TelegramWebhookSecret != "" {
-			got := r.Header.Get("X-Telegram-Bot-Api-Secret-Token")
-			if !strings.EqualFold(got, cfg.TelegramWebhookSecret) {
-				http.Error(w, "forbidden", http.StatusForbidden)
-				return
-			}
+		// #1973: fail closed. An unset secret must not mean "accept anything" —
+		// that would leave the webhook open to forged Telegram updates. The
+		// compare is constant-time and case-sensitive (Telegram's secret_token
+		// is case-sensitive; EqualFold both weakened it and leaked timing).
+		if cfg.TelegramWebhookSecret == "" {
+			logging.Warnf("telegram proxy: telegram_webhook_secret is unset — rejecting webhook (set it and pass secret_token to setWebhook)")
+			http.Error(w, "forbidden", http.StatusForbidden)
+			return
+		}
+		got := r.Header.Get("X-Telegram-Bot-Api-Secret-Token")
+		if subtle.ConstantTimeCompare([]byte(got), []byte(cfg.TelegramWebhookSecret)) != 1 {
+			http.Error(w, "forbidden", http.StatusForbidden)
+			return
 		}
 
 		body, err := io.ReadAll(io.LimitReader(r.Body, maxInboundJSONBody))

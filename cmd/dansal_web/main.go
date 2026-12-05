@@ -695,7 +695,7 @@ func main() {
 		r.HandleFunc("GET /embed/manifest.json", embedManifestHandler(cfg))
 
 		indexNowDisabled.Store(cfg.NoIndex)
-		return noindexMiddleware(cfg.NoIndex)(authRefreshMiddleware(client)(dashboardAttentionMiddleware(client)(certAuthMiddleware(client)(adminAuthMiddleware(feedRouter(cfg, db, client, i18n)(r))))))
+		return noindexMiddleware(cfg.NoIndex)(authRefreshMiddleware(client)(dashboardAttentionMiddleware(client)(certAuthMiddleware(cfg, client)(adminAuthMiddleware(feedRouter(cfg, db, client, i18n)(r))))))
 	}
 
 	i18n := loadI18n(cfg.I18nFile)

@@ -490,12 +490,13 @@ func nearbyHint(ctx context.Context, client *DansalClient, lat, lon float64, lab
 }
 
 type OrgListItem struct {
-	Org           Organization
-	Slug          string
-	EventCount    int
-	LocationCount int
-	FirstTown     string
-	FedHandle     string // "@slug@domain" when the org has a fediverse actor
+	Org  Organization
+	Slug string
+	// FutureEventCount is the org's published upcoming events (#1954); the
+	// tile hides the chip at 0.
+	FutureEventCount int
+	LocationCount    int
+	FirstTown        string
 }
 
 type OrgMapPin struct {
@@ -1592,7 +1593,13 @@ func orgsHandler(cfg *Config, tmpls *Templates, db *sql.DB, client *DansalClient
 		var statMap map[int]OrgStatRecord
 		var locs []Location
 		err := fetchParallel(
-			func() error { var err error; orgs, err = client.GetOrganizations(r.Context()); return err },
+			// #1954: the tile chip counts published upcoming events, not
+			// every event the org ever had (drafts included).
+			func() error {
+				var err error
+				orgs, err = client.GetOrganizationsWithEventCounts(r.Context())
+				return err
+			},
 			func() error {
 				var err error
 				statMap, err = client.GetOrgStats(r.Context())
@@ -1613,11 +1620,6 @@ func orgsHandler(cfg *Config, tmpls *Templates, db *sql.DB, client *DansalClient
 		if err != nil {
 			logHTTPError(w, r, err, "could not load organizations", http.StatusBadGateway)
 			return
-		}
-
-		actorSlugs, aErr := listOrgActorSlugs(db)
-		if aErr != nil {
-			logging.Errorf("orgs: could not load actor slugs: %v", aErr)
 		}
 
 		orgSlugMap := make(map[int]string, len(orgs))
@@ -1651,18 +1653,12 @@ func orgsHandler(cfg *Config, tmpls *Templates, db *sql.DB, client *DansalClient
 		items := make([]OrgListItem, len(orgs))
 		for i, o := range orgs {
 			st := statMap[o.ID]
-			slug := effectiveSlug(o)
-			fedHandle := ""
-			if _, ok := actorSlugs[o.ID]; ok {
-				fedHandle = "@" + slug + "@" + cfg.Domain
-			}
 			items[i] = OrgListItem{
-				Org:           o,
-				Slug:          slug,
-				EventCount:    st.EventCount,
-				LocationCount: st.LocationCount,
-				FirstTown:     firstTown[o.ID],
-				FedHandle:     fedHandle,
+				Org:              o,
+				Slug:             effectiveSlug(o),
+				FutureEventCount: o.FutureEventCount,
+				LocationCount:    st.LocationCount, // stats stay the source for locations
+				FirstTown:        firstTown[o.ID],
 			}
 		}
 		title := i18n.T(r, "orgs_title")

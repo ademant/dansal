@@ -34,12 +34,22 @@ type Config struct {
 	// to the dansal API, exempting it from dansal's per-IP rate limiting.
 	// Must match server.internal_shared_secret in dansal's config.yaml.
 	InternalSharedSecret string `yaml:"internal_shared_secret"`
-	DBPath               string `yaml:"db_path"`
-	PollSecs             int    `yaml:"poll_secs"`
-	I18nFile             string `yaml:"i18n_file"`  // optional path to override embedded i18n.yaml
-	PagesFile            string `yaml:"pages_file"` // optional path to impressum/contact YAML
-	LegalDir             string `yaml:"legal_dir"`  // optional directory for legal markdown files (impressum.md, privacy.md, terms.md, contact.md)
-	HelpDir              string `yaml:"help_dir"`   // optional path to per-language help markdown overrides, e.g. /etc/dansal/help
+
+	// MTLSAdmin enables transparent admin auto-login from nginx-forwarded
+	// mTLS client-certificate headers (X-Client-Verified / X-Client-DN), see
+	// certAuthMiddleware. OFF by default (#1971): when false, those headers
+	// are ignored entirely, so a forged header can never mint a session. Turn
+	// it on ONLY together with an nginx setup that (a) sets X-Client-* from
+	// $ssl_client_* on a verified-mTLS location, (b) strips them on every
+	// public location, and (c) forwards X-Dansal-Internal=<internal_shared_secret>
+	// on that mTLS location — the middleware additionally requires that secret.
+	MTLSAdmin bool   `yaml:"mtls_admin"`
+	DBPath    string `yaml:"db_path"`
+	PollSecs  int    `yaml:"poll_secs"`
+	I18nFile  string `yaml:"i18n_file"`  // optional path to override embedded i18n.yaml
+	PagesFile string `yaml:"pages_file"` // optional path to impressum/contact YAML
+	LegalDir  string `yaml:"legal_dir"`  // optional directory for legal markdown files (impressum.md, privacy.md, terms.md, contact.md)
+	HelpDir   string `yaml:"help_dir"`   // optional path to per-language help markdown overrides, e.g. /etc/dansal/help
 
 	// NodeInfo metadata (served at /nodeinfo/2.1)
 	NodeInfoDescription     string `yaml:"nodeinfo_description"`

@@ -141,11 +141,15 @@ func TestFetchSuggestHandlerRejectsInvalidEmail(t *testing.T) {
 // dansal_web's registerPageHandler prefill (readRegisterPrefill) expects.
 func TestBuildRegisterLinkURL(t *testing.T) {
 	oldCfg := config
-	config = &Config{}
+	// X-Base-URL is trusted only from an authenticated internal caller (#1972),
+	// which is what dansal-web is in production: loopback + the shared secret.
+	config = &Config{Server: ServerConfig{InternalSharedSecret: "s3cr3t"}}
 	t.Cleanup(func() { config = oldCfg })
 
 	r := httptest.NewRequest(http.MethodPost, "/api/v1/fetchurl/suggest", nil)
 	r.Header.Set("X-Base-URL", "https://web.example.com")
+	r.RemoteAddr = "127.0.0.1:5555"
+	r.Header.Set("X-Dansal-Internal", "s3cr3t")
 
 	existingOrgID := 42
 	got := buildRegisterLinkURL(r, "join@example.com", &existingOrgID, "", "", "", "", "")

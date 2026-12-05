@@ -3145,6 +3145,7 @@ func (c *DansalClient) CreateBooking(ctx context.Context, eventID int, fields ma
 	if baseURL != "" {
 		req.Header.Set("X-Base-URL", baseURL)
 	}
+	c.setInternalHeader(req) // so the API trusts X-Base-URL (#1972)
 	resp, err := c.HTTP.Do(req)
 	if err != nil {
 		return err
@@ -3185,6 +3186,7 @@ func (c *DansalClient) ContactPoster(ctx context.Context, id int, email, telegra
 	if sessionToken != "" {
 		req.Header.Set("Authorization", "Bearer "+sessionToken)
 	}
+	c.setInternalHeader(req) // so the API trusts X-Base-URL (#1972)
 	resp, err := c.HTTP.Do(req)
 	if err != nil {
 		return "", err
@@ -4170,6 +4172,7 @@ func (c *DansalClient) SubmitFetchSuggestion(ctx context.Context, req FetchSugge
 	if baseURL != "" {
 		httpReq.Header.Set("X-Base-URL", baseURL)
 	}
+	c.setInternalHeader(httpReq) // so the API trusts X-Base-URL (#1972)
 	resp, err := c.HTTP.Do(httpReq)
 	if err != nil {
 		return err

@@ -6,6 +6,7 @@ import (
 	"github.com/ademant/dansal/internal/logging"
 	"net/http"
 	"sort"
+	"time"
 )
 
 // botCat defines the stacking order (bottom → top) and colours for the traffic chart.
@@ -92,6 +93,34 @@ type fediLiveSnapshot struct {
 	PendingDeliveryFailures int
 	FollowersByOrg          []fediOrgFollowers
 	TopInstances            []fediSourceInstance // lifetime top, not just 30d
+
+	// Reach by audience (#1950): followers of org actors, of the relay actor
+	// (followers.org_id = 0) and of tags.
+	OrgFollowers   int
+	RelayFollowers int
+	TagFollowers   int
+
+	// Outbound deliveries over the last fediDeliveryDays (#1950), from
+	// delivery_stats. Empty on a web.db that predates the table.
+	DeliveryByType []fediDeliveryType
+	FailingHosts   []fediFailingHost
+}
+
+// fediDeliveryDays is the window of the outbound delivery summary.
+const fediDeliveryDays = 7
+
+type fediDeliveryType struct {
+	Type       string
+	Attempts   int // POSTs, excluding gave-up
+	OK         int // 2xx
+	GaveUp     int
+	SuccessPct int
+}
+
+type fediFailingHost struct {
+	Host    string
+	Outcome string // 3xx/4xx/5xx/timeout/error/gave-up
+	Count   int
 }
 
 type fediOrgFollowers struct {
@@ -364,7 +393,64 @@ func loadFediLive(webDBPath string) *fediLiveSnapshot {
 		}
 	}
 
+	loadFediDeliveries(db, snap)
 	return snap
+}
+
+// loadFediDeliveries fills the audience counts and the outbound delivery
+// summary (#1950). Query errors (e.g. an older web.db) are logged and leave
+// the fields empty.
+func loadFediDeliveries(db *sql.DB, snap *fediLiveSnapshot) {
+	if err := db.QueryRow(`SELECT
+			COALESCE(SUM(CASE WHEN org_id > 0 THEN 1 ELSE 0 END), 0),
+			COALESCE(SUM(CASE WHEN org_id = 0 THEN 1 ELSE 0 END), 0)
+		FROM followers`).Scan(&snap.OrgFollowers, &snap.RelayFollowers); err != nil {
+		logging.Errorf("fedi live: followers by audience: %v", err)
+	}
+	if err := db.QueryRow("SELECT COUNT(*) FROM tag_followers").Scan(&snap.TagFollowers); err != nil {
+		logging.Errorf("fedi live: count tag followers: %v", err)
+	}
+
+	since := time.Now().UTC().AddDate(0, 0, -(fediDeliveryDays - 1)).Format(time.DateOnly)
+	rows, err := db.Query(`SELECT activity_type,
+			SUM(CASE WHEN outcome <> 'gave-up' THEN count ELSE 0 END),
+			SUM(CASE WHEN outcome = '2xx' THEN count ELSE 0 END),
+			SUM(CASE WHEN outcome = 'gave-up' THEN count ELSE 0 END)
+		FROM delivery_stats WHERE day >= ?
+		GROUP BY activity_type ORDER BY 2 DESC`, since)
+	if err != nil {
+		logging.Errorf("fedi live: deliveries by type: %v", err)
+		return
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var d fediDeliveryType
+		if err := rows.Scan(&d.Type, &d.Attempts, &d.OK, &d.GaveUp); err != nil {
+			logging.Errorf("fedi live: deliveries by type scan: %v", err)
+			continue
+		}
+		if d.Attempts > 0 {
+			d.SuccessPct = d.OK * 100 / d.Attempts
+		}
+		snap.DeliveryByType = append(snap.DeliveryByType, d)
+	}
+
+	hrows, err := db.Query(`SELECT host, outcome, SUM(count) AS n
+		FROM delivery_stats WHERE day >= ? AND outcome <> '2xx'
+		GROUP BY host, outcome ORDER BY n DESC LIMIT 15`, since)
+	if err != nil {
+		logging.Errorf("fedi live: failing hosts: %v", err)
+		return
+	}
+	defer hrows.Close()
+	for hrows.Next() {
+		var h fediFailingHost
+		if err := hrows.Scan(&h.Host, &h.Outcome, &h.Count); err != nil {
+			logging.Errorf("fedi live: failing hosts scan: %v", err)
+			continue
+		}
+		snap.FailingHosts = append(snap.FailingHosts, h)
+	}
 }
 
 // chartDates truncates YYYY-MM-DD labels to MM-DD for compact chart axes.

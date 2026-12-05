@@ -154,7 +154,7 @@
   {{range .FediLive.FollowersByOrg}}
   <div class="card" style="margin:0;text-align:center">
     <div style="font-size:1.6rem;font-weight:700">{{.Count}}</div>
-    <div style="font-size:.8rem;color:var(--fg-dim)">Org {{.OrgID}} followers</div>
+    <div class="fedi-tile-l">{{if eq .OrgID 0}}Relay{{else}}Org {{.OrgID}}{{end}} followers</div>
   </div>
   {{end}}
   <div class="card" style="margin:0;text-align:center">
@@ -178,6 +178,53 @@
   </div>
 </div>
 {{end}}
+{{/* ── Outbound deliveries (#1950) ── */}}
+<div class="fedi-reach">
+  <div class="card fedi-tile"><div class="fedi-tile-n">{{.FediLive.OrgFollowers}}</div><div class="fedi-tile-l">Org followers</div></div>
+  <div class="card fedi-tile"><div class="fedi-tile-n">{{.FediLive.RelayFollowers}}</div><div class="fedi-tile-l">Relay followers</div></div>
+  <div class="card fedi-tile"><div class="fedi-tile-n">{{.FediLive.TagFollowers}}</div><div class="fedi-tile-l">Tag followers</div></div>
+</div>
+<div class="card fedi-deliveries">
+  <div class="card-title">Outbound deliveries (last 7 days)</div>
+  {{if .FediLive.DeliveryByType}}
+  <div class="fedi-scroll">
+  <table>
+    <thead><tr><th>Activity</th><th>Attempts</th><th>2xx</th><th>Success</th><th>Gave up</th></tr></thead>
+    <tbody>
+    {{range .FediLive.DeliveryByType}}
+    <tr><td>{{.Type}}</td><td>{{.Attempts}}</td><td>{{.OK}}</td><td{{if lt .SuccessPct 90}} class="fedi-bad"{{end}}>{{.SuccessPct}}&nbsp;%</td><td{{if gt .GaveUp 0}} class="fedi-bad"{{end}}>{{.GaveUp}}</td></tr>
+    {{end}}
+    </tbody>
+  </table>
+  </div>
+  {{else}}
+  <p class="fedi-none">No outbound deliveries recorded yet.</p>
+  {{end}}
+  {{if .FediLive.FailingHosts}}
+  <div class="card-title fedi-subtitle">Top failing hosts</div>
+  <div class="fedi-scroll">
+  <table>
+    <thead><tr><th>Host</th><th>Outcome</th><th>Count</th></tr></thead>
+    <tbody>
+    {{range .FediLive.FailingHosts}}
+    <tr><td>{{.Host}}</td><td>{{.Outcome}}</td><td>{{.Count}}</td></tr>
+    {{end}}
+    </tbody>
+  </table>
+  </div>
+  {{end}}
+</div>
+<style nonce="{{$.Nonce}}">
+.fedi-reach{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:.75rem;margin-bottom:1rem}
+.fedi-tile{margin:0;text-align:center}
+.fedi-tile-n{font-size:1.6rem;font-weight:700}
+.fedi-tile-l{font-size:.8rem;color:var(--fg-dim)}
+.fedi-deliveries{margin-bottom:1rem}
+.fedi-scroll{overflow-x:auto}
+.fedi-subtitle{margin-top:1rem}
+.fedi-bad{color:#e53935;font-weight:600}
+.fedi-none{color:var(--fg-dim);margin:0}
+</style>
 {{end}}{{/* FediLive */}}
 
 {{if .FediHasData}}

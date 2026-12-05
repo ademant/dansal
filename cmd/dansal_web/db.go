@@ -441,6 +441,37 @@ CREATE TABLE IF NOT EXISTS org_slug_redirects (
 		}
 	}
 
+	// Migration v11 (#1950): delivery_stats — outbound AP delivery counts per
+	// UTC day, target host, activity type and outcome (2xx/3xx/4xx/5xx/
+	// timeout/error/gave-up). Pruned after 30 days by flushDeliveryStats;
+	// read by webmin's Fediverse section.
+	if !migrationApplied(db, 11) {
+		db.Exec(`CREATE TABLE IF NOT EXISTS delivery_stats (
+			day           TEXT    NOT NULL,
+			host          TEXT    NOT NULL,
+			activity_type TEXT    NOT NULL,
+			outcome       TEXT    NOT NULL,
+			count         INTEGER NOT NULL DEFAULT 0,
+			PRIMARY KEY (day, host, activity_type, outcome)
+		)`)
+		db.Exec("INSERT OR IGNORE INTO schema_migrations VALUES (11)")
+	}
+	// Safety net: ensure the table exists even if v11 was pre-marked.
+	{
+		var n int
+		db.QueryRow("SELECT COUNT(*) FROM sqlite_master WHERE type='table' AND name='delivery_stats'").Scan(&n)
+		if n == 0 {
+			db.Exec(`CREATE TABLE IF NOT EXISTS delivery_stats (
+			day           TEXT    NOT NULL,
+			host          TEXT    NOT NULL,
+			activity_type TEXT    NOT NULL,
+			outcome       TEXT    NOT NULL,
+			count         INTEGER NOT NULL DEFAULT 0,
+			PRIMARY KEY (day, host, activity_type, outcome)
+		)`)
+		}
+	}
+
 	return db
 }
 

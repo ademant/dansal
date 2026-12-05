@@ -4,6 +4,7 @@ import (
 	"database/sql"
 	"path/filepath"
 	"testing"
+	"time"
 
 	_ "github.com/mattn/go-sqlite3"
 )
@@ -171,6 +172,49 @@ func TestLoadFediLive(t *testing.T) {
 	}
 	if len(snap.TopInstances) != 2 || snap.TopInstances[0].Instance != "mastodon.social" || snap.TopInstances[0].Count != 2 {
 		t.Fatalf("top instances = %+v, want [mastodon.social:2 instance.test:1] desc", snap.TopInstances)
+	}
+}
+
+// #1950: audience counts and the 7-day outbound delivery summary.
+func TestLoadFediLiveDeliveries(t *testing.T) {
+	today := time.Now().UTC().Format(time.DateOnly)
+	old := time.Now().UTC().AddDate(0, 0, -10).Format(time.DateOnly)
+	path := writeWebDB(t,
+		`CREATE TABLE followers(id INTEGER, org_id INTEGER, actor_uri TEXT)`,
+		`CREATE TABLE delivery_failures(id INTEGER)`,
+		`CREATE TABLE tag_followers(id INTEGER, tag_slug TEXT, actor_uri TEXT)`,
+		`CREATE TABLE delivery_stats(day TEXT, host TEXT, activity_type TEXT, outcome TEXT, count INTEGER)`,
+		`INSERT INTO followers VALUES(1,5,'https://a.test/@a'),(2,0,'https://a.test/@b'),(3,0,'https://b.test/@c')`,
+		`INSERT INTO tag_followers VALUES(1,'bal-folk','https://a.test/@a')`,
+		`INSERT INTO delivery_stats VALUES
+			('`+today+`','a.test','Create','2xx',9),
+			('`+today+`','b.test','Create','5xx',1),
+			('`+today+`','b.test','Create','gave-up',1),
+			('`+today+`','a.test','Announce','2xx',2),
+			('`+old+`','c.test','Create','4xx',50)`,
+	)
+	snap := loadFediLive(path)
+	if snap == nil {
+		t.Fatal("nil snapshot")
+	}
+	if snap.OrgFollowers != 1 || snap.RelayFollowers != 2 || snap.TagFollowers != 1 {
+		t.Fatalf("audience = org %d / relay %d / tag %d, want 1/2/1", snap.OrgFollowers, snap.RelayFollowers, snap.TagFollowers)
+	}
+	if len(snap.DeliveryByType) != 2 {
+		t.Fatalf("delivery by type = %+v, want 2 rows", snap.DeliveryByType)
+	}
+	c := snap.DeliveryByType[0]
+	if c.Type != "Create" || c.Attempts != 10 || c.OK != 9 || c.GaveUp != 1 || c.SuccessPct != 90 {
+		t.Fatalf("Create row = %+v, want 10 attempts, 9 ok, 1 gave up, 90%%", c)
+	}
+	// The 10-day-old c.test failures are outside the window.
+	for _, h := range snap.FailingHosts {
+		if h.Host == "c.test" {
+			t.Fatalf("failing hosts include an out-of-window row: %+v", snap.FailingHosts)
+		}
+	}
+	if len(snap.FailingHosts) != 2 {
+		t.Fatalf("failing hosts = %+v, want b.test 5xx + gave-up", snap.FailingHosts)
 	}
 }
 

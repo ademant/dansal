@@ -98,6 +98,7 @@ func retryFailedDeliveries(cfg *Config, db *sql.DB) {
 			newAttempts := f.Attempts + 1
 			if newAttempts > maxDeliveryAttempts {
 				logging.Warnf("delivery retry: giving up on %s after %d attempts: %v", f.InboxURL, f.Attempts, postErr)
+				deliveryStats.add(f.InboxURL, activityTypeOf([]byte(f.ActivityJSON)), outcomeGaveUp)
 				deleteDeliveryFailure(db, f.ActivityID, f.OrgID, f.InboxURL)
 				// #1490 (G12): a give-up here means this inbox has failed
 				// maxDeliveryAttempts times in a row; count it toward
@@ -129,6 +130,9 @@ func retryFailedDeliveries(cfg *Config, db *sql.DB) {
 }
 
 func pollAndDeliver(cfg *Config, db *sql.DB, client *DansalClient, relayActor *ActorRecord, since time.Time) {
+	// #1950: also flushes what deliveries outside the poll (Accepts,
+	// board-open notes, updates) counted since the last cycle.
+	defer flushDeliveryStats(db, time.Now())
 	retryFailedDeliveries(cfg, db)
 
 	after := since.UTC().Format(time.RFC3339)
@@ -423,9 +427,11 @@ func postToInbox(ctx context.Context, inboxURL, keyID, privateKeyPEM string, bod
 	}
 	resp, err := fedHTTPClient.Do(req)
 	if err != nil {
+		deliveryStats.add(inboxURL, activityTypeOf(body), classifyDeliveryOutcome(0, err))
 		return err
 	}
 	resp.Body.Close()
+	deliveryStats.add(inboxURL, activityTypeOf(body), classifyDeliveryOutcome(resp.StatusCode, nil))
 	if resp.StatusCode >= 300 {
 		return fmt.Errorf("remote returned %d", resp.StatusCode)
 	}

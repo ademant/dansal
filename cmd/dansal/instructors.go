@@ -172,6 +172,9 @@ func createInstructor(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	name := decodeHTMLEntities(strings.TrimSpace(req.Name))
+	if !checkWebsite(w, "website", &req.Website) {
+		return
+	}
 	inst, err := scanInstructor(db.QueryRow(
 		"INSERT INTO instructors (name, bio, website, email, mastodon, instagram, facebook, created_by_id) VALUES (?,?,?,?,?,?,?,?) RETURNING "+instructorCols,
 		name, req.Bio, req.Website, req.Email, req.Mastodon, req.Instagram, req.Facebook, callerID,
@@ -225,6 +228,9 @@ func updateInstructor(w http.ResponseWriter, r *http.Request) {
 
 	var req InstructorRequest
 	if !decodeJSONBody(w, r, &req) {
+		return
+	}
+	if !checkWebsite(w, "website", &req.Website) {
 		return
 	}
 	result, err := db.Exec(
@@ -286,6 +292,9 @@ func patchInstructor(w http.ResponseWriter, r *http.Request) {
 		inst.Bio = *req.Bio
 	}
 	if req.Website != nil {
+		if !checkWebsite(w, "website", req.Website) {
+			return
+		}
 		inst.Website = *req.Website
 	}
 	if req.Email != nil {

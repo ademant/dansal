@@ -20,7 +20,7 @@
   {{range .Instructors}}
   <tr>
     <td class="cell-name"><a href="/admin/instructor/{{.ID}}">{{.Name}}</a></td>
-    <td class="cell-website muted">{{if .Website}}<a href="{{.Website}}" target="_blank" rel="noopener">{{.Website}} ↗</a>{{end}}</td>
+    <td class="cell-website muted">{{with websiteURL .Website}}<a href="{{.}}" target="_blank" rel="noopener">{{.}} ↗</a>{{end}}</td>
     <td class="cell-events" data-mobile-icon="📅" data-val="{{.FutureEventCount}}">{{if .FutureEventCount}}{{.FutureEventCount}}{{end}}</td>
     <td class="cell-actions col-actions">
       <a href="/admin/instructors/{{.ID}}/edit" class="btn-icon" title="{{$.Strings.T "admin_edit"}}" aria-label="{{$.Strings.T "admin_edit"}}">✏️</a>

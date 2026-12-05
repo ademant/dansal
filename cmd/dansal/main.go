@@ -3051,6 +3051,17 @@ func migrateDB() {
 		mark(56)
 	}
 	ensureTelegramChannelSchema(db)
+	// #1951: website fields are validated on save from now on; normalize what
+	// was stored before (scheme-less → https://) and log values that don't
+	// parse. Data only, no safety net: render-time weburl.Display in
+	// dansal_web already covers any row this misses.
+	if !applied(57) {
+		fixed, invalid := normalizeStoredWebsites(db)
+		if fixed+invalid > 0 {
+			logging.Infof("migrate 57: normalized %d website value(s), %d invalid left for a manual fix", fixed, invalid)
+		}
+		mark(57)
+	}
 	// Safety net: ensure the window columns exist even if migration 50 was pre-marked.
 	for col, def := range map[string]string{"max_past_days": "1", "max_future_days": "365"} {
 		var n int
@@ -4661,6 +4672,7 @@ func createTables() error {
 	db.Exec("INSERT OR IGNORE INTO schema_migrations(version) VALUES(55)")
 	db.Exec(telegramChannelSchema)
 	db.Exec("INSERT OR IGNORE INTO schema_migrations(version) VALUES(56)")
+	db.Exec("INSERT OR IGNORE INTO schema_migrations(version) VALUES(57)")
 	db.Exec(`CREATE UNIQUE INDEX IF NOT EXISTS idx_users_display_name_unique
 		ON users(display_name COLLATE NOCASE)
 		WHERE display_name IS NOT NULL AND display_name != ''`)

@@ -320,6 +320,11 @@ func createMusician(w http.ResponseWriter, r *http.Request) {
 	// Validate every submitted link list before inserting anything, so a bad
 	// URL in one entry can't leave earlier musicians of a bulk request created.
 	normalizedMedia := make([][]MediaLink, len(reqs))
+	for i := range reqs {
+		if !checkWebsite(w, "internetsite", &reqs[i].Internetsite) { // #1951
+			return
+		}
+	}
 	for i, req := range reqs {
 		if req.Media == nil {
 			continue
@@ -381,6 +386,9 @@ func updateMusician(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	if !checkWebsite(w, "internetsite", &req.Internetsite) { // #1951
+		return
+	}
 	var newMedia []MediaLink
 	if req.Media != nil {
 		var merr error
@@ -468,6 +476,9 @@ func patchMusician(w http.ResponseWriter, r *http.Request) {
 		m.ShortName = *req.ShortName
 	}
 	if req.Internetsite != nil {
+		if !checkWebsite(w, "internetsite", req.Internetsite) {
+			return
+		}
 		m.Internetsite = *req.Internetsite
 	}
 	if req.Description != nil {

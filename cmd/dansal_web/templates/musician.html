@@ -9,9 +9,9 @@
   {{- with .ImageURL}}, "image": "https://{{$.Domain}}{{.}}"{{end}}
   {{- with .Biography}}, "description": "{{. | plainTextDesc}}"{{else}}{{with .Description}}, "description": "{{. | plainTextDesc}}"{{end}}{{end}}
   {{- with .Genre}}, "genre": "{{.}}"{{end}}
-  {{- if or .Internetsite .Mastodon .Instagram .Facebook .Soundcloud .Spotify .Deezer .MBID}}, "sameAs": [
+  {{- if or (websiteURL .Internetsite) .Mastodon .Instagram .Facebook .Soundcloud .Spotify .Deezer .MBID}}, "sameAs": [
     {{- $first := true}}
-    {{- with .Internetsite}}{{if not $first}}, {{end}}"{{.}}"{{$first = false}}{{end}}
+    {{- with websiteURL .Internetsite}}{{if not $first}}, {{end}}"{{.}}"{{$first = false}}{{end}}
     {{- with .Mastodon}}{{if not $first}}, {{end}}"{{mastodonURL .}}"{{$first = false}}{{end}}
     {{- with .Instagram}}{{if not $first}}, {{end}}"{{printf "https://instagram.com/%s" .}}"{{$first = false}}{{end}}
     {{- with .Facebook}}{{if not $first}}, {{end}}"{{printf "https://facebook.com/%s" .}}"{{$first = false}}{{end}}
@@ -103,10 +103,10 @@
 </div>
 
 <div class="mtab-panel" data-tab="meta">
-{{if or .Musician.Internetsite .Musician.Mastodon .Musician.Instagram .Musician.Facebook .Musician.Soundcloud .Musician.Spotify .Musician.Deezer .Musician.MBID}}
+{{if or (websiteURL .Musician.Internetsite) .Musician.Mastodon .Musician.Instagram .Musician.Facebook .Musician.Soundcloud .Musician.Spotify .Musician.Deezer .Musician.MBID}}
 <div class="page-section">
   <div class="musician-links">
-    {{with .Musician.Internetsite}}<a href="{{.}}" class="m-link m-link-web" target="_blank" rel="noopener">{{$.Strings.T "musician_website"}}</a>{{end}}
+    {{with websiteURL .Musician.Internetsite}}<a href="{{.}}" class="m-link m-link-web" target="_blank" rel="noopener">{{$.Strings.T "musician_website"}}</a>{{end}}
     {{with .Musician.Mastodon}}
       <a href="{{mastodonURL .}}" class="m-link m-link-mastodon" target="_blank" rel="noopener me">Mastodon</a>
     {{end}}

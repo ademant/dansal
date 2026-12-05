@@ -35,9 +35,9 @@ body{font-family:system-ui,sans-serif;font-size:.9rem;color:#222;background:#fff
   </div>
 </div>
 {{if .Org.Description}}<div class="org-desc md-content">{{markdownHTML .Org.Description}}</div>{{end}}
-{{if or .Org.Website .Org.Facebook .Org.Instagram}}
+{{if or (websiteURL .Org.Website) .Org.Facebook .Org.Instagram}}
 <div class="org-links">
-  {{if .Org.Website}}<a href="{{.Org.Website}}" target="_blank" rel="noopener">{{.Org.Website}}</a>{{end}}
+  {{with websiteURL .Org.Website}}<a href="{{.}}" target="_blank" rel="noopener">{{.}}</a>{{end}}
   {{if .Org.Facebook}}<a href="{{.Org.Facebook}}" target="_blank" rel="noopener">Facebook</a>{{end}}
   {{if .Org.Instagram}}<a href="{{.Org.Instagram}}" target="_blank" rel="noopener">Instagram</a>{{end}}
 </div>

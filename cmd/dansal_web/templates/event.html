@@ -56,8 +56,8 @@
   {{- end}}
   {{- if and (not .NoLiveMusic) (or .Musicians .Instructors)}}, "performer": [
     {{- $pfirst := true}}
-    {{- range .Musicians}}{{if not $pfirst}}, {{end}}{{$murl := printf "https://%s/musicians/%d" $.Domain .ID}}{"@type": "MusicGroup", "@id": "{{$murl}}", "name": "{{.Bandname}}", "url": "{{$murl}}"{{with .Internetsite}}, "sameAs": ["{{.}}"]{{end}}}{{$pfirst = false}}{{end}}
-    {{- range .Instructors}}{{if not $pfirst}}, {{end}}{{$iurl := printf "https://%s/instructors/%d" $.Domain .ID}}{"@type": "Person", "@id": "{{$iurl}}", "name": "{{.Name}}", "url": "{{$iurl}}"{{with .Website}}, "sameAs": ["{{.}}"]{{end}}}{{$pfirst = false}}{{end}}
+    {{- range .Musicians}}{{if not $pfirst}}, {{end}}{{$murl := printf "https://%s/musicians/%d" $.Domain .ID}}{"@type": "MusicGroup", "@id": "{{$murl}}", "name": "{{.Bandname}}", "url": "{{$murl}}"{{with websiteURL .Internetsite}}, "sameAs": ["{{.}}"]{{end}}}{{$pfirst = false}}{{end}}
+    {{- range .Instructors}}{{if not $pfirst}}, {{end}}{{$iurl := printf "https://%s/instructors/%d" $.Domain .ID}}{"@type": "Person", "@id": "{{$iurl}}", "name": "{{.Name}}", "url": "{{$iurl}}"{{with websiteURL .Website}}, "sameAs": ["{{.}}"]{{end}}}{{$pfirst = false}}{{end}}
   ]{{end}}
   {{- if $.Data.Org}}, "organizer": {"@id": "https://{{$.Domain}}/org/{{$.Data.OrgSlug}}"}{{end}}
   {{- $keywords := eventKeywords $.Strings $.LangCode $.Data.TagMap .}}
@@ -115,7 +115,7 @@
     "@id": "https://{{$.Domain}}/org/{{$.Data.OrgSlug}}",
     "@type": "Organization",
     "name": "{{$.Data.Org.Name}}"
-    {{- with $.Data.Org.Website}}, "url": "{{.}}"{{end}}
+    {{- with websiteURL $.Data.Org.Website}}, "url": "{{.}}"{{end}}
   }{{- end}}
   ]
 }
@@ -340,7 +340,7 @@
         {{range .Instructors}}
         <a href="/instructors/{{.ID}}" class="evt-instructor-tile">
           <span class="evt-instructor-name">{{.Name}}</span>
-          {{if .Website}}<span class="evt-instructor-link">↗</span>{{end}}
+          {{if websiteURL .Website}}<span class="evt-instructor-link">↗</span>{{end}}
           {{with .Bio}}<div class="evt-instructor-bio md-content">{{markdownHTML .}}</div>{{end}}
         </a>
         {{end}}
@@ -753,12 +753,12 @@
 
     {{/* Organisation contact */}}
     {{with $.Data.Org}}
-    {{if or $.Data.Event.ContactName $.Data.Event.ContactEmail .Website .Mastodon .Instagram .Facebook}}
+    {{if or $.Data.Event.ContactName $.Data.Event.ContactEmail (websiteURL .Website) .Mastodon .Instagram .Facebook}}
     <div class="sidebar-block evt-panel" data-tab="org">
       <div class="sidebar-label">{{$.Strings.T "evt_org_contact"}}</div>
       {{with $.Data.Event.ContactName}}<div>{{.}}</div>{{end}}
       {{with $.Data.Event.ContactEmail}}<div><a href="mailto:{{.}}" class="sidebar-link">{{.}}</a></div>{{end}}
-      {{with .Website}}<div><a href="{{.}}" target="_blank" rel="noopener" class="sidebar-link">{{$.Strings.T "evt_website"}}</a></div>{{end}}
+      {{with websiteURL .Website}}<div><a href="{{.}}" target="_blank" rel="noopener" class="sidebar-link">{{$.Strings.T "evt_website"}}</a></div>{{end}}
       {{with .Mastodon}}<div><a href="{{mastodonURL .}}" target="_blank" rel="noopener me" class="sidebar-link">Mastodon</a></div>{{end}}
       {{with .Instagram}}<div><a href="https://instagram.com/{{.}}" target="_blank" rel="noopener" class="sidebar-link">Instagram</a></div>{{end}}
       {{with .Facebook}}<div><a href="https://facebook.com/{{.}}" target="_blank" rel="noopener" class="sidebar-link">Facebook</a></div>{{end}}
@@ -798,8 +798,8 @@
       <div class="sidebar-meta-text">{{if .SourceAttribution}}{{.SourceAttribution}}{{else}}{{$.Data.Org.Name}}{{end}}{{with .SourceLicence}} · {{.}}{{end}}</div>
       {{if .SourceTermsURL}}
       <div><a href="{{.SourceTermsURL}}" target="_blank" rel="noopener" class="sidebar-link">{{$.Strings.T "evt_import_terms"}}</a></div>
-      {{else if $.Data.Org.Website}}
-      <div><a href="{{$.Data.Org.Website}}" target="_blank" rel="noopener" class="sidebar-link">{{$.Strings.T "evt_website"}}</a></div>
+      {{else if websiteURL $.Data.Org.Website}}
+      <div><a href="{{websiteURL $.Data.Org.Website}}" target="_blank" rel="noopener" class="sidebar-link">{{$.Strings.T "evt_website"}}</a></div>
       {{end}}
     </div>
     {{end}}
@@ -815,7 +815,7 @@
   <h2>{{$.Strings.T "evt_organised_by"}} <a href="/org/{{$.Data.OrgSlug}}">{{.Name}}</a></h2>
   {{if .Description}}<div class="md-content">{{markdownHTML .Description}}</div>{{end}}
   <div class="org-links">
-    {{with .Website}}<a href="{{.}}" class="m-link m-link-web" target="_blank" rel="noopener">{{$.Strings.T "musician_website"}}</a>{{end}}
+    {{with websiteURL .Website}}<a href="{{.}}" class="m-link m-link-web" target="_blank" rel="noopener">{{$.Strings.T "musician_website"}}</a>{{end}}
     {{with .Mastodon}}<a href="{{mastodonURL .}}" class="m-link m-link-mastodon" target="_blank" rel="noopener me">Mastodon</a>{{end}}
     {{with .Instagram}}<a href="https://instagram.com/{{.}}" class="m-link m-link-instagram" target="_blank" rel="noopener">Instagram</a>{{end}}
     {{with .Facebook}}<a href="https://facebook.com/{{.}}" class="m-link m-link-facebook" target="_blank" rel="noopener">Facebook</a>{{end}}

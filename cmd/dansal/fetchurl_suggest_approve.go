@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"github.com/ademant/dansal/internal/logging"
+	"github.com/ademant/dansal/internal/weburl"
 	"net/http"
 )
 
@@ -170,7 +171,7 @@ func approveFetchSuggestionHandler(w http.ResponseWriter, r *http.Request) {
 		var newOrgID int64
 		if err := tx.QueryRow(
 			"INSERT INTO organizations (name, actor_name, description, website, contact_email) VALUES (?,?,?,?,?) RETURNING id",
-			row.OrgName, row.OrgActorName, row.OrgDescription, row.OrgWebsite, row.OrgContactEmail,
+			row.OrgName, row.OrgActorName, row.OrgDescription, weburl.Display(row.OrgWebsite), row.OrgContactEmail,
 		).Scan(&newOrgID); err != nil {
 			tx.Rollback()
 			writeError(w, "failed to create organization: "+err.Error(), http.StatusInternalServerError)

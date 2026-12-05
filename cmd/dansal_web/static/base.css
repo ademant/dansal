@@ -69,6 +69,12 @@
 @media(prefers-color-scheme:dark){
   :root:not(.light) .leaflet-tile-pane{filter:invert(1) hue-rotate(180deg) brightness(.95) contrast(.9)}
 }
+/* #1964: leaflet.css paints popups white with #333 text; popup content uses
+   our tokens, which turn light in dark mode — so give the popup token colours. */
+.dark .leaflet-popup-content-wrapper,.dark .leaflet-popup-tip{background:var(--bg-card);color:var(--fg)}
+@media(prefers-color-scheme:dark){
+  :root:not(.light) .leaflet-popup-content-wrapper,:root:not(.light) .leaflet-popup-tip{background:var(--bg-card);color:var(--fg)}
+}
 *{box-sizing:border-box;margin:0;padding:0}
 [hidden]{display:none!important}
 body{font-family:system-ui,sans-serif;line-height:1.6;color:var(--fg);background:var(--bg);padding:0 1rem 3rem;display:flex;flex-direction:column;min-height:100vh}

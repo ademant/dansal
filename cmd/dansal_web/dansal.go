@@ -695,6 +695,9 @@ type Organization struct {
 	HomeTown        string `json:"home_town,omitempty"`
 	HomeRegion      string `json:"home_region,omitempty"`
 	HomeCountryCode string `json:"home_country_code,omitempty"`
+	// FutureEventCount (#1954): published events not yet started; only set
+	// by GetOrganizationsWithEventCounts (?with_event_counts=true).
+	FutureEventCount int `json:"future_event_count,omitempty"`
 }
 
 // ChatLink is one entry in an organization's chat_links: a community
@@ -1526,6 +1529,15 @@ func (c *DansalClient) GetOrganizations(ctx context.Context) ([]Organization, er
 		return pageAll("/api/v1/organizations", func(u string, out *[]Organization) error {
 			return c.get(ctx, u, out)
 		})
+	})
+}
+
+// GetOrganizationsWithEventCounts fetches all organizations with their
+// published upcoming/past event counts (#1954) — for the public /organizations
+// directory. Not cached: the counts change with every publish.
+func (c *DansalClient) GetOrganizationsWithEventCounts(ctx context.Context) ([]Organization, error) {
+	return pageAll("/api/v1/organizations?with_event_counts=true", func(u string, out *[]Organization) error {
+		return c.get(ctx, u, out)
 	})
 }
 

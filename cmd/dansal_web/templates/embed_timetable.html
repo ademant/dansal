@@ -5,20 +5,21 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>{{.Strings.T "embed_title_timetable"}} — {{.Event.Title}}</title>
 <style>
+{{template "embed-tokens"}}
 *{box-sizing:border-box;margin:0;padding:0}
-body{font-family:system-ui,sans-serif;font-size:.9rem;color:#222;background:#fff;padding:.85rem}
+body{font-family:system-ui,sans-serif;font-size:.9rem;color:var(--fg);background:var(--bg-card);padding:.85rem}
 .tt-header{margin-bottom:.75rem}
 .tt-header-title{font-size:1.05rem;font-weight:600;margin-bottom:.2rem}
 .tt-header-title a{color:inherit;text-decoration:none}
 .tt-header-title a:hover{text-decoration:underline}
-.tt-header-sub{color:#888;font-size:.82rem}
-.tt-empty{color:#888;font-style:italic;font-size:.88rem}
+.tt-header-sub{color:var(--fg-hint);font-size:.82rem}
+.tt-empty{color:var(--fg-hint);font-style:italic;font-size:.88rem}
 .evt-timetable{display:flex;flex-direction:column;gap:.5rem}
-.tt-row{position:relative;display:grid;grid-template-columns:90px 1fr;gap:.5rem 1rem;padding:.6rem .8rem;background:#f7f7f7;border:1px solid #ddd;border-radius:6px;cursor:pointer}
+.tt-row{position:relative;display:grid;grid-template-columns:90px 1fr;gap:.5rem 1rem;padding:.6rem .8rem;background:var(--bg-subtle);border:1px solid var(--border);border-radius:6px;cursor:pointer}
 .tt-workshop{border-left:3px solid #1a6eb5}
 .tt-break{border-left:3px solid #999}
-.tt-time{font-size:.85rem;font-weight:600;color:#666;padding-top:.1rem}
-.tt-title{font-weight:600;font-size:.95rem;color:#222}
+.tt-time{font-size:.85rem;font-weight:600;color:var(--fg-muted);padding-top:.1rem}
+.tt-title{font-weight:600;font-size:.95rem;color:var(--fg)}
 .tt-badge-ws{display:inline-block;font-size:.7rem;font-weight:700;background:#1a6eb5;color:#fff;border-radius:3px;padding:.05rem .35rem;margin-left:.5rem;vertical-align:middle}
 .tt-badge-bal{display:inline-block;font-size:.7rem;font-weight:700;background:#e2f2e6;color:#1a7a34;border-radius:3px;padding:.05rem .35rem;margin-left:.5rem;vertical-align:middle}
 .tt-badge-break{display:inline-block;font-size:.7rem;font-weight:700;background:#999;color:#fff;border-radius:3px;padding:.05rem .35rem;margin-left:.5rem;vertical-align:middle}
@@ -26,46 +27,46 @@ body{font-family:system-ui,sans-serif;font-size:.9rem;color:#222;background:#fff
 .tt-badge-diff-beginner{background:#2a9d3e}
 .tt-badge-diff-advanced{background:#c48800}
 .tt-badge-diff-profi{background:#c0392b}
-.tt-meta{font-size:.82rem;color:#999;margin-top:.15rem}
-.tt-desc{font-size:.88rem;color:#555;margin-top:.25rem}
+.tt-meta{font-size:.82rem;color:var(--fg-hint);margin-top:.15rem}
+.tt-desc{font-size:.88rem;color:var(--fg-dim);margin-top:.25rem}
 .tt-room-pills{display:none;gap:.4rem;overflow-x:auto;margin-bottom:.6rem;padding-bottom:.2rem}
-.tt-pill{border:1px solid #ddd;background:#f7f7f7;color:#666;border-radius:999px;padding:.3rem .8rem;font-size:.82rem;white-space:nowrap;cursor:pointer}
+.tt-pill{border:1px solid var(--border);background:var(--bg-subtle);color:var(--fg-muted);border-radius:999px;padding:.3rem .8rem;font-size:.82rem;white-space:nowrap;cursor:pointer}
 .tt-pill.active{background:#1a6eb5;color:#fff;border-color:#1a6eb5}
 .tt-cal{display:flex;gap:0}
 .tt-cal-axis{position:relative;flex:0 0 48px;width:48px}
-.tt-cal-mark{position:absolute;left:0;right:.5rem;transform:translateY(-.55em);font-size:.75rem;color:#999;text-align:right}
+.tt-cal-mark{position:absolute;left:0;right:.5rem;transform:translateY(-.55em);font-size:.75rem;color:var(--fg-hint);text-align:right}
 .tt-columns{display:flex;gap:1rem;flex:1 1 auto;min-width:0}
 .tt-column{flex:1 1 220px;min-width:0;display:flex;flex-direction:column;gap:.3rem}
-.tt-column-title{font-size:.9rem;font-weight:700;color:#222;border-bottom:2px solid #ddd;padding-bottom:.3rem;margin-bottom:.2rem}
-.tt-column-body{position:relative;border-left:1px dashed #ddd}
-.tt-panel{position:absolute;left:.4rem;right:0;overflow:hidden;background:#f7f7f7;border:1px solid #ddd;border-radius:6px;padding:.3rem .5rem;cursor:pointer}
+.tt-column-title{font-size:.9rem;font-weight:700;color:var(--fg);border-bottom:2px solid var(--border);padding-bottom:.3rem;margin-bottom:.2rem}
+.tt-column-body{position:relative;border-left:1px dashed var(--border)}
+.tt-panel{position:absolute;left:.4rem;right:0;overflow:hidden;background:var(--bg-subtle);border:1px solid var(--border);border-radius:6px;padding:.3rem .5rem;cursor:pointer}
 .tt-panel.tt-workshop{border-left:3px solid #1a6eb5}
 .tt-panel.tt-break{border-left:3px solid #999}
-.tt-panel .tt-panel-title{font-weight:600;font-size:.88rem;color:#222}
-.tt-panel .tt-meta{font-size:.78rem;color:#999;margin-top:.1rem}
-.tt-panel .tt-desc{font-size:.8rem;color:#555;margin-top:.2rem}
-.tt-day+.tt-day{margin-top:1.5rem;padding-top:1.2rem;border-top:1px solid #ddd}
-.tt-day-heading{font-size:1rem;font-weight:700;color:#222;margin:0 0 .6rem}
-.tt-day-empty{font-size:.85rem;color:#999;font-style:italic}
-.tt-detail-dialog{position:fixed;margin:auto;max-width:420px;width:90vw;max-height:80vh;overflow-y:auto;border:1px solid #ddd;border-radius:8px;background:#fff;color:#333;padding:1.1rem 1.2rem;box-shadow:0 8px 32px rgba(0,0,0,.35)}
+.tt-panel .tt-panel-title{font-weight:600;font-size:.88rem;color:var(--fg)}
+.tt-panel .tt-meta{font-size:.78rem;color:var(--fg-hint);margin-top:.1rem}
+.tt-panel .tt-desc{font-size:.8rem;color:var(--fg-dim);margin-top:.2rem}
+.tt-day+.tt-day{margin-top:1.5rem;padding-top:1.2rem;border-top:1px solid var(--border)}
+.tt-day-heading{font-size:1rem;font-weight:700;color:var(--fg);margin:0 0 .6rem}
+.tt-day-empty{font-size:.85rem;color:var(--fg-hint);font-style:italic}
+.tt-detail-dialog{position:fixed;margin:auto;max-width:420px;width:90vw;max-height:80vh;overflow-y:auto;border:1px solid var(--border);border-radius:8px;background:var(--bg-card);color:var(--fg-2);padding:1.1rem 1.2rem;box-shadow:0 8px 32px rgba(0,0,0,.35)}
 .tt-detail-dialog::backdrop{background:rgba(0,0,0,.45)}
-.tt-detail-dialog .tt-time{font-size:.85rem;font-weight:600;color:#666;margin-bottom:.4rem}
-.tt-detail-close{position:absolute;top:.5rem;right:.6rem;background:none;border:none;font-size:1.3rem;line-height:1;color:#999;cursor:pointer;padding:.2rem .4rem}
-.powered-by{text-align:right;padding:.25rem .5rem;font-size:.72rem;color:#595959}.powered-by a{color:#595959;text-decoration:none}.powered-by a:hover{text-decoration:underline}
+.tt-detail-dialog .tt-time{font-size:.85rem;font-weight:600;color:var(--fg-muted);margin-bottom:.4rem}
+.tt-detail-close{position:absolute;top:.5rem;right:.6rem;background:none;border:none;font-size:1.3rem;line-height:1;color:var(--fg-hint);cursor:pointer;padding:.2rem .4rem}
+.powered-by{text-align:right;padding:.25rem .5rem;font-size:.72rem;color:var(--fg-dim)}.powered-by a{color:var(--fg-dim);text-decoration:none}.powered-by a:hover{text-decoration:underline}
 /* Starred timetable entries (#1177) — client-side only, no server storage. */
-.tt-star-btn{position:absolute;top:.3rem;right:.3rem;background:none;border:none;font-size:1.05rem;line-height:1;cursor:pointer;color:#999;padding:.15rem .3rem;z-index:1}
+.tt-star-btn{position:absolute;top:.3rem;right:.3rem;background:none;border:none;font-size:1.05rem;line-height:1;cursor:pointer;color:var(--fg-hint);padding:.15rem .3rem;z-index:1}
 .tt-star-btn:hover{color:#e0a800}
 .tt-starred{outline:2px solid #e0a800;outline-offset:-2px}
 .tt-starred>.tt-star-btn{color:#e0a800}
 .tt-filter-my :is(.tt-row,.tt-panel):not(.tt-starred){display:none}
 .tt-toolbar{display:flex;align-items:center;gap:.6rem;margin-bottom:.6rem;flex-wrap:wrap}
-.tt-toolbar button{border:1px solid #ddd;background:#f7f7f7;color:#666;border-radius:999px;padding:.3rem .8rem;font-size:.82rem;cursor:pointer}
+.tt-toolbar button{border:1px solid var(--border);background:var(--bg-subtle);color:var(--fg-muted);border-radius:999px;padding:.3rem .8rem;font-size:.82rem;cursor:pointer}
 .tt-toolbar button.active{background:#1a6eb5;color:#fff;border-color:#1a6eb5}
-.tt-toolbar a{font-size:.82rem;color:#1a6eb5;text-decoration:none}
+.tt-toolbar a{font-size:.82rem;color:var(--link);text-decoration:none}
 .tt-toolbar a:hover{text-decoration:underline}
 .tt-toolbar a[hidden]{display:none}
 /* "Now/Next" starred-entry indicator (#1179) — see ttNextUp() below. */
-.tt-nextup{font-size:.85rem;font-weight:600;color:#1a6eb5;background:#f7f7f7;border:1px solid #ddd;border-radius:6px;padding:.4rem .7rem;margin-bottom:.6rem}
+.tt-nextup{font-size:.85rem;font-weight:600;color:var(--link);background:var(--bg-subtle);border:1px solid var(--border);border-radius:6px;padding:.4rem .7rem;margin-bottom:.6rem}
 .tt-nextup[hidden]{display:none}
 </style>
 </head>

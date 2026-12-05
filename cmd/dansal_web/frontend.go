@@ -903,7 +903,7 @@ func loadTemplates() *Templates {
 	// Standalone embed templates — no base.html wrapper.
 	loadEmbed := func(page string) *template.Template {
 		t, err := template.New(page).Funcs(tmplFuncMap).ParseFS(templateFS,
-			"templates/"+page+".html")
+			"templates/"+page+".html", "templates/embed_tokens.html")
 		if err != nil {
 			log.Fatalf("load embed template %s: %v", page, err)
 		}

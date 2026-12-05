@@ -76,7 +76,7 @@ type TemplateData struct {
 	OGImageAlt string
 	// OGLocale is the og:locale value (xx_XX) for the page language; empty omits it (#1898).
 	OGLocale               string
-	Hreflang               bool   // emit <link rel="alternate" hreflang> tags for this page (only where content is 100% i18n-driven, not organizer-entered)
+	Hreflang               bool   // emit <link rel="alternate" hreflang> tags: pages whose frame/headings/intro are i18n-driven and whose organizer-entered parts are only names/dates/towns (lists, home, city, festivals — #1953); not event pages, whose body is organizer text
 	MetaDescription        string // page-specific meta description (falls back to i18n string in template)
 	OGImage                string // absolute URL of the primary image for OG/Twitter card
 	GoogleSiteVerification string
@@ -1147,6 +1147,7 @@ func indexHandler(cfg *Config, tmpls *Templates, db *sql.DB, client *DansalClien
 		if tpl := siteCfg.HomeIntro(i18n.detectLang(r)); tpl != "" {
 			homeIntro = fmt.Sprintf(tpl, effectiveSiteName(cfg))
 		}
+		td.Hreflang = true // #1953: frame, intro and synonyms line are translated
 		td.Data = IndexData{Events: events, TotalEvents: client.EventsTotal(), OrgMap: orgMap, TagMap: tagMap, FederatedEvents: fedEvents, Dances: dances, HolidayDates: holidayDates, ExternalOverlayJSON: template.JS(currentExternalOverlayJSON()), HomeIntro: homeIntro}
 		renderTemplate(w, tmpls.index, td)
 	}

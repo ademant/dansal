@@ -1,7 +1,9 @@
 {{template "base" .}}
 {{define "content"}}
-<h1>{{.Strings.T "festivals_title"}}</h1>
+<h1>{{with .Data.Heading}}{{.}}{{else}}{{$.Strings.T "festivals_title"}}{{end}}</h1>
 <p class="festivals-intro">{{.Strings.T "festivals_intro"}}</p>
+{{with .SiteSynonymsLine}}<p class="site-synonyms">{{.}}</p>{{end}}
+{{with .Data.ItemListJSON}}<script type="application/ld+json">{{.}}</script>{{end}}
 
 {{with .Data}}
 {{$orgMap := .OrgMap}}

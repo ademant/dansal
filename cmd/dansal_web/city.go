@@ -239,6 +239,7 @@ func citiesHandler(cfg *Config, tmpls *Templates, client *DansalClient, i18n *I1
 			ItemListJSON: itemListJSON(items),
 		})
 		td.MetaDescription = metaDesc(title, metaDescMaxLen)
+		td.Hreflang = true // #1953
 		renderTemplate(w, tmpls.cities, td)
 	}
 }
@@ -331,6 +332,9 @@ func cityHubHandler(cfg *Config, tmpls *Templates, client *DansalClient, i18n *I
 		lang := i18n.detectLang(r)
 		strs := i18n.Strings(lang)
 		td.MetaDescription = cityMetaDescription(strs, lang, siteCfg.DateFormat(), city, intro, orgs)
+		// #1953: page frame, intro and synonyms line are translated; event
+		// titles stay in the organizer's language.
+		td.Hreflang = true
 		if strings.HasPrefix(banner, "/") {
 			td.OGImage = "https://" + cfg.Domain + banner
 		} else {

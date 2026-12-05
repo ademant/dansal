@@ -147,6 +147,34 @@ func citiesPageTitle(strs I18nStrings, lang string) string {
 	return strs.TF("cities_page_title", upperFirst(strings.Join(kw, " & ")))
 }
 
+// siteKeywordPair names the site's topic in two words for titles (#1953):
+// the first and the last keyword spelling ("Balfolk & Folkball", "bal folk &
+// bal trad") — the ends of the list are the most distinct, the middle ones
+// are usually spelling variants of the first. "" without keywords.
+func siteKeywordPair(lang string) string {
+	kw := siteKeywords(lang)
+	switch len(kw) {
+	case 0:
+		return ""
+	case 1:
+		return kw[0]
+	}
+	return kw[0] + " & " + kw[len(kw)-1]
+}
+
+// festivalsHeading is the /festivals title and <h1> (#1953): the keyword
+// pair plus the year ("Festivals de bal folk & bal trad 2026"); without
+// keywords the previous title (festivals_page_title) and the plain
+// festivals_title heading.
+func festivalsHeading(strs I18nStrings, lang string, year int) (title, h1 string) {
+	pair := siteKeywordPair(lang)
+	if pair == "" {
+		return strs.TF("festivals_page_title", year), strs.T("festivals_title")
+	}
+	t := upperFirst(strs.TF("festivals_kw_title", pair, year))
+	return t, t
+}
+
 func upperFirst(s string) string {
 	r, n := utf8.DecodeRuneInString(s)
 	if n == 0 {

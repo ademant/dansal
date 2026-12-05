@@ -7,10 +7,15 @@ import (
 	"io"
 	"net/http"
 	"strings"
+	"sync"
 	"time"
 )
 
 var telegramClient = &http.Client{Timeout: 10 * time.Second}
+
+// telegramNoSecretWarn throttles the "secret unset" warning to once per
+// process so public POSTs to the endpoint can't grow the log unbounded.
+var telegramNoSecretWarn sync.Once
 
 // telegramWebhookProxyHandler forwards Telegram webhook calls to the dansal API
 // on loopback, keeping port 8000 off the internet.
@@ -21,7 +26,9 @@ func telegramWebhookProxyHandler(cfg *Config) http.HandlerFunc {
 		// compare is constant-time and case-sensitive (Telegram's secret_token
 		// is case-sensitive; EqualFold both weakened it and leaked timing).
 		if cfg.TelegramWebhookSecret == "" {
-			logging.Warnf("telegram proxy: telegram_webhook_secret is unset — rejecting webhook (set it and pass secret_token to setWebhook)")
+			telegramNoSecretWarn.Do(func() {
+				logging.Warnf("telegram proxy: telegram_webhook_secret is unset — rejecting webhook (set it and pass secret_token to setWebhook)")
+			})
 			http.Error(w, "forbidden", http.StatusForbidden)
 			return
 		}

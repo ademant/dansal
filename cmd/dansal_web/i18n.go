@@ -138,6 +138,13 @@ func (i *I18n) detectLang(r *http.Request) string {
 	// unambiguous language (e.g. crawlers, which send no cookie and often no
 	// usable Accept-Language, get the instance's actual language instead of
 	// always the hardcoded i18n default).
+	return i.InstanceLang()
+}
+
+// InstanceLang is the instance's own language when there is no request to
+// detect one from: the language implied by holiday_country, else the i18n
+// default. Federated text (ActivityPub notes) uses it.
+func (i *I18n) InstanceLang() string {
 	if siteCfg != nil {
 		if lang, ok := holidayCountryLang(siteCfg.HolidayCountry()); ok && i.HasLang(lang) {
 			return lang

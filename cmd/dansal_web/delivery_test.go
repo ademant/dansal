@@ -170,19 +170,47 @@ func TestBuildAnnounceActivity_OrgAttributionPreserved(t *testing.T) {
 		t.Errorf("Announce ID %q should start with relay base URL", act.ID)
 	}
 
-	// Inner object must be a Create attributed to the org, not the relay.
-	inner := decodeActivity(t, act.Object)
+	// #1947: the object is the org's Note itself — Mastodon drops an
+	// Announce of a Create — with the id /events/N the event page serves as
+	// activity+json, attributed to the org, not the relay.
+	note := decodeAPEvent(t, act.Object)
+	if note.Type != "Note" {
+		t.Errorf("Announce object type = %q, want Note", note.Type)
+	}
+	if note.ID != "https://example.com/events/42" {
+		t.Errorf("Announce object id = %q, want https://example.com/events/42", note.ID)
+	}
+	if want := buildNoteFromEvent(cfg, "myorg", testEvent()).ID; note.ID != want {
+		t.Errorf("Announce object id %q differs from the served Note id %q", note.ID, want)
+	}
 	wantOrgBase := "https://example.com/org/myorg"
-	if inner.Actor != wantOrgBase {
-		t.Errorf("inner Create Actor = %q, want %q", inner.Actor, wantOrgBase)
+	if note.AttributedTo != wantOrgBase {
+		t.Errorf("Note AttributedTo = %q, want %q", note.AttributedTo, wantOrgBase)
 	}
+}
 
-	apev := decodeAPEvent(t, inner.Object)
-	if apev.AttributedTo != wantOrgBase {
-		t.Errorf("inner APEvent AttributedTo = %q, want %q", apev.AttributedTo, wantOrgBase)
+// TestBuildBoardOpenActivity_EscapedLocalized covers #1948: the title is
+// HTML-escaped, the URL is a link, and the text comes from i18n.
+func TestBuildBoardOpenActivity_EscapedLocalized(t *testing.T) {
+	cfg := testCfg()
+	i18n := loadI18n("")
+	act := buildBoardOpenActivity(cfg, i18n.Strings("de"), "myorg", 42, `Bal <b>&</b> Co`)
+	note := decodeAPEvent(t, act.Object)
+
+	if strings.Contains(note.Content, "<b>") {
+		t.Errorf("title not escaped: %s", note.Content)
 	}
-	if strings.Contains(apev.AttributedTo, "relay") {
-		t.Errorf("inner APEvent AttributedTo contains 'relay', should not: %q", apev.AttributedTo)
+	if !strings.Contains(note.Content, "<strong>Bal &lt;b&gt;&amp;&lt;/b&gt; Co</strong>") {
+		t.Errorf("escaped title missing: %s", note.Content)
+	}
+	if !strings.Contains(note.Content, `<a href="https://example.com/events/42">https://example.com/events/42</a>`) {
+		t.Errorf("event link missing: %s", note.Content)
+	}
+	if !strings.Contains(note.Content, "Pinnwand") {
+		t.Errorf("want German text, got: %s", note.Content)
+	}
+	if strings.Contains(note.Content, "ap_board_open_note") {
+		t.Errorf("i18n key not resolved: %s", note.Content)
 	}
 }
 

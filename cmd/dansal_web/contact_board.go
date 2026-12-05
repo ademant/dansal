@@ -119,7 +119,7 @@ func contactBoardPostHandler(cfg *Config, db *sql.DB, client *DansalClient, i18n
 			return
 		}
 		if firstPost {
-			go triggerBoardOpenNote(cfg, db, client, eventID)
+			go triggerBoardOpenNote(cfg, db, client, i18n, eventID)
 		}
 		boardSuccessRedirect(w, r, eventID, FlashMsg{BoardPosted: true, BoardTelegramURL: tgURL})
 	}
@@ -279,7 +279,7 @@ func contactManageGetHandler(cfg *Config, db *sql.DB, tmpls *Templates, client *
 			return
 		}
 		if post.JustVerified && post.FirstPost {
-			go triggerBoardOpenNote(cfg, db, client, post.EventID)
+			go triggerBoardOpenNote(cfg, db, client, i18n, post.EventID)
 			// Ping IndexNow so search engines re-crawl the event page promptly
 			// (#1722): the board section heading and board content just changed.
 			go notifyIndexNow(cfg.publicBaseURL(), siteCfg.IndexNowKey(), []int{post.EventID})
@@ -570,12 +570,12 @@ func boardRenewUseHandler(client *DansalClient) http.HandlerFunc {
 
 // triggerBoardOpenNote fetches the event from the API and delivers the AP Note
 // to the org's followers. Runs in a goroutine; logs and returns silently on error.
-func triggerBoardOpenNote(cfg *Config, db *sql.DB, client *DansalClient, eventID int) {
+func triggerBoardOpenNote(cfg *Config, db *sql.DB, client *DansalClient, i18n *I18n, eventID int) {
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	defer cancel()
 	event, err := client.GetEvent(ctx, eventID)
 	if err != nil || event.OrganizationID == nil {
 		return
 	}
-	deliverBoardOpenNote(cfg, db, *event.OrganizationID, eventID, event.Title)
+	deliverBoardOpenNote(cfg, db, i18n, *event.OrganizationID, eventID, event.Title)
 }

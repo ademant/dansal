@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"github.com/ademant/dansal/internal/logging"
+	"html"
 	"net/http"
 	"strconv"
 	"time"
@@ -177,8 +178,8 @@ func pollAndDeliver(cfg *Config, db *sql.DB, client *DansalClient, relayActor *A
 			}
 		}
 
-		// Relay Announce{Create{Event}}: relay actor signs the outer activity,
-		// but the inner Create preserves the org's identity and attribution.
+		// Relay Announce{Note}: the relay actor signs the boost; the Note
+		// stays attributed to the org.
 		if relayActor != nil && actorErr == nil && !isDelivered(db, e.ID, 0) {
 			activity := buildAnnounceActivity(cfg, relayActor.OrgSlug, actor.OrgSlug, e)
 			if err := deliverActivityToFollowers(cfg, db, relayActor, activity); err != nil {
@@ -310,17 +311,19 @@ func deliverRelayProfileUpdate(cfg *Config, db *sql.DB) {
 	}
 }
 
-// buildAnnounceActivity wraps the org's Create inside a relay Announce.
-// relaySlug signs the outer Announce; orgSlug is preserved in the inner
-// Create so remote servers see the original org as the event creator.
+// buildAnnounceActivity boosts the org's event Note from the relay actor.
+// The object is the Note itself (attributed to orgSlug), not the org's
+// Create: Mastodon only accepts an Announce of a status object and drops one
+// whose embedded activity it would have to resolve by an id that 404s (#1947).
+// The embedded Note's id (/events/N) is served as activity+json, so a
+// receiver that re-fetches it gets the same object.
 func buildAnnounceActivity(cfg *Config, relaySlug, orgSlug string, e Event) Activity {
 	base := actorURL(cfg, relaySlug)
-	innerCreate := buildCreateActivity(cfg, orgSlug, e)
 	return Activity{
 		Type:   "Announce",
 		ID:     base + "/activities/announce-" + strconv.FormatInt(time.Now().UnixNano(), 36),
 		Actor:  base,
-		Object: innerCreate,
+		Object: buildNoteFromEvent(cfg, orgSlug, e),
 		To:     []string{"https://www.w3.org/ns/activitystreams#Public"},
 		CC:     []string{base + "/followers"},
 	}
@@ -359,18 +362,20 @@ func deliverUpdateToFollowers(cfg *Config, db *sql.DB, client *DansalClient, eve
 
 // deliverBoardOpenNote sends a single Note to the org's followers when the first
 // contact board post for an event goes live. Called in a goroutine.
-func deliverBoardOpenNote(cfg *Config, db *sql.DB, orgID, eventID int, eventTitle string) {
+func deliverBoardOpenNote(cfg *Config, db *sql.DB, i18n *I18n, orgID, eventID int, eventTitle string) {
 	actor, err := getActorByOrgID(db, orgID)
 	if err != nil {
 		return // org has no AP actor — nothing to do
 	}
-	activity := buildBoardOpenActivity(cfg, actor.OrgSlug, eventID, eventTitle)
+	activity := buildBoardOpenActivity(cfg, i18n.Strings(i18n.InstanceLang()), actor.OrgSlug, eventID, eventTitle)
 	if err := deliverActivityToFollowers(cfg, db, actor, activity); err != nil {
 		logging.Errorf("board open note delivery event %d org %d: %v", eventID, orgID, err)
 	}
 }
 
-func buildBoardOpenActivity(cfg *Config, slug string, eventID int, eventTitle string) Activity {
+// buildBoardOpenActivity builds the board-open Note in the given language;
+// the title is escaped and the event URL linked, like buildNoteContent (#1948).
+func buildBoardOpenActivity(cfg *Config, str I18nStrings, slug string, eventID int, eventTitle string) Activity {
 	base := actorURL(cfg, slug)
 	eventURL := fmt.Sprintf("https://%s/events/%d", cfg.Domain, eventID)
 	noteID := fmt.Sprintf("%s/activities/board-open-%d", eventURL, time.Now().UnixNano())
@@ -378,11 +383,13 @@ func buildBoardOpenActivity(cfg *Config, slug string, eventID int, eventTitle st
 		Type:         "Note",
 		ID:           noteID,
 		AttributedTo: base,
-		Content:      fmt.Sprintf("The board for <strong>%s</strong> is now open — coordinate rides, accommodation and tickets: %s", eventTitle, eventURL),
-		Published:    time.Now().UTC().Format(time.RFC3339),
-		To:           []string{"https://www.w3.org/ns/activitystreams#Public"},
-		CC:           []string{base + "/followers"},
-		URL:          eventURL,
+		Content: "<p>" + str.TF("ap_board_open_note",
+			"<strong>"+html.EscapeString(eventTitle)+"</strong>",
+			fmt.Sprintf(`<a href="%[1]s">%[1]s</a>`, html.EscapeString(eventURL))) + "</p>",
+		Published: time.Now().UTC().Format(time.RFC3339),
+		To:        []string{"https://www.w3.org/ns/activitystreams#Public"},
+		CC:        []string{base + "/followers"},
+		URL:       eventURL,
 	}
 	return Activity{
 		Type:   "Create",

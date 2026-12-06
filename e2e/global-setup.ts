@@ -5,6 +5,7 @@ import { createUsers, adminMagicLinkToken } from "./helpers/seed";
 import { ADMIN } from "./fixtures/data";
 import { AUTH_FILE } from "./helpers/auth";
 import { cleanupStaleLedgers, tokenFromAuthFile } from "./helpers/cleanup";
+import { openEmailedLink } from "./helpers/nav";
 
 // Runs once for the whole suite, before any test file or worker starts —
 // regardless of how many spec files call fullSeed() or how many workers run
@@ -36,9 +37,10 @@ export default async function globalSetup(config: FullConfig): Promise<void> {
   const browser = await chromium.launch();
   const page = await browser.newPage({ baseURL });
   const token = adminMagicLinkToken(ADMIN.email);
-  await page.goto(`/login/magic/${token}`);
-  await page.waitForURL((url) => url.pathname === "/dashboard", {
-    timeout: 30_000,
+  // The magic link's GET only shows a confirm button; the POST it submits
+  // logs in (#1968, #1983).
+  await openEmailedLink(page, `/login/magic/${token}`, {
+    waitForURL: (url) => url.pathname === "/dashboard",
   });
 
   fs.mkdirSync(path.dirname(AUTH_FILE), { recursive: true });

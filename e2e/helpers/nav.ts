@@ -166,14 +166,40 @@ export async function getEventRowCount(page: Page): Promise<number> {
 }
 
 /**
- * Opens an emailed one-time link and clicks its confirm button (#1968).
- * The link's GET only renders a confirmation page (so mail scanners can't
- * use up the token); the button POSTs back to the same URL. The one-time
- * form token has a 1 s minimum age, hence the short wait before clicking.
+ * Opens an emailed one-time link and clicks its confirm button (#1968,
+ * #1983). The link's GET only renders a confirmation page (so mail scanners
+ * can't use up the token); the button POSTs back to the same URL, which
+ * consumes the token. Use this for every emailed one-time link — magic
+ * login, /verify, registration, booking, contact request, board renew.
+ *
+ * The page's one-time form token has a 1 s minimum age, hence the wait
+ * before clicking. A rejected form token (too young, expired) re-renders the
+ * same page with a fresh one and .confirm-link-retry — the emailed token is
+ * still intact then, so the button is clicked once more.
+ *
+ * `waitForURL`, when given, is awaited after the click (e.g. the dashboard
+ * after a magic login), so a confirmation that didn't land fails right here
+ * with a clear timeout instead of later in an unrelated step.
  */
-export async function openEmailedLink(page: Page, url: string): Promise<void> {
+export async function openEmailedLink(
+  page: Page,
+  url: string,
+  opts: { waitForURL?: (url: URL) => boolean; timeout?: number } = {}
+): Promise<void> {
+  const timeout = opts.timeout ?? 30_000;
   await page.goto(url, { waitUntil: "domcontentloaded" });
+  const btn = page.locator(".confirm-link-btn");
+  await btn.waitFor({ state: "visible", timeout });
   await page.waitForTimeout(1_200);
-  await page.locator(".confirm-link-btn").click();
-  await page.waitForLoadState("domcontentloaded");
+  await Promise.all([page.waitForEvent("load", { timeout }), btn.click()]);
+  if (await page.locator(".confirm-link-retry").isVisible()) {
+    await page.waitForTimeout(1_200);
+    await Promise.all([page.waitForEvent("load", { timeout }), btn.click()]);
+  }
+  // (The POST always yields a new document — the result page or a 303 —
+  // so waiting for its load event, not the current load state, is what
+  // guarantees the check below looks at the response.)
+  if (opts.waitForURL) {
+    await page.waitForURL(opts.waitForURL, { timeout });
+  }
 }

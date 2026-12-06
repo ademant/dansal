@@ -102,8 +102,9 @@ test("magic link: request, receive by email, log in, then can't replay", async (
     await expect(anonPage.locator(".confirm-link-btn")).toBeVisible();
     expect((await anonCtx.cookies()).some((c) => c.name === "dsw_token")).toBe(false);
 
-    await openEmailedLink(anonPage, `${WEB_BASE}/login/magic/${magicToken}`);
-    await anonPage.waitForURL((url) => url.pathname === "/dashboard");
+    await openEmailedLink(anonPage, `${WEB_BASE}/login/magic/${magicToken}`, {
+      waitForURL: (url) => url.pathname === "/dashboard",
+    });
     const cookies = await anonCtx.cookies();
     expect(
       cookies.some((c) => c.name === "dsw_token"),

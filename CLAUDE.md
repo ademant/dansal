@@ -105,6 +105,7 @@ Do **not** run `go build ./cmd/...` and install manually — always use `make bu
 - **DB migrations**: append a versioned `if !applied(N) {…; mark(N)}` block plus safety net at the end of `migrateDB()` in `cmd/dansal/main.go`; also update `createTables()` for fresh installs (see the `db-migration` skill)
 - **Maps**: always use `attachTileLayer(map)` from `static/base.js` — never call `L.tileLayer` directly
 - **Email, Telegram, Matrix**: always send in a goroutine — never block the HTTP handler
+- **New/changed API routes**: add or update the operation in `cmd/dansal/openapi.yaml` (OpenAPI 3.1, hand-maintained, served at `GET /api/v1/openapi.yaml`). Routes are registered in `registerAPIRoutes` (`cmd/dansal/main.go`); `TestOpenAPICoversEveryRoute` fails when spec and registrations differ, and `TestOpenAPIDeprecatedMatchesAliases` when a `deprecatedAlias` route isn't `deprecated: true` (#1970)
 - **New i18n strings**: add to all 12 language sections in `i18n.yaml` (`br`, `ca`, `cs`, `de`, `en`, `es`, `fr`, `it`, `nl`, `pl`, `pt`, `uk`)
 
 ## DB migration safety-net pattern

@@ -310,9 +310,12 @@
     <div id="loc-new" style="{{if and .Event.Location (not .Event.LocationID)}}{{else}}display:none;{{end}}" class="loc-new-fields">
       <button type="button" class="btn-sm-secondary" style="align-self:flex-start" data-fn="cancelLocCreateNew" data-args="[]">{{$.Strings.T "admin_cancel"}}</button>
       <label for="new_loc_name">{{$.Strings.T "loc_name"}} *</label>
-      <input id="new_loc_name" type="text" name="new_loc_name" placeholder="{{$.Strings.T "loc_name_placeholder"}}" value="{{with .Event.Location}}{{.Location}}{{end}}">
+      {{/* #1980: required while this panel is open (_syncNewLocName); a
+           location without a name used to be dropped silently on save. */}}
+      <input id="new_loc_name" type="text" name="new_loc_name" placeholder="{{$.Strings.T "loc_name_placeholder"}}" value="{{with .Event.Location}}{{.Location}}{{end}}" aria-describedby="new_loc_name_hint"{{if eq $.Data.ErrorKey "evt_loc_name_required"}} aria-invalid="true"{{end}}>
+      <p id="new_loc_name_hint" class="form-error new-loc-name-hint" role="alert"{{if ne $.Data.ErrorKey "evt_loc_name_required"}} hidden{{end}}>{{$.Strings.T "evt_loc_name_required"}}</p>
       <label for="new_loc_short_name">{{$.Strings.T "loc_short_name"}}</label>
-      <input id="new_loc_short_name" type="text" name="new_loc_short_name">
+      <input id="new_loc_short_name" type="text" name="new_loc_short_name"{{if not .Event.LocationID}}{{with .Event.Location}} value="{{.ShortName}}"{{end}}{{end}}>
       <label for="new_loc_address">{{$.Strings.T "loc_address"}}</label>
       <input id="new_loc_address" type="text" name="new_loc_address" value="{{with .Event.Location}}{{.Address}}{{end}}">
       <div class="field-row">
@@ -329,16 +332,19 @@
           <input id="new_loc_country" type="text" name="new_loc_country" value="{{with .Event.Location}}{{.Country}}{{end}}">
         </div>
       </div>
-      <input type="hidden" id="new_loc_region" name="new_loc_region">
-      <input type="hidden" id="new_loc_country_code" name="new_loc_country_code">
+      {{/* Coordinates, region and country code are only restored for a typed,
+           not yet saved new location (a re-rendered form, #1980) — never
+           copied from an event's existing location. */}}
+      <input type="hidden" id="new_loc_region" name="new_loc_region"{{if not .Event.LocationID}}{{with .Event.Location}} value="{{.Region}}"{{end}}{{end}}>
+      <input type="hidden" id="new_loc_country_code" name="new_loc_country_code"{{if not .Event.LocationID}}{{with .Event.Location}} value="{{.CountryCode}}"{{end}}{{end}}>
       <div class="field-row">
         <div>
           <label for="new_loc_lat">{{$.Strings.T "loc_lat"}}</label>
-          <input id="new_loc_lat" type="text" name="new_loc_lat" placeholder="51.5074">
+          <input id="new_loc_lat" type="text" name="new_loc_lat" placeholder="51.5074"{{if not .Event.LocationID}}{{with .Event.Location}}{{with .Latitude}} value="{{.}}"{{end}}{{end}}{{end}}>
         </div>
         <div>
           <label for="new_loc_lng">{{$.Strings.T "loc_lng"}}</label>
-          <input id="new_loc_lng" type="text" name="new_loc_lng" placeholder="0.1278">
+          <input id="new_loc_lng" type="text" name="new_loc_lng" placeholder="0.1278"{{if not .Event.LocationID}}{{with .Event.Location}}{{with .Longitude}} value="{{.}}"{{end}}{{end}}{{end}}>
         </div>
       </div>
       <button type="button" class="btn-secondary btn-sm-secondary" data-fn="geocodeLocation" data-args="[]" id="geo-btn">{{$.Strings.T "loc_geocode_btn"}}</button>
@@ -1047,6 +1053,7 @@
 .btn-sm-secondary{padding:.3rem .75rem;border:1px solid var(--border-mid);border-radius:4px;background:var(--bg-subtle);cursor:pointer;font-size:.85rem}
 .btn-sm-secondary:hover{background:var(--btn-bg-h)}
 .loc-new-fields{display:flex;flex-direction:column;gap:.1rem}
+.new-loc-name-hint{margin:.2rem 0 .4rem;font-size:.85rem}
 .growing-table{width:100%;border-collapse:collapse;font-size:.88rem}
 .growing-table th{text-align:left;padding:.3rem .4rem;font-size:.8rem;font-weight:600;color:var(--fg-dim);border-bottom:1px solid var(--border)}
 .growing-table td{padding:.2rem .3rem;vertical-align:middle}
@@ -1300,12 +1307,42 @@ function openLocCreateNew(){
   document.getElementById('loc-add-btn').hidden=true;
   document.getElementById('loc-new').style.display='flex';
   document.getElementById('loc_choice').value='new';
+  _syncNewLocName();
 }
 function cancelLocCreateNew(){
   document.getElementById('loc-new').style.display='none';
   document.getElementById('loc_choice').value=document.getElementById('loc_id').value?'existing':'';
   syncLocUI();
+  _syncNewLocName();
 }
+// #1980: a new location needs a name — without one the server can't create
+// it and used to drop it (and its address/coordinates) silently. The name is
+// [required] while the panel is open, so the save gate below covers it; the
+// inline hint appears once an address, town or coordinates were entered.
+function _syncNewLocName(){
+  var panel=document.getElementById('loc-new');
+  var inp=document.getElementById('new_loc_name');
+  var hint=document.getElementById('new_loc_name_hint');
+  if(!panel||!inp||!hint) return;
+  var open=panel.style.display!=='none'&&document.getElementById('loc_choice').value==='new';
+  inp.required=open;
+  var hasData=['new_loc_short_name','new_loc_address','new_loc_zip','new_loc_town','new_loc_lat','new_loc_lng'].some(function(id){
+    var el=document.getElementById(id);
+    return el&&el.value.trim()!=='';
+  });
+  var bad=open&&!inp.value.trim()&&hasData;
+  if(bad) inp.setAttribute('aria-invalid','true'); else inp.removeAttribute('aria-invalid');
+  hint.hidden=!bad;
+  // Re-run the save gate (it only listens to input/change on the form; a
+  // synthetic change event would also trip the unsaved-changes guard).
+  if(window._evtSaveGateCheck) window._evtSaveGateCheck();
+}
+(function(){
+  var panel=document.getElementById('loc-new');
+  if(!panel) return;
+  panel.addEventListener('input',_syncNewLocName);
+  _syncNewLocName();
+})();
 
 // ── Extra venues (additional buildings for festivals) ────────────────────────
 {{if not .IsNew}}
@@ -1658,6 +1695,14 @@ function geocodeLocation(){
       document.getElementById('new_loc_country_code').value=(a.country_code||'').toUpperCase();
       var snInp=document.getElementById('new_loc_short_name');
       if(!snInp.value){var sn=r.name||a.amenity||'';if(sn)snInp.value=sn;}
+      // #1980: geocoding by address used to leave the required name empty;
+      // offer the best guess so the user only has to confirm it.
+      var nameInp=document.getElementById('new_loc_name');
+      if(!nameInp.value.trim()){
+        var guess=r.name||a.amenity||a.building||[a.road,a.house_number].filter(Boolean).join(' ');
+        if(guess&&!townOnly) nameInp.value=guess;
+      }
+      _syncNewLocName();
       if(townOnly){
         status.textContent='⚠ '+status.getAttribute('data-town-only');
         status.style.color='#b26a00';
@@ -2465,6 +2510,7 @@ function _updateDateWarn(){
   }
   form.addEventListener('input',check);
   form.addEventListener('change',check);
+  window._evtSaveGateCheck=check;
   check();
 })();
 

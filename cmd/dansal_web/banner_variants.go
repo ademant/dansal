@@ -13,6 +13,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/ademant/dansal/internal/httpcond"
 	"github.com/gen2brain/avif"
 	"golang.org/x/image/draw"
 )
@@ -157,7 +158,7 @@ func bannerHandler(imagesDir string, fallback []byte) http.HandlerFunc {
 		w.Header().Set("Cache-Control", "public, max-age=3600")
 		etag := `"` + ct[6:] + "-" + strconv.Itoa(width) + "-" + strconv.FormatInt(s.modTime.UnixNano(), 36) + `"`
 		w.Header().Set("ETag", etag)
-		if r.Header.Get("If-None-Match") == etag {
+		if httpcond.ETagMatches(r.Header.Get("If-None-Match"), etag) {
 			w.WriteHeader(http.StatusNotModified)
 			return
 		}

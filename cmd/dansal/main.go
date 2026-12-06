@@ -92,7 +92,8 @@ func ConnLimitMiddleware(next http.Handler) http.Handler {
 		}
 		ip := getClientIP(r)
 		if !connLimiter.acquire(ip) {
-			writeError(w, "Too many concurrent connections", http.StatusTooManyRequests)
+			// Concurrency cap, not a time window — suggest a brief retry (#1969).
+			writeRateLimited(w, 1, "Too many concurrent connections")
 			return
 		}
 		defer connLimiter.release(ip)
@@ -127,6 +128,25 @@ func (rl *RateLimiter) Allow(ip string) bool {
 	}
 	rl.requests[ip] = append(valid, now)
 	return true
+}
+
+// RetryAfter returns the seconds until this IP's oldest in-window request
+// ages out, i.e. how long until Allow would succeed again. Falls back to the
+// whole window when the bucket is empty (#1969).
+func (rl *RateLimiter) RetryAfter(ip string) int {
+	rl.mu.Lock()
+	defer rl.mu.Unlock()
+	now := time.Now()
+	valid := rl.prune(rl.requests[ip], now)
+	if len(valid) == 0 {
+		return int(rl.window.Seconds())
+	}
+	wait := rl.window - now.Sub(valid[0])
+	secs := int(wait.Seconds())
+	if time.Duration(secs)*time.Second < wait {
+		secs++ // round up so the client doesn't retry a hair too early
+	}
+	return secs
 }
 
 // prune removes timestamps outside the window and deletes the map key when empty.
@@ -183,7 +203,7 @@ func GzipMiddleware(next http.Handler) http.Handler {
 			return
 		}
 		w.Header().Set("Content-Encoding", "gzip")
-		w.Header().Set("Vary", "Accept-Encoding")
+		w.Header().Add("Vary", "Accept-Encoding") // Add, not Set: keep any Vary: Origin from CORS (#1974)
 		gz, _ := gzip.NewWriterLevel(w, gzip.BestSpeed)
 		defer gz.Close()
 		next.ServeHTTP(&gzipResponseWriter{ResponseWriter: w, gz: gz}, r)
@@ -220,7 +240,7 @@ func RateLimitMiddleware(next http.Handler) http.Handler {
 		ip := getClientIP(r)
 		if !rateLimiter.Allow(ip) {
 			rateLimitRejectionsTotal.Inc()
-			writeError(w, "Rate limit exceeded", http.StatusTooManyRequests)
+			writeRateLimited(w, rateLimiter.RetryAfter(ip), "Rate limit exceeded")
 			return
 		}
 		next.ServeHTTP(w, r)
@@ -282,10 +302,19 @@ func CORSMiddleware(next http.Handler) http.Handler {
 			if o != "*" {
 				w.Header().Add("Vary", "Origin")
 			}
+			// Let cross-origin JS read the response headers the API actually
+			// uses (#1969): pagination total, conditional-request validators,
+			// the 201 Location, deprecation markers, and the 429 backoff hint.
+			w.Header().Set("Access-Control-Expose-Headers", "X-Total-Count, ETag, Last-Modified, Location, Deprecation, Link, Retry-After")
 		}
 		if r.Method == http.MethodOptions && r.Header.Get("Access-Control-Request-Method") != "" {
 			w.Header().Set("Access-Control-Allow-Methods", "GET, POST, PUT, PATCH, DELETE, OPTIONS")
-			w.Header().Set("Access-Control-Allow-Headers", "Content-Type, Authorization, X-User-Role, X-User-ID")
+			// Content-Type + Authorization for normal requests; If-Match /
+			// If-None-Match so cross-origin clients can use the conditional
+			// PUT/PATCH (#1128) and conditional GET. X-User-* are NOT listed:
+			// auth strips any client-supplied copy (#1533), so advertising
+			// them was misleading (#1969).
+			w.Header().Set("Access-Control-Allow-Headers", "Content-Type, Authorization, If-Match, If-None-Match")
 			w.Header().Set("Access-Control-Max-Age", "86400")
 			w.WriteHeader(http.StatusNoContent)
 			return

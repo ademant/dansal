@@ -4,6 +4,7 @@ import (
 	"crypto/sha256"
 	"encoding/xml"
 	"fmt"
+	"github.com/ademant/dansal/internal/httpcond"
 	"github.com/ademant/dansal/internal/logging"
 	"net/http"
 	"net/url"
@@ -126,7 +127,7 @@ func sitemapHandler(cfg *Config, client *DansalClient, name string) http.Handler
 		w.Header().Set("Content-Type", "application/xml; charset=utf-8")
 		w.Header().Set("Cache-Control", "public, max-age=1800")
 		w.Header().Set("ETag", part.etag)
-		if r.Header.Get("If-None-Match") == part.etag {
+		if httpcond.ETagMatches(r.Header.Get("If-None-Match"), part.etag) {
 			w.WriteHeader(http.StatusNotModified)
 			return
 		}

@@ -784,7 +784,7 @@ func getLocation(w http.ResponseWriter, r *http.Request) {
 		childRows.Close()
 	}
 
-	w.Header().Set("ETag", weakEtag(location.UpdatedAt))
+	w.Header().Set("ETag", etagFromEpoch(location.UpdatedAt))
 
 	location.Media = loadOwnerMedia(db, ownerTypeLocation, location.ID)
 
@@ -1084,7 +1084,7 @@ func putLocation(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	loc.Media = loadOwnerMedia(db, ownerTypeLocation, idInt)
-	w.Header().Set("ETag", weakEtag(loc.UpdatedAt))
+	w.Header().Set("ETag", etagFromEpoch(loc.UpdatedAt))
 	json.NewEncoder(w).Encode(loc)
 }
 
@@ -1271,7 +1271,7 @@ func patchLocation(w http.ResponseWriter, r *http.Request) {
 	// write (#1128).
 	db.QueryRow("SELECT COALESCE(updated_at,0) FROM locations WHERE id=?", loc.ID).Scan(&loc.UpdatedAt)
 	loc.Media = loadOwnerMedia(db, ownerTypeLocation, loc.ID)
-	w.Header().Set("ETag", weakEtag(loc.UpdatedAt))
+	w.Header().Set("ETag", etagFromEpoch(loc.UpdatedAt))
 	json.NewEncoder(w).Encode(loc)
 }
 

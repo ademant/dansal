@@ -41,6 +41,27 @@ func (l *accountLimiter) Allow(userID int) bool {
 	return l.counts[userID] <= l.limit
 }
 
+// RetryAfter returns the seconds until this account's current window resets,
+// i.e. until Allow would succeed again (#1969). Falls back to the whole
+// period when no window is open yet.
+func (l *accountLimiter) RetryAfter(userID int) int {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	t, ok := l.windows[userID]
+	if !ok {
+		return int(l.period.Seconds())
+	}
+	wait := l.period - time.Since(t)
+	secs := int(wait.Seconds())
+	if time.Duration(secs)*time.Second < wait {
+		secs++
+	}
+	if secs < 1 {
+		secs = 1
+	}
+	return secs
+}
+
 // createUpdateLimiter caps authenticated create/update mutations per account
 // per minute. Bulk import and fetch-source paths are excluded — they have
 // separate, already-reviewed flows. The 30 default here only covers tests
@@ -59,7 +80,7 @@ func accountMutationLimit(next http.HandlerFunc) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		callerID, _ := callerFromRequest(r)
 		if callerID > 0 && !createUpdateLimiter.Allow(callerID) {
-			writeError(w, "Rate limit exceeded for this account. Please slow down.", http.StatusTooManyRequests)
+			writeRateLimited(w, createUpdateLimiter.RetryAfter(callerID), "Rate limit exceeded for this account. Please slow down.")
 			return
 		}
 		next(w, r)

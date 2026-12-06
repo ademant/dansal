@@ -7,9 +7,11 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"github.com/ademant/dansal/internal/httpcond"
 	"github.com/ademant/dansal/internal/logging"
 	"io"
 	"math"
+	"mime"
 	"net/http"
 	"slices"
 	"strconv"
@@ -2054,7 +2056,7 @@ func getEvents(w http.ResponseWriter, r *http.Request) {
 		etag := fmt.Sprintf(`"%d-%d"`, totalCount, maxChanged.Int64)
 		w.Header().Set("ETag", etag)
 		w.Header().Set("Cache-Control", "private, no-cache")
-		if r.Header.Get("If-None-Match") == etag {
+		if httpcond.ETagMatches(r.Header.Get("If-None-Match"), etag) {
 			w.WriteHeader(http.StatusNotModified)
 			return
 		}
@@ -2527,7 +2529,7 @@ func getEvent(w http.ResponseWriter, r *http.Request) {
 		event.BoardUpdatedAt = epochToLocal(boardUpdatedAt)
 	}
 
-	w.Header().Set("ETag", weakEtag(event.ChangedAtEpoch))
+	w.Header().Set("ETag", etagFromEpoch(event.ChangedAtEpoch))
 
 	if r.URL.Query().Get("format") == "openactive" {
 		writeJSON(w, buildOpenActiveEvent(event, "https://"+r.Host))
@@ -3684,6 +3686,19 @@ func getEventsICS(w http.ResponseWriter, r *http.Request) {
 	w.Write([]byte(cal.Serialize()))
 }
 
+// icsDisposition builds a Content-Disposition value for a .ics download whose
+// filename is derived from user/URL-controlled text (a tag or town name).
+// mime.FormatMediaType quotes/encodes it correctly — a raw concatenation
+// broke on spaces ("Bad Homburg") and non-ASCII ("Köln"), and it also emits a
+// filename* (RFC 5987) form so non-ASCII names survive (#1974).
+func icsDisposition(name string) string {
+	v := mime.FormatMediaType("attachment", map[string]string{"filename": name + ".ics"})
+	if v == "" { // FormatMediaType returns "" if it can't encode; fall back safely
+		return `attachment; filename="download.ics"`
+	}
+	return v
+}
+
 // GET /api/v1/events/{id}.ics — single-event iCal download
 func getEventICS(w http.ResponseWriter, r *http.Request) {
 	id, err := intPathValue(r, "id")
@@ -3733,7 +3748,7 @@ func getEventsByTagICS(w http.ResponseWriter, r *http.Request) {
 	}
 
 	w.Header().Set("Content-Type", "text/calendar; charset=utf-8")
-	w.Header().Set("Content-Disposition", "attachment; filename="+tag+".ics")
+	w.Header().Set("Content-Disposition", icsDisposition(tag))
 	w.Write([]byte(cal.Serialize()))
 }
 
@@ -3767,7 +3782,7 @@ func getEventsByTownICS(w http.ResponseWriter, r *http.Request) {
 	}
 
 	w.Header().Set("Content-Type", "text/calendar; charset=utf-8")
-	w.Header().Set("Content-Disposition", "attachment; filename="+town+".ics")
+	w.Header().Set("Content-Disposition", icsDisposition(town))
 	w.Write([]byte(cal.Serialize()))
 }
 
@@ -3824,7 +3839,7 @@ func checkPublicCacheHeaders(w http.ResponseWriter, r *http.Request, cntQuery st
 	w.Header().Set("ETag", etag)
 	w.Header().Set("Last-Modified", lastMod.UTC().Format(http.TimeFormat))
 	w.Header().Set("Cache-Control", "public, max-age=60")
-	if r.Header.Get("If-None-Match") == etag {
+	if httpcond.ETagMatches(r.Header.Get("If-None-Match"), etag) {
 		w.WriteHeader(http.StatusNotModified)
 		return true
 	}

@@ -12,6 +12,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/ademant/dansal/internal/httpcond"
 	"github.com/ademant/dansal/internal/strutil"
 	ics "github.com/arran4/golang-ical"
 )
@@ -61,7 +62,7 @@ func feedCacheHeaders(w http.ResponseWriter, r *http.Request, events []Event) bo
 	}
 	etag := fmt.Sprintf(`"%d-%d"`, len(events), newest.Unix())
 	w.Header().Set("ETag", etag)
-	if r.Header.Get("If-None-Match") == etag {
+	if httpcond.ETagMatches(r.Header.Get("If-None-Match"), etag) {
 		w.WriteHeader(http.StatusNotModified)
 		return true
 	}

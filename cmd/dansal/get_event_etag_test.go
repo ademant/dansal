@@ -32,7 +32,7 @@ func TestGetEventSetsETagFromChangedAt(t *testing.T) {
 	if w.Code != 200 {
 		t.Fatalf("status = %d, body=%s", w.Code, w.Body.String())
 	}
-	if got, want := w.Header().Get("ETag"), weakEtag(1234567890); got != want {
+	if got, want := w.Header().Get("ETag"), etagFromEpoch(1234567890); got != want {
 		t.Errorf("ETag = %q, want %q", got, want)
 	}
 }

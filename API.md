@@ -2,6 +2,8 @@
 
 REST API served by the `dansal` binary. All endpoints are under the base URL configured as `server.base_url` in `config.yaml`.
 
+**Endpoint reference: [`cmd/dansal/openapi.yaml`](cmd/dansal/openapi.yaml)** (OpenAPI 3.1, also served by every instance at `GET /api/v1/openapi.yaml`). It lists every route with its parameters, request/response schemas, auth requirement and status codes, and a test (`TestOpenAPICoversEveryRoute`) fails the build when a route is added or removed without updating it (#1970). Load it into any OpenAPI tool (Swagger UI, Redoc, client generators). This document explains the concepts — authentication flows, roles, pagination, caching, deduplication, webhooks — and its route lists are overviews; where they disagree with the spec, the spec wins.
+
 For the `dansal_web` frontend's own routes (public pages, feeds, `/embed/*` widgets, **OSM tile proxy**), see [WEB.md](WEB.md).
 
 ## Table of Contents
@@ -162,10 +164,11 @@ curl -X PATCH -H "Authorization: Bearer $TOKEN" \
 ```
 GET /api/v1/info
 GET /api/v1/health
+GET /api/v1/openapi.yaml
 GET /.well-known/jwks.json
 ```
 
-All are public. `/api/v1/info` returns server version and build metadata. `/api/v1/health` checks the database: it returns 200 with `"db":"ok"` when a pool connection answers `SELECT 1`, and 503 with `"status":"error"` and the reason otherwise. The systemd watchdog uses the same check. `/.well-known/jwks.json` publishes the public key invite links are signed with (#769): invite-link tokens are ES256 JWTs, so a client (e.g. the WordPress plugin) can verify authenticity, expiry and audience before ever hitting the redemption endpoint. Cacheable for one hour.
+All are public. `/api/v1/info` returns server version and build metadata. `/api/v1/health` checks the database: it returns 200 with `"db":"ok"` when a pool connection answers `SELECT 1`, and 503 with `"status":"error"` and the reason otherwise. The systemd watchdog uses the same check. `/api/v1/openapi.yaml` is the OpenAPI 3.1 endpoint reference (`application/yaml`, cacheable for one hour). `/.well-known/jwks.json` publishes the public key invite links are signed with (#769): invite-link tokens are ES256 JWTs, so a client (e.g. the WordPress plugin) can verify authenticity, expiry and audience before ever hitting the redemption endpoint. Cacheable for one hour.
 
 ## Vocabulary
 

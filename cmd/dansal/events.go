@@ -3786,6 +3786,16 @@ func getEventsByTownICS(w http.ResponseWriter, r *http.Request) {
 	w.Write([]byte(cal.Serialize()))
 }
 
+// icsRoutes are the paths icsRouter serves outside the mux, spelled as in
+// openapi.yaml; the OpenAPI drift test adds them to the mux's patterns
+// (#1970). Keep in step with the switch below.
+var icsRoutes = []string{
+	"GET /api/v1/events.ics",
+	"GET /api/v1/events/tag/{tag}.ics",
+	"GET /api/v1/events/town/{town}.ics",
+	"GET /api/v1/events/{id}.ics",
+}
+
 // icsRouter wraps a handler to intercept GET requests whose path ends with ".ics".
 // Go's net/http ServeMux requires wildcard segments to span the whole path segment,
 // so patterns like {id}.ics are rejected at startup. This wrapper dispatches those

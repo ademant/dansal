@@ -136,7 +136,7 @@ var writeSchemaRoutes = []SchemaRoute{
 
 // registerSchemaRoutes serves the OPTIONS schema responder for every
 // registry entry.
-func registerSchemaRoutes(mux *http.ServeMux) {
+func registerSchemaRoutes(mux routeMux) {
 	for _, sr := range writeSchemaRoutes {
 		zero := reflect.Zero(sr.Request).Interface()
 		mux.HandleFunc("OPTIONS "+sr.Path, func(w http.ResponseWriter, r *http.Request) {

@@ -4857,6 +4857,91 @@ func main() {
 	initWebAuthn()
 
 	smux := http.NewServeMux()
+	registerAPIRoutes(smux)
+
+	// Middleware chain: MetricsMiddleware is outermost to capture all status codes.
+	handler := MetricsMiddleware(smux)(middlewareChain(icsRouter(smux),
+		CORSMiddleware,
+		SecurityHeadersMiddleware,
+		GzipMiddleware,
+		ErrorIDMiddleware,       // inside Gzip so it sees uncompressed JSON
+		PanicRecoveryMiddleware, // inside ErrorID so a recovered panic still gets an error_id (#991)
+		MaxBodyMiddleware,
+		MalformedQueryMiddleware, // reject ?foo=bar?baz=qux before rate-limit accounting
+		ConnLimitMiddleware,
+		RateLimitMiddleware,
+	))
+
+	adminLn := startAdminSocket(config.Server.AdminSocket)
+	startMetricsServer()
+	go runHeartbeat()
+	go runTelegramChannels() // #1944, #1945: no-op until a group is configured
+
+	listenAddr := getListenAddr()
+	logging.Infof("dansal %s (built %s) starting on %s", Version, BuildTime, listenAddr)
+	srv := &http.Server{
+		Addr:              listenAddr,
+		Handler:           handler,
+		ReadHeaderTimeout: time.Duration(config.Server.ReadHeaderTimeoutSecs) * time.Second,
+		ReadTimeout:       time.Duration(config.Server.ReadTimeoutSecs) * time.Second,
+		WriteTimeout:      time.Duration(config.Server.WriteTimeoutSecs) * time.Second,
+		IdleTimeout:       time.Duration(config.Server.IdleTimeoutSecs) * time.Second,
+	}
+
+	ln, err := net.Listen("tcp", listenAddr)
+	if err != nil {
+		log.Fatal(err)
+	}
+	go func() {
+		if err := srv.Serve(ln); err != nil && err != http.ErrServerClosed {
+			log.Fatal(err)
+		}
+	}()
+	sdNotify("READY=1")
+
+	watchCtx, stopWatch := context.WithCancel(context.Background())
+	defer stopWatch()
+	if interval := watchdogInterval(); interval > 0 {
+		go runWatchdog(watchCtx, interval/4, dbAlive, sdNotify)
+	}
+
+	sigs := make(chan os.Signal, 1)
+	signal.Notify(sigs, syscall.SIGTERM, syscall.SIGINT, syscall.SIGHUP)
+	for sig := range sigs {
+		if sig == syscall.SIGHUP {
+			reloadConfig(*configPath)
+			continue
+		}
+		break
+	}
+	logging.Infof("Shutting down...")
+	sdNotify("STOPPING=1")
+	stopWatch()
+
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	defer cancel()
+
+	if adminLn != nil {
+		adminLn.Close()
+	}
+	if err := srv.Shutdown(ctx); err != nil {
+		logging.Errorf("Shutdown error: %v", err)
+	}
+	logging.Infof("Server stopped")
+}
+
+// routeMux is the subset of *http.ServeMux that route registration uses, so
+// the OpenAPI drift test can record every registered pattern with a fake mux
+// (a ServeMux can't enumerate its patterns, #1970).
+type routeMux interface {
+	Handle(pattern string, handler http.Handler)
+	HandleFunc(pattern string, handler func(http.ResponseWriter, *http.Request))
+}
+
+// registerAPIRoutes registers every API route on smux. Every route here must
+// have an entry in openapi.yaml (deprecated aliases with deprecated: true);
+// TestOpenAPICoversEveryRoute fails otherwise (#1970).
+func registerAPIRoutes(smux routeMux) {
 	// OPTIONS schema responders for every schema-discoverable write route
 	// come from the registry in schema.go (#1383).
 	registerSchemaRoutes(smux)
@@ -4871,6 +4956,9 @@ func main() {
 
 	// Health endpoint (public)
 	smux.HandleFunc("GET /api/v1/health", healthHandler)
+
+	// OpenAPI 3.1 endpoint reference (public, #1970)
+	smux.HandleFunc("GET /api/v1/openapi.yaml", getOpenAPISpec)
 
 	// Public key for validating invite-link JWTs (see invite_jwt.go, #769).
 	smux.HandleFunc("GET /.well-known/jwks.json", func(w http.ResponseWriter, r *http.Request) {
@@ -5292,74 +5380,4 @@ func main() {
 	// Session endpoints (protected)
 	smux.Handle("GET /api/v1/sessions", auth(getSessions))
 	smux.Handle("DELETE /api/v1/sessions/{id}", auth(deleteSession))
-
-	// Middleware chain: MetricsMiddleware is outermost to capture all status codes.
-	handler := MetricsMiddleware(smux)(middlewareChain(icsRouter(smux),
-		CORSMiddleware,
-		SecurityHeadersMiddleware,
-		GzipMiddleware,
-		ErrorIDMiddleware,       // inside Gzip so it sees uncompressed JSON
-		PanicRecoveryMiddleware, // inside ErrorID so a recovered panic still gets an error_id (#991)
-		MaxBodyMiddleware,
-		MalformedQueryMiddleware, // reject ?foo=bar?baz=qux before rate-limit accounting
-		ConnLimitMiddleware,
-		RateLimitMiddleware,
-	))
-
-	adminLn := startAdminSocket(config.Server.AdminSocket)
-	startMetricsServer()
-	go runHeartbeat()
-	go runTelegramChannels() // #1944, #1945: no-op until a group is configured
-
-	listenAddr := getListenAddr()
-	logging.Infof("dansal %s (built %s) starting on %s", Version, BuildTime, listenAddr)
-	srv := &http.Server{
-		Addr:              listenAddr,
-		Handler:           handler,
-		ReadHeaderTimeout: time.Duration(config.Server.ReadHeaderTimeoutSecs) * time.Second,
-		ReadTimeout:       time.Duration(config.Server.ReadTimeoutSecs) * time.Second,
-		WriteTimeout:      time.Duration(config.Server.WriteTimeoutSecs) * time.Second,
-		IdleTimeout:       time.Duration(config.Server.IdleTimeoutSecs) * time.Second,
-	}
-
-	ln, err := net.Listen("tcp", listenAddr)
-	if err != nil {
-		log.Fatal(err)
-	}
-	go func() {
-		if err := srv.Serve(ln); err != nil && err != http.ErrServerClosed {
-			log.Fatal(err)
-		}
-	}()
-	sdNotify("READY=1")
-
-	watchCtx, stopWatch := context.WithCancel(context.Background())
-	defer stopWatch()
-	if interval := watchdogInterval(); interval > 0 {
-		go runWatchdog(watchCtx, interval/4, dbAlive, sdNotify)
-	}
-
-	sigs := make(chan os.Signal, 1)
-	signal.Notify(sigs, syscall.SIGTERM, syscall.SIGINT, syscall.SIGHUP)
-	for sig := range sigs {
-		if sig == syscall.SIGHUP {
-			reloadConfig(*configPath)
-			continue
-		}
-		break
-	}
-	logging.Infof("Shutting down...")
-	sdNotify("STOPPING=1")
-	stopWatch()
-
-	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
-	defer cancel()
-
-	if adminLn != nil {
-		adminLn.Close()
-	}
-	if err := srv.Shutdown(ctx); err != nil {
-		logging.Errorf("Shutdown error: %v", err)
-	}
-	logging.Infof("Server stopped")
 }

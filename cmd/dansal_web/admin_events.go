@@ -2332,6 +2332,37 @@ func parseLocChoice(r *http.Request, bundle RefBundle) (EventLocReq, int) {
 	return locReq, selectedLocID
 }
 
+// newLocNameMissing reports an inline "new location" (loc_choice=new) that
+// carries an address, town or coordinates but no name (#1980). Without a name
+// the API's ensureLocation and createStandaloneLocation both skip it, so the
+// event used to save without a location and the typed address and coordinates
+// were silently discarded. The form gates this in JS too; this is the
+// backstop for a submit that bypasses the gate.
+func newLocNameMissing(r *http.Request, locReq EventLocReq) bool {
+	if r.FormValue("loc_choice") != "new" || locReq.Location != "" {
+		return false
+	}
+	return locReq.Address != "" || locReq.Zipcode != "" || locReq.Town != "" ||
+		locReq.ShortName != "" || locReq.Latitude != nil || locReq.Longitude != nil
+}
+
+// typedNewLocation turns the inline new-location fields back into a Location
+// so a re-rendered form reopens the "new location" panel with what was typed.
+func typedNewLocation(locReq EventLocReq) *Location {
+	return &Location{
+		Location:    locReq.Location,
+		ShortName:   locReq.ShortName,
+		Address:     locReq.Address,
+		Zipcode:     locReq.Zipcode,
+		Town:        locReq.Town,
+		Country:     locReq.Country,
+		CountryCode: locReq.CountryCode,
+		Region:      locReq.Region,
+		Latitude:    locReq.Latitude,
+		Longitude:   locReq.Longitude,
+	}
+}
+
 // parsePricing reads the pricing_type block, returning nil for "none" or when
 // all multiple-price rows are empty.
 func parsePricing(r *http.Request) *Pricing {
@@ -2662,6 +2693,8 @@ func adminEventCreateHandler(cfg *Config, tmpls *Templates, db *sql.DB, client *
 			}
 			if selectedLocID > 0 {
 				ev.LocationID = &selectedLocID
+			} else if r.FormValue("loc_choice") == "new" {
+				ev.Location = typedNewLocation(locReq)
 			}
 			renderEventFormError(w, r, cfg, tmpls, client, i18n, bundle, su, ev,
 				buildSelectedDanceNamesFromIDs(danceIDs, bundle.Dances), true, se)
@@ -2669,6 +2702,10 @@ func adminEventCreateHandler(cfg *Config, tmpls *Templates, db *sql.DB, client *
 
 		if req.Title == "" {
 			renderErrFull(SaveError{Key: "evt_title_required"})
+			return
+		}
+		if newLocNameMissing(r, req.Location) {
+			renderErrFull(SaveError{Key: "evt_loc_name_required"})
 			return
 		}
 		if err := validateURLDomain(r.Context(), req.URL); err != nil {
@@ -3185,6 +3222,9 @@ func adminEventSaveHandler(cfg *Config, tmpls *Templates, db *sql.DB, client *Da
 			event.ImageAIGenerated = req.ImageAIGenerated
 			if selectedLocID > 0 {
 				event.LocationID = &selectedLocID
+			} else if r.FormValue("loc_choice") == "new" {
+				event.LocationID = nil
+				event.Location = typedNewLocation(locReq)
 			}
 			renderEventFormError(w, r, cfg, tmpls, client, i18n, bundle, su, event,
 				buildSelectedDanceNamesFromIDs(danceIDs, bundle.Dances), false, se)
@@ -3192,6 +3232,10 @@ func adminEventSaveHandler(cfg *Config, tmpls *Templates, db *sql.DB, client *Da
 
 		if req.Title == "" {
 			renderErrFull(SaveError{Key: "evt_title_required"})
+			return
+		}
+		if newLocNameMissing(r, req.Location) {
+			renderErrFull(SaveError{Key: "evt_loc_name_required"})
 			return
 		}
 		if err := validateURLDomain(r.Context(), req.URL); err != nil {

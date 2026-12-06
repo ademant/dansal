@@ -313,7 +313,9 @@ func createBooking(w http.ResponseWriter, r *http.Request) {
 
 	s := bookingMailStringsFor(lang)
 	base := buildBaseURL(r)
-	verifyURL := base + "/api/v1/bookings/verify/" + verifyToken
+	// The web confirmation page, not the API: a GET there only renders a
+	// button, so a mail scanner's prefetch can't consume the token (#1968).
+	verifyURL := base + "/bookings/verify/" + verifyToken
 	verifyBody := fmt.Sprintf(s.VerifyBody, req.Name, verifyURL, config.Server.VerificationExpiryHours)
 	cfg := config.SMTP
 	go func() {
@@ -328,29 +330,18 @@ func createBooking(w http.ResponseWriter, r *http.Request) {
 	})
 }
 
-// GET /api/v1/bookings/verify/{token}
-// Public. Marks the booking as confirmed and generates a QR token.
-// GET /api/v1/bookings/verify/{token}
 // POST /api/v1/bookings/verify   (Authorization: Bearer <token> or {"token": …})
+// Public. Marks the booking as confirmed and generates a QR token.
 //
-// The path form is kept because the verify token arrives as an emailed
-// click-through link, so for that caller the URL genuinely is the credential.
-// The POST form exists so an app-driven caller never has to place a
-// single-use credential in a path segment, where it lands in access logs
-// (#1382). Both forms consume exactly one token, identically.
+// GET /api/v1/bookings/verify/{token} is a deprecated alias (#1968). The
+// emailed link now points at dansal_web's /bookings/verify/{token}, whose GET
+// only renders a confirm button, so a mail scanner's prefetch no longer
+// consumes the token; the page's POST lands here with the token in the body,
+// which also keeps it out of API access logs (#1382).
 func verifyBooking(w http.ResponseWriter, r *http.Request) {
 	noStoreTokenResponse(w)
 
-	// The emailed click-through link carries the verify token in the path
-	// ({base}/api/v1/bookings/verify/{token}); the POST form and the
-	// Authorization: Bearer header are the app-driven forms (#1382). All
-	// three must reach the same single-use token lookup — reading only
-	// verifyTokenFromRequest here (as e9b7841 did) silently broke the path
-	// form, so an emailed link hit "token required" instead of confirming.
-	token := r.PathValue("token")
-	if token == "" {
-		token = verifyTokenFromRequest(r)
-	}
+	token := pathOrBodyToken(r)
 	if token == "" {
 		writeError(w, "token required", http.StatusBadRequest)
 		return

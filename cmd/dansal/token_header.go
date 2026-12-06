@@ -73,3 +73,20 @@ func verifyTokenFromRequest(r *http.Request) string {
 	}
 	return ""
 }
+
+// pathOrBodyToken resolves the single-use token of a handler registered both
+// as a deprecated "GET …/{token}" route and as its POST successor (#1968):
+// the path value when present, otherwise the POST body / Bearer header via
+// verifyTokenFromRequest.
+//
+// The emailed links point at dansal_web, whose GET only renders a
+// confirmation page; the token is consumed by the POST that page submits.
+// A consuming GET let mail-security scanners (Safe Links, Proofpoint, …)
+// burn tokens — and, for magic login, take the session — before the user
+// ever clicked.
+func pathOrBodyToken(r *http.Request) string {
+	if tok := r.PathValue("token"); tok != "" {
+		return tok
+	}
+	return verifyTokenFromRequest(r)
+}

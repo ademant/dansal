@@ -811,6 +811,7 @@ type Templates struct {
 	settings                  *template.Template
 	verify                    *template.Template
 	bookingVerify             *template.Template
+	confirmLink               *template.Template
 	checkin                   *template.Template
 	adminUsers                *template.Template
 	adminBookings             *template.Template
@@ -923,6 +924,7 @@ func loadTemplates() *Templates {
 		settings:                  load("settings"),
 		verify:                    load("verify"),
 		bookingVerify:             load("booking_verify"),
+		confirmLink:               load("confirm_link"),
 		checkin:                   load("checkin"),
 		adminUsers:                load("admin_users"),
 		adminBookings:             load("admin_bookings"),

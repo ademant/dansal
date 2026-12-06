@@ -19,6 +19,7 @@ import { magicUserFor } from "../../fixtures/data";
 import { createUser, loginViaApi } from "../../helpers/seed";
 import { clearMailbox, waitForMagicLoginToken, waitForVerifyToken } from "../../helpers/mailbox";
 import { skipWithoutMailbox } from "../../helpers/mailguard";
+import { openEmailedLink } from "../../helpers/nav";
 
 const WEB_BASE = process.env.BASE_URL ?? "http://localhost:8080";
 const API_BASE = process.env.API_URL ?? "http://localhost:8000";
@@ -56,7 +57,7 @@ test("magic link: request, receive by email, log in, then can't replay", async (
     const anonVerifyCtx = await browser.newContext({ storageState: { cookies: [], origins: [] } });
     try {
       const verifyPage = await anonVerifyCtx.newPage();
-      await verifyPage.goto(`${WEB_BASE}/verify/${verifyToken}`);
+      await openEmailedLink(verifyPage, `${WEB_BASE}/verify/${verifyToken}`);
       await expect(verifyPage.locator(".verify-ok")).toBeVisible();
     } finally {
       await anonVerifyCtx.close();
@@ -96,7 +97,12 @@ test("magic link: request, receive by email, log in, then can't replay", async (
 
     const magicToken = await waitForMagicLoginToken();
 
+    // A bare GET (what a mail scanner does) must not use the link up (#1968).
     await anonPage.goto(`${WEB_BASE}/login/magic/${magicToken}`);
+    await expect(anonPage.locator(".confirm-link-btn")).toBeVisible();
+    expect((await anonCtx.cookies()).some((c) => c.name === "dsw_token")).toBe(false);
+
+    await openEmailedLink(anonPage, `${WEB_BASE}/login/magic/${magicToken}`);
     await anonPage.waitForURL((url) => url.pathname === "/dashboard");
     const cookies = await anonCtx.cookies();
     expect(
@@ -106,7 +112,7 @@ test("magic link: request, receive by email, log in, then can't replay", async (
 
     // ── Replay: the same link must not work a second time (one-time use) ─────
     await anonCtx.clearCookies();
-    await anonPage.goto(`${WEB_BASE}/login/magic/${magicToken}`);
+    await openEmailedLink(anonPage, `${WEB_BASE}/login/magic/${magicToken}`);
     // .login-error is reused by two hidden placeholder elements
     // (#passkey-msg, #wa-totp-msg) — scope to the rendered alert paragraph.
     await expect(anonPage.locator('p.login-error[role="alert"]')).toBeVisible();

@@ -164,3 +164,16 @@ export async function getEventRowCount(page: Page): Promise<number> {
   const mobile = await page.locator("#event-tiles .event-tile").count();
   return Math.max(desktop, mobile);
 }
+
+/**
+ * Opens an emailed one-time link and clicks its confirm button (#1968).
+ * The link's GET only renders a confirmation page (so mail scanners can't
+ * use up the token); the button POSTs back to the same URL. The one-time
+ * form token has a 1 s minimum age, hence the short wait before clicking.
+ */
+export async function openEmailedLink(page: Page, url: string): Promise<void> {
+  await page.goto(url, { waitUntil: "domcontentloaded" });
+  await page.waitForTimeout(1_200);
+  await page.locator(".confirm-link-btn").click();
+  await page.waitForLoadState("domcontentloaded");
+}

@@ -57,17 +57,25 @@ func TestLoginGETDoesNotInvokeHandler(t *testing.T) {
 	}
 }
 
-var routeReg = regexp.MustCompile(`smux\.Handle(?:Func)?\("([A-Z]+) (\S+)"\s*,\s*([A-Za-z_][\w.]*)`)
+// routeReg looks through a deprecatedAlias("successor", h) wrapper so the
+// audit sees the real handler h, not the wrapper's name (#1968).
+var routeReg = regexp.MustCompile(`smux\.Handle(?:Func)?\("([A-Z]+) (\S+)"\s*,\s*(?:deprecatedAlias\("[^"]*",\s*)?([A-Za-z_][\w.]*)`)
 
-// sanctionedDualMethod lists the handlers allowed on both GET and POST. Each is
-// a token-in-path route where the credential arrives as an emailed
-// click-through link, so the GET must keep working, while the POST lets an
-// app-driven caller supply the same credential in a header instead (#1382).
-// Adding an entry is a deliberate statement that the GET form is
-// click-through-only; anything not listed here is a bug of the #1378 shape.
+// sanctionedDualMethod lists the handlers allowed on both GET and POST. Each
+// consumes an emailed single-use token. Since #1968 the emailed links point
+// at dansal_web, whose GET only renders a confirm page and whose POST calls
+// the API's POST form (token in the body); the consuming GET …/{token} form
+// survives only as a deprecatedAlias for old callers and is to be removed.
+// Adding an entry is a deliberate statement that the GET form is such a
+// deprecated alias; anything not listed here is a bug of the #1378 shape.
 var sanctionedDualMethod = map[string]string{
-	"verifyBooking":               "GET is the emailed booking-verification link; POST takes the token in a header",
-	"useBoardSessionRenewHandler": "GET is the emailed board-session renew link; POST takes the token in a header",
+	"verifyBooking":               "deprecated GET booking-verify alias (#1968)",
+	"useBoardSessionRenewHandler": "deprecated GET board-session renew alias (#1968)",
+	"useMagicLogin":               "deprecated GET magic-login alias (#1968)",
+	"consumeVerification":         "deprecated GET channel-verify alias (#1968)",
+	"verifyContactRequest":        "deprecated GET contact-request verify alias (#1968)",
+	"suggestVerifyHandler":        "deprecated GET suggestion verify alias (#1968)",
+	"verifyEmailRegHandler":       "deprecated GET registration email verify alias (#1968)",
 }
 
 // No handler may be registered on both a safe and a state-changing method

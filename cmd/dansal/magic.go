@@ -241,10 +241,17 @@ func requestMagicLogin(w http.ResponseWriter, r *http.Request) {
 	w.WriteHeader(http.StatusNoContent)
 }
 
-// GET /api/v1/login/magic/{token} — consume a magic login token and issue a session.
+// POST /api/v1/login/magic/consume ({"token": …} or Bearer) — consume a
+// magic login token and issue a session. The GET …/login/magic/{token} form
+// is a deprecated alias (#1968).
 func useMagicLogin(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Content-Type", "application/json")
-	token := r.PathValue("token")
+	noStoreTokenResponse(w)
+	token := pathOrBodyToken(r)
+	if token == "" {
+		writeError(w, "token required", http.StatusBadRequest)
+		return
+	}
 
 	var id, userID int
 	var expiresAt string

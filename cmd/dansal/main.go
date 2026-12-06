@@ -4891,10 +4891,15 @@ func main() {
 	smux.HandleFunc("DELETE /api/v1/login", logout)
 	smux.HandleFunc("POST /api/v1/cert-login", certLogin)
 	smux.HandleFunc("POST /api/v1/login/magic", requestMagicLogin)
-	smux.HandleFunc("GET /api/v1/login/magic/{token}", useMagicLogin)
+	// The consuming GET forms are deprecated (#1968): GET must be safe, and
+	// mail scanners prefetching an emailed link burned the token. dansal_web
+	// POSTs the token in the body instead.
+	smux.HandleFunc("GET /api/v1/login/magic/{token}", deprecatedAlias("/api/v1/login/magic/consume", useMagicLogin))
+	smux.HandleFunc("POST /api/v1/login/magic/consume", useMagicLogin)
 
 	// Verification endpoints (public)
-	smux.HandleFunc("GET /api/v1/verify/{token}", consumeVerification)
+	smux.HandleFunc("GET /api/v1/verify/{token}", deprecatedAlias("/api/v1/verify", consumeVerification)) // deprecated (#1968)
+	smux.HandleFunc("POST /api/v1/verify", consumeVerification)
 	smux.HandleFunc("GET /api/v1/invites/{token}", getInviteInfo)
 	smux.HandleFunc("POST /api/v1/invites/{token}", useInvite)
 	smux.HandleFunc("POST /api/v1/invites/{token}/publisher", redeemPublisherInvite)
@@ -4928,7 +4933,7 @@ func main() {
 	smux.HandleFunc("GET /api/v1/board-sessions/me", getBoardSessionMeHandler)
 	smux.HandleFunc("DELETE /api/v1/board-sessions/me", deleteBoardSessionMeHandler)
 	smux.HandleFunc("POST /api/v1/board-sessions/renew-request", requestBoardSessionRenewHandler)
-	smux.HandleFunc("GET /api/v1/board-sessions/renew/{token}", useBoardSessionRenewHandler)
+	smux.HandleFunc("GET /api/v1/board-sessions/renew/{token}", deprecatedAlias("/api/v1/board-sessions/renew", useBoardSessionRenewHandler)) // deprecated (#1968)
 	// Header/body forms of the two token-in-path routes below. The GET forms
 	// remain registered for emailed click-through links; these exist so an
 	// app-driven caller never puts a single-use credential in a path segment,
@@ -4941,11 +4946,12 @@ func main() {
 	smux.HandleFunc("PATCH /api/v1/contact-posts/{id}", updateContactPost)
 	smux.HandleFunc("DELETE /api/v1/contact-posts/token/{token}", deleteContactPostByManageToken)
 	smux.Handle("POST /api/v1/contact-posts/{id}/contact", optAuth(http.HandlerFunc(contactPoster)))
-	smux.HandleFunc("GET /api/v1/contact-requests/verify/{token}", verifyContactRequest)
+	smux.HandleFunc("GET /api/v1/contact-requests/verify/{token}", deprecatedAlias("/api/v1/contact-requests/verify", verifyContactRequest)) // deprecated (#1968)
+	smux.HandleFunc("POST /api/v1/contact-requests/verify", verifyContactRequest)
 
 	// Bookings — public create + verify
 	smux.HandleFunc("POST /api/v1/events/{id}/bookings", createBooking)
-	smux.HandleFunc("GET /api/v1/bookings/verify/{token}", verifyBooking)
+	smux.HandleFunc("GET /api/v1/bookings/verify/{token}", deprecatedAlias("/api/v1/bookings/verify", verifyBooking)) // deprecated (#1968)
 	smux.HandleFunc("POST /api/v1/bookings/verify", verifyBooking)
 
 	// Public reads — OptionalTokenMiddleware enriches the response when a valid
@@ -4983,7 +4989,8 @@ func main() {
 	// Anonymous suggestion endpoints
 	smux.HandleFunc("POST /api/v1/events/suggest-preview", suggestPreviewHandler)
 	smux.HandleFunc("POST /api/v1/events/suggest", suggestHandler)
-	smux.HandleFunc("GET /api/v1/events/suggest/verify/{token}", suggestVerifyHandler)
+	smux.HandleFunc("GET /api/v1/events/suggest/verify/{token}", deprecatedAlias("/api/v1/events/suggest/verify", suggestVerifyHandler)) // deprecated (#1968)
+	smux.HandleFunc("POST /api/v1/events/suggest/verify", suggestVerifyHandler)
 	smux.HandleFunc("GET /api/v1/events/suggest/manage/{token}", getSuggestManageEvent)
 	smux.HandleFunc("PATCH /api/v1/events/suggest/manage/{token}", patchSuggestManageEvent)
 	smux.HandleFunc("POST /api/v1/events/suggest/manage/{token}/image", postSuggestManageImage)
@@ -4993,7 +5000,8 @@ func main() {
 	smux.HandleFunc("GET /api/v1/register/status/{id}", registerStatusHandler)
 	smux.HandleFunc("POST /api/v1/register/resend/{token}", registerResendHandler)
 	smux.HandleFunc("DELETE /api/v1/register/{token}", registerCancelHandler)
-	smux.HandleFunc("GET /api/v1/register/verify/email/{token}", verifyEmailRegHandler)
+	smux.HandleFunc("GET /api/v1/register/verify/email/{token}", deprecatedAlias("/api/v1/register/verify/email", verifyEmailRegHandler)) // deprecated (#1968)
+	smux.HandleFunc("POST /api/v1/register/verify/email", verifyEmailRegHandler)
 	smux.HandleFunc("POST /api/v1/register/passkey/begin", webauthnRegBegin)
 	smux.HandleFunc("POST /api/v1/register/passkey/finish", webauthnRegFinish)
 	smux.HandleFunc("POST /api/v1/register/password", registerPasswordHandler)

@@ -77,7 +77,7 @@ Authorization: Bearer <token-or-api-key>
 
 Tokens are issued by:
 - `POST /api/v1/login` (email + password)
-- `GET /api/v1/login/magic/{token}` (magic link)
+- `POST /api/v1/login/magic/consume` (magic link)
 - WebAuthn login (`POST /api/v1/auth/webauthn/login/finish`)
 - OIDC/SSO login or invite redemption (`POST /api/v1/oidc/callback`) — see [OIDC / SSO](#oidc--sso)
 - `POST /api/v1/cert-login` (mTLS client certificate)
@@ -280,10 +280,12 @@ POST /api/v1/login/magic
 Request body: `{ "email": "user@example.com" }`. Sends a one-time login link to the address if it exists. Returns `204 No Content`.
 
 ```
-GET /api/v1/login/magic/{token}
+POST /api/v1/login/magic/consume
 ```
 
-Consumes the magic link and returns a session token (same format as login).
+Request body: `{ "token": "…" }` (or `Authorization: Bearer <token>`). Consumes the magic link and returns a session token (same format as login).
+
+**Emailed one-time links (#1968).** Every emailed single-use link (magic login, email verification, registration, contact request, booking, board-session renew, legacy suggestion confirm) points at the web frontend, whose `GET` only renders a confirmation page with a button; the token is consumed by that page's `POST`, which calls the API's `POST` form with the token in the body. Mail-security scanners (Safe Links, Proofpoint, …) prefetch every link in a mail, so a consuming `GET` let them burn tokens — and take magic-login sessions. The old consuming `GET …/{token}` routes still work but are deprecated (`Deprecation` + `Link: rel="successor-version"` headers) and will be removed.
 
 ### Certificate Login
 
@@ -510,7 +512,7 @@ POST   /api/v1/register                         # submit registration request
 GET    /api/v1/register/status/{id}             # check pending status
 POST   /api/v1/register/resend/{token}          # resend verification email
 DELETE /api/v1/register/{token}                 # cancel a pending registration
-GET    /api/v1/register/verify/email/{token}    # confirm email address
+POST   /api/v1/register/verify/email            # confirm email address ({"token"} body; GET …/{token} deprecated, #1968)
 
 POST   /api/v1/register/passkey/begin           # passkey-based registration begin
 POST   /api/v1/register/passkey/finish          # passkey-based registration finish
@@ -524,13 +526,13 @@ DELETE /api/v1/pending-registrations/{id}       # admin: reject
 
 **Choosing an auth method during registration (#1223):** after the email address is verified, the account's first authentication method is attached in a second call — either the WebAuthn pair above (`begin`/`finish`) or `POST /api/v1/register/password` with `{"pending_id": N, "verification_token": "...", "password": "...", "display_name": "optional"}`. Both create the disabled placeholder user bound to the pending registration and notify admins for the approval step; the account stays unusable until a pending registration is approved. Wrong token → `404`, expired → `410`, email not yet verified or an auth method already set → `409`; a too-weak password answers `422` with the reason.
 
-A registration's email/telegram verification token is valid for **7 days** from submission (`GET /api/v1/register/verify/email/{token}` after that returns expired). To limit spam, at most `max_open_tokens_per_address` (default 5) unverified pending registrations may be open for the same email address at once — further submissions to that address return `429` until one is verified or expires.
+A registration's email/telegram verification token is valid for **7 days** from submission (`POST /api/v1/register/verify/email` after that returns expired). To limit spam, at most `max_open_tokens_per_address` (default 5) unverified pending registrations may be open for the same email address at once — further submissions to that address return `429` until one is verified or expires.
 
 **Invite-based registration** (bypasses pending queue): see [Invites](#invites) for the full endpoint list. For human accounts use `POST /api/v1/invites/{token}`; for publisher service accounts use `POST /api/v1/invites/{token}/publisher`.
 
 **Email verification** (after registration or email change):
 ```
-GET    /api/v1/verify/{token}
+POST   /api/v1/verify          # {"token": …} body or Bearer; GET /api/v1/verify/{token} is deprecated (#1968)
 ```
 
 ## WebAuthn Credentials
@@ -1285,7 +1287,7 @@ DELETE /api/v1/contact-posts/{id}               # delete (admin)
 DELETE /api/v1/contact-posts/token/{token}      # delete by management token
 POST   /api/v1/contact-posts/{id}/contact       # contact the poster (public)
 POST   /api/v1/contact-posts/resend-manage      # public: re-deliver manage URLs by email
-GET    /api/v1/contact-requests/verify/{token}  # verify a contact request
+POST   /api/v1/contact-requests/verify          # verify a contact request ({"token"} body; GET …/{token} deprecated, #1968)
 
 GET    /api/v1/contact-post-images/{img_id}          # serve one image (public)
 POST   /api/v1/contact-posts/{id}/images             # attach an image (multipart/form-data, field "image"; ?token={manage_token})
@@ -1309,8 +1311,8 @@ POST   /api/v1/board-sessions                # create from a post's manage_token
 GET    /api/v1/board-sessions/me             # who am I posted as: {"email","nickname","expires_at"}
 DELETE /api/v1/board-sessions/me             # log the board session out
 POST   /api/v1/board-sessions/renew-request  # public: email a one-time renew link
-GET    /api/v1/board-sessions/renew/{token}  # consume the renew link → new session (public)
-POST   /api/v1/board-sessions/renew          # same, renew token in the body or as Bearer (#1382)
+POST   /api/v1/board-sessions/renew          # consume the renew token → new session (public; body or Bearer, #1382)
+GET    /api/v1/board-sessions/renew/{token}  # deprecated alias of the POST (#1968)
 ```
 
 `POST` with `{"manage_token": "..."}` (the token from a live, email-verified post) opens a session. Sessions slide for 30 days on every use, capped at 90 days absolute from creation. The renew link is the same pattern as booking verification: the emailed URL *is* the credential, so the token path form stays; the token is single-use, expires after 30 minutes, and a `renew-request` body is always answered `200` regardless of whether the address has any live posts.
@@ -1319,8 +1321,8 @@ POST   /api/v1/board-sessions/renew          # same, renew token in the body or 
 
 ```
 POST   /api/v1/events/{id}/bookings         # create booking (public)
-GET    /api/v1/bookings/verify/{token}      # verify booking via email link
 POST   /api/v1/bookings/verify              # verify booking (token as body/bearer, not in the URL)
+GET    /api/v1/bookings/verify/{token}      # deprecated alias of the POST (#1968)
 GET    /api/v1/events/{id}/bookings         # list bookings for event (auth required); paginated, see Pagination
 PATCH  /api/v1/bookings/{id}/status         # update status (auth required)
 GET    /api/v1/bookings/checkin/{qr_token}  # check in via QR code (auth required)
@@ -1334,13 +1336,13 @@ Both verify forms consume the same single-use token: the `GET` path form exists 
 ```
 POST   /api/v1/events/suggest-preview          # preview a suggestion before submitting
 POST   /api/v1/events/suggest                  # submit a suggestion
-GET    /api/v1/events/suggest/verify/{token}   # legacy confirmation link (#1272 — see below)
+POST   /api/v1/events/suggest/verify           # legacy confirmation ({"token"} body; GET …/{token} deprecated, #1968 — see below)
 GET    /api/v1/events/suggest/manage/{token}   # read a suggestion back, token-gated (#928)
 PATCH  /api/v1/events/suggest/manage/{token}   # edit it, token-gated (#928)
 POST   /api/v1/events/suggest/manage/{token}/image  # attach an image, token-gated (multipart)
 ```
 
-Public. Suggestions are visible to admins for review immediately on submit — routed via Telegram, Matrix, or email (configured in `web.yaml`) — regardless of whether the submitter's email address is ever confirmed. `#1272` retired email confirmation as a gate: the honeypot field and IP rate limiting on `/api/v1/events/suggest` have proven sufficient anti-abuse on their own. The submitter's email now serves only to deliver a standing edit link (`/events/suggest/manage/{token}`), which they can also use to attach an image or amend details later. `GET /api/v1/events/suggest/verify/{token}` still exists purely to handle any confirmation links from before this change; nothing new points at it. The preview endpoint validates the suggestion and resolves the location without saving anything.
+Public. Suggestions are visible to admins for review immediately on submit — routed via Telegram, Matrix, or email (configured in `web.yaml`) — regardless of whether the submitter's email address is ever confirmed. `#1272` retired email confirmation as a gate: the honeypot field and IP rate limiting on `/api/v1/events/suggest` have proven sufficient anti-abuse on their own. The submitter's email now serves only to deliver a standing edit link (`/events/suggest/manage/{token}`), which they can also use to attach an image or amend details later. `POST /api/v1/events/suggest/verify` (and its deprecated `GET …/{token}` alias) still exists purely to handle any confirmation links from before this change; nothing new points at it. The preview endpoint validates the suggestion and resolves the location without saving anything.
 
 **Self-service editing via the manage token (#928).** `POST /api/v1/events/suggest` returns (and emails) a `manage_token`, valid until three days after the event's end date. `GET .../manage/{token}` returns the event's current data (including musicians/instructors/timetable) for pre-filling the wizard; `PATCH` applies the same body shape as a new suggestion. Before the event is published the patch is applied directly; after publication only near-cosmetic fields (`title`, `description`, `start_time`, `end_time`) can still be applied directly, and titles/descriptions containing a URL are diverted into review too — everything else lands in `pending_edit_json` for admin/org review via `POST /api/v1/events/{id}/pending-edit/approve` / `.../pending-edit/reject` (same authorization as editing the event; approve applies the stored fields, reject discards them; `404` when nothing is pending). A moved-into-the-past `start_time` is rejected (`400`, error code `start_time_past`) unless the event was already on that day.
 

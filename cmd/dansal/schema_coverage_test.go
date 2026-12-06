@@ -51,6 +51,7 @@ var writeSchemaExemptions = map[string]string{
 	"/api/v1/contact-posts/resend-manage": "contact-posts",
 	"/api/v1/contact-posts/{id}/contact":  "contact-posts",
 	"/api/v1/contact-posts/{id}/images":   "contact-posts",
+	"/api/v1/contact-requests/verify":     "contact-posts", // single-field {"token"} body (#1968)
 	// dances: admin dance-dictionary maintenance
 	"/api/v1/dances":      "dances",
 	"/api/v1/dances/{id}": "dances",
@@ -62,6 +63,7 @@ var writeSchemaExemptions = map[string]string{
 	"/api/v1/events/bulk-set-time":                        "events",
 	"/api/v1/events/preview":                              "events",
 	"/api/v1/events/suggest":                              "events",
+	"/api/v1/events/suggest/verify":                       "events", // single-field {"token"} body (#1968)
 	"/api/v1/events/suggest-preview":                      "events",
 	"/api/v1/events/suggest/manage/{token}":               "events",
 	"/api/v1/events/suggest/manage/{token}/image":         "events",
@@ -142,8 +144,9 @@ var writeSchemaExemptions = map[string]string{
 	"/api/v1/locations/{id}/organizations/{org_id}": "locations-admin",
 	"/api/v1/locations/{id}/site-plan":              "locations-admin",
 	// login: session auth; form body documented in API.md, not a JSON object
-	"/api/v1/login":       "login",
-	"/api/v1/login/magic": "login",
+	"/api/v1/login":               "login",
+	"/api/v1/login/magic":         "login",
+	"/api/v1/login/magic/consume": "login", // single-field {"token"} body (#1968)
 	// oidc: OIDC redirect/callback ceremony; not self-service JSON APIs
 	"/api/v1/oidc/callback":   "oidc",
 	"/api/v1/oidc/link-start": "oidc",
@@ -172,6 +175,7 @@ var writeSchemaExemptions = map[string]string{
 	"/api/v1/register/passkey/begin":  "register",
 	"/api/v1/register/passkey/finish": "register",
 	"/api/v1/register/password":       "register",
+	"/api/v1/register/verify/email":   "register", // single-field {"token"} body (#1968)
 	"/api/v1/register/resend/{token}": "register",
 	// series: admin series management
 	"/api/v1/series":                        "series",
@@ -205,6 +209,8 @@ var writeSchemaExemptions = map[string]string{
 	"/api/v1/users/{id}/magic-link":       "users",
 	"/api/v1/users/{id}/telegram/message": "users",
 	"/api/v1/users/{id}/verify":           "users",
+	// verify: channel-verification token consume; single-field {"token"} body (#1968)
+	"/api/v1/verify": "verify",
 	// telegram-webhook: inbound Telegram bot callback; the body is Telegram's
 	// documented Update schema, not a dansal JSON API request
 	"/telegram/webhook": "telegram-webhook",

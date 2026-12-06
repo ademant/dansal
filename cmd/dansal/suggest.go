@@ -471,7 +471,8 @@ func suggestHandler(w http.ResponseWriter, r *http.Request) {
 	writeJSONStatus(w, http.StatusAccepted, resp)
 }
 
-// GET /api/v1/events/suggest/verify/{token} — legacy confirmation endpoint.
+// POST /api/v1/events/suggest/verify ({"token": …} or Bearer) — legacy
+// confirmation endpoint; GET …/verify/{token} is a deprecated alias (#1968).
 // #1272 stopped sending new suggestions through a confirm step (every new
 // suggestion is inserted with email_verified already true), so this only
 // still matters for suggestion_token values from emails sent before that
@@ -479,7 +480,7 @@ func suggestHandler(w http.ResponseWriter, r *http.Request) {
 // not destroyed (#928): it's a standing edit-access link, mirroring
 // contact_posts.manage_token.
 func suggestVerifyHandler(w http.ResponseWriter, r *http.Request) {
-	token := r.PathValue("token")
+	token := pathOrBodyToken(r)
 	if token == "" {
 		writeError(w, "token required", http.StatusBadRequest)
 		return

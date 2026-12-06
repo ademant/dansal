@@ -87,7 +87,7 @@ func bookingPostHandler(cfg *Config, client *DansalClient, i18n *I18n) http.Hand
 	}
 }
 
-// GET /bookings/verify/{token}
+// POST /bookings/verify/{token} (the GET is the confirm page, #1968)
 func bookingVerifyHandler(cfg *Config, tmpls *Templates, client *DansalClient, i18n *I18n) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		token := r.PathValue("token")

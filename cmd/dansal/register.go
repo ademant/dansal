@@ -455,9 +455,11 @@ func registerCancelHandler(w http.ResponseWriter, r *http.Request) {
 // /register for its applicant (#1812).
 const approvedTombstoneTTL = 7 * 24 * time.Hour
 
-// GET /api/v1/register/verify/email/{token}
+// POST /api/v1/register/verify/email ({"token": …} or Bearer); the
+// GET …/email/{token} form is a deprecated alias (#1968).
 func verifyEmailRegHandler(w http.ResponseWriter, r *http.Request) {
-	token := r.PathValue("token")
+	noStoreTokenResponse(w)
+	token := pathOrBodyToken(r)
 	if token == "" {
 		writeError(w, "token required", http.StatusBadRequest)
 		return

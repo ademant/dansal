@@ -2277,11 +2277,14 @@ func (c *DansalClient) RequestMagicLogin(ctx context.Context, email, channel, ba
 }
 
 func (c *DansalClient) UseMagicLogin(ctx context.Context, token, clientIP, userAgent string) (*LoginResponse, error) {
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet,
-		c.BaseURL+"/api/v1/login/magic/"+token, nil)
+	// POST with the token in the body (#1968): the consuming GET form is
+	// deprecated, and a body keeps the token out of API access logs.
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost,
+		c.BaseURL+"/api/v1/login/magic/consume", bytes.NewReader(tokenBody(token)))
 	if err != nil {
 		return nil, err
 	}
+	req.Header.Set("Content-Type", "application/json")
 	if clientIP != "" {
 		req.Header.Set("X-Forwarded-For", clientIP)
 	}
@@ -2301,6 +2304,13 @@ func (c *DansalClient) UseMagicLogin(ctx context.Context, token, clientIP, userA
 	}
 	var lr LoginResponse
 	return &lr, json.NewDecoder(resp.Body).Decode(&lr)
+}
+
+// tokenBody is the {"token": …} body of the POST forms that consume an
+// emailed single-use token (#1968).
+func tokenBody(token string) []byte {
+	b, _ := json.Marshal(map[string]string{"token": token})
+	return b
 }
 
 // ── event creation types ───────────────────────────────────────────────────
@@ -2741,29 +2751,10 @@ func (c *DansalClient) PatchEventTimes(ctx context.Context, eventID int, startTi
 }
 
 func (c *DansalClient) ConsumeVerification(ctx context.Context, token string) (string, error) {
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet,
-		c.BaseURL+"/api/v1/verify/"+token, nil)
-	if err != nil {
-		return "", err
-	}
-	resp, err := c.HTTP.Do(req)
-	if err != nil {
-		return "", err
-	}
-	defer resp.Body.Close()
-	if resp.StatusCode == http.StatusNotFound {
-		return "", fmt.Errorf("invalid")
-	}
-	if resp.StatusCode == http.StatusGone {
-		return "", fmt.Errorf("expired")
-	}
-	if resp.StatusCode != http.StatusOK {
-		return "", apiErr(resp)
-	}
 	var result struct {
 		Channel string `json:"channel"`
 	}
-	if err := json.NewDecoder(resp.Body).Decode(&result); err != nil {
+	if err := c.do(ctx, http.MethodPost, "/api/v1/verify", "", tokenBody(token), &result); err != nil {
 		return "", err
 	}
 	return result.Channel, nil
@@ -3086,28 +3077,15 @@ func (c *DansalClient) RequestBoardSessionRenew(ctx context.Context, email, base
 	return nil
 }
 
-// UseBoardSessionRenew consumes a single-use renew token from the URL path and
-// returns a new board session token and expiry.
+// UseBoardSessionRenew consumes a single-use renew token (POSTed in the body,
+// #1968) and returns a new board session token and expiry.
 func (c *DansalClient) UseBoardSessionRenew(ctx context.Context, renewToken string) (token, expiresAt string, err error) {
-	req, e := http.NewRequestWithContext(ctx, http.MethodGet, c.BaseURL+"/api/v1/board-sessions/renew/"+renewToken, nil)
-	if e != nil {
-		return "", "", e
-	}
-	c.setInternalHeader(req)
-	resp, e := c.HTTP.Do(req)
-	if e != nil {
-		return "", "", e
-	}
-	defer resp.Body.Close()
-	if resp.StatusCode != http.StatusOK {
-		return "", "", apiErr(resp)
-	}
 	var out struct {
 		Token     string `json:"token"`
 		ExpiresAt string `json:"expires_at"`
 	}
-	if e := json.NewDecoder(resp.Body).Decode(&out); e != nil {
-		return "", "", e
+	if err := c.do(ctx, http.MethodPost, "/api/v1/board-sessions/renew", "", tokenBody(renewToken), &out); err != nil {
+		return "", "", err
 	}
 	return out.Token, out.ExpiresAt, nil
 }
@@ -3179,7 +3157,7 @@ type BookingVerifyResult struct {
 
 func (c *DansalClient) VerifyBooking(ctx context.Context, token string) (BookingVerifyResult, error) {
 	var result BookingVerifyResult
-	return result, c.get(ctx, "/api/v1/bookings/verify/"+token, &result)
+	return result, c.do(ctx, http.MethodPost, "/api/v1/bookings/verify", "", tokenBody(token), &result)
 }
 
 // ContactPoster creates a pending contact request and returns (telegramVerifyURL, error).
@@ -3695,19 +3673,7 @@ func (c *DansalClient) UseInvitePassword(ctx context.Context, token, email, disp
 }
 
 func (c *DansalClient) VerifyContactRequest(ctx context.Context, token string) error {
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, c.BaseURL+"/api/v1/contact-requests/verify/"+token, nil)
-	if err != nil {
-		return err
-	}
-	resp, err := c.HTTP.Do(req)
-	if err != nil {
-		return err
-	}
-	defer resp.Body.Close()
-	if resp.StatusCode != http.StatusOK {
-		return apiErr(resp)
-	}
-	return nil
+	return c.do(ctx, http.MethodPost, "/api/v1/contact-requests/verify", "", tokenBody(token), nil)
 }
 
 func (c *DansalClient) SendTelegramMessageToUser(ctx context.Context, userID int, message, token string) error {
@@ -4196,21 +4162,9 @@ func (c *DansalClient) SubmitFetchSuggestion(ctx context.Context, req FetchSugge
 	return nil
 }
 
-// VerifySuggestion calls GET /api/v1/events/suggest/verify/{token}.
+// VerifySuggestion calls POST /api/v1/events/suggest/verify (#1968).
 func (c *DansalClient) VerifySuggestion(ctx context.Context, token string) error {
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, c.BaseURL+"/api/v1/events/suggest/verify/"+token, nil)
-	if err != nil {
-		return err
-	}
-	resp, err := c.HTTP.Do(req)
-	if err != nil {
-		return err
-	}
-	defer resp.Body.Close()
-	if resp.StatusCode != http.StatusOK {
-		return apiErr(resp)
-	}
-	return nil
+	return c.do(ctx, http.MethodPost, "/api/v1/events/suggest/verify", "", tokenBody(token), nil)
 }
 
 // GetSuggestManageEvent fetches a suggestion's current data via its standing
@@ -4321,7 +4275,7 @@ func (c *DansalClient) VerifyRegistrationEmail(ctx context.Context, token string
 	var out struct {
 		PendingID string `json:"pending_id"`
 	}
-	if err := c.do(ctx, http.MethodGet, "/api/v1/register/verify/email/"+token, "", nil, &out); err != nil {
+	if err := c.do(ctx, http.MethodPost, "/api/v1/register/verify/email", "", tokenBody(token), &out); err != nil {
 		return 0, err
 	}
 	id, _ := strconv.Atoi(out.PendingID)

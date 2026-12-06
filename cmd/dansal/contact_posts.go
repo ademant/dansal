@@ -1083,11 +1083,17 @@ func contactPoster(w http.ResponseWriter, r *http.Request) {
 	})
 }
 
-// GET /api/v1/contact-requests/verify/{token}
-// Public. Marks the contact request as verified and forwards the message to the poster.
+// POST /api/v1/contact-requests/verify ({"token": …} or Bearer)
+// Public. Marks the contact request as verified and forwards the message to
+// the poster. GET …/verify/{token} is a deprecated alias (#1968).
 func verifyContactRequest(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Content-Type", "application/json")
-	token := r.PathValue("token")
+	noStoreTokenResponse(w)
+	token := pathOrBodyToken(r)
+	if token == "" {
+		writeError(w, "token required", http.StatusBadRequest)
+		return
+	}
 
 	var reqID, postID int
 	var senderEmail, senderTelegram, message, expiresAt string

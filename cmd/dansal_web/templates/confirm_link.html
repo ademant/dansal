@@ -1,0 +1,23 @@
+{{template "base" .}}
+{{define "content"}}
+{{/* GET side of an emailed one-time link (#1968): rendering this page changes
+     nothing, so a mail scanner prefetching the link can't use up the token.
+     The button POSTs back to this same URL. */}}
+<div class="confirm-link-wrap">
+  {{with .Data}}
+  <h1>{{$.Strings.T .HeadingKey}}</h1>
+  {{if .Retry}}<p class="confirm-link-retry">{{$.Strings.T "confirm_link_retry"}}</p>{{end}}
+  <p>{{$.Strings.T .IntroKey}}</p>
+  <form method="post">
+    <input type="hidden" name="_form_token" value="{{.FormToken}}">
+    <button type="submit" class="confirm-link-btn">{{$.Strings.T .ButtonKey}}</button>
+  </form>
+  {{end}}
+</div>
+<style nonce="{{$.Nonce}}">
+.confirm-link-wrap{max-width:480px;margin:3rem auto;text-align:center}
+.confirm-link-wrap p{margin-bottom:1.25rem}
+.confirm-link-retry{background:var(--badge-warn-bg);color:var(--badge-warn-fg);border-radius:4px;padding:.6rem .9rem}
+.confirm-link-btn{padding:.6rem 1.6rem;font-size:1.05rem;font-weight:600;cursor:pointer}
+</style>
+{{end}}

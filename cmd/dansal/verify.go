@@ -185,7 +185,12 @@ func sendVerification(w http.ResponseWriter, r *http.Request) {
 // GET /api/v1/verify/{token} — public; marks the account verified and consumes the token.
 func consumeVerification(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Content-Type", "application/json")
-	token := r.PathValue("token")
+	noStoreTokenResponse(w)
+	token := pathOrBodyToken(r)
+	if token == "" {
+		writeError(w, "token required", http.StatusBadRequest)
+		return
+	}
 
 	var id, userID int
 	var channel, expiresAt string

@@ -1,6 +1,7 @@
 import { test, expect } from "../../helpers/fixtures";
 import { Browser, BrowserContext, Page } from "@playwright/test";
 import { AUTH_FILE } from "../../helpers/auth";
+import { openEmailedLink } from "../../helpers/nav";
 import { recordCreated, tokenFromAuthFile } from "../../helpers/cleanup";
 
 // The pending-registration journey (#1823): withdraw, the waiting view, the
@@ -59,7 +60,7 @@ async function completeToWaiting(
   name: string,
   email: string
 ): Promise<void> {
-  await page.goto(`/register/verify/email/${token}`, { waitUntil: "domcontentloaded" });
+  await openEmailedLink(page, `/register/verify/email/${token}`);
   await page.fill("#field-auth-display-name", name);
   await page.fill("#field-auth-password", PASSWORD);
   await page.fill("#field-auth-password-confirm", PASSWORD);

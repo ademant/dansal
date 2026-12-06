@@ -21,6 +21,7 @@ import { fullSeed, SeedResult, getTokenFromCookie, loginViaApi } from "../../hel
 import { clearMailbox, waitForVerifyToken } from "../../helpers/mailbox";
 import { skipWithoutMailbox } from "../../helpers/mailguard";
 import { AUTH_FILE } from "../../helpers/auth";
+import { openEmailedLink } from "../../helpers/nav";
 
 const WEB_BASE = process.env.BASE_URL ?? "http://localhost:8080";
 const API_BASE = process.env.API_URL ?? "http://localhost:8000";
@@ -156,7 +157,7 @@ test.describe("Invitation-link registration", () => {
         const anonVerifyCtx = await browser.newContext({ storageState: { cookies: [], origins: [] } });
         try {
           const verifyPage = await anonVerifyCtx.newPage();
-          await verifyPage.goto(`${WEB_BASE}/verify/${verifyToken}`);
+          await openEmailedLink(verifyPage, `${WEB_BASE}/verify/${verifyToken}`);
           await expect(verifyPage.locator(".verify-ok")).toBeVisible();
         } finally {
           await anonVerifyCtx.close();

@@ -224,7 +224,7 @@ func contactBoardContactHandler(cfg *Config, client *DansalClient) http.HandlerF
 	}
 }
 
-// GET /contact-requests/verify/{token}
+// POST /contact-requests/verify/{token} (the GET is the confirm page, #1968)
 func contactRequestVerifyHandler(cfg *Config, tmpls *Templates, client *DansalClient, i18n *I18n) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		token := r.PathValue("token")

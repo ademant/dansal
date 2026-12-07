@@ -600,7 +600,9 @@ func readInboxActivity(w http.ResponseWriter, r *http.Request) (raw map[string]a
 		// full signature verification is intentionally skipped here.
 		actType, _ := raw["type"].(string)
 		selfDelete := actType == "Delete" && apObjectID(raw["object"]) == actorField
-		if selfDelete && errors.As(err, new(errActorGone)) {
+		// #2008: only the actor's own key being gone confirms its deletion.
+		var gone errActorGone
+		if selfDelete && errors.As(err, &gone) && isActorOwnKey(gone.keyID, actorField) {
 			logging.Debugf("inbox: accepting self-Delete from gone actor %s", actorField)
 			return raw, true
 		}

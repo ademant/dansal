@@ -223,6 +223,18 @@
     </div>
   </div>
   <button type="button" class="btn-icon" data-fn="shareURL" data-args="{{dargs $.CanonicalURL "@this"}}" title="{{$.Strings.T "evt_share"}}" aria-label="{{$.Strings.T "evt_share"}}">🔗</button>
+  {{if and $.User .IsPublished}}<button type="button" class="btn-icon" id="post-text-btn" data-event-id="{{.ID}}" aria-haspopup="dialog" aria-controls="post-text-dialog" title="{{$.Strings.T "evt_post_text"}}" aria-label="{{$.Strings.T "evt_post_text"}}">📝</button>
+  <dialog id="post-text-dialog" class="post-text-dialog" aria-labelledby="post-text-title" data-msg-error="{{$.Strings.T "evt_post_text_error"}}" data-msg-copied="{{$.Strings.T "wl_copied"}}">
+    <h2 id="post-text-title">{{$.Strings.T "evt_post_text"}}</h2>
+    <p class="post-text-hint" id="post-text-hint">{{$.Strings.T "evt_post_text_hint"}}</p>
+    <textarea id="post-text-area" rows="7" aria-labelledby="post-text-title" aria-describedby="post-text-hint"></textarea>
+    <p class="post-text-msg" id="post-text-msg" role="status"></p>
+    <div class="post-text-actions">
+      <button type="button" class="post-text-main" id="post-text-copy">{{$.Strings.T "admin_invite_copy"}}</button>
+      <button type="button" id="post-text-share" hidden>{{$.Strings.T "evt_share"}}</button>
+      <button type="button" data-close>{{$.Strings.T "index_about_close"}}</button>
+    </div>
+  </dialog>{{end}}
   {{$hasBall := or (hasTag .Tags "bal-folk") (hasTag .Tags "fest-noz")}}
   {{$hasWorkshop := or (hasTag .Tags "workshop") (or (hasTag .Tags "dance-workshop") (or (hasTag .Tags "musician-workshop") (hasTag .Tags "music-course")))}}
   {{$hasFestival := hasTag .Tags "festival"}}
@@ -1048,6 +1060,39 @@
 
 
 <script nonce="{{$.Nonce}}">
+// #2002: "post text" dialog for logged-in users — the event announcement in
+// the Telegram post format, fetched on first open, editable, then copied or
+// handed to the native share sheet.
+(function(){
+  var btn = document.getElementById('post-text-btn'), dlg = document.getElementById('post-text-dialog');
+  if (!btn || !dlg) return;
+  var area = document.getElementById('post-text-area'), msg = document.getElementById('post-text-msg');
+  var copyBtn = document.getElementById('post-text-copy'), shareBtn = document.getElementById('post-text-share');
+  var loaded = false;
+  if (navigator.share) shareBtn.hidden = false;
+  btn.addEventListener('click', function(){
+    dlg.showModal();
+    if (loaded) { area.focus(); return; }
+    msg.textContent = '';
+    fetch('/admin/events/' + btn.getAttribute('data-event-id') + '/share-text', {headers: {'Accept': 'application/json'}})
+      .then(function(r){ if (!r.ok) throw new Error(r.status); return r.json(); })
+      .then(function(d){ area.value = d.text || ''; loaded = true; area.focus(); })
+      .catch(function(){ msg.textContent = dlg.getAttribute('data-msg-error'); });
+  });
+  dlg.addEventListener('close', function(){ btn.focus(); });
+  dlg.querySelector('[data-close]').addEventListener('click', function(){ dlg.close(); });
+  copyBtn.addEventListener('click', function(){
+    var done = function(){ msg.textContent = dlg.getAttribute('data-msg-copied'); };
+    if (navigator.clipboard) {
+      navigator.clipboard.writeText(area.value).then(done, function(){ area.select(); });
+    } else {
+      area.select();
+    }
+  });
+  shareBtn.addEventListener('click', function(){
+    navigator.share({text: area.value}).catch(function(){});
+  });
+})();
 function saveTpl(id, btn) {
   var nameEl = document.getElementById('evt-tpl-name-'+id);
   var orgEl  = document.getElementById('evt-tpl-org-'+id);

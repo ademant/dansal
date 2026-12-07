@@ -3337,6 +3337,41 @@ paths:
           description: OK
         '401':
           $ref: '#/components/responses/Unauthorized'
+  /api/v1/events/{id}/share-text:
+    get:
+      operationId: getEventShareText
+      summary: Event announcement as plain text for posting by hand
+      description: The announcement in the same format as the Telegram group posts (title, date, place,
+        hashtags, link), as plain text for a logged-in user to paste into another group or social network
+        (#2002). Published events only.
+      tags:
+      - events
+      security:
+      - bearerAuth: []
+      parameters:
+      - $ref: '#/components/parameters/path_id'
+      - in: query
+        name: lang
+        required: false
+        description: Language of the date and the cancelled marker; unknown values fall back to the site default.
+        schema:
+          type: string
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  text:
+                    type: string
+                required:
+                - text
+          description: OK
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
   /api/v1/events/{id}/syndication:
     get:
       operationId: getEventSyncStatus

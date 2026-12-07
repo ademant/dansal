@@ -807,6 +807,30 @@ func listFollowers(db *sql.DB, orgID int) ([]struct{ ActorURI, InboxURL string }
 	)
 }
 
+// splitFollowersByFirstDelivery splits orgID's followers into those that
+// existed when eventID was first delivered to the org (known) and those that
+// followed later or at the same second (late, #2011). Without a delivered
+// row the event hasn't gone out yet — the poll will send the Create — so all
+// followers count as known.
+func splitFollowersByFirstDelivery(db *sql.DB, orgID, eventID int) (known, late []struct{ ActorURI, InboxURL string }, err error) {
+	known, err = listFollowerRows(db,
+		`SELECT f.actor_uri, f.inbox_url FROM followers f
+		 WHERE f.org_id = ? AND NOT EXISTS (SELECT 1 FROM delivered d
+		   WHERE d.event_id = ? AND d.org_id = f.org_id AND f.created_at >= d.delivered_at)
+		 ORDER BY f.created_at`,
+		orgID, eventID)
+	if err != nil {
+		return nil, nil, err
+	}
+	late, err = listFollowerRows(db,
+		`SELECT f.actor_uri, f.inbox_url FROM followers f
+		 JOIN delivered d ON d.event_id = ? AND d.org_id = f.org_id
+		 WHERE f.org_id = ? AND f.created_at >= d.delivered_at
+		 ORDER BY f.created_at`,
+		eventID, orgID)
+	return known, late, err
+}
+
 // markDelivered records that eventID's ActivityPub delivery to orgID succeeded.
 // isUpdate marks the delivery as an update/transfer-type payload.
 func markDelivered(db *sql.DB, eventID, orgID int, isUpdate bool) error {

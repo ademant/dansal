@@ -363,6 +363,57 @@ func VerifyRequest(r *http.Request, pubKeyPEM string) error {
 
 const inboxDateTolerance = 12 * time.Hour
 
+// Inbound ActivityPub authentication model (#2008)
+//
+// Every inbox POST (org, shared, tag inboxes) goes through readInboxActivity →
+// verifyInboxRequest before any processing; authorized-fetch GETs go through
+// verifyGETRequest (requireAPSignature / requireAPSignatureErr). Accepted:
+//
+//   - HTTP Signatures only: draft-cavage (Signature header, rsa-sha256) or
+//     RFC 9421 (Signature-Input + Signature; rsa-v1_5-sha256, rsa-pss-sha512).
+//     Linked Data Signatures (a "signature" member in the JSON body,
+//     RsaSignature2017) are not parsed or trusted anywhere: the body is only
+//     authenticated through the HTTP signature's digest coverage.
+//   - Coverage: POST must sign method + target + host/date + body digest
+//     (Digest / Content-Digest, compared against the received body); GET must
+//     sign method + target (+ host/date for cavage).
+//   - Freshness: Date (cavage) or created (RFC 9421) within ±12 h; RFC 9421
+//     expires is honoured. There is no replay cache: a captured request can
+//     be replayed inside that window (the handlers are idempotent per
+//     activity/object id).
+//   - Identity: the signature authenticates the activity's actor only when
+//     the key is that actor's — the keyId is on the actor's origin
+//     (checkKeyOnActorOrigin, before the key is fetched) and the fetched key
+//     document names the actor as owner (or has no owner and the keyId is
+//     the actor's URL). Before #2008 only the owner field was compared, so
+//     any server could publish a key claiming another actor as owner.
+//   - Unverifiable self-Delete: a 410 on the key fetch confirms deletion only
+//     for the actor's own key (isActorOwnKey); 401/403/404 are acked, never
+//     processed (#1662).
+
+// checkKeyOnActorOrigin requires keyID to be on the same origin (scheme and
+// host, including port) as the activity's actor (#2008). A key document
+// served from another origin can claim any owner, so its owner field proves
+// nothing about the actor.
+func checkKeyOnActorOrigin(keyID, actor string) error {
+	ku, err1 := url.Parse(keyID)
+	au, err2 := url.Parse(actor)
+	if err1 != nil || err2 != nil || ku.Host == "" ||
+		!strings.EqualFold(ku.Scheme, au.Scheme) || !strings.EqualFold(ku.Host, au.Host) {
+		return fmt.Errorf("key %q is not on the origin of activity actor %q", keyID, actor)
+	}
+	return nil
+}
+
+// isActorOwnKey reports whether keyID is the actor's own key: the actor URL
+// with a fragment (Mastodon "…#main-key") or a path below it (GoToSocial
+// "…/main-key"). Used for the 410 gone-actor shortcut, where no signature
+// can be checked.
+func isActorOwnKey(keyID, actor string) bool {
+	base, _, _ := strings.Cut(keyID, "#")
+	return base == actor || strings.HasPrefix(base, strings.TrimSuffix(actor, "/")+"/")
+}
+
 // verifyInboxRequest performs full HTTP Signature verification for an inbound
 // ActivityPub POST: required-header enforcement, Digest validation, Date
 // freshness, key-owner↔actor matching, and RSA signature verification.
@@ -384,6 +435,11 @@ func verifyInboxRequest(ctx context.Context, httpClient *http.Client, r *http.Re
 	keyID := params["keyId"]
 	if keyID == "" {
 		return fmt.Errorf("missing keyId in Signature header")
+	}
+	if actorField != "" {
+		if err := checkKeyOnActorOrigin(keyID, actorField); err != nil {
+			return err
+		}
 	}
 
 	// Enforce required signed headers for inbox POSTs.

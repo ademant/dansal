@@ -409,6 +409,11 @@ func verifyRFC9421(ctx context.Context, httpClient *http.Client, r *http.Request
 	if s.keyID == "" {
 		return fail(fmt.Errorf("missing keyid parameter"))
 	}
+	if actorField != "" {
+		if err := checkKeyOnActorOrigin(s.keyID, actorField); err != nil {
+			return fail(err)
+		}
+	}
 
 	// Required coverage: the method, the target, and for a POST the body.
 	if !s.covers["@method"] {

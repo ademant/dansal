@@ -300,6 +300,8 @@ Full removal of `has_*` from the API and DB is tracked in issue #871 (Layer 1: `
 
 6. **`Content-Digest` vs `Digest`.** RFC 9421 uses `Content-Digest: sha-256=:<base64>:` (note the colons around the base64, and a different header name). Draft-cavage uses `Digest: SHA-256=<base64>`. Do not conflate them — check each only on its own path.
 
-7. **Authorized fetch (`requireAPSignature`) covers both schemes** — `verifyGETRequest` dispatches like `verifyInboxRequest`, so the call sites didn't change.
+7. **Key ↔ actor binding (#2008), both schemes:** an inbox signature authenticates the activity's `actor` only when the `keyId` is on the actor's origin (`checkKeyOnActorOrigin`, checked before the key fetch) *and* the key document's `owner` is the actor. The owner field alone proves nothing — any server can publish a key claiming any owner. The 410 gone-actor self-Delete shortcut additionally requires `isActorOwnKey` (keyId = actor URL + `#frag` or `/sub-path`). Linked Data Signatures are not supported; the auth model is documented above `checkKeyOnActorOrigin` in `httpsig.go`.
+
+8. **Authorized fetch (`requireAPSignature`) covers both schemes** — `verifyGETRequest` dispatches like `verifyInboxRequest`, so the call sites didn't change.
 
 Not every Mastodon sends both schemes: newer versions (actor URLs like `/ap/users/…`) delivered RFC 9421 only, which showed up as ~100 `missing keyId in Signature header` rejects a day until #1432. Outgoing requests (deliveries in `SignRequest`, sender-key fetches in `SignGETRequest`, signed with the relay actor key) still use draft-cavage, which every major implementation accepts.

@@ -14,6 +14,7 @@
 .home-intro-dialog::backdrop{background:rgba(0,0,0,.45)}
 .home-intro-dialog h2{font-size:1.1rem;margin:0 0 .6rem;color:var(--heading)}
 .home-intro-dialog p{font-size:.95rem;color:var(--fg-2);line-height:1.6;margin:0 0 .75rem}
+.home-intro-text ul,.home-intro-text ol{font-size:.95rem;color:var(--fg-2);margin:0 0 .75rem 1.25rem}
 @media(pointer:coarse){.nav-info-btn{width:44px;height:44px}}
 .travel-notice{font-size:.82rem;color:var(--fg-muted);margin:0 0 .4rem}
 .type-selector{display:flex;gap:.3rem;margin-bottom:.6rem;flex-wrap:wrap;align-items:center;max-width:100%;min-width:0}
@@ -241,7 +242,7 @@ td.heat-past-1,td.heat-past-2,td.heat-past-3,td.heat-past-4{color:#333!important
 <button type="button" class="nav-info-btn" id="home-info-btn" aria-haspopup="dialog" aria-controls="home-intro-dialog" aria-label="{{$.Strings.T "index_about_summary"}}" title="{{$.Strings.T "index_about_summary"}}">i</button>
 <dialog id="home-intro-dialog" class="home-intro-dialog" aria-labelledby="home-intro-title">
   <h2 id="home-intro-title">{{$.Strings.T "index_about_summary"}}</h2>
-  <p>{{.}}</p>
+  <div class="home-intro-text">{{.}}</div>
   <p><button type="button" class="btn-secondary" data-close>{{$.Strings.T "index_about_close"}}</button></p>
 </dialog>
 {{end}}{{end}}

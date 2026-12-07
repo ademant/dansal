@@ -2,7 +2,6 @@ package main
 
 import (
 	"database/sql"
-	"fmt"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -101,10 +100,7 @@ func TestSmokeRenderIndexHomeIntro(t *testing.T) {
 	req.Header.Set("Accept-Language", "en")
 
 	rec := httptest.NewRecorder()
-	homeIntro := ""
-	if tpl := siteCfg.HomeIntro(i18n.detectLang(req)); tpl != "" {
-		homeIntro = fmt.Sprintf(tpl, effectiveSiteName(cfg))
-	}
+	homeIntro := HomeIntroHTML(siteCfg.HomeIntro(i18n.detectLang(req)), effectiveSiteName(cfg))
 	renderTemplate(rec, tmpls.index, tmplData(req, cfg, i18n, "Events", IndexData{HomeIntro: homeIntro}))
 	body, _ := io.ReadAll(rec.Body)
 	if rec.Code != http.StatusOK {
@@ -129,5 +125,47 @@ func TestSmokeRenderIndexHomeIntro(t *testing.T) {
 	// same event data is already accessible as text further down the page.
 	if !strings.Contains(string(body), `id="map-container" aria-hidden="true"`) {
 		t.Fatalf("expected #map-container to be aria-hidden, body tail: %s", body[max(0, len(body)-800):])
+	}
+}
+
+// TestHomeIntroHTMLMarkdown covers #1991: the intro is Markdown, rendered and
+// sanitised like the legal pages, with "%s" → site name and no fmt.Sprintf.
+func TestHomeIntroHTMLMarkdown(t *testing.T) {
+	cases := []struct {
+		name, text, site string
+		want, notWant    []string
+	}{
+		{"plain text unchanged", "%s is a calendar.", "Example",
+			[]string{"<p>Example is a calendar.</p>"}, nil},
+		{"link", "More: [about us](https://example.org/about)", "X",
+			[]string{`<a href="https://example.org/about">about us</a>`}, nil},
+		{"raw HTML not rendered", "Hi <script>alert(1)</script> <b>x</b>", "X",
+			nil, []string{"<script", "<b>"}},
+		{"javascript link dropped", "[click](javascript:alert(1))", "X",
+			nil, []string{"javascript:"}},
+		{"literal percent survives", "100 % free, %s", "Example",
+			[]string{"100 % free, Example"}, []string{"NOVERB", "%!"}},
+		{"%% from the Sprintf era stays one percent", "100 %% free", "X",
+			[]string{"100 % free"}, []string{"%%"}},
+		{"site name is plain text", "%s rocks", "*Bal* & <Folk> example.org",
+			[]string{"*Bal* &amp; &lt;Folk&gt; example.org rocks"}, []string{"<em>", "<a "}},
+		{"paragraphs", "one\n\ntwo", "X",
+			[]string{"<p>one</p>", "<p>two</p>"}, nil},
+		{"empty", "", "X", nil, []string{"<p>"}},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			got := string(HomeIntroHTML(c.text, c.site))
+			for _, w := range c.want {
+				if !strings.Contains(got, w) {
+					t.Errorf("HomeIntroHTML(%q) = %q, want it to contain %q", c.text, got, w)
+				}
+			}
+			for _, w := range c.notWant {
+				if strings.Contains(got, w) {
+					t.Errorf("HomeIntroHTML(%q) = %q, must not contain %q", c.text, got, w)
+				}
+			}
+		})
 	}
 }

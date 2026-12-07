@@ -226,7 +226,7 @@ func (c *siteSettingsCache) SameAs() []string {
 	return c.sameAs
 }
 
-// HomeIntro returns the "%s"-templated homepage intro paragraph for lang
+// HomeIntro returns the "%s"-templated homepage intro Markdown for lang
 // (#1298), falling back to "de" when lang isn't present — matching
 // pages.go's existing fallback convention for this kind of admin-editable
 // site text — or "" if neither is set (home_intro's own parse failure

@@ -150,8 +150,9 @@ func SetSiteSetting(db *sql.DB, key, value string) {
 }
 
 // DefaultHomeIntroYAML (#1298) is the shipped default for the homepage
-// introductory paragraph, one YAML mapping of language code to text, "%s"
-// standing in for the site name (filled via fmt.Sprintf). Both dansal-web
+// introductory paragraph, one YAML mapping of language code to Markdown text
+// (#1991), "%s" standing in for the site name (see HomeIntroHTML in
+// cmd/dansal_web/pages.go). Both dansal-web
 // (as the fallback when the admin-editable "home_intro" site_settings value
 // is empty, or missing a specific language) and dansal-webmin (to pre-fill
 // the site-config textarea with working content on first load, rather than

@@ -293,6 +293,10 @@ type EventLocationRequest struct {
 	Eventsite   string   `json:"eventsite"`
 	OsmID       *int64   `json:"osm_id,omitempty"`
 	OsmType     string   `json:"osm_type,omitempty"`
+	// matchOnly (#2003): the name was read from the event description, not
+	// from a location field, so ensureLocation may only match it against an
+	// existing location (name or alias) and never creates one from it.
+	matchOnly bool
 }
 
 // Price is one entry in a multi-tier pricing list.
@@ -1987,6 +1991,10 @@ func getEvents(w http.ResponseWriter, r *http.Request) {
 		// carrying a pending edit) — filter before LIMIT.
 		if r.URL.Query().Get("not_verified") == "true" {
 			where += " AND (e.is_published = 0 OR COALESCE(e.pending_edit_json, '') <> '')"
+		}
+		// #2003: the "no venue" worklist — events without a real location.
+		if r.URL.Query().Get("no_location") == "true" {
+			where += " AND e.location_id IS NULL"
 		}
 	}
 

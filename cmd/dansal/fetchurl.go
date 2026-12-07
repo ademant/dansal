@@ -21,6 +21,7 @@ import (
 	ics "github.com/arran4/golang-ical"
 
 	"github.com/ademant/dansal/internal/netutil"
+	"github.com/ademant/dansal/internal/venuehint"
 )
 
 type FetchURLRequest struct {
@@ -324,6 +325,9 @@ func ensureLocation(q querier, loc EventLocationRequest) (int64, error) {
 		}
 	}
 
+	if !matchedByOSM && err == sql.ErrNoRows && loc.matchOnly {
+		return 0, nil // #2003: a description hint never creates a venue
+	}
 	if matchedByOSM || err == nil {
 		// Update coordinates whenever the feed supplies them — not only when
 		// the DB has NULL. This lets corrected geodata flow in from the source.
@@ -515,6 +519,15 @@ func parseICalLocation(vevent *ics.VEvent) EventLocationRequest {
 	}
 	if locality := xprop(vevent, "X-LOCALITY"); locality != "" {
 		loc.Town = locality
+	}
+	// #2003: no location at all (e.g. folkstanz.in-berlin.de) — use an
+	// explicit "Ort: …" field in DESCRIPTION, match-only (see matchOnly).
+	if loc.Location == "" && loc.Address == "" && loc.Town == "" && loc.Latitude == nil {
+		if v := vevent.GetProperty(ics.ComponentPropertyDescription); v != nil {
+			if venue := venuehint.FromDescription(icalUnescapeText(v.Value)); venue != "" {
+				loc.Location, loc.matchOnly = venue, true
+			}
+		}
 	}
 	return loc
 }

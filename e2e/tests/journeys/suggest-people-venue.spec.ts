@@ -26,9 +26,20 @@ async function anonPage(browser: Browser): Promise<Page> {
 }
 
 // typo swaps two inner letters, e.g. "Accordéon" → "Accrodéon".
+// #1987: a single-letter substitution is one edit, which personSimilarity
+// accepts for any name of 5+ characters. A swap of two letters counts as two
+// edits and only matched when the first suitable name on the target happened
+// to be 12+ characters long.
 function typo(name: string): string {
-  const i = Math.max(2, Math.floor(name.length / 2) - 1);
-  return name.slice(0, i) + name[i + 1] + name[i] + name.slice(i + 2);
+  const mid = Math.floor(name.length / 2);
+  for (let d = 0; d < name.length; d++) {
+    for (const i of [mid + d, mid - d]) {
+      if (i < 1 || i >= name.length || !/[a-z]/i.test(name[i])) continue;
+      const repl = name[i].toLowerCase() === "x" ? "q" : "x";
+      return name.slice(0, i) + repl + name.slice(i + 1);
+    }
+  }
+  return name;
 }
 
 test("help buttons and the musician list with status chips", async ({ browser }) => {
@@ -36,8 +47,8 @@ test("help buttons and the musician list with status chips", async ({ browser })
   const musicians = await (await page.request.get(`${API_BASE}/api/v1/musicians?limit=200`)).json();
   const known = (Array.isArray(musicians) ? musicians : [])
     .map((m: any) => m.bandname as string)
-    .find((n: string) => n && n.length >= 8 && !/[,;]/.test(n));
-  test.skip(!known, "target has no suitable musician to match against");
+    .find((n: string) => n && n.length >= 8 && !/[,;]/.test(n) && /[a-z]/i.test(n.slice(1)));
+  test.skip(!known, "target has no musician name of 8+ characters (with a letter to mistype) to match against");
 
   // #1753: the API list is fresh, but the web's musician lookup is cached for
   // 30 s (musiciansTTL). A musician seeded just before this test is "new" to

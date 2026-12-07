@@ -2,7 +2,7 @@ import { test, expect } from "../../helpers/fixtures";
 import { fullSeed, SeedResult, getTokenFromCookie } from "../../helpers/seed";
 import { AUTH_FILE } from "../../helpers/auth";
 import { openHomeTab } from "../../helpers/nav";
-import { ensureIndexWeekFixture, ensureFollowingWeekFixture, IndexWeekFixture } from "../../helpers/indexFixture";
+import { ensureIndexWeekFixture, ensureFollowingWeekFixture, IndexWeekFixture, INSTANCE_TZ } from "../../helpers/indexFixture";
 
 // Covers the index page's actual discovery mechanics (#1266) — type
 // filtering, the map (clustering + popups), the mini-calendar heatmap, and
@@ -12,6 +12,10 @@ let seed: SeedResult;
 let fixture: IndexWeekFixture;
 
 test.describe("Index page: discovery mechanics", () => {
+  // #1989: the page computes "this week" and "today" in the browser's zone;
+  // run it in the instance's zone, like the fixture, instead of the host's.
+  test.use({ timezoneId: INSTANCE_TZ });
+
   test.beforeAll(async ({ browser }) => {
     const context = await browser.newContext({ storageState: AUTH_FILE });
     const setupPage = await context.newPage();
@@ -87,7 +91,17 @@ test.describe("Index page: discovery mechanics", () => {
       await clusters.nth(best).click();
       await page.waitForTimeout(600);
     }
-    await expect(marker).toBeVisible();
+    if (!(await marker.isVisible().catch(() => false))) {
+      // #1989: say whether the event reached the page at all (the home page
+      // loads only the first 100 upcoming events) or only the map lost it.
+      const inList = await page.locator(".week-table a", { hasText: fixture.farEventTitle }).count();
+      const markers = await page.locator(".leaflet-marker-icon[title]").count();
+      throw new Error(
+        `far marker "${fixture.farEventTitle}" never visible; ` +
+          `in week list: ${inList > 0 ? "yes" : "no (not loaded?)"}, ` +
+          `titled markers on map: ${markers}, clusters: ${await page.locator(".marker-cluster").count()}`
+      );
+    }
     await marker.click();
     const popupLink = page.locator(".leaflet-popup a", { hasText: fixture.farEventTitle });
     await expect(popupLink).toBeVisible();
@@ -132,6 +146,12 @@ test.describe("Index page: discovery mechanics", () => {
   });
 
   test("mini-calendar heatmap: colors vary and the busiest day is the most intense", async ({ page }) => {
+    // #1989: with only today left in the week (Sunday) every visible day has
+    // the same rank, so "colors vary" can't hold.
+    test.skip(
+      fixture.visibleDates.length < 2,
+      `only ${fixture.visibleDates.join(", ")} is left in this week; the heat-map check needs two days`
+    );
     await page.goto("/");
     const rank: Record<string, number> = { "": 0, "heat-1": 1, "heat-2": 2, "heat-3": 3, "heat-4": 4 };
     // Mon=0 .. Sun=6 — ensureIndexWeekFixture() picks Friday when it hasn't

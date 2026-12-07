@@ -3,6 +3,34 @@ import { apiGet, apiPost } from "./seed";
 
 const API_BASE = process.env.API_URL ?? "http://localhost:8000";
 
+// #1989: the API reads the fixture's naive start/end times in the instance's
+// server.timezone (config.go default Europe/Berlin), not the test host's
+// zone (often UTC). "Today", "now" and the week are computed in that zone,
+// and index-discovery.spec.ts runs its browser in it too (test.use
+// timezoneId), so fixture, page and server agree on which events are over.
+export const INSTANCE_TZ = process.env.INSTANCE_TZ ?? "Europe/Berlin";
+
+// The current date (as a local-midnight Date carrying the instance's
+// calendar day) and hour in INSTANCE_TZ.
+function instanceNow(): { today: Date; hour: number } {
+  const parts = Object.fromEntries(
+    new Intl.DateTimeFormat("en-CA", {
+      timeZone: INSTANCE_TZ,
+      year: "numeric",
+      month: "2-digit",
+      day: "2-digit",
+      hour: "2-digit",
+      hourCycle: "h23",
+    })
+      .formatToParts(new Date())
+      .map((p) => [p.type, p.value])
+  );
+  return {
+    today: new Date(Number(parts.year), Number(parts.month) - 1, Number(parts.day)),
+    hour: Number(parts.hour),
+  };
+}
+
 // Home-page filter buttons (.type-btn) are one per HomeGroup key, built from
 // tags.yaml's emoji-bearing tags (see homeGroups() in
 // cmd/dansal_web/templatefuncs_tags.go) — bal-folk/fest-noz collapse into
@@ -140,7 +168,18 @@ class SlotAllocator {
     // string — date-role selection below already keeps how many slots
     // "today" ever needs to a minimum (usually just one), so collisions
     // from clamping are a late-night-only edge case, not the common path.
-    return Math.min(base + n * 4, 21);
+    // A clamped slot on today can start before "now"; endHour() keeps such
+    // an event running until midnight so it is still upcoming.
+    return Math.min(base + n * 4, 22);
+  }
+
+  // End of the event that starts at `hour` on `date`: 2 h later, but on
+  // today until 23:59 (#1989) — the public index drops an event once its
+  // end time has passed, and a full run can reach this spec hours after
+  // the fixture's same-day events would otherwise have ended.
+  endTime(date: string, hour: number): string {
+    const pad = (n: number) => String(n).padStart(2, "0");
+    return date === this.todayIso ? "23:59:00" : `${pad(Math.min(hour + 2, 23))}:00:00`;
   }
 }
 
@@ -161,7 +200,7 @@ async function createFixtureEvent(
     title,
     description: "E2E index-page fixture event — safe to ignore/delete.",
     start_time: `${date}T${pad(hour)}:00:00`,
-    end_time: `${date}T${pad(hour + 2)}:00:00`,
+    end_time: `${date}T${slots.endTime(date, hour)}`,
     tags: [tag],
     organization_id: orgId,
     location_id: locationId,
@@ -209,9 +248,10 @@ export async function ensureIndexWeekFixture(
   token: string,
   orgId: number
 ): Promise<IndexWeekFixture> {
-  const weekDates = weekDatesFrom(mondayOf(new Date()));
+  const now = instanceNow();
+  const weekDates = weekDatesFrom(mondayOf(now.today));
   const friday = weekDates[4];
-  const todayIso = isoDateOnly(new Date());
+  const todayIso = isoDateOnly(now.today);
   const visibleDates = weekDates.filter((d) => d >= todayIso);
   // Never today: the mobile day strip is opened on today and does not heat-
   // colour the active day (index.html's day strip skips it), so a busiest day
@@ -244,7 +284,7 @@ export async function ensureIndexWeekFixture(
   weekDates.forEach((d) => (countsByDate[d] = 0));
   const tagsPresent = new Set<string>();
   const visibleDateSet = new Set(visibleDates);
-  const slots = new SlotAllocator(todayIso, new Date().getHours());
+  const slots = new SlotAllocator(todayIso, now.hour);
   let nearbyCount = 0;
   let farCount = 0;
   let farEventTitle = "";
@@ -332,7 +372,7 @@ export async function ensureFollowingWeekFixture(
   orgId: number,
   locationId: number
 ): Promise<{ weekDates: string[] }> {
-  const nextMonday = mondayOf(new Date());
+  const nextMonday = mondayOf(instanceNow().today);
   nextMonday.setDate(nextMonday.getDate() + 7);
   const weekDates = weekDatesFrom(nextMonday);
 

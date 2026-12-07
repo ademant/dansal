@@ -299,12 +299,12 @@ type IndexData struct {
 	// Ext=true — "[]" when the feature isn't configured, never empty/unset,
 	// so index.html's JSON.parse of it always succeeds.
 	ExternalOverlayJSON template.JS
-	// HomeIntro (#1298) is the webmin-editable introductory paragraph shown
-	// above the event list, already resolved to the current page language
-	// and with "%s" filled in with the site name — index-page-only (unlike
-	// TemplateData's site-wide fields), since it has no relevance to any
-	// other page.
-	HomeIntro string
+	// HomeIntro (#1298) is the webmin-editable introduction shown in the
+	// header's info dialog, already resolved to the current page language,
+	// with "%s" filled in with the site name and rendered from Markdown
+	// (#1991, HomeIntroHTML) — index-page-only (unlike TemplateData's
+	// site-wide fields), since it has no relevance to any other page.
+	HomeIntro template.HTML
 }
 
 type EventData struct {
@@ -1146,10 +1146,7 @@ func indexHandler(cfg *Config, tmpls *Templates, db *sql.DB, client *DansalClien
 				holidayDates = template.JS("[" + strings.Join(dates, ",") + "]")
 			}
 		}
-		homeIntro := ""
-		if tpl := siteCfg.HomeIntro(i18n.detectLang(r)); tpl != "" {
-			homeIntro = fmt.Sprintf(tpl, effectiveSiteName(cfg))
-		}
+		homeIntro := HomeIntroHTML(siteCfg.HomeIntro(i18n.detectLang(r)), effectiveSiteName(cfg))
 		td.Hreflang = true // #1953: frame, intro and synonyms line are translated
 		td.Data = IndexData{Events: events, TotalEvents: client.EventsTotal(), OrgMap: orgMap, TagMap: tagMap, FederatedEvents: fedEvents, Dances: dances, HolidayDates: holidayDates, ExternalOverlayJSON: template.JS(currentExternalOverlayJSON()), HomeIntro: homeIntro}
 		renderTemplate(w, tmpls.index, td)

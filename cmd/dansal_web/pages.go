@@ -7,6 +7,8 @@ import (
 	"html/template"
 	"os"
 	"path/filepath"
+	"strings"
+	"unicode"
 
 	"github.com/yuin/goldmark"
 	"github.com/yuin/goldmark/extension"
@@ -96,6 +98,35 @@ func LegalMarkdownFileAvailable(dir, name string) bool {
 	}
 	info, err := os.Stat(filepath.Join(dir, name+".md"))
 	return err == nil && !info.IsDir()
+}
+
+// homeIntroReplacer fills the home intro's placeholders. "%%" → "%" keeps
+// intros written for the old fmt.Sprintf rendering (which needed "%%" for a
+// literal percent sign) unchanged; a lone "%" now simply stays a "%".
+func homeIntroReplacer(siteName string) *strings.Replacer {
+	return strings.NewReplacer("%%", "%", "%s", escapeMarkdownText(siteName))
+}
+
+// escapeMarkdownText backslash-escapes every ASCII punctuation character
+// (CommonMark allows that for all of them), so a site name is inserted as
+// plain text: "*" can't start emphasis and "example.org" isn't autolinked.
+func escapeMarkdownText(s string) string {
+	var b strings.Builder
+	for _, r := range s {
+		if r < 128 && (unicode.IsPunct(r) || unicode.IsSymbol(r)) {
+			b.WriteByte('\\')
+		}
+		b.WriteRune(r)
+	}
+	return b.String()
+}
+
+// HomeIntroHTML renders the webmin-editable homepage intro (#1298) as
+// Markdown (#1991) with the legal pages' renderer and sanitiser: raw HTML is
+// omitted, link schemes are limited to safeSchemes. "%s" becomes the site
+// name. Plain-text intros render as before, one <p> per paragraph.
+func HomeIntroHTML(text, siteName string) template.HTML {
+	return LegalMarkdownTextHTML("home_intro", homeIntroReplacer(siteName).Replace(text))
 }
 
 func LegalMarkdownTextHTML(name, text string) template.HTML {

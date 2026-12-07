@@ -126,7 +126,9 @@ test.describe("Admin event clone (#1542)", () => {
     // p.form-error[role="alert"] is specific to the top-level save error —
     // .form-error alone also matches #extra-loc-warn (an always-present,
     // normally-hidden div reused for a different, location-specific notice).
-    await expect(page.locator('p.form-error[role="alert"]')).toBeVisible();
+    // :not([hidden]) skips #new_loc_name_hint, a hidden p.form-error alert
+    // for the inline new-location form (#1980, #1988).
+    await expect(page.locator('p.form-error[role="alert"]:not([hidden])')).toBeVisible();
     // #728: the error re-render must preserve exactly what was typed in
     // every OTHER field, not reset to the pristine clone prefill or (worse)
     // a blank form. (#title itself is expected to still be empty — that's

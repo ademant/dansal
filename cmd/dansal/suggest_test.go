@@ -25,7 +25,7 @@ func TestSuggestVerifyHandlerIdempotent(t *testing.T) {
 	// such table: users"); pinning the pool to one connection instead
 	// deadlocks against createTables()/migrateDB()'s own nested queries.
 	// A shared-cache DSN keeps every pooled connection on the same database.
-	conn, err := sql.Open("sqlite3", "file::memory:?cache=shared")
+	conn, err := sql.Open("sqlite3", memDBDSN(""))
 	if err != nil {
 		t.Fatal(err)
 	}

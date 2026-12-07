@@ -14,7 +14,7 @@ func setupDeleteEntityDB(t *testing.T) func() {
 	t.Helper()
 	old := db
 	oldCfg := config
-	conn, err := sql.Open("sqlite3", "file::memory:?cache=shared&_foreign_keys=on")
+	conn, err := sql.Open("sqlite3", memDBDSN("_foreign_keys=on"))
 	if err != nil {
 		t.Fatal(err)
 	}

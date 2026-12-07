@@ -24,7 +24,7 @@ func setupDedupTestDB(t testing.TB) *sql.DB {
 	// that happens to land on a second connection then fails with "no such
 	// table", even for sequential, non-parallel test code. cache=shared
 	// makes every connection opened from this DSN share the same database.
-	conn, err := sql.Open("sqlite3", "file::memory:?cache=shared")
+	conn, err := sql.Open("sqlite3", memDBDSN(""))
 	if err != nil {
 		t.Fatal(err)
 	}

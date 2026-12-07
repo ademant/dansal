@@ -174,6 +174,9 @@ func buildSitemaps(r *http.Request, cfg *Config, client *DansalClient) (map[stri
 	for _, page := range []string{"/impressum", "/privacy", "/terms"} {
 		urls = append(urls, sitemapURL{Loc: base + page, Priority: "0.3"})
 	}
+	if siteCfg.HasLegalPage("guide") { // #2006
+		urls = append(urls, sitemapURL{Loc: base + "/guide", Priority: "0.7"})
+	}
 
 	// Events — all published ones except those older than staleEventMonths
 	// (#1934), split between the two child sitemaps below.

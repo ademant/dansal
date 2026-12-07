@@ -153,6 +153,7 @@ Key settings (all others have sensible defaults):
 | `i18n_file` | Path to YAML file overriding built-in translations |
 | `relay_actor_name` | Name of the ActivityPub relay actor (default `relay`; set before first deploy) |
 | `show_federated_events` | Show events from followed organisations on the main page |
+| `relay_mode` | `broadcast` (only send) or `bidirectional` (also store incoming events from followed accounts). Unset: `bidirectional` if `show_federated_events` is on, else `broadcast`. See [ActivityPub relay](#activitypub-relay) |
 | `nodeinfo_description` | Instance description for fediverse crawlers |
 | `nodeinfo_maintainer_name` | Maintainer name for NodeInfo |
 | `nodeinfo_maintainer_email` | Maintainer email for NodeInfo |
@@ -165,6 +166,25 @@ Key settings (all others have sensible defaults):
 | `telegram_bot_token` | Enable event suggestions with Telegram notification |
 | `smtp_host` / `smtp_sendmail` | Enable event suggestions with email verification |
 | `captcha_site_key` / `captcha_secret_key` | Cloudflare Turnstile for the suggestion form |
+
+### ActivityPub relay
+
+**Outgoing.** Every published event of an organization is sent, once, three ways:
+
+1. `Create` from the organization's actor to the organization's followers (always).
+2. `Announce` (boost) from the relay actor (`relay_actor_name`) to the relay's followers.
+3. `Create` from the relay actor to followers of each of the event's tags (`/tags/{slug}`).
+
+An organization can opt out of 2 and 3 on its edit page ("Share through the instance relay and with tag followers", stored as `organizations.relay_opt_out`, default off = shared). Opting out applies from then on; nothing already sent is withdrawn. Opting back in shares the organization's upcoming events that were held back on the next delivery poll. Webmin's "Re-deliver to relay followers" skips opted-out organizations. Edits (`Update`) go only to the organization's own followers.
+
+**Incoming.** Follows of the relay, organization and tag actors are always accepted. Incoming `Create`/`Announce`/`Update` of events depend on `relay_mode`:
+
+- `broadcast`: acknowledged (202) and ignored; nothing is stored.
+- `bidirectional`: stored in `federated_events` only when the sender is an account a local actor follows (accepted follow). Shown on the home page only with `show_federated_events: true`.
+
+Unset, `relay_mode` is `bidirectional` when `show_federated_events` is on and `broadcast` otherwise. Webmin's site-config page shows the effective mode and the opted-out organizations.
+
+Per-user sharing settings (as in Mastodon 5) don't apply: organizations, not users, publish events here.
 
 ### Webmin: `webmin.yaml`
 

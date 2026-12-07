@@ -16,27 +16,31 @@ import (
 )
 
 type Organization struct {
-	ID               int        `json:"id"`
-	Name             string     `json:"name"`
-	Description      string     `json:"description"`
-	ActorName        string     `json:"actor_name,omitempty"`
-	Website          string     `json:"website,omitempty"`
-	Instagram        string     `json:"instagram,omitempty"`
-	Mastodon         string     `json:"mastodon,omitempty"`
-	Facebook         string     `json:"facebook,omitempty"`
-	ContactEmail     string     `json:"contact_email,omitempty"`
-	ContactName      string     `json:"contact_name,omitempty"`
-	WikidataID       string     `json:"wikidata_id,omitempty"`
-	CreatedAt        string     `json:"created_at"`
-	UpdatedAt        int64      `json:"updated_at,omitempty"`
-	UpdatedBy        string     `json:"updated_by,omitempty"`
-	ImageURL         string     `json:"image_url,omitempty"`
-	ImageMediaType   string     `json:"image_media_type,omitempty"`
-	ImageAIGenerated bool       `json:"image_ai_generated,omitempty"`
-	AvatarURL        string     `json:"avatar_url,omitempty"`
-	NotesMd          string     `json:"notes_md,omitempty"`
-	FetchSourceIDs   []int      `json:"fetch_source_ids,omitempty"`
-	ChatLinks        []ChatLink `json:"chat_links,omitempty"`
+	ID               int    `json:"id"`
+	Name             string `json:"name"`
+	Description      string `json:"description"`
+	ActorName        string `json:"actor_name,omitempty"`
+	Website          string `json:"website,omitempty"`
+	Instagram        string `json:"instagram,omitempty"`
+	Mastodon         string `json:"mastodon,omitempty"`
+	Facebook         string `json:"facebook,omitempty"`
+	ContactEmail     string `json:"contact_email,omitempty"`
+	ContactName      string `json:"contact_name,omitempty"`
+	WikidataID       string `json:"wikidata_id,omitempty"`
+	CreatedAt        string `json:"created_at"`
+	UpdatedAt        int64  `json:"updated_at,omitempty"`
+	UpdatedBy        string `json:"updated_by,omitempty"`
+	ImageURL         string `json:"image_url,omitempty"`
+	ImageMediaType   string `json:"image_media_type,omitempty"`
+	ImageAIGenerated bool   `json:"image_ai_generated,omitempty"`
+	// RelayOptOut (#2010): when true the org's events are not boosted by the
+	// instance relay nor sent to tag followers; its own followers still get
+	// them. Default false = shared.
+	RelayOptOut    bool       `json:"relay_opt_out"`
+	AvatarURL      string     `json:"avatar_url,omitempty"`
+	NotesMd        string     `json:"notes_md,omitempty"`
+	FetchSourceIDs []int      `json:"fetch_source_ids,omitempty"`
+	ChatLinks      []ChatLink `json:"chat_links,omitempty"`
 	// Media is the organization's external link list (#1361); filled on the
 	// single-organization GET and on create/update responses only.
 	Media []MediaLink `json:"media,omitempty"`
@@ -76,6 +80,9 @@ type CreateOrganizationRequest struct {
 	NotesMd          string     `json:"notes_md"`
 	ChatLinks        []ChatLink `json:"chat_links"`
 	ImageAIGenerated bool       `json:"image_ai_generated,omitempty"`
+	// RelayOptOut is a pointer so a PUT from a client that doesn't know the
+	// field leaves it unchanged (#2010); on create, omitted means false.
+	RelayOptOut *bool `json:"relay_opt_out,omitempty"`
 	// Media replaces the external link list when present ([] clears); omitted
 	// leaves it untouched (#1361).
 	Media *[]MediaLink `json:"media,omitempty"`
@@ -103,6 +110,7 @@ type OrganizationMergePatchRequest struct {
 	WikidataID   *string     `json:"wikidata_id,omitempty"`
 	NotesMd      *string     `json:"notes_md,omitempty"`
 	ChatLinks    *[]ChatLink `json:"chat_links,omitempty"`
+	RelayOptOut  *bool       `json:"relay_opt_out,omitempty"` // #2010
 	// Media replaces the external link list when present (#1361).
 	Media *[]MediaLink `json:"media,omitempty"`
 }
@@ -171,14 +179,14 @@ func isOrgMember(userID, orgID int) bool {
 	return n > 0
 }
 
-const orgSelectCols = `id, name, COALESCE(description,''), COALESCE(actor_name,''), COALESCE(website,''), COALESCE(instagram,''), COALESCE(mastodon,''), COALESCE(facebook,''), COALESCE(contact_email,''), COALESCE(contact_name,''), COALESCE(wikidata_id,''), created_at, COALESCE(updated_at,0), COALESCE(notes_md,''), COALESCE(updated_by,''), COALESCE(chat_links,''), COALESCE(image_ai_generated,0)`
+const orgSelectCols = `id, name, COALESCE(description,''), COALESCE(actor_name,''), COALESCE(website,''), COALESCE(instagram,''), COALESCE(mastodon,''), COALESCE(facebook,''), COALESCE(contact_email,''), COALESCE(contact_name,''), COALESCE(wikidata_id,''), created_at, COALESCE(updated_at,0), COALESCE(notes_md,''), COALESCE(updated_by,''), COALESCE(chat_links,''), COALESCE(image_ai_generated,0), relay_opt_out`
 
 // scanOrg scans an orgSelectCols row into an Organization. Extra destination
 // pointers (e.g. for appended event-count/location columns) can be passed via extra.
 func scanOrg(row interface{ Scan(...any) error }, extra ...any) (Organization, error) {
 	var o Organization
 	var chatLinksJSON string
-	dest := []any{&o.ID, &o.Name, &o.Description, &o.ActorName, &o.Website, &o.Instagram, &o.Mastodon, &o.Facebook, &o.ContactEmail, &o.ContactName, &o.WikidataID, &o.CreatedAt, &o.UpdatedAt, &o.NotesMd, &o.UpdatedBy, &chatLinksJSON, &o.ImageAIGenerated}
+	dest := []any{&o.ID, &o.Name, &o.Description, &o.ActorName, &o.Website, &o.Instagram, &o.Mastodon, &o.Facebook, &o.ContactEmail, &o.ContactName, &o.WikidataID, &o.CreatedAt, &o.UpdatedAt, &o.NotesMd, &o.UpdatedBy, &chatLinksJSON, &o.ImageAIGenerated, &o.RelayOptOut}
 	if err := row.Scan(append(dest, extra...)...); err != nil {
 		return o, err
 	}
@@ -443,8 +451,8 @@ func createOrganization(w http.ResponseWriter, r *http.Request) {
 	}
 	chatLinksJSON, _ := json.Marshal(filterChatLinks(req.ChatLinks))
 	o, err := scanOrg(db.QueryRow(
-		"INSERT INTO organizations (name, description, actor_name, website, instagram, mastodon, facebook, contact_email, contact_name, wikidata_id, notes_md, chat_links, updated_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,strftime('%s','now')) RETURNING "+orgSelectCols,
-		req.Name, req.Description, req.ActorName, req.Website, req.Instagram, req.Mastodon, req.Facebook, req.ContactEmail, req.ContactName, req.WikidataID, req.NotesMd, string(chatLinksJSON),
+		"INSERT INTO organizations (name, description, actor_name, website, instagram, mastodon, facebook, contact_email, contact_name, wikidata_id, notes_md, chat_links, relay_opt_out, updated_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,strftime('%s','now')) RETURNING "+orgSelectCols,
+		req.Name, req.Description, req.ActorName, req.Website, req.Instagram, req.Mastodon, req.Facebook, req.ContactEmail, req.ContactName, req.WikidataID, req.NotesMd, string(chatLinksJSON), req.RelayOptOut != nil && *req.RelayOptOut,
 	))
 	if err != nil {
 		var sqliteErr sqlite3.Error
@@ -532,8 +540,8 @@ func writeOrganizationFields(id string, o Organization, updatedBy string) error 
 	o.Name = decodeHTMLEntities(o.Name)
 	chatLinksJSON, _ := json.Marshal(o.ChatLinks)
 	_, err := db.Exec(
-		"UPDATE organizations SET name=?, description=?, actor_name=?, website=?, instagram=?, mastodon=?, facebook=?, contact_email=?, contact_name=?, wikidata_id=?, notes_md=?, chat_links=?, image_ai_generated=?, updated_at=strftime('%s','now'), updated_by=? WHERE id=?",
-		o.Name, o.Description, o.ActorName, o.Website, o.Instagram, o.Mastodon, o.Facebook, o.ContactEmail, o.ContactName, o.WikidataID, o.NotesMd, string(chatLinksJSON), o.ImageAIGenerated, updatedBy, id,
+		"UPDATE organizations SET name=?, description=?, actor_name=?, website=?, instagram=?, mastodon=?, facebook=?, contact_email=?, contact_name=?, wikidata_id=?, notes_md=?, chat_links=?, image_ai_generated=?, relay_opt_out=?, updated_at=strftime('%s','now'), updated_by=? WHERE id=?",
+		o.Name, o.Description, o.ActorName, o.Website, o.Instagram, o.Mastodon, o.Facebook, o.ContactEmail, o.ContactName, o.WikidataID, o.NotesMd, string(chatLinksJSON), o.ImageAIGenerated, o.RelayOptOut, updatedBy, id,
 	)
 	return err
 }
@@ -600,6 +608,9 @@ func updateOrganization(w http.ResponseWriter, r *http.Request) {
 	o.NotesMd = req.NotesMd
 	o.ChatLinks = filterChatLinks(req.ChatLinks)
 	o.ImageAIGenerated = req.ImageAIGenerated
+	if req.RelayOptOut != nil {
+		o.RelayOptOut = *req.RelayOptOut
+	}
 	if err := writeOrganizationFields(id, o, resolveDisplayName(callerID)); err != nil {
 		writeError(w, "Failed to update organization", http.StatusInternalServerError)
 		return
@@ -703,6 +714,9 @@ func patchOrganization(w http.ResponseWriter, r *http.Request) {
 	}
 	if req.ChatLinks != nil {
 		o.ChatLinks = filterChatLinks(*req.ChatLinks)
+	}
+	if req.RelayOptOut != nil {
+		o.RelayOptOut = *req.RelayOptOut
 	}
 	if err := writeOrganizationFields(id, o, resolveDisplayName(callerID)); err != nil {
 		writeError(w, "Failed to update organization", http.StatusInternalServerError)

@@ -40,6 +40,7 @@
 <h1>Site configuration</h1>
 {{with .Data}}
 <style nonce="{{$.Nonce}}">
+.relay-sep{margin:1rem 0;border:none;border-top:1px solid var(--border)}
 .legal-editors{display:flex;flex-direction:column;gap:1rem;max-width:680px;margin-top:1rem}
 .legal-textarea{width:100%;resize:vertical;font-family:monospace;padding:.4rem .6rem;border:1px solid var(--border);border-radius:4px;background:var(--bg-card);color:var(--fg);font-size:.88rem}
 .legal-editor-hint{margin-bottom:.75rem}
@@ -317,11 +318,29 @@
   <div><button type="submit" class="btn btn-secondary">Upload</button></div>
   </form>
   {{end}}
-  <hr style="margin:1rem 0;border:none;border-top:1px solid var(--border)">
+  <hr class="relay-sep">
+  <div class="form-group">
+    <label>Relay mode</label>
+    {{with .Relay}}
+    <div class="hint">
+      {{if eq .Mode "bidirectional"}}<strong>Bidirectional</strong> — sends this instance's events and stores incoming events, but only from accounts the relay or an organization follows.
+      {{else}}<strong>Broadcast</strong> — sends this instance's events; incoming events are acknowledged and ignored.{{end}}
+      {{if not .Configured}}(Default: <code>relay_mode</code> is not set in <code>web.yaml</code>, derived from <code>show_federated_events</code>.){{end}}
+    </div>
+    <div class="hint">
+      Organizations decide on their edit page whether the relay boosts their events and tag followers receive them; their own followers always do.
+      {{if .OptedOutOrgs}}Opted out: {{range $i, $n := .OptedOutOrgs}}{{if $i}}, {{end}}{{$n}}{{end}}.{{else}}No organization has opted out.{{end}}
+    </div>
+    {{else}}
+    <div class="hint">Could not ask dansal-web for the relay status (check <code>web_url</code> in <code>webmin.yaml</code>).</div>
+    {{end}}
+  </div>
+  <hr class="relay-sep">
   <div class="form-group">
     <label>Re-deliver events to relay followers</label>
     <div class="hint" style="margin-bottom:.5rem">
-      Sends Announce activities for all published events to everyone following the relay actor.
+      Sends Announce activities for all published events to everyone following the relay actor
+      (skipping organizations that opted out).
       Use after the relay account was first set up or after a long gap.
     </div>
     <form method="POST" action="/site-config/relay/redeliver">

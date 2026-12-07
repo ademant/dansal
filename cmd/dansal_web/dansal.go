@@ -665,17 +665,20 @@ type Instructor struct {
 }
 
 type Organization struct {
-	ID               int        `json:"id"`
-	Name             string     `json:"name"`
-	Description      string     `json:"description"`
-	ActorName        string     `json:"actor_name,omitempty"`
-	Website          string     `json:"website,omitempty"`
-	Instagram        string     `json:"instagram,omitempty"`
-	Mastodon         string     `json:"mastodon,omitempty"`
-	Facebook         string     `json:"facebook,omitempty"`
-	ContactEmail     string     `json:"contact_email,omitempty"`
-	ContactName      string     `json:"contact_name,omitempty"`
-	WikidataID       string     `json:"wikidata_id,omitempty"`
+	ID           int    `json:"id"`
+	Name         string `json:"name"`
+	Description  string `json:"description"`
+	ActorName    string `json:"actor_name,omitempty"`
+	Website      string `json:"website,omitempty"`
+	Instagram    string `json:"instagram,omitempty"`
+	Mastodon     string `json:"mastodon,omitempty"`
+	Facebook     string `json:"facebook,omitempty"`
+	ContactEmail string `json:"contact_email,omitempty"`
+	ContactName  string `json:"contact_name,omitempty"`
+	WikidataID   string `json:"wikidata_id,omitempty"`
+	// RelayOptOut (#2010): not boosted by the instance relay nor sent to tag
+	// followers. No omitempty: the edit form always sends the current value.
+	RelayOptOut      bool       `json:"relay_opt_out"`
 	CreatedAt        string     `json:"created_at"`
 	UpdatedAt        int64      `json:"updated_at,omitempty"`
 	UpdatedBy        string     `json:"updated_by,omitempty"`

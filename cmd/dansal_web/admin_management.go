@@ -291,6 +291,9 @@ func internalRelayRedeliverHandler(cfg *Config, db *sql.DB, client *DansalClient
 				if !e.IsPublished || e.OrganizationID == nil {
 					continue
 				}
+				if share, ok := orgRelaySharing(ctx, client, *e.OrganizationID); !ok || !share {
+					continue // #2010: opted out of relay sharing
+				}
 				orgActor, oerr := getActorByOrgID(db, *e.OrganizationID)
 				if oerr != nil {
 					continue

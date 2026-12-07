@@ -177,6 +177,10 @@ Tier 4 fires as a fallback when tiers 1–3 all miss. This catches: (a) feeds us
 - Enabling a chat checks with Telegram first (`verifyTelegramChat`: getChat + getChatMember) — a synchronous call in the handler/socket command by necessity, since the answer decides whether the setting is saved; the "connected" greeting goes in a goroutine.
 - Texts: `tg_*` keys in `cmd/dansal/email_i18n.yaml` (12 languages). Hashtags come from `internal/hashtags`, shared with the fediverse posts (#1942) — don't add a third hashtag rule.
 
+## ActivityPub relay policy (#2010)
+
+Outgoing: an org's events always go to its own followers; the relay `Announce` and the tag-follower `Create` are skipped when `organizations.relay_opt_out` is set (checked via `orgRelaySharing` in `cmd/dansal_web/relay_policy.go` — nothing is marked delivered, so opting back in catches up). Incoming event `Create`/`Announce`/`Update` go through `acceptsInboundEventsFrom`: dropped in `relay_mode: broadcast`, and in `bidirectional` only stored from accounts a local actor follows. Any new path that boosts or stores events must use these two helpers. Admin-facing description: ADMIN_GUIDE.md "ActivityPub relay".
+
 ## Location aliases
 
 The `location_aliases` table (`location_id`, `alias`; replaced the old `locations.aliases` JSON column in #740) stores alternate names a location is known by in external feeds. Used in:

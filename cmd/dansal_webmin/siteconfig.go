@@ -339,6 +339,7 @@ type siteConfigData struct {
 	BannerAIGenerated        bool
 	HasRelayAvatar           bool
 	HasRelayBanner           bool
+	Relay                    *relayStatus // #2010; nil when dansal-web couldn't be asked
 	Dances                   []dance
 	DefaultDanceIDs          map[int]bool
 	MultiLangFields          []multiLangFieldView // #1461: impressum/privacy/terms/home_intro/default_desc_*
@@ -487,6 +488,8 @@ func siteConfigPageHandler(cfg *Config, tmpls *Templates, db *sql.DB) http.Handl
 			data.HasRelayAvatar = siteAssetExists(cfg.ImagesDir, "relay-avatar")
 			data.HasRelayBanner = siteAssetExists(cfg.ImagesDir, "relay-banner")
 		}
+
+		data.Relay = fetchRelayStatus(r.Context(), cfg)
 
 		d.Data = data
 		renderTemplate(w, tmpls.siteConfig, d)
@@ -863,6 +866,41 @@ func notifyRelayProfileUpdate(cfg *Config) {
 	if resp.StatusCode != http.StatusNoContent {
 		logging.Warnf("relay profile update: dansal-web returned %s", resp.Status)
 	}
+}
+
+// relayStatus is dansal-web's GET /internal/relay/status (#2010).
+type relayStatus struct {
+	Mode         string   `json:"mode"`
+	Configured   bool     `json:"configured"`
+	OptedOutOrgs []string `json:"opted_out_orgs"`
+}
+
+// fetchRelayStatus asks dansal-web for the effective relay mode and the
+// organizations that opted out of relay sharing; nil on any failure.
+func fetchRelayStatus(ctx context.Context, cfg *Config) *relayStatus {
+	if cfg.WebURL == "" {
+		return nil
+	}
+	ctx, cancel := context.WithTimeout(ctx, 5*time.Second)
+	defer cancel()
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, strings.TrimRight(cfg.WebURL, "/")+"/internal/relay/status", nil)
+	if err != nil {
+		return nil
+	}
+	resp, err := httpClient.Do(req)
+	if err != nil {
+		logging.Warnf("relay status: call dansal-web: %v", err)
+		return nil
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode != http.StatusOK {
+		return nil
+	}
+	var st relayStatus
+	if json.NewDecoder(io.LimitReader(resp.Body, 1<<20)).Decode(&st) != nil {
+		return nil
+	}
+	return &st
 }
 
 // POST /site-config/relay/redeliver — calls dansal-web's internal endpoint to

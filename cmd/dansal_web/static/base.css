@@ -215,7 +215,9 @@ footer{color:var(--fg-hint);font-size:.8rem;padding:.75rem 1rem;border-top:1px s
 .footer-right{text-align:right}
 .footer-right a{color:var(--fg-hint);text-decoration:none}
 .footer-right a:hover{color:var(--fg);text-decoration:underline}
-.footer-langs{display:flex;flex-wrap:wrap;justify-content:center;gap:.2rem .7rem;margin-top:.45rem}
+/* #1985: .footer-langs is a <nav>, so reset what the global nav{} rule (the
+   top bar) sets -- its dark background put the grey links at 3.59:1. */
+.footer-langs{display:flex;flex-wrap:wrap;justify-content:center;gap:.2rem .7rem;margin:.45rem 0 0;padding:0;background:transparent;color:inherit;position:static;z-index:auto}
 .footer-langs a{color:var(--fg-hint);text-decoration:none}
 .footer-langs a:hover,.footer-langs a[aria-current]{color:var(--fg);text-decoration:underline}
 /* Phone bottom tab bar (#1613, #1616, #1617): the one component shared by the

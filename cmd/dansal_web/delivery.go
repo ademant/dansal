@@ -214,12 +214,17 @@ func pollAndDeliver(cfg *Config, db *sql.DB, client *DansalClient, relayActor *A
 // recording per-follower failures in delivery_failures so the retry loop can
 // pick them up later.
 func deliverActivityToFollowers(cfg *Config, db *sql.DB, actor *ActorRecord, activity Activity) error {
-	activity.Context = APContext
-
 	followers, err := listFollowers(db, actor.OrgID)
 	if err != nil {
 		return err
 	}
+	return deliverActivityToInboxes(cfg, db, actor, activity, followers)
+}
+
+// deliverActivityToInboxes is deliverActivityToFollowers for a given subset
+// of the actor's followers.
+func deliverActivityToInboxes(cfg *Config, db *sql.DB, actor *ActorRecord, activity Activity, followers []struct{ ActorURI, InboxURL string }) error {
+	activity.Context = APContext
 	if len(followers) == 0 {
 		return nil
 	}
@@ -358,8 +363,24 @@ func deliverUpdateToFollowers(cfg *Config, db *sql.DB, client *DansalClient, eve
 	if err != nil {
 		return
 	}
+	// #2011: a follower who joined after the event's first delivery never
+	// got its Create; Mastodon and Pixelfed drop an Update for an unknown
+	// object. Late followers get the Create first and then the Update: the
+	// Create ID is fixed, so on a later edit their server already has the
+	// post, ignores the repeated Create and applies the Update. Both carry
+	// the current content, so the processing order doesn't matter.
+	known, late, err := splitFollowersByFirstDelivery(db, actor.OrgID, eventID)
+	if err != nil {
+		logging.Errorf("deliver update event %d: %v", eventID, err)
+		return
+	}
+	if len(late) > 0 {
+		if err := deliverActivityToInboxes(cfg, db, actor, buildCreateActivity(cfg, actor.OrgSlug, event), late); err != nil {
+			logging.Errorf("deliver create to late followers, event %d: %v", eventID, err)
+		}
+	}
 	activity := buildUpdateActivity(cfg, actor.OrgSlug, event)
-	if err := deliverActivityToFollowers(cfg, db, actor, activity); err != nil {
+	if err := deliverActivityToInboxes(cfg, db, actor, activity, append(known, late...)); err != nil {
 		logging.Errorf("deliver update event %d: %v", eventID, err)
 	}
 }

@@ -141,3 +141,43 @@ func TestWellKnownExtras(t *testing.T) {
 		t.Errorf("traffic-advice: got %s (err %v)", w.Body.String(), err)
 	}
 }
+
+// #2019: an invalid Contact (http:, other schemes, malformed) from site
+// settings or web.yaml is never published; a bare email becomes mailto:.
+func TestSecurityTxtRejectsInvalidContact(t *testing.T) {
+	db, err := sql.Open("sqlite3", ":memory:")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	db.Exec(`CREATE TABLE site_settings (key TEXT PRIMARY KEY, value TEXT)`)
+	get := func(siteValue string, cfg *Config) (int, string) {
+		db.Exec(`DELETE FROM site_settings`)
+		if siteValue != "" {
+			db.Exec(`INSERT INTO site_settings(key,value) VALUES('security_contact',?)`, siteValue)
+		}
+		siteCfg = newSiteSettingsCache(db)
+		w := httptest.NewRecorder()
+		securityTxtHandler(cfg)(w, httptest.NewRequest(http.MethodGet, "/.well-known/security.txt", nil))
+		return w.Code, w.Body.String()
+	}
+	for _, tc := range []struct {
+		name, site, yaml string
+		wantCode         int
+		wantContact      string
+	}{
+		{"http in site settings, none in yaml", "http://example.test/sec", "", http.StatusNotFound, ""},
+		{"http in yaml", "", "http://example.test/sec", http.StatusNotFound, ""},
+		{"bad scheme in site settings falls back to yaml", "ftp://example.test", "security@example.test", http.StatusOK, "mailto:security@example.test"},
+		{"bare email in yaml", "", "security@example.test", http.StatusOK, "mailto:security@example.test"},
+		{"tel in site settings", "tel:+49-30-1234567", "", http.StatusOK, "tel:+49-30-1234567"},
+	} {
+		code, body := get(tc.site, &Config{SecurityContact: tc.yaml})
+		if code != tc.wantCode || (tc.wantContact != "" && !strings.Contains(body, "Contact: "+tc.wantContact+"\n")) {
+			t.Errorf("%s: %d %q, want %d with %q", tc.name, code, body, tc.wantCode, tc.wantContact)
+		}
+		if strings.Contains(body, "http://") {
+			t.Errorf("%s: published an http contact: %q", tc.name, body)
+		}
+	}
+}

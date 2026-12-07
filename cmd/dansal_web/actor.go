@@ -436,6 +436,7 @@ func buildNodeInfo(cfg *Config, schemaVersion string, info DansalInfo) NodeInfo 
 			Homepage:   homepage,
 		},
 		Protocols:         []string{"activitypub"},
+		Services:          NodeInfoServices{Inbound: []string{}, Outbound: []string{}},
 		OpenRegistrations: false,
 		Usage: NodeInfoUsage{
 			LocalPosts:    info.PublishedEvents,
@@ -443,18 +444,21 @@ func buildNodeInfo(cfg *Config, schemaVersion string, info DansalInfo) NodeInfo 
 		},
 	}
 	ni.Usage.Users.Total = info.TotalUsers
-	if schemaVersion == "2.1" {
-		var meta *NodeInfoMetadata
-		if cfg.NodeInfoDescription != "" || cfg.NodeInfoMaintainerName != "" || cfg.NodeInfoMaintainerEmail != "" {
-			meta = &NodeInfoMetadata{NodeDescription: cfg.NodeInfoDescription}
-			if cfg.NodeInfoMaintainerName != "" || cfg.NodeInfoMaintainerEmail != "" {
-				meta.Maintainer = &NodeInfoMaintainer{
-					Name:  cfg.NodeInfoMaintainerName,
-					Email: cfg.NodeInfoMaintainerEmail,
-				}
-			}
+	ni.Usage.Users.ActiveMonth = info.ActiveUsersMonth
+	ni.Usage.Users.ActiveHalfyear = info.ActiveUsersHalfyear
+	// #2017: metadata is required by both schemas; it is a free-form object,
+	// so description and maintainer go into both versions.
+	ni.Metadata = &NodeInfoMetadata{NodeDescription: cfg.NodeInfoDescription}
+	if cfg.NodeInfoMaintainerName != "" || cfg.NodeInfoMaintainerEmail != "" {
+		ni.Metadata.Maintainer = &NodeInfoMaintainer{
+			Name:  cfg.NodeInfoMaintainerName,
+			Email: cfg.NodeInfoMaintainerEmail,
 		}
-		ni.Metadata = meta
+	}
+	if schemaVersion == "2.0" {
+		// #2017: software.repository/homepage were added in 2.1; the 2.0
+		// schema rejects additional properties on software.
+		ni.Software.Repository, ni.Software.Homepage = "", ""
 	}
 	return ni
 }

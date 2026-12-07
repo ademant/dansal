@@ -16,6 +16,8 @@ type ServiceInfo struct {
 	PublishedEvents          int    `json:"published_events"`
 	UpcomingEvents           int    `json:"upcoming_events"`
 	TotalUsers               int    `json:"total_users"`
+	ActiveUsersMonth         int    `json:"active_users_month"`    // #2017: signed in within 30 days
+	ActiveUsersHalfyear      int    `json:"active_users_halfyear"` // #2017: within 180 days
 	BoardEntries             int    `json:"board_entries"`
 	TotalOrganizations       int    `json:"total_organizations"`
 	TotalLocations           int    `json:"total_locations"`
@@ -50,6 +52,10 @@ func getInfo(w http.ResponseWriter, r *http.Request) {
 
 	var totalUsers, boardEntries, totalOrgs, totalLocations int
 	db.QueryRow(`SELECT COUNT(*) FROM users WHERE disabled=0 AND email_verified=1`).Scan(&totalUsers)
+	var activeMonth, activeHalfyear int
+	nowUnix := time.Now().Unix()
+	db.QueryRow(`SELECT COUNT(*) FROM users WHERE disabled=0 AND email_verified=1 AND last_active_at >= ?`, nowUnix-30*86400).Scan(&activeMonth)
+	db.QueryRow(`SELECT COUNT(*) FROM users WHERE disabled=0 AND email_verified=1 AND last_active_at >= ?`, nowUnix-180*86400).Scan(&activeHalfyear)
 	db.QueryRow(`SELECT COUNT(*) FROM contact_posts WHERE email_verified=1`).Scan(&boardEntries)
 	db.QueryRow(`SELECT COUNT(*) FROM organizations`).Scan(&totalOrgs)
 	db.QueryRow(`SELECT COUNT(*) FROM locations`).Scan(&totalLocations)
@@ -76,6 +82,8 @@ func getInfo(w http.ResponseWriter, r *http.Request) {
 		PublishedEvents:          published,
 		UpcomingEvents:           upcoming,
 		TotalUsers:               totalUsers,
+		ActiveUsersMonth:         activeMonth,
+		ActiveUsersHalfyear:      activeHalfyear,
 		BoardEntries:             boardEntries,
 		TotalOrganizations:       totalOrgs,
 		TotalLocations:           totalLocations,

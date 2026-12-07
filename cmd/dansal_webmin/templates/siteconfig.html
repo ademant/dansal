@@ -169,7 +169,7 @@
   <div class="form-group">
     <label>Security contact <span class="hint">(security.txt)</span></label>
     <input type="text" name="security_contact" value="{{.SecurityContact}}" placeholder="security@example.org or https://example.org/security">
-    <div class="hint">Email address or URL published at <code>/.well-known/security.txt</code> (RFC 9116) for responsible disclosure. A plain email is stored with a <code>mailto:</code> prefix automatically. Leave blank to return 404 for security.txt. Takes effect within 10 s without a restart.</div>
+    <div class="hint">Email address, <code>tel:</code> number or <code>https://</code> URL published at <code>/.well-known/security.txt</code> (RFC 9116) for responsible disclosure. A plain email is stored with a <code>mailto:</code> prefix automatically; <code>http://</code> and other schemes are rejected. Leave blank to return 404 for security.txt. Takes effect within 10 s without a restart.</div>
   </div>
   <div class="form-group">
     <label>Security policy URL <span class="hint">(optional)</span></label>

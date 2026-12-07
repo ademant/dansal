@@ -12448,6 +12448,12 @@ components:
       type: object
     ServiceInfo:
       properties:
+        active_users_halfyear:
+          description: '#2017: verified, enabled users active within 180 days (users.last_active_at).'
+          type: integer
+        active_users_month:
+          description: '#2017: verified, enabled users active within 30 days.'
+          type: integer
         board_entries:
           type: integer
         build_time:

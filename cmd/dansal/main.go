@@ -52,6 +52,13 @@ func updateLastSeen(token string) {
 		if _, err := db.Exec("UPDATE tokens SET last_seen_at=? WHERE token=?", now.Unix(), sha256Hex(token)); err != nil {
 			logging.Errorf("warn: update last_seen_at: %v", err)
 		}
+		// #2017: users.last_active_at outlives idle-token cleanup and feeds
+		// NodeInfo's activeMonth/activeHalfyear; an hour's precision is
+		// plenty, so the row is written at most hourly.
+		if _, err := db.Exec(`UPDATE users SET last_active_at=? WHERE id=(SELECT user_id FROM tokens WHERE token=?)
+			AND (last_active_at IS NULL OR last_active_at < ?)`, now.Unix(), sha256Hex(token), now.Add(-time.Hour).Unix()); err != nil {
+			logging.Errorf("warn: update last_active_at: %v", err)
+		}
 	}()
 }
 
@@ -3098,6 +3105,21 @@ func migrateDB() {
 		db.Exec("ALTER TABLE organizations ADD COLUMN relay_opt_out INTEGER NOT NULL DEFAULT 0")
 		mark(58)
 	}
+	// #2017: users.last_active_at (unix seconds) for NodeInfo's active-user
+	// counts; seeded from the tokens still on record.
+	if !applied(59) {
+		db.Exec("ALTER TABLE users ADD COLUMN last_active_at INTEGER")
+		db.Exec("UPDATE users SET last_active_at=(SELECT MAX(last_seen_at) FROM tokens WHERE tokens.user_id=users.id) WHERE last_active_at IS NULL")
+		mark(59)
+	}
+	// Safety net: ensure last_active_at exists even if migration 59 was pre-marked.
+	{
+		var n int
+		db.QueryRow("SELECT COUNT(*) FROM pragma_table_info('users') WHERE name='last_active_at'").Scan(&n)
+		if n == 0 {
+			db.Exec("ALTER TABLE users ADD COLUMN last_active_at INTEGER")
+		}
+	}
 	// Safety net: ensure relay_opt_out exists even if migration 58 was pre-marked.
 	{
 		var n int
@@ -3990,7 +4012,8 @@ func createTables() error {
 		totp_secret TEXT,
 		totp_pending TEXT,
 		user_metadata TEXT,
-		created_at DATETIME DEFAULT CURRENT_TIMESTAMP
+		created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+		last_active_at INTEGER
 	);
 	CREATE TABLE IF NOT EXISTS oidc_providers (
 		id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -4719,6 +4742,7 @@ func createTables() error {
 	db.Exec("INSERT OR IGNORE INTO schema_migrations(version) VALUES(56)")
 	db.Exec("INSERT OR IGNORE INTO schema_migrations(version) VALUES(57)")
 	db.Exec("INSERT OR IGNORE INTO schema_migrations(version) VALUES(58)")
+	db.Exec("INSERT OR IGNORE INTO schema_migrations(version) VALUES(59)")
 	db.Exec(`CREATE UNIQUE INDEX IF NOT EXISTS idx_users_display_name_unique
 		ON users(display_name COLLATE NOCASE)
 		WHERE display_name IS NOT NULL AND display_name != ''`)

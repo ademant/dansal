@@ -4,6 +4,9 @@ import (
 	"fmt"
 	"net/http"
 	"time"
+
+	"github.com/ademant/dansal/internal/logging"
+	"github.com/ademant/dansal/internal/webcommon"
 )
 
 // healthHandler serves GET /health — returns 200 OK with basic JSON.
@@ -24,10 +27,7 @@ func healthHandler() http.HandlerFunc {
 // Expires rather than an RFC 9116 violation).
 func securityTxtHandler(cfg *Config) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		contact := siteCfg.SecurityContact()
-		if contact == "" {
-			contact = cfg.SecurityContact
-		}
+		contact := securityTxtContact(siteCfg.SecurityContact(), cfg.SecurityContact)
 		if contact == "" {
 			http.NotFound(w, r)
 			return
@@ -50,6 +50,25 @@ func securityTxtHandler(cfg *Config) http.HandlerFunc {
 			fmt.Fprintf(w, "Policy: %s\n", policy)
 		}
 	}
+}
+
+// securityTxtContact picks the security.txt Contact (#2019): the webmin
+// value, else the web.yaml one, each only if it is a valid RFC 9116 URI
+// (webcommon.NormalizeSecurityContact). An invalid value is logged and
+// skipped rather than published; with neither valid, security.txt is a 404.
+func securityTxtContact(siteValue, configValue string) string {
+	for _, c := range []struct{ src, v string }{{"site settings", siteValue}, {"web.yaml security_contact", configValue}} {
+		if c.v == "" {
+			continue
+		}
+		v, err := webcommon.NormalizeSecurityContact(c.v)
+		if err != nil {
+			logging.Warnf("security.txt: ignoring %s: %v", c.src, err)
+			continue
+		}
+		return v
+	}
+	return ""
 }
 
 // hostMetaHandler serves /.well-known/host-meta in XML format per RFC 6415.

@@ -742,7 +742,7 @@ func main() {
 		Version, BuildTime, cfg.Listen, cfg.Domain, cfg.publicBaseURL(), cfg.ReadTimeoutSecs, cfg.WriteTimeoutSecs, cfg.IdleTimeoutSecs)
 	srv := &http.Server{
 		Addr:              cfg.Listen,
-		Handler:           malformedQueryMiddleware(panicRecoveryMiddleware(securityHeadersMiddleware(fetchMetadataMiddleware(&live)))),
+		Handler:           malformedQueryMiddleware(panicRecoveryMiddleware(securityHeadersMiddleware(htmlCacheControlMiddleware(fetchMetadataMiddleware(&live))))),
 		ReadHeaderTimeout: time.Duration(cfg.ReadHeaderTimeoutSecs) * time.Second,
 		ReadTimeout:       time.Duration(cfg.ReadTimeoutSecs) * time.Second,
 		WriteTimeout:      time.Duration(cfg.WriteTimeoutSecs) * time.Second,

@@ -634,7 +634,9 @@ func dynamicSVGHandler(imagesDir, key string, fallback []byte) http.HandlerFunc 
 		}
 		w.Header().Set("Content-Type", mime)
 		w.Header().Set("Cache-Control", "public, max-age=3600")
-		w.Write(data)
+		// #2000: a content ETag, so after the hour a re-check is a 304, and
+		// a newly uploaded asset still gets a new tag.
+		writeWithETag(w, r, data)
 	}
 }
 

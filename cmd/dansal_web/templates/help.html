@@ -15,6 +15,7 @@
   </nav>
 
   <div class="help-body">
+    {{if $.GuideURL}}<p class="help-guide-link">{{.Strings.T "help_guide_link"}} <a href="{{$.GuideURL}}">{{.Strings.T "nav_guide"}} →</a></p>{{end}}
     {{range .Data.PublicTopics}}
     <section id="{{.ID}}" class="help-section">
       {{.Content}}
@@ -41,6 +42,7 @@
 @media(max-width:640px){.help-nav{position:static;flex-direction:row;flex-wrap:wrap;gap:.25rem;margin-bottom:1rem}
 .help-nav-group{display:none}}
 .help-body{min-width:0}
+.help-guide-link{margin:0 0 1rem;padding:.6rem .8rem;border-left:3px solid var(--link);background:var(--bg-subtle)}
 .help-section{margin-bottom:2.5rem;padding-bottom:2rem;border-bottom:1px solid var(--border-lite)}
 .help-section:last-child{border-bottom:none}
 .help-section h1{font-size:1.35rem;margin:0 0 1rem;color:var(--fg)}

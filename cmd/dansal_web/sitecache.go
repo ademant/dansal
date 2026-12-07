@@ -70,7 +70,7 @@ func (c *siteSettingsCache) load() {
 		}
 	}
 	legalPages := make(map[string]map[string]string, 2)
-	for _, page := range []string{"privacy", "terms"} {
+	for _, page := range []string{"privacy", "terms", "guide"} { // guide: #2006
 		texts := make(map[string]string)
 		for _, lang := range legalPageLangs {
 			if v := getSiteSetting(c.db, page+"_"+lang); v != "" {
@@ -346,6 +346,23 @@ func (c *siteSettingsCache) LegalPageText(page, lang string) string {
 		}
 	}
 	return ""
+}
+
+// LegalPageTextLang is LegalPageText plus the language whose text was
+// returned ("" when none): the guide (#2006) points its canonical at that
+// language when the visitor's own has no text, instead of publishing the
+// fallback text as a second page.
+func (c *siteSettingsCache) LegalPageTextLang(page, lang string) (text, textLang string) {
+	c.ensure()
+	c.mu.RLock()
+	defer c.mu.RUnlock()
+	texts := c.legalPages[page]
+	for _, l := range append([]string{lang, "en", "de"}, legalPageLangs...) {
+		if v := texts[l]; v != "" {
+			return v, l
+		}
+	}
+	return "", ""
 }
 
 func (c *siteSettingsCache) HasLegalPage(page string) bool {

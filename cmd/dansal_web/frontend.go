@@ -13,6 +13,7 @@ import (
 	"log"
 	"net/http"
 	"net/url"
+	"regexp"
 	"sort"
 	"strconv"
 	"strings"
@@ -42,6 +43,7 @@ type TemplateData struct {
 	Contact      string
 	ImpressumURL string
 	PrivacyURL   string
+	GuideURL     string // #2006: /guide when an editor has written the newcomer guide
 	TermsURL     string
 	Data         any
 	BannerHeight int
@@ -188,6 +190,10 @@ func tmplData(r *http.Request, cfg *Config, i18n *I18n, title string, data any) 
 	if siteCfg.HasLegalPage("privacy") || LegalMarkdownFileAvailable(cfg.LegalDir, "privacy") {
 		privacyURL = "/privacy"
 	}
+	guideURL := ""
+	if siteCfg.HasLegalPage("guide") { // #2006: only once an editor has written it
+		guideURL = "/guide"
+	}
 	termsURL := ""
 	if siteCfg.HasLegalPage("terms") || LegalMarkdownFileAvailable(cfg.LegalDir, "terms") {
 		termsURL = "/terms"
@@ -245,6 +251,7 @@ func tmplData(r *http.Request, cfg *Config, i18n *I18n, title string, data any) 
 		ImpressumURL:     impressumURL,
 		PrivacyURL:       privacyURL,
 		TermsURL:         termsURL,
+		GuideURL:         guideURL,
 		Data:             data,
 		BannerHeight:     bannerHeight,
 		BannerSrcset:     bannerSrcsetVal,
@@ -2043,6 +2050,62 @@ func impressumHandler(cfg *Config, tmpls *Templates, i18n *I18n) http.HandlerFun
 		renderTemplate(w, tmpls.impressum, tmplData(r, cfg, i18n, title, body))
 	}
 }
+
+// guideHandler serves the newcomer guide (#2006): Markdown written and
+// reviewed by the instance's editors in webmin (site_settings guide_<lang>),
+// so every instance — balfolk or another dance community — writes its own.
+// No shipped default: without text the page is a 404 and not linked. The
+// title is the text's first "# " heading, the description its first
+// paragraph. A language without its own text shows the fallback text with
+// the canonical pointing at that language's version.
+func guideHandler(cfg *Config, tmpls *Templates, i18n *I18n) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		lang := i18n.detectLang(r)
+		text, textLang := siteCfg.LegalPageTextLang("guide", lang)
+		if text == "" {
+			http.NotFound(w, r)
+			return
+		}
+		title, desc := guideTitleAndDescription(text)
+		if title == "" {
+			title = i18n.T(r, "nav_guide")
+		}
+		td := tmplData(r, cfg, i18n, title, LegalMarkdownTextHTML("guide", text))
+		td.MetaDescription = metaDesc(desc, metaDescMaxLen)
+		if textLang != lang {
+			td.CanonicalURL = td.HreflangBaseURL + "?lang=" + textLang
+		}
+		renderTemplate(w, tmpls.impressum, td)
+	}
+}
+
+// guideTitleAndDescription takes the first level-1 heading and the first
+// plain paragraph of a Markdown text, with inline markup removed.
+func guideTitleAndDescription(md string) (title, desc string) {
+	plain := strings.NewReplacer("**", "", "__", "", "*", "", "`", "").Replace
+	for _, block := range strings.Split(strings.ReplaceAll(md, "\r\n", "\n"), "\n\n") {
+		block = strings.TrimSpace(block)
+		switch {
+		case block == "":
+		case strings.HasPrefix(block, "# "):
+			if title == "" {
+				title = plain(strings.TrimSpace(strings.TrimPrefix(strings.SplitN(block, "\n", 2)[0], "# ")))
+			}
+		case strings.HasPrefix(block, "#"), strings.HasPrefix(block, "-"), strings.HasPrefix(block, "* "),
+			strings.HasPrefix(block, ">"), strings.HasPrefix(block, "|"), strings.HasPrefix(block, "1."):
+		default:
+			if desc == "" {
+				desc = plain(mdLinkRe.ReplaceAllString(strings.Join(strings.Fields(block), " "), "$1"))
+			}
+		}
+		if title != "" && desc != "" {
+			break
+		}
+	}
+	return title, desc
+}
+
+var mdLinkRe = regexp.MustCompile(`\[([^\]]*)\]\([^)]*\)`)
 
 func legalPageHandler(cfg *Config, tmpls *Templates, i18n *I18n, file, titleKey string) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {

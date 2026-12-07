@@ -389,6 +389,8 @@ func buildMultiLangFields(db *sql.DB) []multiLangFieldView {
 			`Operator-provided Markdown at <code>/privacy</code>. Include controller/contact details, enabled services, purposes, retention, cookies, transfers, and data-subject rights. This editor does not provide legal advice. A blank language falls back to another configured language; with none set at all, <code>privacy.md</code> in <code>legal_dir</code> is used.`),
 		field("terms", "Terms of use", 8,
 			`Operator-provided Markdown at <code>/terms</code>. Define acceptable use and instance-specific rules. This editor does not provide legal advice. A blank language falls back to another configured language; with none set at all, <code>terms.md</code> in <code>legal_dir</code> is used.`),
+		field("guide", "Newcomer guide", 16,
+			`Public page at <code>/guide</code> (#2006): an introduction to the dances this instance lists — what happens at a ball, workshop or festival, what a first-timer can expect, how to read styles, levels and event details here. Markdown; start with a <code># Title</code> line (used as page title) followed by a short paragraph (used as search description). Have experienced dancers or organizers review it before publishing. The page, its footer/help links and its sitemap entry appear only once a language has text; a language left blank shows another language's text.`),
 		field("home_intro", "Homepage introduction", 8,
 			`Shown in the info dialog (the <code>i</code> button) on the homepage. Markdown: <code>[text](https://…)</code> for a link, <code>**bold**</code>, a blank line starts a new paragraph; HTML is not rendered. <code>%s</code> is replaced with the site name. Pre-filled with the shipped default per language — editing a language overrides it; leaving a language's text matching its shipped default (including clearing it back to that) keeps it tracking future updates to that default instead of freezing today's wording in place.`),
 		field("default_desc_ball", "Default event description — Ball / fest-noz", 6,
@@ -804,7 +806,7 @@ func siteConfigLegalTextImportHandler(db *sql.DB) http.HandlerFunc {
 // explicit list below since multiLangDefaults itself doesn't list them).
 func validLegalDocument(page string) bool {
 	switch page {
-	case "impressum", "privacy", "terms", "home_intro", "default_desc_ball", "default_desc_workshop", "default_desc_festival":
+	case "impressum", "privacy", "terms", "guide", "home_intro", "default_desc_ball", "default_desc_workshop", "default_desc_festival":
 		return true
 	default:
 		return false

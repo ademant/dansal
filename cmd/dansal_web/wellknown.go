@@ -160,31 +160,34 @@ func dntStatusHandler(cfg *Config) http.HandlerFunc {
 }
 
 // llmsTxtHandler serves /llms.txt — a Markdown summary of the site for LLM
-// tools, per the community llms.txt convention.
+// tools, per the community llms.txt convention. #2005: the title is the same
+// effective site name as the page titles and the WebSite structured data
+// (webmin site_name first), and the main public landing pages are listed.
 func llmsTxtHandler(cfg *Config) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		base := cfg.publicBaseURL()
-		siteName := cfg.SiteName
-		if siteName == "" {
-			siteName = "dansal"
-		}
 		w.Header().Set("Content-Type", "text/markdown; charset=utf-8")
 		w.Header().Set("Cache-Control", "public, max-age=86400")
-		fmt.Fprintf(w, `# %s
+		fmt.Fprintf(w, `# %[1]s
 
 > A community calendar for bal-folk, fest-noz, and folk dance/music events,
 > locations, and organizations.
 
 ## Pages
 
-- [Events and locations](%s/): upcoming events with map and weekly/daily calendar views
-- [Site map](%s/sitemap.xml): full list of indexable pages
+- [Events](%[2]s/): upcoming events with map and weekly/daily calendar views
+- [Festivals](%[2]s/festivals): upcoming festivals
+- [Cities](%[2]s/cities): events by town
+- [Musicians](%[2]s/musicians): bands and musicians playing at the events
+- [Organizations](%[2]s/organizations): organizers and their events
+- [Help](%[2]s/help): how to use the calendar
+- [Site map](%[2]s/sitemap.xml): full list of indexable pages
 
 ## Feeds
 
-- [All upcoming events (iCal)](%s/feed/events.ics)
-- [All upcoming events (RSS)](%s/feed/events.rss)
-`, siteName, base, base, base, base)
+- [All upcoming events (iCal)](%[2]s/feed/events.ics)
+- [All upcoming events (RSS)](%[2]s/feed/events.rss)
+`, effectiveSiteName(cfg), base)
 	}
 }
 

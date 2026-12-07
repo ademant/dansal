@@ -199,7 +199,7 @@ func manifestHandler(cfg *Config) http.HandlerFunc {
 		w.Header().Set("Cache-Control", "public, max-age=86400")
 		// #1589: scope, display override, lang, PNG icons and shortcuts. The
 		// shortcut names are English, as the manifest is not localised.
-		fmt.Fprintf(w, `{
+		body := fmt.Sprintf(`{
   "name": %q,
   "short_name": %q,
   "id": "/",
@@ -238,6 +238,8 @@ func manifestHandler(cfg *Config) http.HandlerFunc {
   ]
 }
 `, siteName, siteName)
+		// #2000: re-checks after the day are a 304.
+		writeWithETag(w, r, []byte(body))
 	}
 }
 

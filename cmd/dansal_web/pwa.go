@@ -17,17 +17,20 @@ var swJS string
 // swHandler serves /sw.js. The cache name carries the build version, so each
 // deploy gets a new cache and the old one is dropped when the new worker
 // activates.
+// no-cache makes the browser revalidate on every check; the ETag (#2000)
+// turns that into a 304 until the next deploy changes the body.
 func swHandler() http.HandlerFunc {
-	body := strings.ReplaceAll(swJS, "__VERSION__", Version)
+	body := []byte(strings.ReplaceAll(swJS, "__VERSION__", Version))
 	return func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "application/javascript; charset=utf-8")
 		w.Header().Set("Cache-Control", "no-cache")
-		w.Write([]byte(body))
+		writeWithETag(w, r, body)
 	}
 }
 
 // offlineHandler serves /offline, the page shown for a navigation made without
-// a connection.
+// a connection. No ETag here (#2000): it is rendered through base.html, so it
+// carries a per-request CSP nonce, and a 304 would break it (conditional.go).
 func offlineHandler(cfg *Config, tmpls *Templates, i18n *I18n) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		title := i18n.T(r, "pwa_offline_title")

@@ -20,7 +20,7 @@
 /* #1669: tighter pills on desktop, so the row wraps inside the content width. */
 .type-btn{padding:.25rem .6rem;border:1px solid var(--border-mid);border-radius:4px;background:var(--btn-bg);cursor:pointer;font-size:.88rem;color:var(--fg-2);transition:background .15s,color .15s;white-space:nowrap}
 .type-btn:hover{background:var(--btn-bg-h)}
-.type-btn.type-active{background:var(--heading);color:#fff;border-color:var(--heading)}
+.type-btn.type-active{background:var(--heading);color:var(--on-heading);border-color:var(--heading)}
 .type-selector select{padding:.3rem .5rem;border:1px solid var(--border-mid);border-radius:4px;font-size:.88rem;background:var(--bg-card);color:var(--fg)}
 /* min(400px, 60svh) rather than a fixed 400px: a landscape phone's viewport
    is only ~375-410px tall, so a 400px map fills the whole screen and Leaflet's
@@ -53,7 +53,7 @@
 .tmt-btn{padding:.35rem .85rem;border:none;border-right:1px solid var(--border-mid);background:var(--btn-bg);color:var(--fg-2);cursor:pointer;font-size:.88rem;line-height:1.4}
 .tmt-btn:last-child{border-right:none}
 .tmt-btn:hover{background:var(--btn-bg-h)}
-.tmt-btn.tmt-active{background:var(--heading);color:#fff}
+.tmt-btn.tmt-active{background:var(--heading);color:var(--on-heading)}
 .table-wrap{overflow-x:auto}
 .event-table{width:100%;border-collapse:collapse;font-size:.9rem}
 .event-table th,.event-table td{padding:.5rem .65rem;text-align:left;border-bottom:1px solid var(--border-lite);vertical-align:top}
@@ -126,7 +126,7 @@ html.dark a.cal-evt.cal-watched{background:#5c4a00;color:#fff7d6}
 .cal-town{color:var(--fg-faint)!important}
 .wt-multi-row td{padding:0 0 .25rem}
 .wt-multi-cell{padding:0 .15rem .25rem!important}
-.cal-evt-span{display:block;border-radius:4px;padding:.3rem .5rem;background:var(--heading);color:#fff!important;border:none;text-decoration:none;font-size:.82rem;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.cal-evt-span{display:block;border-radius:4px;padding:.3rem .5rem;background:var(--heading);color:var(--on-heading)!important;border:none;text-decoration:none;font-size:.82rem;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .cal-evt-span:hover{opacity:.88}
 .cal-evt-span.cal-cancelled{background:#9e9e9e;text-decoration:line-through}
 .cal-evt-span b{font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;display:block}
@@ -148,6 +148,10 @@ tr.mc-week.mc-sel td{border-top:2px solid var(--link);border-bottom:2px solid va
 .heat-2{background:var(--heat-2)}
 .heat-3{background:var(--heat-3)}
 .heat-4{background:var(--heat-4);color:#fff!important}
+/* #1995: the dark heat-3/heat-4 backgrounds are too dark for the theme's
+   light-grey text (4.31:1 / 4.18:1); white reads at 6.8:1 / 6.6:1. */
+.dark .heat-3,.dark .heat-4{color:#fff!important}
+@media(prefers-color-scheme:dark){:root:not(.light) .heat-3,:root:not(.light) .heat-4{color:#fff!important}}
 /* #1339: past days use the same 4-bucket scale, blended toward white so they
    read as "already happened" at a glance without a separate legend. */
 .heat-past-1{background:color-mix(in srgb, var(--heat-1) 35%, white)}
@@ -155,8 +159,9 @@ tr.mc-week.mc-sel td{border-top:2px solid var(--link);border-bottom:2px solid va
 .heat-past-3{background:color-mix(in srgb, var(--heat-3) 35%, white)}
 .heat-past-4{background:color-mix(in srgb, var(--heat-4) 35%, white)}
 /* #1799: the tint is light in both themes, so past cells need dark text.
-   The td. prefix beats .mc-other's !important on other-month cells. */
-td.heat-past-1,td.heat-past-2,td.heat-past-3,td.heat-past-4{color:var(--fg-2)!important}
+   The td. prefix beats .mc-other's !important on other-month cells.
+   #1995: a fixed colour, not --fg-2, which turns light in dark mode (1.1:1). */
+td.heat-past-1,td.heat-past-2,td.heat-past-3,td.heat-past-4{color:#333!important}
 .week-mobile{display:none}
 .week-mobile-nav{display:flex;align-items:center;gap:.5rem;margin-bottom:.5rem}
 .wm-arrow{padding:.25rem .65rem;border:1px solid var(--border-mid);border-radius:4px;background:var(--btn-bg);cursor:pointer;font-size:1.05rem;line-height:1;color:var(--fg)}

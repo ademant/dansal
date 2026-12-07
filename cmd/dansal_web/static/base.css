@@ -2,7 +2,7 @@
   --bg:#fafafa;--bg-card:#fff;--bg-subtle:#f4f6fb;--bg-hover:#f0f4ff;
   --fg:#222;--fg-2:#333;--fg-dim:#555;--fg-muted:#666;--fg-faint:#6e6e6e;--fg-hint:#737373;
   --border:#ddd;--border-lite:#eee;--border-mid:#ccc;
-  --heading:#1a1a2e;--link:#1a6eb5;--link-h:#0d4a80;
+  --heading:#1a1a2e;--on-heading:#fff;--link:#1a6eb5;--link-h:#0d4a80;
   --tag-bg:#e8f0fe;--musician-bg:#f0f4ff;--musician-border:#c8d4f5;
   --fedi-bg:#e8f4ff;--fedi-border:#b3d4f5;
   --code-bg:#f0f4ff;--blockquote-border:#c8d4f5;
@@ -23,7 +23,7 @@
   --bg:#111118;--bg-card:#1e1e2e;--bg-subtle:#1a1a2e;--bg-hover:#1e1e38;
   --fg:#dde0f0;--fg-2:#c8cce8;--fg-dim:#a0a4c0;--fg-muted:#8888a8;--fg-faint:#8888c0;--fg-hint:#8080b8;
   --border:#2e2e4a;--border-lite:#222235;--border-mid:#3a3a5a;
-  --heading:#b0b8f0;--link:#6aabf5;--link-h:#90c5ff;
+  --heading:#b0b8f0;--on-heading:#111118;--link:#6aabf5;--link-h:#90c5ff;
   --tag-bg:#141c40;--musician-bg:#141830;--musician-border:#242850;
   --fedi-bg:#0e1828;--fedi-border:#1a3050;
   --code-bg:#141425;--blockquote-border:#2a3060;
@@ -43,7 +43,7 @@
     --bg:#111118;--bg-card:#1e1e2e;--bg-subtle:#1a1a2e;--bg-hover:#1e1e38;
     --fg:#dde0f0;--fg-2:#c8cce8;--fg-dim:#a0a4c0;--fg-muted:#8888a8;--fg-faint:#8888c0;--fg-hint:#8080b8;
     --border:#2e2e4a;--border-lite:#222235;--border-mid:#3a3a5a;
-    --heading:#b0b8f0;--link:#6aabf5;--link-h:#90c5ff;
+    --heading:#b0b8f0;--on-heading:#111118;--link:#6aabf5;--link-h:#90c5ff;
     --tag-bg:#141c40;--musician-bg:#141830;--musician-border:#242850;
     --fedi-bg:#0e1828;--fedi-border:#1a3050;
     --code-bg:#141425;--blockquote-border:#2a3060;
@@ -314,8 +314,8 @@ footer{color:var(--fg-hint);font-size:.8rem;padding:.75rem 1rem;border-top:1px s
 .dpr-cal-grid td{cursor:pointer;border-radius:0;user-select:none}
 .dpr-other{color:var(--fg-faint)}
 .dpr-in-range{background:var(--bg-hover)}
-.dpr-range-start{background:var(--heading);color:#fff!important;border-radius:50% 0 0 50%}
-.dpr-range-end{background:var(--heading);color:#fff!important;border-radius:0 50% 50% 0}
+.dpr-range-start{background:var(--heading);color:var(--on-heading)!important;border-radius:50% 0 0 50%}
+.dpr-range-end{background:var(--heading);color:var(--on-heading)!important;border-radius:0 50% 50% 0}
 .dpr-range-start.dpr-range-end{border-radius:50%}
 /* #1413: today marker, past days, amber button for an unusual date */
 .dpr-today{box-shadow:inset 0 0 0 1px var(--link)}

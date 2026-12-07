@@ -1487,6 +1487,12 @@ paths:
         schema:
           type: string
       - in: query
+        name: no_location
+        required: false
+        description: Admin views only. `true` keeps events without a location (no real venue assigned).
+        schema:
+          type: string
+      - in: query
         name: is_published
         required: false
         schema:

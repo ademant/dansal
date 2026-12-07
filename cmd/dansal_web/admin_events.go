@@ -71,9 +71,14 @@ type AdminEventsData struct {
 	FilterFlagged          bool
 	FilterEmailNotVerified bool
 	FilterHasSource        bool
-	TotalCount             int
-	PrevURL                string
-	NextURL                string
+	FilterNoLocation       bool
+	// NoVenue (#2003): for each listed event without a location, what its
+	// page's structured data shows instead and any venue named in its
+	// description.
+	NoVenue    map[int]NoVenueInfo
+	TotalCount int
+	PrevURL    string
+	NextURL    string
 }
 
 type EventPrefill struct {
@@ -1398,6 +1403,7 @@ func adminEventsHandler(cfg *Config, tmpls *Templates, client *DansalClient, i18
 		filterFlagged := q.Get("flagged") == "1"
 		filterEmailNotVerified := q.Get("email_not_verified") == "1"
 		filterHasSource := q.Get("has_source") == "1"
+		filterNoLocation := q.Get("no_location") == "1"
 
 		params := url.Values{}
 		if includePast {
@@ -1454,6 +1460,14 @@ func adminEventsHandler(cfg *Config, tmpls *Templates, client *DansalClient, i18
 				params.Set("include_past", "true")
 			}
 		}
+		if filterNoLocation {
+			// #2003: published events without a real venue, filtered
+			// server-side (before LIMIT).
+			params.Set("no_location", "true")
+			if !filterUnpublished {
+				params.Set("is_published", "true")
+			}
+		}
 		if filterEmailNotVerified {
 			// email_verified=0 events can predate today (stuck since a feed
 			// import before the next server restart's backfill caught up), so
@@ -1470,7 +1484,7 @@ func adminEventsHandler(cfg *Config, tmpls *Templates, client *DansalClient, i18
 			dateFrom != "" || dateTo != "" || filterType != "" || filterDance != "" ||
 			filterCity != "" || createdAfter != "" || filterSource != "" ||
 			filterUnpublished || filterNotVerified || filterFlagged || filterEmailNotVerified ||
-			filterHasSource
+			filterHasSource || filterNoLocation
 		limit := adminListPageSize
 		if hasFilter {
 			limit = apiListLimit
@@ -1699,6 +1713,8 @@ func adminEventsHandler(cfg *Config, tmpls *Templates, client *DansalClient, i18
 			FilterFlagged:          filterFlagged,
 			FilterEmailNotVerified: filterEmailNotVerified,
 			FilterHasSource:        filterHasSource,
+			FilterNoLocation:       filterNoLocation,
+			NoVenue:                noVenueInfo(events, orgs, locs),
 			TotalCount:             total,
 			PrevURL:                prevURL,
 			NextURL:                nextURL,

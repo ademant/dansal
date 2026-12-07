@@ -196,3 +196,29 @@ func TestListEventsNotVerifiedFilter(t *testing.T) {
 		t.Errorf("not_verified filter returned %+v, want events 8 and 9", got)
 	}
 }
+
+// #2003: the "no venue" worklist filters server-side (before LIMIT).
+func TestListEventsNoLocationFilter(t *testing.T) {
+	setupDedupTestDB(t)
+	future := time.Now().Add(72 * time.Hour).Unix()
+	db.Exec(`INSERT INTO locations (id, location) VALUES (1, 'Saal')`)
+	for i := 1; i <= 4; i++ {
+		db.Exec(`INSERT INTO events (id, title, description, start_time, end_time, is_published, location_id) VALUES (?, 'with venue', '', ?, ?, 1, 1)`, i, future+int64(i), future+int64(i)+3600)
+	}
+	db.Exec(`INSERT INTO events (id, title, description, start_time, end_time, is_published) VALUES (9, 'no venue', '', ?, ?, 1)`, future+600, future+4200)
+
+	req := httptest.NewRequest(http.MethodGet, "/api/v1/events?no_location=true&limit=2", nil)
+	req.Header.Set("X-User-ID", "1")
+	req.Header.Set("X-User-Role", RoleAdmin)
+	rec := httptest.NewRecorder()
+	getEvents(rec, req)
+	var got []struct {
+		ID int `json:"id"`
+	}
+	if err := json.Unmarshal(rec.Body.Bytes(), &got); err != nil {
+		t.Fatalf("decode: %v; body=%s", err, rec.Body.String())
+	}
+	if len(got) != 1 || got[0].ID != 9 {
+		t.Errorf("no_location filter returned %+v, want only event 9", got)
+	}
+}

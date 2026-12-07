@@ -184,6 +184,8 @@ An organization can opt out of 2 and 3 on its edit page ("Share through the inst
 
 Unset, `relay_mode` is `bidirectional` when `show_federated_events` is on and `broadcast` otherwise. Webmin's site-config page shows the effective mode and the opted-out organizations.
 
+**Integrity proofs (FEP-8b32).** Incoming `proof` fields (Data Integrity / `eddsa-jcs-2022`, as Mastodon 5 forwards them) are not verified and never replace the HTTP signature. dansal does not forward other servers' activities — the relay only boosts this instance's own events — so there is nothing to pass proofs on to. A proof on an incoming Event object is kept unchanged in `federated_events.raw_json`; dansal's own activities carry no proof (its actors have RSA keys only).
+
 Per-user sharing settings (as in Mastodon 5) don't apply: organizations, not users, publish events here.
 
 ### Webmin: `webmin.yaml`

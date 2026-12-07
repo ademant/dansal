@@ -374,6 +374,13 @@ const inboxDateTolerance = 12 * time.Hour
 //     Linked Data Signatures (a "signature" member in the JSON body,
 //     RsaSignature2017) are not parsed or trusted anywhere: the body is only
 //     authenticated through the HTTP signature's digest coverage.
+//   - FEP-8b32 Object Integrity Proofs ("proof", DataIntegrityProof /
+//     eddsa-jcs-2022, #2009) are neither verified nor produced, and never
+//     count as authentication. dansal doesn't forward third-party
+//     activities (the relay only Announces its own events), so there is no
+//     forwarding path that would need to preserve them; a proof on a stored
+//     Event object stays verbatim in federated_events.raw_json, one on the
+//     activity is dropped with the rest of the activity envelope.
 //   - Coverage: POST must sign method + target + host/date + body digest
 //     (Digest / Content-Digest, compared against the received body); GET must
 //     sign method + target (+ host/date for cavage).

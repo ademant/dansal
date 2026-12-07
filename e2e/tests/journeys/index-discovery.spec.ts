@@ -154,10 +154,6 @@ test.describe("Index page: discovery mechanics", () => {
     );
     await page.goto("/");
     const rank: Record<string, number> = { "": 0, "heat-1": 1, "heat-2": 2, "heat-3": 3, "heat-4": 4 };
-    // Mon=0 .. Sun=6 — ensureIndexWeekFixture() picks Friday when it hasn't
-    // passed yet, otherwise the last remaining visible day, so this can't
-    // be hardcoded to index 4.
-    const busiestIdx = fixture.weekDates.indexOf(fixture.busiestDate);
 
     // Device-adaptive (see helpers/nav.ts's expectEventListVisible for the
     // established pattern): desktop shows the monthly mini-cal, mobile
@@ -168,6 +164,9 @@ test.describe("Index page: discovery mechanics", () => {
     const isMiniCalVisible = await miniCal.isVisible().catch(() => false);
 
     let ranks: number[];
+    // Index (Mon=0) of a day the view leaves uncoloured on purpose: the
+    // mobile strip's active day. -1 on desktop.
+    let skipIdx = -1;
     if (isMiniCalVisible) {
       const selectedRow = miniCal.locator("tr.mc-week.mc-sel");
       const cells = await selectedRow.locator("td").all();
@@ -179,10 +178,52 @@ test.describe("Index page: discovery mechanics", () => {
       expect(dayCodes.length).toBe(7);
       const classes = await Promise.all(dayCodes.map((c) => c.getAttribute("class")));
       ranks = classes.map((c) => rank[(c || "").match(/heat-\d/)?.[0] || ""]);
+      skipIdx = classes.findIndex((c) => /\bactive\b/.test(c || ""));
     }
 
     expect(new Set(ranks).size).toBeGreaterThan(1); // colors do vary
-    expect(ranks[busiestIdx]).toBeGreaterThanOrEqual(Math.max(...ranks));
+
+    // #1989 follow-up: compare against the page's own per-day counts, not the
+    // fixture's. The page counts every loaded row (other published events,
+    // federated events) and a multi-day event on each day it spans, so on a
+    // shared instance a day other than fixture.busiestDate can be busier.
+    // Same counting as index.html's getEventCounts(), on date strings.
+    const rowSpans = await page
+      .locator("#event-tbody .event-row")
+      .evaluateAll((rows) =>
+        rows.map((r) => [(r as HTMLElement).dataset.date || "", (r as HTMLElement).dataset.endDate || ""])
+      );
+    const nextIso = (iso: string) => {
+      const d = new Date(`${iso}T12:00:00Z`);
+      d.setUTCDate(d.getUTCDate() + 1);
+      return d.toISOString().slice(0, 10);
+    };
+    const counts: Record<string, number> = {};
+    for (const [start, end] of rowSpans) {
+      if (!start) continue;
+      for (let d = start; d <= (end || start); d = nextIso(d)) counts[d] = (counts[d] || 0) + 1;
+    }
+    // Past days use the paler heat-past-* scale (rank 0 here), so only
+    // today..Sunday are compared.
+    const idxs = fixture.weekDates
+      .map((d, i) => i)
+      .filter((i) => fixture.visibleDates.includes(fixture.weekDates[i]) && i !== skipIdx);
+    const summary = idxs.map((i) => `${fixture.weekDates[i]}: ${counts[fixture.weekDates[i]] || 0} → rank ${ranks[i]}`).join(", ");
+    // The heat scale is monotonic: a busier day never gets a paler colour…
+    for (const a of idxs) {
+      for (const b of idxs) {
+        if ((counts[fixture.weekDates[a]] || 0) > (counts[fixture.weekDates[b]] || 0)) {
+          expect(ranks[a], `busier day ranked below a quieter one (${summary})`).toBeGreaterThanOrEqual(ranks[b]);
+        }
+      }
+    }
+    // …and the week's busiest day carries its highest rank.
+    const busiestIdx = idxs.reduce((best, i) =>
+      (counts[fixture.weekDates[i]] || 0) > (counts[fixture.weekDates[best]] || 0) ? i : best
+    );
+    expect(ranks[busiestIdx], `busiest day is not the most intense (${summary})`).toBe(
+      Math.max(...idxs.map((i) => ranks[i]))
+    );
   });
 
   test("week navigation (arrows and mini-cal week-row) updates the map together with the view", async ({ page }) => {

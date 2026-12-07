@@ -169,6 +169,8 @@ type WebFinger struct {
 	Links   []WebFingerLink `json:"links"`
 }
 
+// NodeInfoSoftware: repository and homepage exist only in schema 2.1; the
+// 2.0 document must leave them empty (#2017: 2.0 forbids extra keys).
 type NodeInfoSoftware struct {
 	Name       string `json:"name"`
 	Version    string `json:"version"`
@@ -176,10 +178,18 @@ type NodeInfoSoftware struct {
 	Homepage   string `json:"homepage,omitempty"`
 }
 
+// NodeInfoServices is required by both schemas (#2017); dansal has no
+// third-party service bridges, so both lists are empty.
+type NodeInfoServices struct {
+	Inbound  []string `json:"inbound"`
+	Outbound []string `json:"outbound"`
+}
+
 type NodeInfoUsage struct {
 	Users struct {
-		Total       int `json:"total"`
-		ActiveMonth int `json:"activeMonth,omitempty"`
+		Total          int `json:"total"`
+		ActiveMonth    int `json:"activeMonth"`    // #2017: always sent; 0 is a real value
+		ActiveHalfyear int `json:"activeHalfyear"` // #2017
 	} `json:"users"`
 	LocalPosts    int `json:"localPosts"`
 	LocalComments int `json:"localComments"`
@@ -199,7 +209,8 @@ type NodeInfo struct {
 	Version           string            `json:"version"`
 	Software          NodeInfoSoftware  `json:"software"`
 	Protocols         []string          `json:"protocols"`
+	Services          NodeInfoServices  `json:"services"`
 	Usage             NodeInfoUsage     `json:"usage"`
 	OpenRegistrations bool              `json:"openRegistrations"`
-	Metadata          *NodeInfoMetadata `json:"metadata,omitempty"`
+	Metadata          *NodeInfoMetadata `json:"metadata"` // required by both schemas (#2017): never nil, {} when nothing is configured
 }

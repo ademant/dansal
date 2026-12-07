@@ -3704,6 +3704,8 @@ type DansalInfo struct {
 	PublishedEvents          int            `json:"published_events"`
 	UpcomingEvents           int            `json:"upcoming_events"`
 	TotalUsers               int            `json:"total_users"`
+	ActiveUsersMonth         int            `json:"active_users_month"`    // #2017
+	ActiveUsersHalfyear      int            `json:"active_users_halfyear"` // #2017
 	BoardEntries             int            `json:"board_entries"`
 	TotalOrganizations       int            `json:"total_organizations"`
 	TotalLocations           int            `json:"total_locations"`

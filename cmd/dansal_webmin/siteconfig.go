@@ -553,11 +553,15 @@ func siteConfigSaveHandler(cfg *Config, db *sql.DB) http.HandlerFunc {
 		// A bare email address is stored with a mailto: prefix automatically.
 		// Expires defaults to now+1y when a contact is set but no explicit
 		// date was submitted or the submitted value is not a valid RFC3339 time.
-		secContact := strings.TrimSpace(r.FormValue("security_contact"))
-		if secContact != "" && !strings.HasPrefix(secContact, "mailto:") && !strings.HasPrefix(secContact, "https://") && !strings.HasPrefix(secContact, "http://") {
-			secContact = "mailto:" + secContact
+		// #2019: RFC 9116 Contact — mailto:, tel: or https:; a bare email
+		// becomes mailto:. An invalid value keeps the stored one and is
+		// reported in the flash message instead of being published.
+		secContact, secContactErr := webcommon.NormalizeSecurityContact(r.FormValue("security_contact"))
+		if secContactErr != nil {
+			secContact = getSiteSetting(db, "security_contact")
+		} else {
+			setSiteSetting(db, "security_contact", secContact)
 		}
-		setSiteSetting(db, "security_contact", secContact)
 		setSiteSetting(db, "security_policy", strings.TrimSpace(r.FormValue("security_policy")))
 		secExpires := strings.TrimSpace(r.FormValue("security_expires"))
 		if secExpires != "" {
@@ -607,7 +611,11 @@ func siteConfigSaveHandler(cfg *Config, db *sql.DB) http.HandlerFunc {
 		}
 		logging.Infof("audit: site_settings keys=[site_name,contact,holiday_country,default_dance_ids,indexnow_key,rescheduled_badge_days,watchlist_retention_months,logo_ai_generated,banner_ai_generated,date_format,time_format,same_as,security_contact,security_policy,security_expires] updated by user=%d", callerID)
 
-		http.Redirect(w, r, "/site-config?flash="+url.QueryEscape("Settings saved"), http.StatusSeeOther)
+		flash := "Settings saved"
+		if secContactErr != nil {
+			flash = "Settings saved, except the security contact (kept unchanged): " + secContactErr.Error()
+		}
+		http.Redirect(w, r, "/site-config?flash="+url.QueryEscape(flash), http.StatusSeeOther)
 	}
 }
 

@@ -19,7 +19,7 @@ func setupFetchSuggestTestDB(t *testing.T) {
 	old := db
 	t.Cleanup(func() { db = old })
 
-	conn, err := sql.Open("sqlite3", "file::memory:?cache=shared")
+	conn, err := sql.Open("sqlite3", memDBDSN(""))
 	if err != nil {
 		t.Fatal(err)
 	}

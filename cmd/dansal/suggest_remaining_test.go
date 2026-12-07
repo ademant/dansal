@@ -25,7 +25,7 @@ func TestSuggestHandlerReportsRemaining(t *testing.T) {
 	// background goroutine -- shared-cache DSN keeps every pooled connection
 	// on the same in-memory DB (see suggest_past_date_test.go's comment,
 	// #1466).
-	conn, err := sql.Open("sqlite3", "file::memory:?cache=shared")
+	conn, err := sql.Open("sqlite3", memDBDSN(""))
 	if err != nil {
 		t.Fatal(err)
 	}

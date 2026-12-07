@@ -1431,9 +1431,13 @@ func adminEventsHandler(cfg *Config, tmpls *Templates, client *DansalClient, i18
 				params.Set("include_past", "true")
 			}
 		}
-		if filterNotVerified && !includePast {
-			// Need all events (published + unpublished) to find pending edits.
-			params.Set("include_past", "true")
+		if filterNotVerified {
+			// #1986: filtered server-side so the page limit can't drop later
+			// suggestions/pending edits; the in-memory filter below stays as a guard.
+			params.Set("not_verified", "true")
+			if !includePast {
+				params.Set("include_past", "true")
+			}
 		}
 		if filterFlagged {
 			// #1427: filtered server-side so the page limit can't drop
@@ -1443,8 +1447,12 @@ func adminEventsHandler(cfg *Config, tmpls *Templates, client *DansalClient, i18
 		if filterFlagged && !includePast {
 			params.Set("include_past", "true")
 		}
-		if filterHasSource && !includePast {
-			params.Set("include_past", "true")
+		if filterHasSource {
+			// #1986: the API's has_source filter (#1584) applies before LIMIT.
+			params.Set("has_source", "true")
+			if !includePast {
+				params.Set("include_past", "true")
+			}
 		}
 		if filterEmailNotVerified {
 			// email_verified=0 events can predate today (stuck since a feed

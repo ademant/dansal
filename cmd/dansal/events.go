@@ -1983,6 +1983,11 @@ func getEvents(w http.ResponseWriter, r *http.Request) {
 		if r.URL.Query().Get("needs_duplicate_review") == "true" {
 			where += " AND e.needs_duplicate_review = 1"
 		}
+		// #1986: same truncation for the "not verified" view (unpublished or
+		// carrying a pending edit) — filter before LIMIT.
+		if r.URL.Query().Get("not_verified") == "true" {
+			where += " AND (e.is_published = 0 OR COALESCE(e.pending_edit_json, '') <> '')"
+		}
 	}
 
 	if !isAuthorizedAdmin {

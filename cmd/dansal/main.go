@@ -5130,6 +5130,7 @@ func registerAPIRoutes(smux routeMux) {
 	smux.Handle("GET /api/v1/events/{id}/timetable/history", optAuth(http.HandlerFunc(getTimetableHistory)))
 	smux.Handle("GET /api/v1/events/{id}/bookings", auth(listBookings))
 	// Syndication (#971, #953)
+	smux.Handle("GET /api/v1/events/{id}/share-text", auth(http.HandlerFunc(getEventShareText)))
 	smux.Handle("GET /api/v1/events/{id}/syndication", auth(http.HandlerFunc(getEventSyncStatus)))
 	smux.Handle("POST /api/v1/events/{id}/syndication", auth(syndicateEvent))
 	// Deprecated (#1379): vendor names in the path; use POST .../syndication {"target": ...}.

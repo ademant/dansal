@@ -188,14 +188,32 @@ type tgEvent struct {
 	Tags       []string
 }
 
-// loadTelegramEvents returns the published events that have not started.
-func loadTelegramEvents(now int64) ([]tgEvent, error) {
-	rows, err := db.Query(`
+// tgEventSelect is the query behind tgEvent; callers append WHERE/ORDER BY.
+const tgEventSelect = `
 		SELECT e.id, e.title, e.start_time, e.end_time, COALESCE(e.is_cancelled,0), COALESCE(e.organization_id,0),
 		       COALESCE(l.location,''), COALESCE(p.location,''), COALESCE(NULLIF(l.town,''), p.town, '')
 		  FROM events e
 		  LEFT JOIN locations l ON l.id = e.location_id
-		  LEFT JOIN locations p ON p.id = l.parent_id
+		  LEFT JOIN locations p ON p.id = l.parent_id`
+
+func scanTgEvent(sc interface{ Scan(...any) error }) (tgEvent, error) {
+	var e tgEvent
+	var cancelled int
+	var room, building string
+	if err := sc.Scan(&e.ID, &e.Title, &e.Start, &e.End, &cancelled, &e.OrgID, &room, &building, &e.Town); err != nil {
+		return e, err
+	}
+	e.Cancelled = cancelled != 0
+	e.Venue = room
+	if building != "" { // a room: "Building (Room)"
+		e.Venue = building + " (" + room + ")"
+	}
+	return e, nil
+}
+
+// loadTelegramEvents returns the published events that have not started.
+func loadTelegramEvents(now int64) ([]tgEvent, error) {
+	rows, err := db.Query(tgEventSelect+`
 		 WHERE e.is_published=1 AND e.start_time > ?
 		 ORDER BY e.start_time, e.id`, now)
 	if err != nil {
@@ -204,17 +222,10 @@ func loadTelegramEvents(now int64) ([]tgEvent, error) {
 	var evs []tgEvent
 	idx := map[int]int{}
 	for rows.Next() {
-		var e tgEvent
-		var cancelled int
-		var room, building string
-		if err := rows.Scan(&e.ID, &e.Title, &e.Start, &e.End, &cancelled, &e.OrgID, &room, &building, &e.Town); err != nil {
+		e, err := scanTgEvent(rows)
+		if err != nil {
 			rows.Close()
 			return nil, err
-		}
-		e.Cancelled = cancelled != 0
-		e.Venue = room
-		if building != "" { // a room: "Building (Room)"
-			e.Venue = building + " (" + room + ")"
 		}
 		idx[e.ID] = len(evs)
 		evs = append(evs, e)
@@ -240,6 +251,30 @@ func loadTelegramEvents(now int64) ([]tgEvent, error) {
 		}
 	}
 	return evs, nil
+}
+
+// loadPublishedTgEvent returns one published event (any start time) with its
+// tags in vocabulary order, for the share text (#2002). sql.ErrNoRows when
+// it doesn't exist or isn't published.
+func loadPublishedTgEvent(id int) (tgEvent, error) {
+	e, err := scanTgEvent(db.QueryRow(tgEventSelect+` WHERE e.id = ? AND e.is_published=1`, id))
+	if err != nil {
+		return e, err
+	}
+	rows, err := db.Query(`
+		SELECT et.tag FROM event_tags et LEFT JOIN tags t ON t.slug = et.tag
+		 WHERE et.event_id = ? ORDER BY COALESCE(t.sort_order, 9999), et.tag`, id)
+	if err != nil {
+		return e, err
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var tag string
+		if rows.Scan(&tag) == nil {
+			e.Tags = append(e.Tags, tag)
+		}
+	}
+	return e, rows.Err()
 }
 
 // loadExtraHashtags returns tags.hashtags (#1942) per slug.
@@ -292,14 +327,27 @@ func tgWhen(lang string, start, end int64) string {
 // tgEventText is the HTML message for an event in lang (parse_mode HTML;
 // everything from the database is escaped).
 func tgEventText(e tgEvent, lang string, extra map[string][]string) string {
-	var b strings.Builder
-	title := html.EscapeString(e.Title)
-	if e.Cancelled {
-		fmt.Fprintf(&b, "❌ <b>%s</b> <s>%s</s>\n", html.EscapeString(emailText(lang, "tg_cancelled")), title)
-	} else {
-		fmt.Fprintf(&b, "<b>%s</b>\n", title)
+	return eventPostText(e, lang, extra, true)
+}
+
+// eventPostText builds the event announcement: HTML for the Telegram bot,
+// or plain text to paste into any group or social network by hand (#2002,
+// GET /api/v1/events/{id}/share-text). One builder, so both stay alike.
+func eventPostText(e tgEvent, lang string, extra map[string][]string, asHTML bool) string {
+	esc, bold, strike := func(s string) string { return s }, func(s string) string { return s }, func(s string) string { return s }
+	if asHTML {
+		esc = html.EscapeString
+		bold = func(s string) string { return "<b>" + s + "</b>" }
+		strike = func(s string) string { return "<s>" + s + "</s>" }
 	}
-	fmt.Fprintf(&b, "📅 %s\n", html.EscapeString(tgWhen(lang, e.Start, e.End)))
+	var b strings.Builder
+	title := esc(e.Title)
+	if e.Cancelled {
+		fmt.Fprintf(&b, "❌ %s %s\n", bold(esc(emailText(lang, "tg_cancelled"))), strike(title))
+	} else {
+		fmt.Fprintf(&b, "%s\n", bold(title))
+	}
+	fmt.Fprintf(&b, "📅 %s\n", esc(tgWhen(lang, e.Start, e.End)))
 	var place []string
 	if v := strings.TrimSpace(e.Venue); v != "" {
 		place = append(place, v)
@@ -308,12 +356,12 @@ func tgEventText(e tgEvent, lang string, extra map[string][]string) string {
 		place = append(place, t)
 	}
 	if len(place) > 0 {
-		fmt.Fprintf(&b, "📍 %s\n", html.EscapeString(strings.Join(place, ", ")))
+		fmt.Fprintf(&b, "📍 %s\n", esc(strings.Join(place, ", ")))
 	}
 	if hs := hashtags.Build(e.Tags, func(s string) []string { return extra[s] }); len(hs) > 0 {
 		names := make([]string, len(hs))
 		for i, h := range hs {
-			names[i] = "#" + html.EscapeString(h.Name)
+			names[i] = "#" + esc(h.Name)
 		}
 		b.WriteString(strings.Join(names, " ") + "\n")
 	}

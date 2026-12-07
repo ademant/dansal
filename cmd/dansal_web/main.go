@@ -685,6 +685,7 @@ func main() {
 		r.HandleFunc("POST /admin/orgs/{id}/telegram", adminRateLimit(adminOrgTelegramSaveHandler(client))) // #1945
 		r.HandleFunc("POST /admin/events/{id}/syndicate/{platform}", adminRateLimit(adminSyndicatePlatformHandler(cfg, client)))
 		r.HandleFunc("GET /admin/events/{id}/syndication", adminGetSyncStatusHandler(cfg, client))
+		r.HandleFunc("GET /admin/events/{id}/share-text", adminEventShareTextHandler(client, i18n))
 
 		r.HandleFunc("GET /embed/events", embedEventsHandler(cfg, tmpls, client, i18n))
 		r.HandleFunc("GET /embed/event/{id}", embedEventHandler(cfg, tmpls, client, i18n))

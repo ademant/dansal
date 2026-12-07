@@ -4765,6 +4765,19 @@ func (c *DansalClient) PutSyndicationConfig(ctx context.Context, orgID int, toke
 	return nil
 }
 
+// GetEventShareText returns the event's plain-text announcement in lang
+// (#2002, GET /api/v1/events/{id}/share-text).
+func (c *DansalClient) GetEventShareText(ctx context.Context, eventID int, lang, token string) (string, error) {
+	var out struct {
+		Text string `json:"text"`
+	}
+	path := fmt.Sprintf("/api/v1/events/%d/share-text?lang=%s", eventID, url.QueryEscape(lang))
+	if err := c.do(ctx, http.MethodGet, path, token, nil, &out); err != nil {
+		return "", err
+	}
+	return out.Text, nil
+}
+
 func (c *DansalClient) GetEventSyncStatus(ctx context.Context, eventID int, token string) (*ExternalSync, error) {
 	var s ExternalSync
 	if err := c.do(ctx, http.MethodGet, fmt.Sprintf("/api/v1/events/%d/syndication", eventID), token, nil, &s); err != nil {

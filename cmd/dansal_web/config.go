@@ -78,10 +78,16 @@ type Config struct {
 	RelayActorName      string   `yaml:"relay_actor_name"`
 	RelayAlsoKnownAs    []string `yaml:"relay_also_known_as"`
 	ShowFederatedEvents bool     `yaml:"show_federated_events"`
-	RelayDisplayName    string   `yaml:"relay_display_name"` // fediverse display name for the relay actor
-	RelaySummary        string   `yaml:"relay_summary"`      // fediverse bio/summary for the relay actor
-	RelayIconURL        string   `yaml:"relay_icon_url"`     // absolute URL for relay actor avatar (JPEG, ≤400×400)
-	RelayImageURL       string   `yaml:"relay_image_url"`    // absolute URL for relay actor banner
+	// RelayMode (#2010): "broadcast" only sends; incoming Create/Announce/
+	// Update of events are acknowledged and dropped. "bidirectional" also
+	// stores incoming events, but only from accounts a local actor follows.
+	// Empty: bidirectional when show_federated_events is on (the events are
+	// shown), else broadcast. See effectiveRelayMode.
+	RelayMode        string `yaml:"relay_mode"`
+	RelayDisplayName string `yaml:"relay_display_name"` // fediverse display name for the relay actor
+	RelaySummary     string `yaml:"relay_summary"`      // fediverse bio/summary for the relay actor
+	RelayIconURL     string `yaml:"relay_icon_url"`     // absolute URL for relay actor avatar (JPEG, ≤400×400)
+	RelayImageURL    string `yaml:"relay_image_url"`    // absolute URL for relay actor banner
 	// WebfingerAliases maps common local-part probes (e.g. "admin", "info")
 	// that some Fediverse clients try by convention to the actor slug that
 	// should actually answer them, e.g. {"admin": "relay"} (issue #947).
@@ -323,6 +329,9 @@ func loadConfig() *Config {
 
 	if err := cfg.validateICalWindow(); err != nil {
 		log.Fatalf("iCal feed window: %v", err)
+	}
+	if m := cfg.RelayMode; m != "" && m != relayModeBroadcast && m != relayModeBidirectional {
+		log.Fatalf("relay_mode must be %q or %q, got %q", relayModeBroadcast, relayModeBidirectional, m)
 	}
 	if cfg.Domain == "" {
 		log.Fatal("domain is required (set via config file or DANSAL_WEB_DOMAIN / DANSAL_DOMAIN env var)")

@@ -105,6 +105,11 @@
     {{else}}
     <input type="hidden" name="actor_name" value="{{.Org.ActorName}}">
     {{end}}
+    <label class="relay-share">
+      <input type="checkbox" name="relay_share" value="1"{{if not .Org.RelayOptOut}} checked{{end}}>
+      {{$.Strings.T "org_relay_share"}}
+    </label>
+    <p class="field-hint">{{$.Strings.T "org_relay_share_hint"}}</p>
   </section>
 
   <section class="form-section" id="sec-wikidata">
@@ -420,6 +425,8 @@
 </div>
 
 <style nonce="{{$.Nonce}}">
+/* #2010: relay sharing switch */
+.relay-share{display:flex;align-items:center;gap:.4rem;margin-top:.75rem;font-weight:normal}
 /* #1945: Telegram group fieldset */
 .tg-form{display:grid;gap:.5rem}
 .tg-hint{font-size:.85rem;color:var(--fg-dim);margin:.25rem 0 .5rem}

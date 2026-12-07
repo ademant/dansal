@@ -3091,6 +3091,21 @@ func migrateDB() {
 		}
 		mark(57)
 	}
+	// #2010: an organization can opt out of being shared through the
+	// instance relay and to tag followers (its own followers always get its
+	// posts). Stored negated so the default (0) keeps today's behaviour.
+	if !applied(58) {
+		db.Exec("ALTER TABLE organizations ADD COLUMN relay_opt_out INTEGER NOT NULL DEFAULT 0")
+		mark(58)
+	}
+	// Safety net: ensure relay_opt_out exists even if migration 58 was pre-marked.
+	{
+		var n int
+		db.QueryRow("SELECT COUNT(*) FROM pragma_table_info('organizations') WHERE name='relay_opt_out'").Scan(&n)
+		if n == 0 {
+			db.Exec("ALTER TABLE organizations ADD COLUMN relay_opt_out INTEGER NOT NULL DEFAULT 0")
+		}
+	}
 	// Safety net: ensure the window columns exist even if migration 50 was pre-marked.
 	for col, def := range map[string]string{"max_past_days": "1", "max_future_days": "365"} {
 		var n int
@@ -4269,7 +4284,8 @@ func createTables() error {
 		updated_by TEXT DEFAULT '',
 		telegram_chat_id TEXT NOT NULL DEFAULT '',
 		telegram_enabled INTEGER NOT NULL DEFAULT 0,
-		telegram_lang TEXT NOT NULL DEFAULT ''
+		telegram_lang TEXT NOT NULL DEFAULT '',
+		relay_opt_out INTEGER NOT NULL DEFAULT 0
 	);
 	CREATE TABLE IF NOT EXISTS organization_members (
 		organization_id INTEGER NOT NULL,
@@ -4702,6 +4718,7 @@ func createTables() error {
 	db.Exec(telegramChannelSchema)
 	db.Exec("INSERT OR IGNORE INTO schema_migrations(version) VALUES(56)")
 	db.Exec("INSERT OR IGNORE INTO schema_migrations(version) VALUES(57)")
+	db.Exec("INSERT OR IGNORE INTO schema_migrations(version) VALUES(58)")
 	db.Exec(`CREATE UNIQUE INDEX IF NOT EXISTS idx_users_display_name_unique
 		ON users(display_name COLLATE NOCASE)
 		WHERE display_name IS NOT NULL AND display_name != ''`)

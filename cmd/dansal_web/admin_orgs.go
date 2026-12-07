@@ -33,6 +33,7 @@ func orgFromForm(r *http.Request) Organization {
 		NotesMd:          strings.TrimSpace(r.FormValue("notes_md")),
 		ChatLinks:        chatLinksFromForm(r),
 		ImageAIGenerated: r.FormValue("image_ai_generated") == "1",
+		RelayOptOut:      r.FormValue("relay_share") != "1", // #2010: the form shows the positive "share" switch
 		Media:            mediaLinksFromForm(r),
 	}
 }

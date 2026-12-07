@@ -182,9 +182,17 @@ func pollAndDeliver(cfg *Config, db *sql.DB, client *DansalClient, relayActor *A
 			}
 		}
 
+		// #2010: an org that opted out is neither boosted by the relay nor
+		// sent to tag followers. Nothing is marked delivered for it, so
+		// opting back in shares its upcoming events on the next poll.
+		share := false
+		if relayActor != nil && (!isDelivered(db, e.ID, 0) || len(e.Tags) > 0 && !isDelivered(db, e.ID, -1)) {
+			share, _ = orgRelaySharing(ctx, client, orgID)
+		}
+
 		// Relay Announce{Note}: the relay actor signs the boost; the Note
 		// stays attributed to the org.
-		if relayActor != nil && actorErr == nil && !isDelivered(db, e.ID, 0) {
+		if share && relayActor != nil && actorErr == nil && !isDelivered(db, e.ID, 0) {
 			activity := buildAnnounceActivity(cfg, relayActor.OrgSlug, actor.OrgSlug, e)
 			if err := deliverActivityToFollowers(cfg, db, relayActor, activity); err != nil {
 				logging.Errorf("relay delivery event %d: %v", e.ID, err)
@@ -198,7 +206,7 @@ func pollAndDeliver(cfg *Config, db *sql.DB, client *DansalClient, relayActor *A
 		// Tag follower delivery (#956): deliver Create{Note} to remote actors
 		// that follow any of the event's tags. Uses org_id = -1 as a sentinel
 		// in the delivered table so each event is delivered at most once.
-		if relayActor != nil && len(e.Tags) > 0 && !isDelivered(db, e.ID, -1) {
+		if share && relayActor != nil && len(e.Tags) > 0 && !isDelivered(db, e.ID, -1) {
 			if err := deliverEventToTagFollowers(cfg, db, relayActor, e); err != nil {
 				logging.Errorf("tag delivery event %d: %v", e.ID, err)
 			} else {

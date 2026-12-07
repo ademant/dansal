@@ -759,6 +759,10 @@ func processInboxActivity(w http.ResponseWriter, r *http.Request, cfg *Config, d
 		w.WriteHeader(http.StatusAccepted)
 
 	case "Create", "Announce":
+		if !acceptsInboundEventsFrom(cfg, db, actorField) { // #2010
+			w.WriteHeader(http.StatusAccepted)
+			return
+		}
 		eventObj := extractAPEventObject(raw)
 		if eventObj == nil {
 			w.WriteHeader(http.StatusAccepted)
@@ -775,6 +779,10 @@ func processInboxActivity(w http.ResponseWriter, r *http.Request, cfg *Config, d
 		w.WriteHeader(http.StatusAccepted)
 
 	case "Update":
+		if !acceptsInboundEventsFrom(cfg, db, actorField) { // #2010
+			w.WriteHeader(http.StatusAccepted)
+			return
+		}
 		obj, _ := raw["object"].(map[string]any)
 		if obj == nil {
 			w.WriteHeader(http.StatusAccepted)

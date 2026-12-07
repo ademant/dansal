@@ -40,6 +40,18 @@ Auch eine Organisation kann eine Liste externer Links pflegen, z. B. ein Vorstel
 
 Die Links erscheinen als einfache Links auf der Organisationsseite; es wird nichts eingebettet oder beim Seitenaufruf nachgeladen. Bis zu 20 Links pro Organisation. Auch Mitglieder der Organisation (nicht nur Administratoren) dürfen die Links pflegen.
 
+## 📣 Im Fediverse teilen
+
+Jede Organisation hat ein eigenes Fediverse-Konto (z. B. für Mastodon). Wer ihm folgt, bekommt jede veröffentlichte Veranstaltung der Organisation – daran ändert diese Einstellung nichts.
+
+Zusätzlich teilt das Relay-Konto der Instanz eure Veranstaltungen, und wer einem Schlagwort (z. B. Bal folk) folgt, bekommt sie ebenfalls. Wollt ihr das nicht:
+
+1. Die Organisation bearbeiten
+2. Im Abschnitt **Basisdaten** den Haken bei **Über das Instanz-Relay und an Schlagwort-Follower teilen** entfernen
+3. Speichern
+
+Das gilt ab jetzt: Schon Geteiltes bleibt sichtbar. Setzt ihr den Haken wieder, werden eure kommenden Veranstaltungen, die noch nicht geteilt waren, beim nächsten Durchlauf (etwa eine Minute) nachgeholt.
+
 ## 🔄 Automatische Feed-Synchronisation einrichten
 
 Unter **Feeds → Hinzufügen** (`/admin/fetchurls/new`) richtest du einen dauerhaften Feed ein, der regelmäßig automatisch abgerufen wird – im Unterschied zum einmaligen, von Hand bestätigten Import (siehe [Benutzer-Veranstaltungen](Benutzer-Veranstaltungen)).

@@ -58,9 +58,14 @@ poll_secs: 300
 relay_actor_name: "relay"
 
 # Whether to show events federated from followed organisations in the main
-# event list. Federated events are always stored in the local database;
-# this only controls their visibility on the public index page.
+# event list. Whether incoming events are stored at all depends on relay_mode.
 show_federated_events: false
+
+# Incoming events (#2010): "broadcast" only sends and ignores incoming
+# Create/Announce/Update of events; "bidirectional" also stores them, but only
+# from accounts a local actor follows. Unset: bidirectional when
+# show_federated_events is true, else broadcast.
+# relay_mode: broadcast
 
 # Some Fediverse clients look up common local-part conventions (admin@domain,
 # info@domain) via WebFinger even without being told they exist. Map those to

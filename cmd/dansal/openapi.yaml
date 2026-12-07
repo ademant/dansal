@@ -10620,6 +10620,9 @@ components:
           type: string
         notes_md:
           type: string
+        relay_opt_out:
+          description: '#2010: opt out of relay/tag-follower sharing. Omitted on PUT leaves it unchanged; omitted on create means false.'
+          type: boolean
         website:
           type: string
         wikidata_id:
@@ -12120,6 +12123,9 @@ components:
           type: string
         past_event_count:
           type: integer
+        relay_opt_out:
+          description: '#2010: when true the organization''s events are not boosted by the instance relay nor sent to tag followers; its own followers still get them.'
+          type: boolean
         updated_at:
           type: integer
         updated_by:
@@ -12198,6 +12204,10 @@ components:
         notes_md:
           type:
           - string
+          - 'null'
+        relay_opt_out:
+          type:
+          - boolean
           - 'null'
         website:
           type:

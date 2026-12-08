@@ -30,6 +30,11 @@ db_path: /var/lib/dansal-web/web.db
 # /var/lib/dansal/<instance>/dansal.sock.
 # admin_socket: /var/lib/dansal/dansal.sock
 
+# How often (hours) the outboxes of followed fediverse sources are re-read to
+# fill delivery gaps (#2025). They are also read once when a source is added
+# and when its follow is accepted. 0 = no periodic re-read.
+# ap_outbox_catchup_hours: 24
+
 # How often (seconds) the delivery worker polls the dansal API for new
 # published events and pushes them to follower inboxes.
 poll_secs: 300

@@ -263,12 +263,16 @@ func adminFetchurlNewPostHandler(cfg *Config, tmpls *Templates, db *sql.DB, clie
 			}
 		}
 		if err == nil {
-			_, err = client.CreateFetchSource(r.Context(), rawURL, typ, tags, orgID, templateID, templateMode, fetchTemplateData(db, templateID), kuferConfig, r.FormValue("publish_mode"), robotsAck, robotsAckReasonAdmin, token)
+			_, err = client.CreateFetchSource(r.Context(), rawURL, typ, tags, orgID, templateID, templateMode, fetchTemplateData(db, templateID), kuferConfig, FetchSourceOptions{PublishMode: r.FormValue("publish_mode"), MissingAction: r.FormValue("missing_action")}, robotsAck, robotsAckReasonAdmin, token)
 		}
 		if err == nil && typ == "activitypub" {
 			invalidateAPSources()
 			if ferr := followAPSource(r.Context(), cfg, db, client, *orgID, rawURL, apInbox); ferr != nil {
 				logging.Errorf("fetch source: follow %s from org %d: %v", rawURL, *orgID, ferr)
+			}
+			// #2025: start with the account's current programme.
+			if src, ok := apSourceFor(cfg, rawURL); ok {
+				backfillAPSource(cfg, db, fedHTTPClient, src, "source created")
 			}
 		}
 		if err != nil {
@@ -430,19 +434,20 @@ func adminFetchurlSaveHandler(cfg *Config, tmpls *Templates, db *sql.DB, client 
 		kuferConfig := kuferConfigFromForm(r)
 
 		update := FetchSourceUpdate{
-			Type:         typ,
-			Tags:         tags,
-			DanceIDs:     danceIDs,
-			OrgID:        orgID,
-			TemplateID:   templateID,
-			TemplateMode: templateMode,
-			TemplateData: fetchTemplateData(db, templateID),
-			KuferConfig:  kuferConfig,
-			Licence:      r.FormValue("licence"),
-			Attribution:  r.FormValue("attribution"),
-			TermsURL:     r.FormValue("terms_url"),
-			OptOut:       r.FormValue("opt_out") != "",
-			PublishMode:  r.FormValue("publish_mode"),
+			Type:          typ,
+			Tags:          tags,
+			DanceIDs:      danceIDs,
+			OrgID:         orgID,
+			TemplateID:    templateID,
+			TemplateMode:  templateMode,
+			TemplateData:  fetchTemplateData(db, templateID),
+			KuferConfig:   kuferConfig,
+			Licence:       r.FormValue("licence"),
+			Attribution:   r.FormValue("attribution"),
+			TermsURL:      r.FormValue("terms_url"),
+			OptOut:        r.FormValue("opt_out") != "",
+			PublishMode:   r.FormValue("publish_mode"),
+			MissingAction: r.FormValue("missing_action"),
 		}
 		before, _ := client.GetFetchSource(r.Context(), id, token)
 		if before.Type == "activitypub" && su.Role != "admin" {
@@ -733,19 +738,20 @@ func adminFetchurlBulkHandler(cfg *Config, client *DansalClient) http.HandlerFun
 						if !hasTag {
 							newTags := append(src.Tags, newTag)
 							update := FetchSourceUpdate{
-								Type:         src.Type,
-								Tags:         newTags,
-								DanceIDs:     src.DanceIDs,
-								OrgID:        src.OrganizationID,
-								TemplateID:   src.TemplateID,
-								TemplateMode: src.TemplateMode,
-								TemplateData: src.TemplateData,
-								KuferConfig:  src.KuferConfig,
-								Licence:      src.Licence,
-								Attribution:  src.Attribution,
-								TermsURL:     src.TermsURL,
-								OptOut:       src.OptOut,
-								PublishMode:  src.PublishMode,
+								Type:          src.Type,
+								Tags:          newTags,
+								DanceIDs:      src.DanceIDs,
+								OrgID:         src.OrganizationID,
+								TemplateID:    src.TemplateID,
+								TemplateMode:  src.TemplateMode,
+								TemplateData:  src.TemplateData,
+								KuferConfig:   src.KuferConfig,
+								Licence:       src.Licence,
+								Attribution:   src.Attribution,
+								TermsURL:      src.TermsURL,
+								OptOut:        src.OptOut,
+								PublishMode:   src.PublishMode,
+								MissingAction: src.MissingAction,
 							}
 							if err := client.UpdateFetchSource(r.Context(), src.ID, update, token); err != nil {
 								logging.Errorf("bulk add tag %q to fetch source %d: %v", newTag, src.ID, err)

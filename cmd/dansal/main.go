@@ -3172,6 +3172,24 @@ func migrateDB() {
 			db.Exec(c.ddl)
 		}
 	}
+	// v63 (#2028): upcoming events that vanished from their feed.
+	// source_missing_since: first successful run that no longer delivered
+	// the event; source_missing_handled: the second miss acted on (flag or
+	// cancel). missing_action per source; last_event_count for the
+	// sharp-drop guard.
+	if !applied(63) {
+		for _, ddl := range missingColumnsDDL {
+			db.Exec(ddl[2])
+		}
+		mark(63)
+	}
+	for _, c := range missingColumnsDDL { // safety net
+		var n int
+		db.QueryRow("SELECT COUNT(*) FROM pragma_table_info('"+c[0]+"') WHERE name=?", c[1]).Scan(&n)
+		if n == 0 {
+			db.Exec(c[2])
+		}
+	}
 	// Safety net: ensure relay_opt_out exists even if migration 58 was pre-marked.
 	{
 		var n int
@@ -3464,13 +3482,22 @@ func migrateFetchSourcesJcalType() {
 	logging.Infof("migrateFetchSourcesJcalType: added 'jcal' to fetch_sources.type CHECK constraint")
 }
 
+// missingColumnsDDL: {table, column, ALTER} of migration 63 (#2028).
+var missingColumnsDDL = [][3]string{
+	{"events", "source_missing_since", "ALTER TABLE events ADD COLUMN source_missing_since INTEGER"},
+	{"events", "source_missing_handled", "ALTER TABLE events ADD COLUMN source_missing_handled INTEGER NOT NULL DEFAULT 0"},
+	{"fetch_sources", "missing_action", "ALTER TABLE fetch_sources ADD COLUMN missing_action TEXT NOT NULL DEFAULT 'flag'"},
+	{"fetch_sources", "last_event_count", "ALTER TABLE fetch_sources ADD COLUMN last_event_count INTEGER NOT NULL DEFAULT 0"},
+}
+
 // fetchSourcesColumns is every fetch_sources column at the time of the
 // 'activitypub' rebuild (#2024), in table order.
 const fetchSourcesColumns = `id, url, type, tags, organization_id, last_fetched_at, last_result,
 	created_at, template_id, template_mode, template_data, consecutive_failures,
 	created_by_id, updated_at, updated_by, kufer_config, category_filter, imported_once,
 	licence, attribution, terms_url, opt_out, robots_ack_at, robots_ack_by,
-	robots_ack_reason, robots_ack_rule, max_past_days, max_future_days, publish_mode`
+	robots_ack_reason, robots_ack_rule, max_past_days, max_future_days, publish_mode,
+	missing_action, last_event_count`
 
 // migrateFetchSourcesActivityPubType widens fetch_sources.type's CHECK
 // constraint to allow 'activitypub' (#2024): a followed fediverse account
@@ -3512,7 +3539,9 @@ func migrateFetchSourcesActivityPubType() {
 			robots_ack_rule TEXT NOT NULL DEFAULT '',
 			max_past_days INTEGER NOT NULL DEFAULT 1,
 			max_future_days INTEGER NOT NULL DEFAULT 365,
-			publish_mode TEXT NOT NULL DEFAULT 'auto'
+			publish_mode TEXT NOT NULL DEFAULT 'auto',
+			missing_action TEXT NOT NULL DEFAULT 'flag',
+			last_event_count INTEGER NOT NULL DEFAULT 0
 		)`,
 		`INSERT INTO fetch_sources_chk (` + fetchSourcesColumns + `) SELECT ` + fetchSourcesColumns + ` FROM fetch_sources`,
 		`DROP TABLE fetch_sources`,
@@ -4222,6 +4251,8 @@ func createTables() error {
 		attendance_mode TEXT NOT NULL DEFAULT 'offline',
 		online_url TEXT NOT NULL DEFAULT '',
 		import_rejected INTEGER NOT NULL DEFAULT 0,
+		source_missing_since INTEGER,
+		source_missing_handled INTEGER NOT NULL DEFAULT 0,
 		-- location_id and organization_id are intentionally nullable (#736):
 		-- events may be created without a venue (online/TBD) or outside any org (admin-only).
 		-- Nullability is enforced at the endpoint level where required (e.g. non-admin batch import
@@ -4381,7 +4412,9 @@ func createTables() error {
 		robots_ack_rule TEXT NOT NULL DEFAULT '',
 		max_past_days INTEGER NOT NULL DEFAULT 1,
 		max_future_days INTEGER NOT NULL DEFAULT 365,
-		publish_mode TEXT NOT NULL DEFAULT 'auto'
+		publish_mode TEXT NOT NULL DEFAULT 'auto',
+		missing_action TEXT NOT NULL DEFAULT 'flag',
+		last_event_count INTEGER NOT NULL DEFAULT 0
 	);
 	CREATE TABLE IF NOT EXISTS location_organizations (
 		location_id INTEGER NOT NULL,
@@ -4867,6 +4900,7 @@ func createTables() error {
 	db.Exec("INSERT OR IGNORE INTO schema_migrations(version) VALUES(60)")
 	db.Exec("INSERT OR IGNORE INTO schema_migrations(version) VALUES(61)")
 	db.Exec("INSERT OR IGNORE INTO schema_migrations(version) VALUES(62)")
+	db.Exec("INSERT OR IGNORE INTO schema_migrations(version) VALUES(63)")
 	db.Exec(`CREATE UNIQUE INDEX IF NOT EXISTS idx_users_display_name_unique
 		ON users(display_name COLLATE NOCASE)
 		WHERE display_name IS NOT NULL AND display_name != ''`)

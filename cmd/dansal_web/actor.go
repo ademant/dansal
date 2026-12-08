@@ -784,6 +784,8 @@ func processInboxActivity(w http.ResponseWriter, r *http.Request, cfg *Config, d
 		if followActivityID := apObjectID(raw["object"]); followActivityID != "" {
 			if err := updateFollowStateByActivityID(db, followActivityID, "accepted"); err != nil {
 				logging.Errorf("inbox Accept: update follow state for %s: %v", followActivityID, err)
+			} else {
+				backfillAfterAccept(cfg, db, fedHTTPClient, followActivityID) // #2025
 			}
 		}
 		w.WriteHeader(http.StatusAccepted)

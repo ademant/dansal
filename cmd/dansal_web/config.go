@@ -49,11 +49,14 @@ type Config struct {
 	// events from followed fediverse accounts to the import pipeline.
 	// Default: derived from DBPath (see defaultAdminSocket).
 	AdminSocket string `yaml:"admin_socket"`
-	PollSecs    int    `yaml:"poll_secs"`
-	I18nFile    string `yaml:"i18n_file"`  // optional path to override embedded i18n.yaml
-	PagesFile   string `yaml:"pages_file"` // optional path to impressum/contact YAML
-	LegalDir    string `yaml:"legal_dir"`  // optional directory for legal markdown files (impressum.md, privacy.md, terms.md, contact.md)
-	HelpDir     string `yaml:"help_dir"`   // optional path to per-language help markdown overrides, e.g. /etc/dansal/help
+	// APOutboxCatchupHours (#2025): how often the outboxes of followed
+	// fediverse sources are re-read to fill delivery gaps; 0 = never.
+	APOutboxCatchupHours int    `yaml:"ap_outbox_catchup_hours"`
+	PollSecs             int    `yaml:"poll_secs"`
+	I18nFile             string `yaml:"i18n_file"`  // optional path to override embedded i18n.yaml
+	PagesFile            string `yaml:"pages_file"` // optional path to impressum/contact YAML
+	LegalDir             string `yaml:"legal_dir"`  // optional directory for legal markdown files (impressum.md, privacy.md, terms.md, contact.md)
+	HelpDir              string `yaml:"help_dir"`   // optional path to per-language help markdown overrides, e.g. /etc/dansal/help
 
 	// NodeInfo metadata (served at /nodeinfo/2.1)
 	NodeInfoDescription     string `yaml:"nodeinfo_description"`
@@ -307,6 +310,7 @@ func loadConfig() *Config {
 		Listen:                    "127.0.0.1:8080",
 		DBPath:                    "web.db",
 		PollSecs:                  300,
+		APOutboxCatchupHours:      24,
 		ExternalOverlayPollMins:   30,
 		ImagesDir:                 "/var/lib/dansal-web",
 		BannerHeightMain:          200,
@@ -431,6 +435,7 @@ func reloadConfig(path string) *Config {
 		Listen:                    "127.0.0.1:8080",
 		DBPath:                    "web.db",
 		PollSecs:                  300,
+		APOutboxCatchupHours:      24,
 		ExternalOverlayPollMins:   30,
 		ImagesDir:                 "/var/lib/dansal-web",
 		BannerHeightMain:          200,
@@ -490,6 +495,9 @@ func reloadConfig(path string) *Config {
 	}
 	if cfg.TileCacheDir == "" {
 		cfg.TileCacheDir = defaultTileCacheDir(cfg)
+	}
+	if cfg.AdminSocket == "" {
+		cfg.AdminSocket = defaultAdminSocket(cfg.DBPath) // #2024
 	}
 	cfg.pagesContent = loadPagesContent(cfg.PagesFile)
 	cfg.configPath = path

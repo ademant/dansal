@@ -74,6 +74,8 @@ type AdminEventsData struct {
 	FilterNoLocation       bool
 	// FilterImportReview (#2026): "awaiting" or "rejected".
 	FilterImportReview string
+	// FilterSourceMissing (#2028): events no longer in their fetch source.
+	FilterSourceMissing bool
 	// NoVenue (#2003): for each listed event without a location, what its
 	// page's structured data shows instead and any venue named in its
 	// description.
@@ -1430,6 +1432,7 @@ func adminEventsHandler(cfg *Config, tmpls *Templates, client *DansalClient, i18
 		filterHasSource := q.Get("has_source") == "1"
 		filterNoLocation := q.Get("no_location") == "1"
 		// #2026: ?import_review=1 awaiting review, =rejected the rejected ones.
+		filterSourceMissing := q.Get("source_missing") == "1" // #2028
 		filterImportReview := ""
 		switch q.Get("import_review") {
 		case "1":
@@ -1501,6 +1504,9 @@ func adminEventsHandler(cfg *Config, tmpls *Templates, client *DansalClient, i18
 				params.Set("is_published", "true")
 			}
 		}
+		if filterSourceMissing {
+			params.Set("source_missing", "1")
+		}
 		if filterImportReview != "" {
 			params.Set("import_review", filterImportReview)
 			if !includePast {
@@ -1523,7 +1529,7 @@ func adminEventsHandler(cfg *Config, tmpls *Templates, client *DansalClient, i18
 			dateFrom != "" || dateTo != "" || filterType != "" || filterDance != "" ||
 			filterCity != "" || createdAfter != "" || filterSource != "" ||
 			filterUnpublished || filterNotVerified || filterFlagged || filterEmailNotVerified ||
-			filterHasSource || filterNoLocation || filterImportReview != ""
+			filterHasSource || filterNoLocation || filterImportReview != "" || filterSourceMissing
 		limit := adminListPageSize
 		if hasFilter {
 			limit = apiListLimit
@@ -1754,6 +1760,7 @@ func adminEventsHandler(cfg *Config, tmpls *Templates, client *DansalClient, i18
 			FilterHasSource:        filterHasSource,
 			FilterNoLocation:       filterNoLocation,
 			FilterImportReview:     filterImportReview,
+			FilterSourceMissing:    filterSourceMissing,
 			NoVenue:                noVenueInfo(events, orgs, locs),
 			TotalCount:             total,
 			PrevURL:                prevURL,

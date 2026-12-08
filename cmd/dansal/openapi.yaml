@@ -1503,6 +1503,14 @@ paths:
           - awaiting
           - rejected
       - in: query
+        name: source_missing
+        required: false
+        description: 'Admin views only (#2028). `1`: events flagged as no longer delivered by their fetch source.'
+        schema:
+          type: string
+          enum:
+          - '1'
+      - in: query
         name: is_published
         required: false
         schema:
@@ -10884,6 +10892,9 @@ components:
         import_rejected:
           description: An admin rejected this imported event; later imports keep it unpublished (#2026).
           type: boolean
+        source_missing:
+          description: The event was missing from two successful runs of its fetch source (#2028).
+          type: boolean
         online_url:
           description: Stream or meeting link (online/mixed events only)
           type: string
@@ -11359,6 +11370,12 @@ components:
         max_past_days:
           description: 'MaxPastDays / MaxFutureDays (#1578): the import window; see fetch_window.go.'
           type: integer
+        missing_action:
+          description: '#2028: what happens to an upcoming event missing from two successful runs in a row: flag (notify admins, default) or cancel.'
+          enum:
+          - flag
+          - cancel
+          type: string
         publish_mode:
           description: '#2026: auto publishes imported events at once; review stores new ones unpublished
             until an admin publishes or rejects them.'
@@ -11435,6 +11452,12 @@ components:
           type:
           - integer
           - 'null'
+        missing_action:
+          description: '#2028: what happens to an upcoming event missing from two successful runs in a row: flag (notify admins, default) or cancel; empty leaves the setting as it is.'
+          enum:
+          - flag
+          - cancel
+          type: string
         publish_mode:
           description: '#2026: auto or review; empty leaves the setting as it is.'
           enum:
@@ -11494,6 +11517,12 @@ components:
           type:
           - integer
           - 'null'
+        missing_action:
+          description: '#2028: what happens to an upcoming event missing from two successful runs in a row: flag (notify admins, default) or cancel.'
+          enum:
+          - flag
+          - cancel
+          type: string
         publish_mode:
           description: '#2026: auto (default) or review.'
           enum:

@@ -167,6 +167,7 @@ func main() {
 	startTemplatePruning(db, client) // #1792: drop templates whose org/location was deleted
 	startProcessedInboxCleanup(db)   // #2024
 	go migrateFollowsToSources(cfg, db)
+	startAPOutboxCatchup(cfg, db, fedHTTPClient) // #2025
 
 	tmpls := loadTemplates()
 

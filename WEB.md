@@ -218,7 +218,7 @@ A **proxy endpoint for OpenStreetMap tile images**, served by `dansal_web`.
 This allows third-party integrations (e.g., the [wp-dansal](https://github.com/ademant/wp-dansal) WordPress plugin) to embed OSM-based maps without violating OSM's [Tile Usage Policy](https://operations.osmfoundation.org/policies/tiles/), which forbids heavy direct use by distributed applications.
 
 **Features:**
-- **Disk-cached** – tiles are cached locally (30-day TTL) to avoid repeated upstream fetches
+- **Disk-cached** – tiles are cached locally (re-fetched from upstream after 30 days) to avoid repeated upstream fetches. The cache keeps the AVIF re-encoding only; a PNG copy is stored just for tiles a client without AVIF support asked for (#2047)
 - **Compliant** – hides visitor IPs from OSM servers; identifies dansal_web as the client via User-Agent
 - **Simple URL pattern** – compatible with Leaflet's `L.tileLayer()`
 - **Retina support** – `@2x.png` variant for high-DPI displays
@@ -247,6 +247,8 @@ L.tileLayer('https://balfolk.jetzt/tiles/osm/{z}/{x}/{y}.png?t=' + TILE_TOKEN, {
 
 **Configuration:**
 - Cache directory can be set via `web.yaml`'s `tile_cache_dir` (defaults to `<db_path>/tiles`)
+- **Cache cleanup (#2047):** a daily sweep (first run a minute after startup) deletes tiles not served for `tile_cache_max_idle_days` (default 180; a negative value disables it) and removes empty directories. Every cache hit records "last served" in the file's access time, set explicitly, so it works on `noatime` mounts; the modification time still means "fetched at". Optional `tile_cache_max_mb` caps the cache size, removing the least recently served tiles first (default 0 = no cap). Both are read at startup; restart dansal-web after changing them.
+- On its first sweep after the upgrade, an existing cache drops every PNG that already has an AVIF sibling and leaves a `.png-copies-cleaned` marker in the cache directory, so later PNG copies for non-AVIF clients are kept.
 - Currently supports only the `osm` scheme (OpenStreetMap standard tiles)
 
 ## Embeds

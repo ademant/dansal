@@ -740,6 +740,7 @@ func main() {
 	go startExternalOverlay(cfg, client)
 	startFlashSweeper()
 	startDataRetentionSweep(cfg, db)
+	startTileCacheSweeper(cfg) // #2047
 
 	logging.Infof("dansal-web %s (built %s) listening on %s (domain: %s, public base URL: %s, timeouts: read=%ds write=%ds idle=%ds)",
 		Version, BuildTime, cfg.Listen, cfg.Domain, cfg.publicBaseURL(), cfg.ReadTimeoutSecs, cfg.WriteTimeoutSecs, cfg.IdleTimeoutSecs)

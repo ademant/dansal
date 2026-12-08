@@ -102,6 +102,13 @@ type Config struct {
 	// /var/lib/dansal-web/<instance> (where DBPath lives) is writable.
 	TileCacheDir string `yaml:"tile_cache_dir"`
 
+	// TileCacheMaxIdleDays (#2047): the daily tile cache sweep deletes tiles
+	// not served for this many days. 0 = default 180; negative disables it.
+	// TileCacheMaxMB optionally caps the cache size; when over, the least
+	// recently served tiles go first. 0 = no cap.
+	TileCacheMaxIdleDays int `yaml:"tile_cache_max_idle_days"`
+	TileCacheMaxMB       int `yaml:"tile_cache_max_mb"`
+
 	// Layout
 	ImagesDir        string `yaml:"images_dir"`         // directory for logo.svg, banner.svg, favicon.svg
 	BannerHeightMain int    `yaml:"banner_height_main"` // px; 0 = hidden
@@ -226,6 +233,19 @@ type Config struct {
 	ICalFeedWindowDays int `yaml:"ical_feed_window_days"`
 	ICalMaxDays        int `yaml:"ical_max_days"`
 	ICalMaxCount       int `yaml:"ical_max_count"`
+}
+
+// tileCacheMaxIdle is TileCacheMaxIdleDays as a duration: 0 means the
+// default of 180 days, a negative value disables the idle sweep (returns 0).
+func (c *Config) tileCacheMaxIdle() time.Duration {
+	days := c.TileCacheMaxIdleDays
+	switch {
+	case days < 0:
+		return 0
+	case days == 0:
+		days = 180
+	}
+	return time.Duration(days) * 24 * time.Hour
 }
 
 // dataRetentionDuration is DataRetentionDays as a time.Duration, defaulting

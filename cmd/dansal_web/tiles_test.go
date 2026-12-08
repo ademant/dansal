@@ -405,11 +405,11 @@ func TestWarmAVIFEncoder(t *testing.T) {
 	}
 }
 
-// TestTileProxyServesAVIFToAVIFCapableClient covers #1327: a request whose
-// Accept header advertises image/avif gets the AVIF-encoded tile (smaller,
-// correct Content-Type), and both representations end up cached on disk so
-// either kind of client is served from cache next time without re-hitting
-// upstream.
+// TestTileProxyServesAVIFToAVIFCapableClient covers #1327 and #2047: a
+// request whose Accept header advertises image/avif gets the AVIF-encoded
+// tile (smaller, correct Content-Type) and only the AVIF is cached. A
+// non-AVIF client then costs one upstream fetch, which caches a PNG copy for
+// later PNG requests; AVIF clients keep being served from cache.
 func TestTileProxyServesAVIFToAVIFCapableClient(t *testing.T) {
 	token := setupTileAuthTest(t)
 	pngFixture := realPNGFixture(t)
@@ -449,15 +449,15 @@ func TestTileProxyServesAVIFToAVIFCapableClient(t *testing.T) {
 
 	pngPath := filepath.Join(cfg.TileCacheDir, scheme, "5", "10", "20.png")
 	avifPath := filepath.Join(cfg.TileCacheDir, scheme, "5", "10", "20.avif")
-	if _, err := os.Stat(pngPath); err != nil {
-		t.Errorf("expected PNG also cached at %s: %v", pngPath, err)
+	if _, err := os.Stat(pngPath); err == nil {
+		t.Errorf("PNG copy cached at %s for an AVIF client, want AVIF only (#2047)", pngPath)
 	}
 	if _, err := os.Stat(avifPath); err != nil {
 		t.Errorf("expected AVIF cached at %s: %v", avifPath, err)
 	}
 
-	// A client that does NOT advertise AVIF support must still get the PNG,
-	// served from the cache written above (no new upstream hit).
+	// A client that does NOT advertise AVIF support must still get the
+	// original PNG: one upstream fetch, which caches a PNG copy.
 	req2 := httptest.NewRequest("GET", fmt.Sprintf("/tiles/%s/5/10/20.png?t=%s", scheme, token), nil)
 	req2.Header.Set("Accept", "image/png,image/*,*/*;q=0.8")
 	req2.SetPathValue("scheme", scheme)
@@ -475,8 +475,16 @@ func TestTileProxyServesAVIFToAVIFCapableClient(t *testing.T) {
 	if !bytes.Equal(w2.Body.Bytes(), pngFixture) {
 		t.Errorf("non-AVIF client: body does not match original PNG fixture")
 	}
-	if upstreamHits != 1 {
-		t.Fatalf("upstreamHits after cached non-AVIF request = %d, want still 1", upstreamHits)
+	if upstreamHits != 2 {
+		t.Fatalf("upstreamHits after first non-AVIF request = %d, want 2", upstreamHits)
+	}
+	if _, err := os.Stat(pngPath); err != nil {
+		t.Errorf("expected PNG copy cached for the non-AVIF client at %s: %v", pngPath, err)
+	}
+	w2b := httptest.NewRecorder()
+	h(w2b, req2)
+	if w2b.Code != http.StatusOK || !bytes.Equal(w2b.Body.Bytes(), pngFixture) || upstreamHits != 2 {
+		t.Fatalf("repeat non-AVIF request: status=%d upstreamHits=%d, want 200 from cache", w2b.Code, upstreamHits)
 	}
 
 	// A repeat AVIF-capable request must also be served from cache.
@@ -491,8 +499,8 @@ func TestTileProxyServesAVIFToAVIFCapableClient(t *testing.T) {
 	if w3.Code != http.StatusOK || w3.Header().Get("Content-Type") != "image/avif" {
 		t.Fatalf("repeat AVIF request: status=%d contentType=%q", w3.Code, w3.Header().Get("Content-Type"))
 	}
-	if upstreamHits != 1 {
-		t.Fatalf("upstreamHits after cached AVIF request = %d, want still 1", upstreamHits)
+	if upstreamHits != 2 {
+		t.Fatalf("upstreamHits after cached AVIF request = %d, want still 2", upstreamHits)
 	}
 }
 

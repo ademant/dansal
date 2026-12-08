@@ -30,6 +30,10 @@
    viewport, so there is always non-map area visible to scroll from. Taller
    screens (>=667px) keep the full 400px, unchanged. */
 #map-container{height:min(400px,60svh);border-radius:6px;overflow:hidden;border:1px solid var(--border)}
+/* #2046: shimmer while Leaflet loads (a phone may open the map tab first in a later visit) */
+#map-container:empty{background:linear-gradient(90deg,transparent,var(--border),transparent) 0 0/200% 100%;animation:map-loading 1.2s linear infinite}
+@keyframes map-loading{to{background-position:-200% 0}}
+@media (prefers-reduced-motion:reduce){#map-container:empty{animation:none}}
 .map-toolbar{display:flex;align-items:center;gap:1rem;margin-top:.4rem}
 .map-toolbar button{padding:.3rem .9rem;border:1px solid var(--link);border-radius:4px;background:var(--bg-card);color:var(--link);cursor:pointer;font-size:.85rem}
 .map-toolbar button:hover{background:var(--link);color:#fff}
@@ -1587,6 +1591,11 @@ td.heat-past-1,td.heat-past-2,td.heat-past-3,td.heat-past-4{color:#333!important
   }
   document.querySelectorAll('.mtab').forEach(function(b){
     b.addEventListener('click', function(){ setHomeTab(this.dataset.tab, true); });
+    // #2046: start fetching Leaflet as the finger touches the map tab, so the
+    // script is usually there by the time the click arrives.
+    if(b.dataset.tab === 'map') b.addEventListener('pointerdown', function(){
+      if(typeof dansalLoadLeaflet === 'function') dansalLoadLeaflet(true);
+    }, {once: true});
     b.addEventListener('keydown', function(e){
       var i = HOME_TABS.indexOf(this.dataset.tab), j = -1;
       if(e.key === 'ArrowRight') j = (i + 1) % 3;
@@ -1816,9 +1825,10 @@ td.heat-past-1,td.heat-past-2,td.heat-past-3,td.heat-past-4{color:#333!important
   // are in the already-computed `visible` set (map var is guarded to no-op
   // if called before this).
   // ensureMap loads Leaflet and builds the map once. Desktop does it now.
-  // On phones the list is shown first, so the map loads when the browser is
-  // idle (after the load event), or at once when the map tab is the one
-  // remembered, and on the first map-tab open when Save-Data is on.
+  // Phones start on the map in a first visit (initialHomeTab), so it loads
+  // at once then too; when a later visit starts on the remembered list or
+  // week tab, the map (Leaflet + its tiles) loads only on the first map-tab
+  // open (#2046) -- no idle preload of a map the visitor may never look at.
   var mapLoad = null;
   function ensureMap(){
     if(!mapLoad){
@@ -1831,14 +1841,6 @@ td.heat-past-1,td.heat-past-2,td.heat-past-3,td.heat-past-4{color:#333!important
     }
     return mapLoad;
   }
-  function whenIdle(fn){
-    function go(){
-      if('requestIdleCallback' in window) requestIdleCallback(fn, {timeout: 2000});
-      else setTimeout(fn, 200);
-    }
-    if(document.readyState === 'complete') go();
-    else window.addEventListener('load', go, {once: true});
-  }
   var _advanced = autoAdvanceToNextEventWeek();
   if(_advanced) syncMiniCalToWeek();
   // Record initial week in history so back-button works from within the page.
@@ -1848,12 +1850,10 @@ td.heat-past-1,td.heat-past-2,td.heat-past-3,td.heat-past-4{color:#333!important
     _advanced ? ('?week='+dateToIso(getWeekStart(weekOffset))+'&day='+currentDayIndex) : window.location.href);
   applyFilters();
   applyHomeTab(mobileTab);
-  var saveData = !!(navigator.connection && navigator.connection.saveData);
   // dansalLoadLeaflet lives in base.js, which is deferred: it only exists once
   // DOMContentLoaded has fired, and this IIFE runs at parse time.
   document.addEventListener('DOMContentLoaded', function(){
     if(!isPhone() || mobileTab === 'map') ensureMap();
-    else if(!saveData) whenIdle(ensureMap);
   });
   PHONE_MQ.addEventListener('change', function(){
     if(!isPhone()) ensureMap();

@@ -53,8 +53,9 @@ const tileCacheMaxBytes = 2 << 20 // 2MB
 // tileCacheMaxAge is how long a cached tile is served before being treated
 // as a cache miss and re-fetched (#1169). Map imagery changes rarely, so a
 // monthly refresh is a reasonable balance between staying current and
-// minimizing repeat load on the OSM tile server — there's no background
-// sweep, a tile just quietly refreshes itself next time it's requested.
+// minimizing repeat load on the OSM tile server — a stale tile just quietly
+// refreshes itself next time it's requested. Removing tiles nobody requests
+// any more is sweepTileCache's job (#2047).
 const tileCacheMaxAge = 30 * 24 * time.Hour
 
 // getOrCreateTileToken returns the instance's public tile-proxy token,
@@ -252,18 +253,20 @@ func tileProxyHandler(cfg *Config, client *DansalClient) http.HandlerFunc {
 		// already use; the browser decodes by Content-Type, not the URL.
 		wantsAVIF := strings.Contains(r.Header.Get("Accept"), "image/avif")
 
-		if wantsAVIF {
-			if fi, err := os.Stat(avifPath); err == nil && time.Since(fi.ModTime()) < tileCacheMaxAge {
-				if data, err := os.ReadFile(avifPath); err == nil {
-					cache = "hit"
-					writeTileResponse(w, "image/avif", data)
-					return
-				}
+		avifFI, avifErr := os.Stat(avifPath)
+		avifFresh := avifErr == nil && time.Since(avifFI.ModTime()) < tileCacheMaxAge
+		if wantsAVIF && avifFresh {
+			if data, err := os.ReadFile(avifPath); err == nil {
+				cache = "hit"
+				touchTileAccess(avifPath, avifFI)
+				writeTileResponse(w, "image/avif", data)
+				return
 			}
 		}
 		if fi, err := os.Stat(pngPath); err == nil && time.Since(fi.ModTime()) < tileCacheMaxAge {
 			if data, err := os.ReadFile(pngPath); err == nil {
 				cache = "hit"
+				touchTileAccess(pngPath, fi)
 				writeTileResponse(w, "image/png", data)
 				return
 			}
@@ -301,22 +304,36 @@ func tileProxyHandler(cfg *Config, client *DansalClient) http.HandlerFunc {
 
 		if err := os.MkdirAll(filepath.Dir(pngPath), 0755); err != nil {
 			logging.Warnf("tiles: mkdir cache dir failed path=%s err=%v", filepath.Dir(pngPath), err)
-		} else if err := os.WriteFile(pngPath, data, 0644); err != nil {
-			logging.Warnf("tiles: write cache failed path=%s err=%v", pngPath, err)
 		}
 
-		// AVIF conversion is best-effort: any failure (corrupt/unexpected
-		// upstream response, encoder trouble) just falls back to the
-		// original PNG bytes already cached and about to be served below --
-		// never blocks the response.
-		avifData, encErr := encodeTileAVIF(data)
-		if encErr != nil {
-			logging.Warnf("tiles: avif encode failed url=%s err=%v -- serving PNG", upstreamURL, encErr)
-		} else if err := os.WriteFile(avifPath, avifData, 0644); err != nil {
-			logging.Warnf("tiles: write avif cache failed path=%s err=%v", avifPath, err)
+		// #2047: the cache keeps the AVIF only. AVIF conversion is
+		// best-effort: on failure (corrupt/unexpected upstream response,
+		// encoder trouble) the PNG is cached and served instead -- never
+		// blocks the response. A fresh AVIF already on disk (this is a PNG
+		// client's miss) isn't re-encoded.
+		var avifData []byte
+		if !avifFresh {
+			enc, encErr := encodeTileAVIF(data)
+			if encErr != nil {
+				logging.Warnf("tiles: avif encode failed url=%s err=%v -- serving PNG", upstreamURL, encErr)
+			} else {
+				avifData = enc
+				if err := os.WriteFile(avifPath, avifData, 0644); err != nil {
+					logging.Warnf("tiles: write avif cache failed path=%s err=%v", avifPath, err)
+				}
+			}
+		}
+		// A PNG copy is written only for a client that asked for PNG (rare:
+		// non-AVIF browsers, some server-side integrations), so repeat PNG
+		// requests for that tile stay off OSM, or when there's no AVIF to
+		// fall back on. Unused PNG copies age out via sweepTileCache.
+		if !wantsAVIF || avifData == nil {
+			if err := os.WriteFile(pngPath, data, 0644); err != nil {
+				logging.Warnf("tiles: write cache failed path=%s err=%v", pngPath, err)
+			}
 		}
 
-		if wantsAVIF && encErr == nil {
+		if wantsAVIF && avifData != nil {
 			writeTileResponse(w, "image/avif", avifData)
 			return
 		}

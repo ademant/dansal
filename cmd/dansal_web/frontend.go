@@ -863,6 +863,7 @@ type Templates struct {
 	adminEventsMaintenance    *template.Template
 	adminEventForm            *template.Template
 	adminDuplicate            *template.Template
+	adminRemoteImages         *template.Template // #2034
 	adminEventsImport         *template.Template
 	adminTemplates            *template.Template
 	adminTemplateAssign       *template.Template
@@ -976,6 +977,7 @@ func loadTemplates() *Templates {
 		adminEventsMaintenance:    load("admin_events_maintenance"),
 		adminEventForm:            load("admin_event_form"),
 		adminDuplicate:            load("admin_duplicate"),
+		adminRemoteImages:         load("admin_remote_images"),
 		adminEventsImport:         load("admin_events_import"),
 		adminTemplates:            load("admin_templates"),
 		adminTemplateAssign:       load("admin_template_assign"),
@@ -1036,7 +1038,7 @@ func federatedEventHandler(db *sql.DB) http.HandlerFunc {
 			return
 		}
 		rows, err := db.QueryContext(r.Context(),
-			"SELECT url FROM federated_events WHERE id = ?", id)
+			"SELECT url FROM federated_events WHERE id = ? AND NOT EXISTS (SELECT 1 FROM remote_instances ri WHERE ri.blocked = 1 AND federated_events.actor_id LIKE 'https://' || ri.host || '/%')", id)
 		if err != nil {
 			http.NotFound(w, r)
 			return
@@ -1326,11 +1328,20 @@ func eventHandler(cfg *Config, tmpls *Templates, client *DansalClient, i18n *I18
 		// render it (#1721). Without an own image the generated banner is used
 		// (#1897): series or org banner, else a plain per-event canvas.
 		ogImg := event.ImageURL
-		if ogImg == "" {
-			ogImg = fmt.Sprintf("/api/v1/event-banner/%d", event.ID)
+		switch {
+		case ogImg != "":
+			ogImg += "?format=jpeg"
+		case event.RemoteImageURL != "": // #2034: absolute, as is
+			ogImg = event.RemoteImageURL
+			if event.RemoteImageAlt != "" {
+				td.OGImageAlt = event.RemoteImageAlt
+			}
+		default:
+			ogImg = fmt.Sprintf("/api/v1/event-banner/%d?format=jpeg", event.ID)
 		}
-		ogImg += "?format=jpeg"
-		td.OGImageAlt = event.Title
+		if td.OGImageAlt == "" {
+			td.OGImageAlt = event.Title
+		}
 		td.OGType = "article"
 		td.OGLocale = ogLocale(lang)
 		renderPage(w, cfg, tmpls.event, td, eventMetaDesc(event, epd.posts, lang), ogImg)

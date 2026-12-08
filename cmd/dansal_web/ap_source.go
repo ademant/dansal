@@ -32,12 +32,13 @@ import (
 const apSocketTimeout = 30 * time.Second
 
 type apSocketRequest struct {
-	Cmd           string          `json:"cmd"`
-	URL           string          `json:"url,omitempty"`
-	OrgID         int             `json:"org_id,omitempty"`
-	FetchSourceID int             `json:"fetch_source_id,omitempty"`
-	APIngest      *apIngestFrame  `json:"ap_ingest,omitempty"`
-	APResult      *apOutboxResult `json:"ap_result,omitempty"`
+	Cmd           string              `json:"cmd"`
+	URL           string              `json:"url,omitempty"`
+	OrgID         int                 `json:"org_id,omitempty"`
+	FetchSourceID int                 `json:"fetch_source_id,omitempty"`
+	APIngest      *apIngestFrame      `json:"ap_ingest,omitempty"`
+	APResult      *apOutboxResult     `json:"ap_result,omitempty"`
+	RemoteImage   *apRemoteImageFrame `json:"remote_image,omitempty"` // #2034
 }
 
 type apSocketResponse struct {
@@ -453,6 +454,9 @@ func startProcessedInboxCleanup(db *sql.DB) {
 var apDeref = func(ctx context.Context, httpClient *http.Client, id string) (map[string]any, error) {
 	if err := validateAPURL(id); err != nil {
 		return nil, err
+	}
+	if isURLBlocked(id) { // #2031
+		return nil, errHostBlocked
 	}
 	resp, err := doKeyFetchRequest(ctx, httpClient, id, true)
 	if err != nil {

@@ -3190,6 +3190,13 @@ func migrateDB() {
 			db.Exec(c[2])
 		}
 	}
+	// v64 (#2034): remote images (Pixelfed photos tagged with an event's
+	// hashtag), staged for admin approval. Only the reference is kept.
+	if !applied(64) {
+		db.Exec(eventRemoteImagesDDL)
+		mark(64)
+	}
+	db.Exec(eventRemoteImagesDDL) // safety net (IF NOT EXISTS)
 	// Safety net: ensure relay_opt_out exists even if migration 58 was pre-marked.
 	{
 		var n int
@@ -3481,6 +3488,20 @@ func migrateFetchSourcesJcalType() {
 	db.Exec("CREATE INDEX IF NOT EXISTS idx_fetch_sources_organization_id ON fetch_sources(organization_id)")
 	logging.Infof("migrateFetchSourcesJcalType: added 'jcal' to fetch_sources.type CHECK constraint")
 }
+
+// eventRemoteImagesDDL is migration 64's table (#2034).
+const eventRemoteImagesDDL = `CREATE TABLE IF NOT EXISTS event_remote_images (
+	id         INTEGER PRIMARY KEY AUTOINCREMENT,
+	event_id   INTEGER NOT NULL REFERENCES events(id) ON DELETE CASCADE,
+	url        TEXT    NOT NULL,
+	alt        TEXT    NOT NULL DEFAULT '',
+	actor      TEXT    NOT NULL,
+	note_id    TEXT    NOT NULL UNIQUE,
+	status     TEXT    NOT NULL DEFAULT 'pending' CHECK(status IN ('pending','approved')),
+	created_at INTEGER NOT NULL DEFAULT 0,
+	updated_at INTEGER NOT NULL DEFAULT 0
+);
+CREATE INDEX IF NOT EXISTS idx_event_remote_images_event ON event_remote_images(event_id, status)`
 
 // missingColumnsDDL: {table, column, ALTER} of migration 63 (#2028).
 var missingColumnsDDL = [][3]string{
@@ -4901,6 +4922,8 @@ func createTables() error {
 	db.Exec("INSERT OR IGNORE INTO schema_migrations(version) VALUES(61)")
 	db.Exec("INSERT OR IGNORE INTO schema_migrations(version) VALUES(62)")
 	db.Exec("INSERT OR IGNORE INTO schema_migrations(version) VALUES(63)")
+	db.Exec(eventRemoteImagesDDL)
+	db.Exec("INSERT OR IGNORE INTO schema_migrations(version) VALUES(64)")
 	db.Exec(`CREATE UNIQUE INDEX IF NOT EXISTS idx_users_display_name_unique
 		ON users(display_name COLLATE NOCASE)
 		WHERE display_name IS NOT NULL AND display_name != ''`)
@@ -5307,8 +5330,11 @@ func registerAPIRoutes(smux routeMux) {
 	smux.Handle("PUT /api/v1/events/{id}", auth(accountMutationLimit(updateEvent)))
 	smux.Handle("PATCH /api/v1/events/{id}", auth(accountMutationLimit(patchEvent)))
 	smux.Handle("POST /api/v1/events/{id}/publish", auth(publishEvent))
-	smux.Handle("POST /api/v1/events/{id}/reject", auth(rejectEventHandler))   // #2026
-	smux.Handle("DELETE /api/v1/events/{id}/reject", auth(rejectEventHandler)) // #2026
+	smux.Handle("POST /api/v1/events/{id}/reject", auth(rejectEventHandler))               // #2026
+	smux.Handle("DELETE /api/v1/events/{id}/reject", auth(rejectEventHandler))             // #2026
+	smux.Handle("GET /api/v1/remote-images", auth(listRemoteImagesHandler))                // #2034
+	smux.Handle("POST /api/v1/remote-images/{id}/approve", auth(remoteImageActionHandler)) // #2034
+	smux.Handle("DELETE /api/v1/remote-images/{id}", auth(remoteImageActionHandler))       // #2034
 	smux.Handle("POST /api/v1/events/{id}/cancel", auth(cancelEvent))
 	smux.Handle("POST /api/v1/events/{id}/clone", auth(cloneEvent))
 	smux.Handle("POST /api/v1/events/{id}/recheck-source", auth(recheckEventSource))

@@ -181,6 +181,14 @@ Tier 4 fires as a fallback when tiers 1–3 all miss. This catches: (a) feeds us
 
 Outgoing: an org's events always go to its own followers; the relay `Announce` and the tag-follower `Create` are skipped when `organizations.relay_opt_out` is set (checked via `orgRelaySharing` in `cmd/dansal_web/relay_policy.go` — nothing is marked delivered, so opting back in catches up). Incoming event `Create`/`Announce`/`Update` go through `acceptsInboundEventsFrom`: dropped in `relay_mode: broadcast`, and in `bidirectional` only stored from accounts a local actor follows. Any new path that boosts or stores events must use these two helpers. Admin-facing description: ADMIN_GUIDE.md "ActivityPub relay".
 
+## Fediverse server directory and blocks (#2031)
+
+`remote_instances` (web.db) is the directory of known servers (`instances.go`). `postToInbox` and `readInboxActivity` have no DB handle for this, so outcomes go through the in-memory `noteDelivery`/`noteHostSeen`/`noteHostKnown` and are flushed by `flushDeliveryStats`. `isHostBlocked`/`isURLBlocked` (cached, 30 s) is the single block check — inbox (403 after verification), `postToInbox` (`errHostBlocked`), the follower loop, the retry queue, outbox reads and the federated-event list/redirect all use it; a new inbound or outbound path must too. Webmin's `/fediverse` page only writes `blocked`/`blocked_reason` and `nodeinfo_fetched_at = 0`.
+
+## Event hashtags and remote photos (#2034)
+
+Every Note/Event carries `#<event_hashtag_prefix>_<short_code>` (`event_hashtag.go`, outside the topic-hashtag cap). `ap_remote_image.go` hands a followed actor's photo post with such a hashtag to the API (`remote-image` socket command → `event_remote_images`, pending until an admin approves). `Event.RemoteImageURL/Alt/Source` come from the newest approved row; they're absolute and remote — use `apEventImage` for AP attachments and never append `?w=`/`?format=`/`?thumb=` or prefix the domain. A local `image_url` always wins. Nothing is downloaded.
+
 ## ActivityPub reconciliation and Event objects (#2032, #2022)
 
 - **Reconciliation** (`cmd/dansal_web/ap_reconcile.go`): every 5 min, the open `delivered` rows (org, relay 0, tags -1) are compared with the current events by `apContentHash` (Note text + image + Event object, timestamps excluded); changed → Update, gone/unpublished → Delete, other org → Move, over → closed. The decisions are pure (`planAPReconcile`, `planMissingEvent`) and table-tested. Any path that sends an event must also call `setDeliveredHash`, or the next run sends a duplicate Update.

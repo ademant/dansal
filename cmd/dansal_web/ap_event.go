@@ -11,7 +11,6 @@ import (
 	"io"
 	"maps"
 	"net/http"
-	"net/url"
 	"slices"
 	"strconv"
 	"strings"
@@ -370,13 +369,7 @@ func splitRecipients(cfg *Config, db *sql.DB, recipients apRecipients) (notes, e
 	return notes, events
 }
 
-func inboxHost(inbox string) string {
-	u, err := url.Parse(inbox)
-	if err != nil {
-		return ""
-	}
-	return strings.ToLower(u.Hostname())
-}
+func inboxHost(inbox string) string { return hostOf(inbox) }
 
 // hostWantsEvent: listed hosts first (no NodeInfo needed — Pavillion has
 // none), then the software list against the cached NodeInfo. Any lookup
@@ -415,7 +408,7 @@ const (
 
 // nodeInfoLookup fetches a host's software name and version; a var so
 // tests can stub the network.
-var nodeInfoLookup = fetchNodeInfoSoftware
+var nodeInfoLookup = fetchNodeInfo
 
 var nodeInfoGroup singleflight.Group
 
@@ -439,28 +432,22 @@ func remoteSoftware(db *sql.DB, host string) string {
 	v, _, _ := nodeInfoGroup.Do(host, func() (any, error) {
 		ctx, cancel := context.WithTimeout(context.Background(), nodeInfoTimeout)
 		defer cancel()
-		name, version, err := nodeInfoLookup(ctx, host)
-		name = strings.ToLower(name)
-		errText := ""
+		ni, err := nodeInfoLookup(ctx, host)
 		if err != nil {
-			name, version, errText = "", "", err.Error()
 			logging.Infof("nodeinfo %s: %v (sending Notes)", host, err)
+			storeNodeInfo(db, host, ni, err, time.Now())
+			// A failed lookup means Note, whatever an older lookup said.
+			return "", nil
 		}
-		if _, dbErr := db.Exec(`INSERT INTO remote_instances (host, software, version, nodeinfo_fetched_at, nodeinfo_error)
-			VALUES (?, ?, ?, ?, ?)
-			ON CONFLICT(host) DO UPDATE SET software = excluded.software, version = excluded.version,
-				nodeinfo_fetched_at = excluded.nodeinfo_fetched_at, nodeinfo_error = excluded.nodeinfo_error`,
-			host, name, version, time.Now().Unix(), errText); dbErr != nil {
-			logging.Errorf("remote_instances %s: %v", host, dbErr)
-		}
-		return name, nil
+		storeNodeInfo(db, host, ni, nil, time.Now())
+		return strings.ToLower(ni.Software), nil
 	})
 	return v.(string)
 }
 
-// fetchNodeInfoSoftware reads /.well-known/nodeinfo and the newest 2.x
-// document it links.
-func fetchNodeInfoSoftware(ctx context.Context, host string) (name, version string, err error) {
+// fetchNodeInfo reads /.well-known/nodeinfo and the newest 2.x document it
+// links (#2022, #2031).
+func fetchNodeInfo(ctx context.Context, host string) (nodeInfo, error) {
 	var index struct {
 		Links []struct {
 			Rel  string `json:"rel"`
@@ -468,7 +455,7 @@ func fetchNodeInfoSoftware(ctx context.Context, host string) (name, version stri
 		} `json:"links"`
 	}
 	if err := getFedJSON(ctx, "https://"+host+"/.well-known/nodeinfo", &index); err != nil {
-		return "", "", err
+		return nodeInfo{}, err
 	}
 	var href, best string
 	for _, l := range index.Links {
@@ -478,24 +465,38 @@ func fetchNodeInfoSoftware(ctx context.Context, host string) (name, version stri
 		}
 	}
 	if href == "" {
-		return "", "", errors.New("no NodeInfo 2.x link")
+		return nodeInfo{}, errors.New("no NodeInfo 2.x link")
 	}
 	if err := validateAPURL(href); err != nil {
-		return "", "", err
+		return nodeInfo{}, err
 	}
 	var doc struct {
 		Software struct {
 			Name    string `json:"name"`
 			Version string `json:"version"`
 		} `json:"software"`
+		Usage struct {
+			Users struct {
+				Total       int `json:"total"`
+				ActiveMonth int `json:"activeMonth"`
+			} `json:"users"`
+		} `json:"usage"`
+		Metadata map[string]any `json:"metadata"`
 	}
 	if err := getFedJSON(ctx, href, &doc); err != nil {
-		return "", "", err
+		return nodeInfo{}, err
 	}
 	if doc.Software.Name == "" {
-		return "", "", errors.New("NodeInfo without software.name")
+		return nodeInfo{}, errors.New("NodeInfo without software.name")
 	}
-	return doc.Software.Name, doc.Software.Version, nil
+	ni := nodeInfo{Software: doc.Software.Name, Version: doc.Software.Version,
+		UsersTotal: doc.Usage.Users.Total, UsersActiveMonth: doc.Usage.Users.ActiveMonth}
+	ni.Title, _ = doc.Metadata["nodeName"].(string)
+	ni.Description, _ = doc.Metadata["nodeDescription"].(string)
+	if r := []rune(ni.Description); len(r) > 500 {
+		ni.Description = string(r[:500])
+	}
+	return ni, nil
 }
 
 // getFedJSON GETs a JSON document through the fediverse client (private

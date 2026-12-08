@@ -166,6 +166,7 @@ func main() {
 	}
 	startTemplatePruning(db, client) // #1792: drop templates whose org/location was deleted
 	startProcessedInboxCleanup(db)   // #2024
+	startInstanceLoop(db)            // #2031
 	go migrateFollowsToSources(cfg, db)
 	startAPOutboxCatchup(cfg, db, fedHTTPClient) // #2025
 
@@ -506,6 +507,10 @@ func main() {
 		r.HandleFunc("POST /admin/events/merge", adminRateLimit(adminEventMergeHandler(cfg, db, client)))
 		// #1427: compare & resolve a flagged possible-duplicate pair.
 		r.HandleFunc("GET /admin/duplicates/{id}", adminDuplicatePageHandler(cfg, tmpls, client, i18n))
+		// #2034: fediverse photos tagged with an event hashtag.
+		r.HandleFunc("GET /admin/remote-images", adminRemoteImagesHandler(cfg, tmpls, client, i18n))
+		r.HandleFunc("POST /admin/remote-images/{id}/approve", adminRateLimit(adminRemoteImageActionHandler(client, true)))
+		r.HandleFunc("POST /admin/remote-images/{id}/delete", adminRateLimit(adminRemoteImageActionHandler(client, false)))
 		r.HandleFunc("POST /admin/duplicates/{id}/save", adminRateLimit(adminDuplicateSaveHandler(client)))
 		r.HandleFunc("POST /admin/duplicates/{id}/accept", adminRateLimit(adminDuplicateAcceptHandler(client)))
 		r.HandleFunc("GET /admin/duplicates/{id}/status", adminDuplicateStatusHandler(client))

@@ -44,7 +44,9 @@ func apContentHash(cfg *Config, e Event) string {
 	h := sha256.New()
 	io.WriteString(h, buildNoteContent(cfg, e))
 	h.Write([]byte{0})
-	io.WriteString(h, apImageURL(cfg, e.ImageURL))
+	if doc, ok := apEventImage(cfg, e); ok {
+		io.WriteString(h, doc.URL+"\x00"+doc.Name)
+	}
 	h.Write([]byte{0})
 	h.Write(evJSON)
 	return hex.EncodeToString(h.Sum(nil))[:32]

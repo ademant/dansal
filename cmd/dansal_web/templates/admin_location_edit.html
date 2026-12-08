@@ -203,7 +203,23 @@
       <label class="check-label"><input type="radio" name="attr_visual_support" value=""{{if eq (attrState $a "visual_support") ""}} checked{{end}}> {{$.Strings.T "attr_unspecified"}}</label>
       <label class="check-label"><input type="radio" name="attr_visual_support" value="1"{{if eq (attrState $a "visual_support") "1"}} checked{{end}}> {{$.Strings.T "attr_yes"}}</label>
       <label class="check-label"><input type="radio" name="attr_visual_support" value="0"{{if eq (attrState $a "visual_support") "0"}} checked{{end}}> {{$.Strings.T "attr_no"}}</label>
+
+      <span class="attr-override-name">{{$.Strings.T "access_smoke_free"}}</span>
+      <label class="check-label"><input type="radio" name="attr_smoke_free" value=""{{if eq (attrState $a "smoke_free") ""}} checked{{end}}> {{$.Strings.T "attr_unspecified"}}</label>
+      <label class="check-label"><input type="radio" name="attr_smoke_free" value="1"{{if eq (attrState $a "smoke_free") "1"}} checked{{end}}> {{$.Strings.T "attr_yes"}}</label>
+      <label class="check-label"><input type="radio" name="attr_smoke_free" value="0"{{if eq (attrState $a "smoke_free") "0"}} checked{{end}}> {{$.Strings.T "attr_no"}}</label>
+
+      <span class="attr-override-name">{{$.Strings.T "access_quiet_room"}}</span>
+      <label class="check-label"><input type="radio" name="attr_quiet_room" value=""{{if eq (attrState $a "quiet_room") ""}} checked{{end}}> {{$.Strings.T "attr_unspecified"}}</label>
+      <label class="check-label"><input type="radio" name="attr_quiet_room" value="1"{{if eq (attrState $a "quiet_room") "1"}} checked{{end}}> {{$.Strings.T "attr_yes"}}</label>
+      <label class="check-label"><input type="radio" name="attr_quiet_room" value="0"{{if eq (attrState $a "quiet_room") "0"}} checked{{end}}> {{$.Strings.T "attr_no"}}</label>
     </div>
+    {{/* #2027: free text for what the yes/no attributes can't say. A room
+         keeps its own note; the building's note is shown alongside it. */}}
+    <label for="accessibility_note">{{$.Strings.T "loc_accessibility_note"}}</label>
+    <p class="field-hint" id="accessibility-note-hint">{{$.Strings.T "loc_accessibility_note_hint"}}</p>
+    {{with .Location.ParentAccessibilityNote}}<p class="field-hint access-note-parent"><strong>{{$.Strings.T "access_note_building"}}:</strong> {{.}}</p>{{end}}
+    <textarea id="accessibility_note" name="accessibility_note" rows="3" maxlength="1000" aria-describedby="accessibility-note-hint">{{.Location.AccessibilityNote}}</textarea>
   </section>
 
   <section class="form-section" id="sec-amenities">
@@ -549,6 +565,7 @@
 </div>
 
 <style>
+.access-note-parent{white-space:pre-line}
 .edit-wrap{max-width:1100px}
 .form-error{background:var(--badge-danger-bg);color:var(--badge-danger-fg);border:1px solid #f5c6cb;border-radius:4px;padding:.6rem .9rem;margin-bottom:1rem;font-size:.9rem}
 .form-saved{background:var(--badge-ok-bg);color:var(--badge-ok-fg);border:1px solid #c3e6cb;border-radius:4px;padding:.6rem .9rem;margin-bottom:1rem;font-size:.9rem}

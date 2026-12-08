@@ -142,9 +142,6 @@
 .evt-loc-addr{font-size:.88rem;color:var(--fg-dim);line-height:1.5;margin-bottom:.5rem}
 .evt-map{height:160px;border-radius:4px;overflow:hidden;margin-top:.5rem;background:var(--bg-subtle)}
 .map-links{display:flex;flex-wrap:wrap;gap:.5rem;margin-top:.4rem}
-.map-link{font-size:.82rem;color:var(--fg-dim);text-decoration:none}
-.map-link:hover{color:var(--fg)}
-.map-link-nav{color:var(--link)}
 .evt-access{display:flex;gap:.4rem;margin-top:.5rem;flex-wrap:wrap}
 /* #1222: was icon-only (title= tooltip, invisible on touch) -- now icon +
    always-visible text label, styled as a small pill. */

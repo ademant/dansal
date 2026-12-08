@@ -363,6 +363,30 @@ var DANSAL_TILE_TOKEN="{{$.TileToken}}";
      the carousel behavior (#1167) can't drift between pages. */}}
 {{/* #1730: the board entry of the phone bottom bar, shared by the homepage and /board.
       Current marks the board page's own entry with aria-current. */}}
+{{/* #2027: a venue's free-text accessibility notes. Called with
+     (dict "L" <Location> "S" $.Strings). A room shows its building's note
+     first, then its own, so the room note never hides the entrance info. */}}
+{{define "access-notes"}}{{$l := .L}}{{if or $l.ParentAccessibilityNote $l.AccessibilityNote}}
+<div class="access-notes">
+  <span class="access-notes-label">♿ {{.S.T "loc_accessibility_note"}}</span>
+  {{with $l.ParentAccessibilityNote}}<p class="access-note"><strong>{{$.S.T "access_note_building"}}:</strong> {{.}}</p>{{end}}
+  {{with $l.AccessibilityNote}}<p class="access-note">{{if $l.ParentAccessibilityNote}}<strong>{{$.S.T "access_note_room"}}:</strong> {{end}}{{.}}</p>{{end}}
+</div>
+{{end}}{{end}}
+{{/* #2033: "Navigate with…" choice. Called with (dict "N" (navLinks lat lon name)
+     "S" $.Strings). geo: has no target (it opens a native app, CLAUDE.md);
+     base.js moves the platform's likely choice to the top. */}}
+{{define "nav-links"}}{{with .N}}
+<details class="nav-choice">
+  <summary title="{{$.S.T "loc_navigate_hint"}}">🧭 {{$.S.T "loc_navigate_with"}}</summary>
+  <ul class="nav-choice-list">
+    <li><a href="{{.OSM}}" target="_blank" rel="nofollow noopener" data-nav="osm">🗺 OpenStreetMap</a></li>
+    <li><a href="{{.Apple}}" target="_blank" rel="nofollow noopener" data-nav="apple">🍎 Apple Maps</a></li>
+    <li><a href="{{.Google}}" target="_blank" rel="nofollow noopener" data-nav="google">📍 Google Maps</a></li>
+    <li><a href="{{.Geo}}" rel="nofollow" data-nav="geo">📱 {{$.S.T "loc_nav_app"}}</a></li>
+  </ul>
+</details>
+{{end}}{{end}}
 {{define "mobile-board-link"}}<a class="mtab-link" href="/board"{{if .Current}} aria-current="page"{{end}}><span class="mtab-ico" aria-hidden="true">📌</span><span class="mtab-label">{{.Strings.T "nav_board"}}</span></a>{{end}}
 {{define "month-calendar"}}
 {{$calEvents := festivalCalendarJSON .Events}}

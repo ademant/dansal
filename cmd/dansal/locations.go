@@ -10,51 +10,58 @@ import (
 	"strconv"
 	"strings"
 	"time"
+	"unicode/utf8"
 
 	"github.com/ademant/dansal/internal/logging"
 	"github.com/ademant/dansal/internal/strutil"
 )
 
 type Location struct {
-	ID               int             `json:"id"`
-	Location         string          `json:"location"`
-	ShortName        string          `json:"short_name,omitempty"`
-	Address          string          `json:"address"`
-	Zipcode          string          `json:"zipcode"`
-	Town             string          `json:"town"`
-	Country          string          `json:"country,omitempty"`
-	CountryCode      string          `json:"country_code,omitempty"`
-	Region           string          `json:"region,omitempty"`
-	Latitude         *float64        `json:"latitude,omitempty"`
-	Longitude        *float64        `json:"longitude,omitempty"`
-	Geohash          string          `json:"geohash,omitempty"`
-	Internetsite     string          `json:"internetsite"`
-	OsmID            *int64          `json:"osm_id,omitempty"`
-	OsmType          string          `json:"osm_type,omitempty"`
-	WikidataID       string          `json:"wikidata_id,omitempty"`
-	MBPlaceID        string          `json:"mb_place_id,omitempty"`
-	CreatedAt        string          `json:"created_at"`
-	UpdatedAt        int64           `json:"updated_at,omitempty"`
-	UpdatedBy        string          `json:"updated_by,omitempty"`
-	DistanceKm       *float64        `json:"distance_km,omitempty"`
-	OrganizationIDs  []int           `json:"organization_ids,omitempty"`
-	NotesMd          string          `json:"notes_md,omitempty"`
-	Attributes       map[string]bool `json:"attributes,omitempty"`
-	Parking          string          `json:"parking,omitempty"`
-	FloorCondition   string          `json:"floor_condition,omitempty"`
-	NoStreetShoes    bool            `json:"no_street_shoes,omitempty"`
-	Aliases          []string        `json:"aliases,omitempty"`
-	FutureEventCount int             `json:"future_event_count,omitempty"`
-	PastEventCount   int             `json:"past_event_count,omitempty"`
-	ParentID         *int            `json:"parent_id,omitempty"`
-	ParentName       string          `json:"parent_name,omitempty"`
-	ParentShortName  string          `json:"parent_short_name,omitempty"`
-	Children         []Location      `json:"children,omitempty"`
-	Capacity         *int            `json:"capacity,omitempty"`
-	SizeSqm          *int            `json:"size_sqm,omitempty"`
-	PlanX            *float64        `json:"plan_x,omitempty"` // room's position (0-1) on the parent building's site-plan image (#877)
-	PlanY            *float64        `json:"plan_y,omitempty"`
-	SitePlanURL      string          `json:"site_plan_url,omitempty"` // set when this (top-level) location has an uploaded site-plan image
+	ID              int             `json:"id"`
+	Location        string          `json:"location"`
+	ShortName       string          `json:"short_name,omitempty"`
+	Address         string          `json:"address"`
+	Zipcode         string          `json:"zipcode"`
+	Town            string          `json:"town"`
+	Country         string          `json:"country,omitempty"`
+	CountryCode     string          `json:"country_code,omitempty"`
+	Region          string          `json:"region,omitempty"`
+	Latitude        *float64        `json:"latitude,omitempty"`
+	Longitude       *float64        `json:"longitude,omitempty"`
+	Geohash         string          `json:"geohash,omitempty"`
+	Internetsite    string          `json:"internetsite"`
+	OsmID           *int64          `json:"osm_id,omitempty"`
+	OsmType         string          `json:"osm_type,omitempty"`
+	WikidataID      string          `json:"wikidata_id,omitempty"`
+	MBPlaceID       string          `json:"mb_place_id,omitempty"`
+	CreatedAt       string          `json:"created_at"`
+	UpdatedAt       int64           `json:"updated_at,omitempty"`
+	UpdatedBy       string          `json:"updated_by,omitempty"`
+	DistanceKm      *float64        `json:"distance_km,omitempty"`
+	OrganizationIDs []int           `json:"organization_ids,omitempty"`
+	NotesMd         string          `json:"notes_md,omitempty"`
+	Attributes      map[string]bool `json:"attributes,omitempty"`
+	Parking         string          `json:"parking,omitempty"`
+	FloorCondition  string          `json:"floor_condition,omitempty"`
+	NoStreetShoes   bool            `json:"no_street_shoes,omitempty"`
+	// AccessibilityNote is free text on access details the yes/no attributes
+	// can't express (entrance, steps, toilets, floor, seating; #2027). Not
+	// inherited as a replacement: a room shows its building's note
+	// (ParentAccessibilityNote, filled at read time) and its own.
+	AccessibilityNote       string     `json:"accessibility_note,omitempty"`
+	ParentAccessibilityNote string     `json:"parent_accessibility_note,omitempty"`
+	Aliases                 []string   `json:"aliases,omitempty"`
+	FutureEventCount        int        `json:"future_event_count,omitempty"`
+	PastEventCount          int        `json:"past_event_count,omitempty"`
+	ParentID                *int       `json:"parent_id,omitempty"`
+	ParentName              string     `json:"parent_name,omitempty"`
+	ParentShortName         string     `json:"parent_short_name,omitempty"`
+	Children                []Location `json:"children,omitempty"`
+	Capacity                *int       `json:"capacity,omitempty"`
+	SizeSqm                 *int       `json:"size_sqm,omitempty"`
+	PlanX                   *float64   `json:"plan_x,omitempty"` // room's position (0-1) on the parent building's site-plan image (#877)
+	PlanY                   *float64   `json:"plan_y,omitempty"`
+	SitePlanURL             string     `json:"site_plan_url,omitempty"` // set when this (top-level) location has an uploaded site-plan image
 	// Media is the location's external link list (#1361); filled on the
 	// single-location GET and on create/update responses only.
 	Media []MediaLink `json:"media,omitempty"`
@@ -75,6 +82,19 @@ func validCountryCode(code string) bool {
 	return true
 }
 
+// maxAccessibilityNoteLen caps locations.accessibility_note (#2027), counted
+// in characters, not bytes.
+const maxAccessibilityNoteLen = 1000
+
+const accessibilityNoteTooLong = "accessibility_note must be at most 1000 characters"
+
+// normalizeAccessibilityNote trims the note in place and reports whether it
+// fits maxAccessibilityNoteLen.
+func normalizeAccessibilityNote(s *string) bool {
+	*s = strings.TrimSpace(*s)
+	return utf8.RuneCountInString(*s) <= maxAccessibilityNoteLen
+}
+
 // validPlanCoord accepts nil (not set) or a value within the 0-1 percentage
 // range used for a room's position on its building's site-plan image (#877).
 func validPlanCoord(v *float64) bool {
@@ -82,33 +102,34 @@ func validPlanCoord(v *float64) bool {
 }
 
 type LocationCreateRequest struct {
-	Location        string          `json:"location"`
-	ShortName       string          `json:"short_name"`
-	Address         string          `json:"address"`
-	Zipcode         string          `json:"zipcode"`
-	Town            string          `json:"town"`
-	Country         string          `json:"country"`
-	CountryCode     string          `json:"country_code"`
-	Region          string          `json:"region"`
-	Latitude        *float64        `json:"latitude,omitempty"`
-	Longitude       *float64        `json:"longitude,omitempty"`
-	Internetsite    string          `json:"internetsite"`
-	OsmID           *int64          `json:"osm_id,omitempty"`
-	OsmType         string          `json:"osm_type,omitempty"`
-	WikidataID      string          `json:"wikidata_id,omitempty"`
-	MBPlaceID       string          `json:"mb_place_id,omitempty"`
-	OrganizationIDs []int           `json:"organization_ids,omitempty"`
-	NotesMd         string          `json:"notes_md"`
-	Attributes      map[string]bool `json:"attributes,omitempty"`
-	Parking         string          `json:"parking,omitempty" enum:"none,free,paid"`
-	FloorCondition  string          `json:"floor_condition,omitempty" enum:"parquet,stone,tiles,grass,sand,pavement,carpet"`
-	NoStreetShoes   bool            `json:"no_street_shoes,omitempty"`
-	Aliases         []string        `json:"aliases,omitempty"`
-	ParentID        *int            `json:"parent_id,omitempty"`
-	Capacity        *int            `json:"capacity,omitempty"`
-	SizeSqm         *int            `json:"size_sqm,omitempty"`
-	PlanX           *float64        `json:"plan_x,omitempty"`
-	PlanY           *float64        `json:"plan_y,omitempty"`
+	Location          string          `json:"location"`
+	ShortName         string          `json:"short_name"`
+	Address           string          `json:"address"`
+	Zipcode           string          `json:"zipcode"`
+	Town              string          `json:"town"`
+	Country           string          `json:"country"`
+	CountryCode       string          `json:"country_code"`
+	Region            string          `json:"region"`
+	Latitude          *float64        `json:"latitude,omitempty"`
+	Longitude         *float64        `json:"longitude,omitempty"`
+	Internetsite      string          `json:"internetsite"`
+	OsmID             *int64          `json:"osm_id,omitempty"`
+	OsmType           string          `json:"osm_type,omitempty"`
+	WikidataID        string          `json:"wikidata_id,omitempty"`
+	MBPlaceID         string          `json:"mb_place_id,omitempty"`
+	OrganizationIDs   []int           `json:"organization_ids,omitempty"`
+	NotesMd           string          `json:"notes_md"`
+	Attributes        map[string]bool `json:"attributes,omitempty"`
+	Parking           string          `json:"parking,omitempty" enum:"none,free,paid"`
+	FloorCondition    string          `json:"floor_condition,omitempty" enum:"parquet,stone,tiles,grass,sand,pavement,carpet"`
+	NoStreetShoes     bool            `json:"no_street_shoes,omitempty"`
+	AccessibilityNote string          `json:"accessibility_note,omitempty"`
+	Aliases           []string        `json:"aliases,omitempty"`
+	ParentID          *int            `json:"parent_id,omitempty"`
+	Capacity          *int            `json:"capacity,omitempty"`
+	SizeSqm           *int            `json:"size_sqm,omitempty"`
+	PlanX             *float64        `json:"plan_x,omitempty"`
+	PlanY             *float64        `json:"plan_y,omitempty"`
 	// Media replaces the external link list when present ([] clears);
 	// omitted leaves it untouched (#1361).
 	Media *[]MediaLink `json:"media,omitempty"`
@@ -121,7 +142,7 @@ const locationCols = `l.id, l.location, COALESCE(l.short_name,''), COALESCE(l.ad
 	l.latitude, l.longitude, COALESCE(l.internetsite,''), l.osm_id, COALESCE(l.osm_type,''),
 	COALESCE(l.geohash,''), COALESCE(l.wikidata_id,''), COALESCE(l.mb_place_id,''),
 	l.created_at, COALESCE(l.updated_at,0), COALESCE(GROUP_CONCAT(lo.organization_id),''), COALESCE(l.notes_md,''),
-	COALESCE(l.attributes,'{}'), COALESCE(l.parking,''), COALESCE(l.floor_condition,''), COALESCE(l.no_street_shoes,0), COALESCE((SELECT GROUP_CONCAT(la.alias,'||') FROM location_aliases la WHERE la.location_id=l.id),''), COALESCE(l.updated_by,''), l.parent_id, l.capacity, l.size_sqm, l.plan_x, l.plan_y`
+	COALESCE(l.attributes,'{}'), COALESCE(l.parking,''), COALESCE(l.floor_condition,''), COALESCE(l.no_street_shoes,0), COALESCE((SELECT GROUP_CONCAT(la.alias,'||') FROM location_aliases la WHERE la.location_id=l.id),''), COALESCE(l.updated_by,''), l.parent_id, l.capacity, l.size_sqm, l.plan_x, l.plan_y, COALESCE(l.accessibility_note,'')`
 
 // scanLocation scans a locationCols row into loc. Extra destination pointers
 // (e.g. for appended future/past event count columns) can be passed via extra.
@@ -131,7 +152,7 @@ func scanLocation(s scanner, loc *Location, extra ...any) error {
 		&loc.Zipcode, &loc.Town, &loc.Country, &loc.CountryCode, &loc.Region,
 		&loc.Latitude, &loc.Longitude, &loc.Internetsite, &loc.OsmID, &loc.OsmType,
 		&loc.Geohash, &loc.WikidataID, &loc.MBPlaceID,
-		&loc.CreatedAt, &loc.UpdatedAt, &orgIDsStr, &loc.NotesMd, &attrsJSON, &loc.Parking, &loc.FloorCondition, &loc.NoStreetShoes, &aliasesStr, &loc.UpdatedBy, &loc.ParentID, &loc.Capacity, &loc.SizeSqm, &loc.PlanX, &loc.PlanY}
+		&loc.CreatedAt, &loc.UpdatedAt, &orgIDsStr, &loc.NotesMd, &attrsJSON, &loc.Parking, &loc.FloorCondition, &loc.NoStreetShoes, &aliasesStr, &loc.UpdatedBy, &loc.ParentID, &loc.Capacity, &loc.SizeSqm, &loc.PlanX, &loc.PlanY, &loc.AccessibilityNote}
 	if err := s.Scan(append(dest, extra...)...); err != nil {
 		return err
 	}
@@ -199,6 +220,7 @@ func inheritLocationFields(child, parent *Location) {
 	if child.Parking == "" {
 		child.Parking = parent.Parking
 	}
+	child.ParentAccessibilityNote = parent.AccessibilityNote
 }
 
 // resolvedLocation looks up loc's parent (if any) and fills inherited
@@ -342,33 +364,34 @@ func similarLocations(name, street, town string) []Location {
 // a field that is itself optional at the domain level isn't distinguishable
 // from omitting it through a single pointer — send a full PUT for that case.
 type LocationMergePatchRequest struct {
-	Location        *string          `json:"location,omitempty"`
-	ShortName       *string          `json:"short_name,omitempty"`
-	Address         *string          `json:"address,omitempty"`
-	Zipcode         *string          `json:"zipcode,omitempty"`
-	Town            *string          `json:"town,omitempty"`
-	Country         *string          `json:"country,omitempty"`
-	CountryCode     *string          `json:"country_code,omitempty"`
-	Region          *string          `json:"region,omitempty"`
-	Latitude        *float64         `json:"latitude,omitempty"`
-	Longitude       *float64         `json:"longitude,omitempty"`
-	Internetsite    *string          `json:"internetsite,omitempty"`
-	OsmID           *int64           `json:"osm_id,omitempty"`
-	OsmType         *string          `json:"osm_type,omitempty"`
-	WikidataID      *string          `json:"wikidata_id,omitempty"`
-	MBPlaceID       *string          `json:"mb_place_id,omitempty"`
-	OrganizationIDs *[]int           `json:"organization_ids,omitempty"`
-	NotesMd         *string          `json:"notes_md,omitempty"`
-	Attributes      *map[string]bool `json:"attributes,omitempty"`
-	Parking         *string          `json:"parking,omitempty" enum:"none,free,paid"`
-	FloorCondition  *string          `json:"floor_condition,omitempty" enum:"parquet,stone,tiles,grass,sand,pavement,carpet"`
-	NoStreetShoes   *bool            `json:"no_street_shoes,omitempty"`
-	Aliases         *[]string        `json:"aliases,omitempty"`
-	ParentID        *int             `json:"parent_id,omitempty"`
-	Capacity        *int             `json:"capacity,omitempty"`
-	SizeSqm         *int             `json:"size_sqm,omitempty"`
-	PlanX           *float64         `json:"plan_x,omitempty"`
-	PlanY           *float64         `json:"plan_y,omitempty"`
+	Location          *string          `json:"location,omitempty"`
+	ShortName         *string          `json:"short_name,omitempty"`
+	Address           *string          `json:"address,omitempty"`
+	Zipcode           *string          `json:"zipcode,omitempty"`
+	Town              *string          `json:"town,omitempty"`
+	Country           *string          `json:"country,omitempty"`
+	CountryCode       *string          `json:"country_code,omitempty"`
+	Region            *string          `json:"region,omitempty"`
+	Latitude          *float64         `json:"latitude,omitempty"`
+	Longitude         *float64         `json:"longitude,omitempty"`
+	Internetsite      *string          `json:"internetsite,omitempty"`
+	OsmID             *int64           `json:"osm_id,omitempty"`
+	OsmType           *string          `json:"osm_type,omitempty"`
+	WikidataID        *string          `json:"wikidata_id,omitempty"`
+	MBPlaceID         *string          `json:"mb_place_id,omitempty"`
+	OrganizationIDs   *[]int           `json:"organization_ids,omitempty"`
+	NotesMd           *string          `json:"notes_md,omitempty"`
+	Attributes        *map[string]bool `json:"attributes,omitempty"`
+	Parking           *string          `json:"parking,omitempty" enum:"none,free,paid"`
+	FloorCondition    *string          `json:"floor_condition,omitempty" enum:"parquet,stone,tiles,grass,sand,pavement,carpet"`
+	NoStreetShoes     *bool            `json:"no_street_shoes,omitempty"`
+	AccessibilityNote *string          `json:"accessibility_note,omitempty"`
+	Aliases           *[]string        `json:"aliases,omitempty"`
+	ParentID          *int             `json:"parent_id,omitempty"`
+	Capacity          *int             `json:"capacity,omitempty"`
+	SizeSqm           *int             `json:"size_sqm,omitempty"`
+	PlanX             *float64         `json:"plan_x,omitempty"`
+	PlanY             *float64         `json:"plan_y,omitempty"`
 	// Media replaces the external link list when present (#1361).
 	Media *[]MediaLink `json:"media,omitempty"`
 }
@@ -577,6 +600,10 @@ func createLocation(w http.ResponseWriter, r *http.Request) {
 			writeError(w, "plan_x/plan_y must be between 0 and 1", http.StatusBadRequest)
 			return
 		}
+		if !normalizeAccessibilityNote(&req.AccessibilityNote) {
+			writeError(w, accessibilityNoteTooLong, http.StatusBadRequest)
+			return
+		}
 		if req.ParentID != nil {
 			parentParentID, err := locationParentID(db, *req.ParentID)
 			if err == sql.ErrNoRows {
@@ -663,11 +690,11 @@ func createLocation(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		result, err := db.Exec(
-			"INSERT INTO locations (location, short_name, address, zipcode, town, country, country_code, region, latitude, longitude, internetsite, osm_id, osm_type, geohash, wikidata_id, mb_place_id, notes_md, attributes, parking, floor_condition, no_street_shoes, parent_id, capacity, size_sqm, plan_x, plan_y, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, strftime('%s','now'))",
+			"INSERT INTO locations (location, short_name, address, zipcode, town, country, country_code, region, latitude, longitude, internetsite, osm_id, osm_type, geohash, wikidata_id, mb_place_id, notes_md, attributes, parking, floor_condition, no_street_shoes, parent_id, capacity, size_sqm, plan_x, plan_y, accessibility_note, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, strftime('%s','now'))",
 			// nullIfEmpty(insertGH): the partial UNIQUE index on geohash only
 			// excludes NULL, so an empty string would collide across every
 			// geo-less location after the first (#1087).
-			req.Location, req.ShortName, req.Address, req.Zipcode, req.Town, req.Country, req.CountryCode, req.Region, req.Latitude, req.Longitude, req.Internetsite, req.OsmID, req.OsmType, nullIfEmpty(insertGH), req.WikidataID, req.MBPlaceID, req.NotesMd, attrsJSON(req.Attributes), req.Parking, req.FloorCondition, req.NoStreetShoes, req.ParentID, req.Capacity, req.SizeSqm, req.PlanX, req.PlanY,
+			req.Location, req.ShortName, req.Address, req.Zipcode, req.Town, req.Country, req.CountryCode, req.Region, req.Latitude, req.Longitude, req.Internetsite, req.OsmID, req.OsmType, nullIfEmpty(insertGH), req.WikidataID, req.MBPlaceID, req.NotesMd, attrsJSON(req.Attributes), req.Parking, req.FloorCondition, req.NoStreetShoes, req.ParentID, req.Capacity, req.SizeSqm, req.PlanX, req.PlanY, req.AccessibilityNote,
 		)
 		if err != nil {
 			writeError(w, "Failed to create location", http.StatusInternalServerError)
@@ -683,31 +710,32 @@ func createLocation(w http.ResponseWriter, r *http.Request) {
 			}
 		}
 		loc := Location{
-			ID:              int(id),
-			Location:        req.Location,
-			ShortName:       req.ShortName,
-			Address:         req.Address,
-			Zipcode:         req.Zipcode,
-			Town:            req.Town,
-			Country:         req.Country,
-			CountryCode:     req.CountryCode,
-			Region:          req.Region,
-			Latitude:        req.Latitude,
-			Longitude:       req.Longitude,
-			Internetsite:    req.Internetsite,
-			OsmID:           req.OsmID,
-			OsmType:         req.OsmType,
-			OrganizationIDs: req.OrganizationIDs,
-			NotesMd:         req.NotesMd,
-			Attributes:      req.Attributes,
-			Parking:         req.Parking,
-			FloorCondition:  req.FloorCondition,
-			ParentID:        req.ParentID,
-			Capacity:        req.Capacity,
-			SizeSqm:         req.SizeSqm,
-			PlanX:           req.PlanX,
-			PlanY:           req.PlanY,
-			Media:           normalizedMedia[reqIdx],
+			ID:                int(id),
+			Location:          req.Location,
+			ShortName:         req.ShortName,
+			Address:           req.Address,
+			Zipcode:           req.Zipcode,
+			Town:              req.Town,
+			Country:           req.Country,
+			CountryCode:       req.CountryCode,
+			Region:            req.Region,
+			Latitude:          req.Latitude,
+			Longitude:         req.Longitude,
+			Internetsite:      req.Internetsite,
+			OsmID:             req.OsmID,
+			OsmType:           req.OsmType,
+			OrganizationIDs:   req.OrganizationIDs,
+			NotesMd:           req.NotesMd,
+			Attributes:        req.Attributes,
+			Parking:           req.Parking,
+			FloorCondition:    req.FloorCondition,
+			AccessibilityNote: req.AccessibilityNote,
+			ParentID:          req.ParentID,
+			Capacity:          req.Capacity,
+			SizeSqm:           req.SizeSqm,
+			PlanX:             req.PlanX,
+			PlanY:             req.PlanY,
+			Media:             normalizedMedia[reqIdx],
 		}
 		results = append(results, LocationCreateResponse{Location: loc, SimilarLocations: similar})
 	}
@@ -958,6 +986,7 @@ type locationUpdateFields struct {
 	ParentID                                                                  *int
 	Capacity, SizeSqm                                                         *int
 	PlanX, PlanY                                                              *float64
+	AccessibilityNote                                                         string
 }
 
 // nullIfEmpty converts an empty string to a SQL NULL. Used for geohash: the
@@ -976,8 +1005,8 @@ func writeLocationFields(id string, f locationUpdateFields, updatedBy string) er
 	f.Address = decodeHTMLEntities(f.Address)
 	f.Town = decodeHTMLEntities(f.Town)
 	_, err := db.Exec(
-		"UPDATE locations SET location=?, short_name=?, address=?, zipcode=?, town=?, country=?, country_code=?, region=?, latitude=?, longitude=?, internetsite=?, osm_id=?, osm_type=?, geohash=?, wikidata_id=?, mb_place_id=?, notes_md=?, attributes=?, parking=?, floor_condition=?, no_street_shoes=?, parent_id=?, capacity=?, size_sqm=?, plan_x=?, plan_y=?, updated_at=strftime('%s','now'), updated_by=? WHERE id=?",
-		f.Location, f.ShortName, f.Address, f.Zipcode, f.Town, f.Country, f.CountryCode, f.Region, f.Latitude, f.Longitude, f.Internetsite, f.OsmID, f.OsmType, nullIfEmpty(f.Geohash), f.WikidataID, f.MBPlaceID, f.NotesMd, attrsJSON(f.Attributes), f.Parking, f.FloorCondition, f.NoStreetShoes, f.ParentID, f.Capacity, f.SizeSqm, f.PlanX, f.PlanY, updatedBy, id,
+		"UPDATE locations SET location=?, short_name=?, address=?, zipcode=?, town=?, country=?, country_code=?, region=?, latitude=?, longitude=?, internetsite=?, osm_id=?, osm_type=?, geohash=?, wikidata_id=?, mb_place_id=?, notes_md=?, attributes=?, parking=?, floor_condition=?, no_street_shoes=?, parent_id=?, capacity=?, size_sqm=?, plan_x=?, plan_y=?, accessibility_note=?, updated_at=strftime('%s','now'), updated_by=? WHERE id=?",
+		f.Location, f.ShortName, f.Address, f.Zipcode, f.Town, f.Country, f.CountryCode, f.Region, f.Latitude, f.Longitude, f.Internetsite, f.OsmID, f.OsmType, nullIfEmpty(f.Geohash), f.WikidataID, f.MBPlaceID, f.NotesMd, attrsJSON(f.Attributes), f.Parking, f.FloorCondition, f.NoStreetShoes, f.ParentID, f.Capacity, f.SizeSqm, f.PlanX, f.PlanY, f.AccessibilityNote, updatedBy, id,
 	)
 	return err
 }
@@ -1016,6 +1045,10 @@ func putLocation(w http.ResponseWriter, r *http.Request) {
 	}
 	if !validPlanCoord(req.PlanX) || !validPlanCoord(req.PlanY) {
 		writeError(w, "plan_x/plan_y must be between 0 and 1", http.StatusBadRequest)
+		return
+	}
+	if !normalizeAccessibilityNote(&req.AccessibilityNote) {
+		writeError(w, accessibilityNoteTooLong, http.StatusBadRequest)
 		return
 	}
 	var newMedia []MediaLink
@@ -1064,7 +1097,7 @@ func putLocation(w http.ResponseWriter, r *http.Request) {
 		OsmID: req.OsmID, OsmType: req.OsmType, Geohash: gh, WikidataID: req.WikidataID, MBPlaceID: req.MBPlaceID,
 		NotesMd: req.NotesMd, Attributes: req.Attributes, Parking: req.Parking, FloorCondition: req.FloorCondition,
 		NoStreetShoes: req.NoStreetShoes, ParentID: req.ParentID, Capacity: req.Capacity, SizeSqm: req.SizeSqm,
-		PlanX: req.PlanX, PlanY: req.PlanY,
+		PlanX: req.PlanX, PlanY: req.PlanY, AccessibilityNote: req.AccessibilityNote,
 	}, resolveDisplayName(callerID)); err != nil {
 		writeInternalError(w, err)
 		return
@@ -1127,6 +1160,10 @@ func patchLocation(w http.ResponseWriter, r *http.Request) {
 	}
 	if req.FloorCondition != nil && !validFloorCondition(*req.FloorCondition) {
 		writeError(w, "invalid floor_condition value", http.StatusBadRequest)
+		return
+	}
+	if req.AccessibilityNote != nil && !normalizeAccessibilityNote(req.AccessibilityNote) {
+		writeError(w, accessibilityNoteTooLong, http.StatusBadRequest)
 		return
 	}
 	if !validPlanCoord(req.PlanX) || !validPlanCoord(req.PlanY) {
@@ -1208,6 +1245,9 @@ func patchLocation(w http.ResponseWriter, r *http.Request) {
 	if req.NoStreetShoes != nil {
 		loc.NoStreetShoes = *req.NoStreetShoes
 	}
+	if req.AccessibilityNote != nil {
+		loc.AccessibilityNote = *req.AccessibilityNote
+	}
 	if req.Aliases != nil {
 		loc.Aliases = *req.Aliases
 	}
@@ -1248,7 +1288,7 @@ func patchLocation(w http.ResponseWriter, r *http.Request) {
 		OsmID: loc.OsmID, OsmType: loc.OsmType, Geohash: gh, WikidataID: loc.WikidataID, MBPlaceID: loc.MBPlaceID,
 		NotesMd: loc.NotesMd, Attributes: loc.Attributes, Parking: loc.Parking, FloorCondition: loc.FloorCondition,
 		NoStreetShoes: loc.NoStreetShoes, ParentID: loc.ParentID, Capacity: loc.Capacity, SizeSqm: loc.SizeSqm,
-		PlanX: loc.PlanX, PlanY: loc.PlanY,
+		PlanX: loc.PlanX, PlanY: loc.PlanY, AccessibilityNote: loc.AccessibilityNote,
 	}, resolveDisplayName(callerID)); err != nil {
 		writeInternalError(w, err)
 		return
@@ -1577,6 +1617,9 @@ func mergeLocations(w http.ResponseWriter, r *http.Request) {
 	}
 	if keep.Town == "" && merge.Town != "" {
 		tx.Exec("UPDATE locations SET town=? WHERE id=?", merge.Town, keep.ID)
+	}
+	if keep.AccessibilityNote == "" && merge.AccessibilityNote != "" {
+		tx.Exec("UPDATE locations SET accessibility_note=? WHERE id=?", merge.AccessibilityNote, keep.ID)
 	}
 	if keep.Country == "" && merge.Country != "" {
 		tx.Exec("UPDATE locations SET country=? WHERE id=?", merge.Country, keep.ID)

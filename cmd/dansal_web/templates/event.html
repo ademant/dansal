@@ -110,6 +110,7 @@
     {{- with .Location.Address}}, "address": {"@type": "PostalAddress", "streetAddress": "{{.}}", "addressLocality": "{{$.Data.Event.Location.Town}}"{{with $.Data.Event.Location.Zipcode}}, "postalCode": "{{.}}"{{end}}{{with $.Data.Event.Location.DisplayRegion}}, "addressRegion": "{{.}}"{{end}}{{with $.Data.Event.Location.DisplayCountry}}, "addressCountry": "{{.}}"{{end}}}{{end}}
     {{- if and .Location.Latitude .Location.Longitude}}, "geo": {"@type": "GeoCoordinates", "latitude": {{.Location.Latitude}}, "longitude": {{.Location.Longitude}}}{{end}}
     {{- with locationSameAsJSON .Location}}, "sameAs": {{.}}{{end}}
+    {{- with placeAmenityJSON .Location}}, "amenityFeature": {{.}}{{end}}
   }{{- end}}
   {{- if $.Data.Org}}, {
     "@id": "https://{{$.Domain}}/org/{{$.Data.OrgSlug}}",
@@ -665,17 +666,18 @@
       {{if and .Latitude .Longitude}}
       <div id="evt-map" data-lat="{{.Latitude}}" data-lng="{{.Longitude}}" class="evt-map"></div>
       <div class="map-links">
-        <a href="geo:{{.Latitude}},{{.Longitude}}?q={{.Latitude}},{{.Longitude}}" rel="nofollow" class="map-link map-link-nav" title="{{$.Strings.T "loc_navigate_hint"}}">🧭 {{$.Strings.T "loc_navigate"}}</a>
-        <a href="https://www.openstreetmap.org/directions?engine=fossgis_osrm_car&to={{.Latitude}},{{.Longitude}}" target="_blank" rel="noopener" class="map-link osm-directions">🗺 OpenStreetMap</a>
+        {{template "nav-links" (dict "N" (navLinks .Latitude .Longitude (or .ShortName .Location)) "S" $.Strings)}}
       </div>
       {{end}}
       {{$locAttrs := .Attributes}}
       {{$attrs := mergeAttrs $locAttrs $.Data.Event.Attributes}}
-      {{if or (index $attrs "wheelchair") (index $attrs "hearing_loop") (index $attrs "visual_support") (index $attrs "bar") (index $attrs "kitchen") (ne (attrState $attrs "toilet") "") .Parking .NoStreetShoes}}
+      {{if or (index $attrs "wheelchair") (index $attrs "hearing_loop") (index $attrs "visual_support") (index $attrs "smoke_free") (index $attrs "quiet_room") (index $attrs "bar") (index $attrs "kitchen") (ne (attrState $attrs "toilet") "") .Parking .NoStreetShoes}}
       <div class="evt-access">
         {{if index $attrs "wheelchair"}}<span class="access-badge" title="{{$.Strings.T "access_wheelchair"}}">♿ <span class="access-badge-label">{{$.Strings.T "access_wheelchair"}}</span></span>{{end}}
         {{if index $attrs "hearing_loop"}}<span class="access-badge" title="{{$.Strings.T "access_hearing_loop"}}">🔊 <span class="access-badge-label">{{$.Strings.T "access_hearing_loop"}}</span></span>{{end}}
         {{if index $attrs "visual_support"}}<span class="access-badge" title="{{$.Strings.T "access_visual_support"}}">👁 <span class="access-badge-label">{{$.Strings.T "access_visual_support"}}</span></span>{{end}}
+        {{if index $attrs "smoke_free"}}<span class="access-badge" title="{{$.Strings.T "access_smoke_free"}}">🚭 <span class="access-badge-label">{{$.Strings.T "access_smoke_free"}}</span></span>{{end}}
+        {{if index $attrs "quiet_room"}}<span class="access-badge" title="{{$.Strings.T "access_quiet_room"}}">🤫 <span class="access-badge-label">{{$.Strings.T "access_quiet_room"}}</span></span>{{end}}
         {{if index $attrs "bar"}}<span class="access-badge" title="{{$.Strings.T "attr_bar"}}">🍺 <span class="access-badge-label">{{$.Strings.T "attr_bar"}}</span></span>{{end}}
         {{if index $attrs "kitchen"}}<span class="access-badge" title="{{$.Strings.T "attr_kitchen"}}">🍽️ <span class="access-badge-label">{{$.Strings.T "attr_kitchen"}}</span></span>{{end}}
         {{if eq (attrState $attrs "toilet") "1"}}<span class="access-badge" title="{{$.Strings.T "attr_toilet"}}">🚻 <span class="access-badge-label">{{$.Strings.T "attr_toilet"}}</span></span>{{end}}
@@ -686,6 +688,7 @@
         {{if .NoStreetShoes}}<span class="access-badge" title="{{$.Strings.T "no_street_shoes_label"}}">👟🚫 <span class="access-badge-label">{{$.Strings.T "no_street_shoes_label"}}</span></span>{{end}}
       </div>
       {{end}}
+      {{template "access-notes" (dict "L" . "S" $.Strings)}}
       {{range $.Data.Event.Locations}}{{with .NotesMd}}<div class="evt-loc-notes">{{markdownHTML .}}</div>{{end}}{{end}}
       {{end}}
       {{end}}

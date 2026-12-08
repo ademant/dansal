@@ -1719,3 +1719,17 @@ document.addEventListener('DOMContentLoaded',function(){
 window.addEventListener('storage',function(e){
   if(e.key===WL_KEY){ watchlistUI(); watchlistRender(); document.dispatchEvent(new CustomEvent('watchlistchange')); }
 });
+// #2033: put the platform's likely navigation choice first (Apple Maps on
+// iPhone/iPad/Mac, the geo: app link on Android). Only reorders; every entry
+// stays, and no User-Agent decides anything server-side.
+(function(){
+  var lists=document.querySelectorAll('.nav-choice-list');
+  if(!lists.length) return;
+  var ua=navigator.userAgent||'';
+  var first=/Android/i.test(ua)?'geo':(/iPhone|iPad|iPod|Macintosh/i.test(ua)?'apple':'');
+  if(!first) return;
+  lists.forEach(function(ul){
+    var a=ul.querySelector('a[data-nav="'+first+'"]');
+    if(a && a.parentNode!==ul.firstElementChild) ul.insertBefore(a.parentNode, ul.firstElementChild);
+  });
+})();

@@ -23,6 +23,7 @@
   {{- with .Address}}, "address": {"@type": "PostalAddress", "streetAddress": "{{.}}"{{with $.Data.Location.Town}}, "addressLocality": "{{.}}"{{end}}{{with $.Data.Location.Zipcode}}, "postalCode": "{{.}}"{{end}}{{with $.Data.Location.DisplayRegion}}, "addressRegion": "{{.}}"{{end}}{{with $.Data.Location.DisplayCountry}}, "addressCountry": "{{.}}"{{end}}}{{end}}
   {{- if and .Latitude .Longitude}}, "geo": {"@type": "GeoCoordinates", "latitude": {{.Latitude}}, "longitude": {{.Longitude}}}{{end}}
   {{- with locationSameAsJSON .}}, "sameAs": {{.}}{{end}}
+  {{- with placeAmenityJSON .}}, "amenityFeature": {{.}}{{end}}
 }
 </script>
 <script type="application/ld+json">
@@ -93,11 +94,13 @@
   {{with websiteURL .Internetsite}}
   <div class="loc-website"><a href="{{.}}" target="_blank" rel="noopener">{{.}}</a></div>
   {{end}}
-  {{if or (index .Attributes "wheelchair") (index .Attributes "hearing_loop") (index .Attributes "visual_support") (index .Attributes "bar") (index .Attributes "kitchen") (ne (attrState .Attributes "toilet") "") .Parking .FloorCondition .Capacity .SizeSqm}}
+  {{if or (index .Attributes "wheelchair") (index .Attributes "hearing_loop") (index .Attributes "visual_support") (index .Attributes "smoke_free") (index .Attributes "quiet_room") (index .Attributes "bar") (index .Attributes "kitchen") (ne (attrState .Attributes "toilet") "") .Parking .FloorCondition .Capacity .SizeSqm}}
   <div class="loc-attrs">
     {{if index .Attributes "wheelchair"}}<span class="access-badge" title="{{$.Strings.T "access_wheelchair"}}">♿</span>{{end}}
     {{if index .Attributes "hearing_loop"}}<span class="access-badge" title="{{$.Strings.T "access_hearing_loop"}}">🔊</span>{{end}}
     {{if index .Attributes "visual_support"}}<span class="access-badge" title="{{$.Strings.T "access_visual_support"}}">👁</span>{{end}}
+    {{if index .Attributes "smoke_free"}}<span class="access-badge" title="{{$.Strings.T "access_smoke_free"}}">🚭</span>{{end}}
+    {{if index .Attributes "quiet_room"}}<span class="access-badge" title="{{$.Strings.T "access_quiet_room"}}">🤫</span>{{end}}
     {{if index .Attributes "bar"}}<span class="access-badge" title="{{$.Strings.T "attr_bar"}}">🍺</span>{{end}}
     {{if index .Attributes "kitchen"}}<span class="access-badge" title="{{$.Strings.T "attr_kitchen"}}">🍽️</span>{{end}}
     {{if eq (attrState .Attributes "toilet") "1"}}<span class="access-badge" title="{{$.Strings.T "attr_toilet"}}">🚻</span>{{end}}
@@ -110,10 +113,10 @@
     {{if .SizeSqm}}<span class="access-badge" title="{{$.Strings.T "loc_size_sqm"}}">📐 {{derefInt .SizeSqm}} m²</span>{{end}}
   </div>
   {{end}}
+  {{template "access-notes" (dict "L" . "S" $.Strings)}}
   {{if and .Latitude .Longitude}}
   <div class="loc-map-links mtab-desk-only">
-    <a href="geo:{{.Latitude}},{{.Longitude}}?q={{.Latitude}},{{.Longitude}}" rel="nofollow" class="loc-map-link loc-map-link-nav" title="{{$.Strings.T "loc_navigate_hint"}}">🧭 {{$.Strings.T "loc_navigate"}}</a>
-    <a href="https://www.openstreetmap.org/directions?engine=fossgis_osrm_car&to={{.Latitude}},{{.Longitude}}" target="_blank" rel="noopener" class="loc-map-link loc-osm-link">🗺 OpenStreetMap</a>
+    {{template "nav-links" (dict "N" (navLinks .Latitude .Longitude (or .ShortName .Location)) "S" $.Strings)}}
   </div>
   {{end}}
 {{if $.Data.Events}}<p class="loc-future-count mtab-desk-only">{{$.Strings.TF "mtab_future_count" (len $.Data.Events)}}</p><p class="loc-future-count mtab-phone-only"><button type="button" class="evt-venue-link" data-go-tab="events">{{$.Strings.TF "mtab_future_count" (len $.Data.Events)}}</button></p>{{end}}
@@ -125,8 +128,7 @@
 <div id="loc-map" data-lat="{{.Latitude}}" data-lng="{{.Longitude}}" class="loc-map"></div>
 <div class="mtab-phone-only">
   <div class="loc-map-links">
-    <a href="geo:{{.Latitude}},{{.Longitude}}?q={{.Latitude}},{{.Longitude}}" rel="nofollow" class="loc-map-link loc-map-link-nav" title="{{$.Strings.T "loc_navigate_hint"}}">🧭 {{$.Strings.T "loc_navigate"}}</a>
-    <a href="https://www.openstreetmap.org/directions?engine=fossgis_osrm_car&to={{.Latitude}},{{.Longitude}}" target="_blank" rel="noopener" class="loc-map-link loc-osm-link">🗺 OpenStreetMap</a>
+    {{template "nav-links" (dict "N" (navLinks .Latitude .Longitude (or .ShortName .Location)) "S" $.Strings)}}
   </div>
 </div>
 </div>
@@ -250,9 +252,6 @@
 .loc-attrs{display:flex;flex-wrap:wrap;gap:.4rem}
 .access-badge{font-size:1.1rem;padding:.1rem .2rem}
 .loc-map-links{display:flex;flex-wrap:wrap;gap:.5rem}
-.loc-map-link{font-size:.85rem;text-decoration:none}
-.loc-map-link:hover{text-decoration:underline}
-.loc-map-link-nav{color:var(--link)}
 .loc-osm-link{color:var(--fg-dim)}
 .loc-map{height:300px;border-radius:6px;border:1px solid var(--border-mid);margin-bottom:1.25rem}
 .loc-notes{margin-bottom:1.25rem;color:var(--fg-dim);line-height:1.6}

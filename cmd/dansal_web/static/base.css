@@ -358,3 +358,19 @@ footer{color:var(--fg-hint);font-size:.8rem;padding:.75rem 1rem;border-top:1px s
 
 /* #1943: the one visible mention of the site's keyword spellings (home, city pages). */
 .site-synonyms{margin:-.4rem 0 1rem;color:var(--fg-2);font-size:.95rem}
+
+/* #2027: free-text accessibility notes on venue and event pages (shared "access-notes" partial). */
+.access-notes{margin:.6rem 0;font-size:.9rem;line-height:1.5}
+.access-notes-label{font-weight:600}
+.access-note{margin:.25rem 0;white-space:pre-line}
+
+/* #2033: "Navigate with…" choice on event and venue pages (shared "nav-links" partial). */
+.nav-choice{font-size:.85rem}
+.nav-choice>summary{cursor:pointer;color:var(--link);list-style:none;display:inline-block;padding:.2rem 0}
+.nav-choice>summary::-webkit-details-marker{display:none}
+.nav-choice>summary::after{content:" ▾"}
+.nav-choice[open]>summary::after{content:" ▴"}
+.nav-choice-list{list-style:none;margin:.3rem 0 0;padding:.3rem .2rem;border:1px solid var(--border);border-radius:6px;background:var(--bg-card)}
+.nav-choice-list li{margin:0}
+.nav-choice-list a{display:block;padding:.4rem .6rem;min-height:44px;box-sizing:border-box;text-decoration:none;color:var(--fg)}
+.nav-choice-list a:hover,.nav-choice-list a:focus-visible{background:var(--bg-hover)}

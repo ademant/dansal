@@ -16,6 +16,14 @@ import (
 func startDelivery(cfg *Config, db *sql.DB, client *DansalClient, relayActor *ActorRecord) {
 	ticker := time.NewTicker(time.Duration(cfg.PollSecs) * time.Second)
 	lastPoll := time.Now().Add(-time.Duration(cfg.PollSecs) * time.Second)
+	// #2032: changes, unpublishing and deletions, whatever path made them.
+	go func() {
+		t := time.NewTicker(apReconcileInterval)
+		defer t.Stop()
+		for range t.C {
+			reconcileDeliveries(cfg, db, client, relayActor)
+		}
+	}()
 
 	for range ticker.C {
 		pollAndDeliver(cfg, db, client, relayActor, lastPoll)
@@ -138,6 +146,7 @@ func pollAndDeliver(cfg *Config, db *sql.DB, client *DansalClient, relayActor *A
 	after := since.UTC().Format(time.RFC3339)
 	ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
 	defer cancel()
+	setAPZone(client.InstanceLocation(ctx)) // #2022: Event times and timezone
 
 	events, err := client.GetEvents(ctx, after)
 	if err != nil {
@@ -172,13 +181,13 @@ func pollAndDeliver(cfg *Config, db *sql.DB, client *DansalClient, relayActor *A
 
 		// Deliver to org followers
 		if actorErr == nil && !isDelivered(db, e.ID, orgID) {
-			activity := buildCreateActivity(cfg, actor.OrgSlug, e)
-			if err := deliverActivityToFollowers(cfg, db, actor, activity); err != nil {
+			if err := deliverPairToFollowers(cfg, db, actor, buildCreateActivity(cfg, actor.OrgSlug, e), buildCreateEventActivity(cfg, actor.OrgSlug, e)); err != nil {
 				logging.Errorf("delivery event %d org %d: %v", e.ID, orgID, err)
 			} else {
 				if err := markDelivered(db, e.ID, orgID, false); err != nil {
 					logging.Errorf("mark delivered event %d org %d: %v", e.ID, orgID, err)
 				}
+				setDeliveredHash(db, e.ID, orgID, apContentHash(cfg, e)) // #2032
 			}
 		}
 
@@ -193,13 +202,13 @@ func pollAndDeliver(cfg *Config, db *sql.DB, client *DansalClient, relayActor *A
 		// Relay Announce{Note}: the relay actor signs the boost; the Note
 		// stays attributed to the org.
 		if share && relayActor != nil && actorErr == nil && !isDelivered(db, e.ID, 0) {
-			activity := buildAnnounceActivity(cfg, relayActor.OrgSlug, actor.OrgSlug, e)
-			if err := deliverActivityToFollowers(cfg, db, relayActor, activity); err != nil {
+			if err := deliverPairToFollowers(cfg, db, relayActor, buildAnnounceActivity(cfg, relayActor.OrgSlug, actor.OrgSlug, e), buildAnnounceEventActivity(cfg, relayActor.OrgSlug, e)); err != nil {
 				logging.Errorf("relay delivery event %d: %v", e.ID, err)
 			} else {
 				if err := markDelivered(db, e.ID, 0, false); err != nil {
 					logging.Errorf("mark relay delivered event %d: %v", e.ID, err)
 				}
+				setDeliveredHash(db, e.ID, 0, apContentHash(cfg, e))
 			}
 		}
 
@@ -213,6 +222,7 @@ func pollAndDeliver(cfg *Config, db *sql.DB, client *DansalClient, relayActor *A
 				if err := markDelivered(db, e.ID, -1, false); err != nil {
 					logging.Errorf("mark tag delivered event %d: %v", e.ID, err)
 				}
+				setDeliveredHash(db, e.ID, -1, apContentHash(cfg, e))
 			}
 		}
 	}
@@ -232,7 +242,9 @@ func deliverActivityToFollowers(cfg *Config, db *sql.DB, actor *ActorRecord, act
 // deliverActivityToInboxes is deliverActivityToFollowers for a given subset
 // of the actor's followers.
 func deliverActivityToInboxes(cfg *Config, db *sql.DB, actor *ActorRecord, activity Activity, followers []struct{ ActorURI, InboxURL string }) error {
-	activity.Context = APContext
+	if activity.Context == nil {
+		activity.Context = APContext // Event-form activities bring their own (#2022)
+	}
 	if len(followers) == 0 {
 		return nil
 	}
@@ -262,48 +274,14 @@ func deliverActivityToInboxes(cfg *Config, db *sql.DB, actor *ActorRecord, activ
 	return nil
 }
 
-// deliverEventToTagFollowers sends Create{Note} to all remote actors that
-// follow any of the event's tags. Deduplicates by inbox URL so a follower
-// of multiple matching tags receives only one copy. Signed by the relay actor.
-// The delivered table entry (org_id = -1) is set by the caller.
+// deliverEventToTagFollowers sends Create to all remote actors that follow
+// any of the event's tags, once per inbox, signed by the relay actor — a
+// Note, or an Event for event platforms (#2022). Failures are recorded for
+// the retry loop. The delivered table entry (org_id = -1) is set by the
+// caller.
 func deliverEventToTagFollowers(cfg *Config, db *sql.DB, relayActor *ActorRecord, event Event) error {
-	// Collect unique inbox URLs across all tags.
-	seen := map[string]bool{}
-	var targets []struct{ ActorURI, InboxURL string }
-	for _, tag := range event.Tags {
-		fs, err := listTagFollowers(db, tag)
-		if err != nil {
-			logging.Errorf("tag delivery: list followers for %s: %v", tag, err)
-			continue
-		}
-		for _, f := range fs {
-			if !seen[f.InboxURL] {
-				seen[f.InboxURL] = true
-				targets = append(targets, f)
-			}
-		}
-	}
-	if len(targets) == 0 {
-		return nil
-	}
-
-	// Build a Create{Note} attributed to the relay actor.
-	activity := buildCreateActivity(cfg, relayActor.OrgSlug, event)
-	activity.Context = APContext
-
-	body, err := json.Marshal(activity)
-	if err != nil {
-		return err
-	}
-
-	keyID := actorKeyID(cfg, relayActor.OrgSlug)
-
-	for _, t := range targets {
-		if err := postToInbox(context.Background(), t.InboxURL, keyID, relayActor.PrivateKeyPEM, body); err != nil {
-			logging.Errorf("tag delivery event %d to %s: %v", event.ID, t.InboxURL, err)
-		}
-	}
-	return nil
+	targets := tagFollowerTargets(db, event.Tags)
+	return deliverPair(cfg, db, relayActor, buildCreateActivity(cfg, relayActor.OrgSlug, event), buildCreateEventActivity(cfg, relayActor.OrgSlug, event), targets)
 }
 
 // deliverRelayProfileUpdate tells existing relay followers to refresh the
@@ -371,6 +349,14 @@ func deliverUpdateToFollowers(cfg *Config, db *sql.DB, client *DansalClient, eve
 	if err != nil {
 		return
 	}
+	deliverOrgUpdate(cfg, db, actor, event)
+	setDeliveredHash(db, eventID, actor.OrgID, apContentHash(cfg, event)) // #2032: reconciliation won't resend
+}
+
+// deliverOrgUpdate sends an Update for event to the org's followers; late
+// followers get the Create first.
+func deliverOrgUpdate(cfg *Config, db *sql.DB, actor *ActorRecord, event Event) {
+	eventID := event.ID
 	// #2011: a follower who joined after the event's first delivery never
 	// got its Create; Mastodon and Pixelfed drop an Update for an unknown
 	// object. Late followers get the Create first and then the Update: the
@@ -383,12 +369,11 @@ func deliverUpdateToFollowers(cfg *Config, db *sql.DB, client *DansalClient, eve
 		return
 	}
 	if len(late) > 0 {
-		if err := deliverActivityToInboxes(cfg, db, actor, buildCreateActivity(cfg, actor.OrgSlug, event), late); err != nil {
+		if err := deliverPair(cfg, db, actor, buildCreateActivity(cfg, actor.OrgSlug, event), buildCreateEventActivity(cfg, actor.OrgSlug, event), late); err != nil {
 			logging.Errorf("deliver create to late followers, event %d: %v", eventID, err)
 		}
 	}
-	activity := buildUpdateActivity(cfg, actor.OrgSlug, event)
-	if err := deliverActivityToInboxes(cfg, db, actor, activity, append(known, late...)); err != nil {
+	if err := deliverPair(cfg, db, actor, buildUpdateActivity(cfg, actor.OrgSlug, event), buildUpdateEventActivity(cfg, actor.OrgSlug, event), append(known, late...)); err != nil {
 		logging.Errorf("deliver update event %d: %v", eventID, err)
 	}
 }
@@ -434,13 +419,16 @@ func buildBoardOpenActivity(cfg *Config, str I18nStrings, slug string, eventID i
 	}
 }
 
+// deliverDeleteToFollowers sends a Delete for the event to the org's
+// followers and stops reconciling the org's row (#2032); the relay and tag
+// rows are left to the reconciliation, which sends their Delete.
 func deliverDeleteToFollowers(cfg *Config, db *sql.DB, eventID, orgID int) {
+	closeDelivered(db, eventID, orgID)
 	actor, err := getActorByOrgID(db, orgID)
 	if err != nil {
 		return
 	}
-	activity := buildDeleteActivity(cfg, actor.OrgSlug, eventID)
-	if err := deliverActivityToFollowers(cfg, db, actor, activity); err != nil {
+	if err := deliverPairToFollowers(cfg, db, actor, buildDeleteActivity(cfg, actor.OrgSlug, eventID), buildDeleteEventActivity(cfg, actor.OrgSlug, eventID)); err != nil {
 		logging.Errorf("deliver delete event %d: %v", eventID, err)
 	}
 }
@@ -490,6 +478,7 @@ func handleEventTransfer(cfg *Config, db *sql.DB, client *DansalClient, eventID,
 	// 3. Update delivery tracking
 	markEventTransferred(db, eventID, oldOrgID, newOrgID)
 	markDelivered(db, eventID, newOrgID, false) // Mark as delivered to new org
+	setDeliveredHash(db, eventID, newOrgID, apContentHash(cfg, event))
 }
 
 // deliverTransferNotification sends Move activities to old organization's followers
@@ -536,11 +525,9 @@ func deliverToNewOrganization(cfg *Config, db *sql.DB, event Event, newOrgID int
 		return
 	}
 
-	// Create Create activity from new organization
-	activity := buildCreateActivity(cfg, actor.OrgSlug, event)
-
-	// Deliver to new organization's followers
-	if err := deliverActivityToFollowers(cfg, db, actor, activity); err != nil {
+	// Create from the new organization to its followers, Note or Event
+	// per recipient (#2022).
+	if err := deliverPairToFollowers(cfg, db, actor, buildCreateActivity(cfg, actor.OrgSlug, event), buildCreateEventActivity(cfg, actor.OrgSlug, event)); err != nil {
 		logging.Errorf("deliver transferred event to new org %d: %v", newOrgID, err)
 	}
 }

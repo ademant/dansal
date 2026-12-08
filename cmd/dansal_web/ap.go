@@ -121,10 +121,44 @@ type APEvent struct {
 	Location any `json:"location,omitempty"`
 	// EventAttendanceMode (#2044): schema.org's attendance mode, set for
 	// online and hybrid events only (in person stays the unmarked default).
-	EventAttendanceMode string       `json:"eventAttendanceMode,omitempty"`
-	URL                 string       `json:"url,omitempty"`
-	Tag                 []APHashtag  `json:"tag,omitempty"`
-	Attachment          []APDocument `json:"attachment,omitempty"`
+	EventAttendanceMode string      `json:"eventAttendanceMode,omitempty"`
+	URL                 string      `json:"url,omitempty"`
+	Tag                 []APHashtag `json:"tag,omitempty"`
+	// Attachment holds APDocument (image), APLink (FEP-0ea0 payment link)
+	// and APPropertyValue (Mobilizon metadata) entries.
+	Attachment []any `json:"attachment,omitempty"`
+
+	// #2022: what event platforms (Gancio, Mobilizon, Pavillion) read.
+	Timezone            string `json:"timezone,omitempty"` // IANA zone (FEP-8a8e)
+	Offers              any    `json:"offers,omitempty"`   // schema.org Offer / AggregateOffer
+	IsAccessibleForFree *bool  `json:"isAccessibleForFree,omitempty"`
+	// Mobilizon: dansal events are joined elsewhere, never on the
+	// receiving server.
+	JoinMode                 string `json:"joinMode,omitempty"`
+	ExternalParticipationURL string `json:"externalParticipationUrl,omitempty"`
+	ICalStatus               string `json:"ical:status,omitempty"` // CONFIRMED / CANCELLED
+	Category                 string `json:"category,omitempty"`
+	IsOnline                 bool   `json:"isOnline,omitempty"`
+	Draft                    bool   `json:"draft"`
+	CommentsEnabled          bool   `json:"commentsEnabled"`
+	RepliesModerationOption  string `json:"repliesModerationOption,omitempty"`
+}
+
+// APLink is a typed link attachment, e.g. FEP-0ea0's payment link.
+type APLink struct {
+	Type      string `json:"type"`
+	Rel       string `json:"rel,omitempty"`
+	Href      string `json:"href"`
+	MediaType string `json:"mediaType,omitempty"`
+	Name      string `json:"name,omitempty"`
+}
+
+// APPropertyValue is a schema.org PropertyValue attachment, how Mobilizon
+// carries event metadata (mz:ticket:external_url, mz:accessibility:*).
+type APPropertyValue struct {
+	Type  string `json:"type"`
+	Name  string `json:"name"`
+	Value string `json:"value"`
 }
 
 // APVirtualLocation is an online event's location (#2044), the shape

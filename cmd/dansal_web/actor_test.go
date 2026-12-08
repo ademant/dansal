@@ -333,10 +333,11 @@ func TestEventAttachmentDeclaresJpegVariant(t *testing.T) {
 	if len(apEvent.Attachment) != 1 {
 		t.Fatalf("APEvent.Attachment length = %d, want 1", len(apEvent.Attachment))
 	}
-	if got := apEvent.Attachment[0].MediaType; got != "image/jpeg" {
+	doc, _ := apEvent.Attachment[0].(APDocument)
+	if got := doc.MediaType; got != "image/jpeg" {
 		t.Errorf("APEvent mediaType = %q, want image/jpeg", got)
 	}
-	if got := apEvent.Attachment[0].URL; got != "https://example.com/api/v1/images/5?format=jpeg" {
+	if got := doc.URL; got != "https://example.com/api/v1/images/5?format=jpeg" {
 		t.Errorf("APEvent URL = %q, want jpeg variant", got)
 	}
 

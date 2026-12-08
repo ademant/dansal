@@ -753,8 +753,7 @@ func adminOrgRedeliverHandler(cfg *Config, db *sql.DB, client *DansalClient) htt
 				if !e.IsPublished {
 					continue
 				}
-				activity := buildCreateActivity(cfg, actor.OrgSlug, e)
-				if err := deliverActivityToFollowers(cfg, db, actor, activity); err != nil {
+				if err := deliverPairToFollowers(cfg, db, actor, buildCreateActivity(cfg, actor.OrgSlug, e), buildCreateEventActivity(cfg, actor.OrgSlug, e)); err != nil {
 					logging.Errorf("redeliver org %d event %d: %v", id, e.ID, err)
 				} else {
 					sent++

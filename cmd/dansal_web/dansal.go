@@ -1465,6 +1465,17 @@ func (c *DansalClient) GetAllFutureEvents(ctx context.Context, extra url.Values)
 	return all, nil
 }
 
+// GetUpcomingPublishedEvents returns every published event that started
+// at most two days ago, all pages — the complete set the fediverse
+// reconciliation (#2032) compares against, so an event missing from it is
+// really gone, unpublished or over. Not cached.
+func (c *DansalClient) GetUpcomingPublishedEvents(ctx context.Context) ([]Event, error) {
+	after := time.Now().Add(-48 * time.Hour).Unix()
+	return pageAll(fmt.Sprintf("/api/v1/events?is_published=true&start_time_after=%d", after), func(u string, out *[]Event) error {
+		return c.get(ctx, u, out)
+	})
+}
+
 func (c *DansalClient) GetEvent(ctx context.Context, id int) (Event, error) {
 	var event Event
 	if err := c.get(ctx, fmt.Sprintf("/api/v1/events/%d", id), &event); err != nil {

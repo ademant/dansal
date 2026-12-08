@@ -1449,6 +1449,7 @@ function watchlistWrite(ids){
   watchlistUI();
   // The calendar and map listen for this to show watched events (#1554).
   document.dispatchEvent(new CustomEvent('watchlistchange'));
+  wlSchedulePush();
 }
 
 window.watchlistToggle=function(id){
@@ -1660,22 +1661,22 @@ function wlShowKey(key){
   if(box) box.hidden=false;
 }
 
-window.watchlistSaveServer=function(){
-  var key=watchlistStoredKey();
+// wlPost sends a guarded watchlist form (form token, honeypot, browser id)
+// and resolves with the JSON answer; rejects with 'rate', 'unknown' or 'bad'.
+function wlPost(path,fields){
   var hp=document.querySelector('input[name="dansal_phone2"]');
-  fetch('/watchlist/form-token',{credentials:'same-origin'})
+  return fetch('/watchlist/form-token',{credentials:'same-origin'})
   .then(function(r){ if(!r.ok) throw 'bad'; return r.json(); })
   // The guard refuses a form token younger than a second (formguard.go), so
-  // hold the save until the token is old enough.
+  // hold the request until the token is old enough.
   .then(function(t){ return new Promise(function(res){ setTimeout(function(){ res(t); },1200); }); })
   .then(function(t){
     var body=new URLSearchParams();
     body.set('_form_token',t.form_token);
     body.set('dansal_phone2',hp?hp.value:'');
     body.set('uuid',watchlistBrowserID());
-    body.set('ids',watchlistRead().join(','));
-    if(key) body.set('key',key);
-    return fetch('/watchlist/save',{method:'POST',credentials:'same-origin',
+    Object.keys(fields).forEach(function(k){ if(fields[k]!=='') body.set(k,fields[k]); });
+    return fetch(path,{method:'POST',credentials:'same-origin',
       headers:{'Content-Type':'application/x-www-form-urlencoded'},body:body.toString()});
   })
   .then(function(r){
@@ -1683,14 +1684,78 @@ window.watchlistSaveServer=function(){
     if(r.status===404) throw 'unknown';
     if(!r.ok) throw 'bad';
     return r.json();
-  })
+  });
+}
+
+// wlSaveNow saves the list (creating a key when there is none).
+function wlSaveNow(){
+  return wlPost('/watchlist/save',{ids:watchlistRead().join(','),key:watchlistStoredKey()})
   .then(function(d){
     if(d.key){ try{ localStorage.setItem(WL_SKEY,d.key); }catch(e){} wlShowKey(d.key); }
-    wlMsg('saved');
+    wlSetDirty(false);
+    return d;
+  });
+}
+
+window.watchlistSaveServer=function(){
+  wlSaveNow().then(function(){ wlMsg('saved'); })
+  .catch(function(e){
+    wlMsg(e==='rate'?'rate':e==='unknown'?'key-unknown':'server-bad');
+  });
+};
+
+// #2029: once a key exists, every change is pushed to the server copy (so a
+// subscribed calendar follows), debounced. A failed push leaves the list
+// marked "not up to date" and is retried on the next change or page load.
+var WL_FEED_KEY='dansal_watchlist_feed', WL_DIRTY_KEY='dansal_watchlist_dirty', wlPushTimer=null;
+function wlSetDirty(on){
+  try{ if(on){ localStorage.setItem(WL_DIRTY_KEY,'1'); } else { localStorage.removeItem(WL_DIRTY_KEY); } }catch(e){}
+  var note=document.getElementById('wl-sync-note');
+  if(note) note.hidden=!(on&&watchlistStoredKey());
+}
+function wlIsDirty(){ try{ return localStorage.getItem(WL_DIRTY_KEY)==='1'; }catch(e){ return false; } }
+function wlSchedulePush(){
+  if(!watchlistStoredKey()) return;
+  wlSetDirty(true);
+  clearTimeout(wlPushTimer);
+  wlPushTimer=setTimeout(function(){ wlSaveNow().catch(function(){ wlSetDirty(true); }); },4000);
+}
+
+function wlFeedToken(){ try{ return localStorage.getItem(WL_FEED_KEY)||''; }catch(e){ return ''; } }
+function wlShowFeed(){
+  var token=wlFeedToken(), box=document.getElementById('wl-feed-box');
+  if(!box) return;
+  var sub=document.getElementById('wl-feed-btn'), regen=document.getElementById('wl-feed-regen');
+  if(!token){ box.hidden=true; if(sub) sub.hidden=false; if(regen) regen.hidden=true; return; }
+  var url=location.origin+'/watchlist/feed/'+token+'.ics?lang='+encodeURIComponent(document.documentElement.lang||'');
+  document.getElementById('wl-feed-url').value=url;
+  document.getElementById('wl-feed-webcal').href=url.replace(/^https?:/,'webcal:');
+  box.hidden=false;
+  if(sub) sub.hidden=true;
+  if(regen) regen.hidden=false;
+}
+
+// watchlistSubscribe creates the server copy if needed, then a feed address
+// (a new one, revoking the old, when there already is one).
+window.watchlistSubscribe=function(){
+  var ready=watchlistStoredKey()?Promise.resolve():wlSaveNow();
+  ready.then(function(){ return wlPost('/watchlist/feed',{key:watchlistStoredKey()}); })
+  .then(function(d){
+    try{ localStorage.setItem(WL_FEED_KEY,d.token); }catch(e){}
+    wlShowFeed();
+    wlMsg('feed');
   })
   .catch(function(e){
     wlMsg(e==='rate'?'rate':e==='unknown'?'key-unknown':'server-bad');
   });
+};
+
+window.watchlistCopyFeed=function(btn){
+  var input=document.getElementById('wl-feed-url');
+  if(!input) return;
+  var done=function(){ var l=btn.getAttribute('data-copied'); if(l){ var o=btn.textContent; btn.textContent=l; setTimeout(function(){ btn.textContent=o; },1500); } };
+  if(navigator.clipboard){ navigator.clipboard.writeText(input.value).then(done,function(){ input.select(); }); }
+  else { input.select(); }
 };
 
 window.watchlistLoadServer=function(){
@@ -1721,6 +1786,8 @@ window.watchlistLoadServer=function(){
 document.addEventListener('DOMContentLoaded',function(){
   watchlistUI();
   watchlistRender();
+  wlShowFeed();
+  if(wlIsDirty()) wlSchedulePush(); // retry a push that failed earlier (#2029)
   // The page may have drawn the calendar and map before this script loaded.
   document.dispatchEvent(new CustomEvent('watchlistchange'));
 });

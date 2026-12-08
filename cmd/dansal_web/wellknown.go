@@ -128,7 +128,8 @@ Contact the instance administrator for privacy inquiries.
 // the JS lazy-load endpoints, search results/geocoding, parameterised
 // /search?… URLs (nearby-hint links; their canonical, bare /search, stays
 // crawlable), the map tile proxy, the login page, the POST-only board form
-// URL, and per-event .ics downloads (the /feed/ endpoints stay crawlable). Wildcards and "$" are
+// URL, per-event .ics downloads (the /feed/ endpoints stay crawlable) and the
+// private watchlist calendars (#2029). Wildcards and "$" are
 // honoured by Google, Bing and the major AI crawlers; /events/N pages, the
 // sitemap and /feed/ stay allowed.
 const robotsDisallowBlock = "Disallow: /admin/\n" +
@@ -140,7 +141,8 @@ const robotsDisallowBlock = "Disallow: /admin/\n" +
 	"Disallow: /tiles/\n" +
 	"Disallow: /login\n" +
 	"Disallow: /events/*/board\n" +
-	"Disallow: /events/*.ics$\n\n"
+	"Disallow: /events/*.ics$\n" +
+	"Disallow: /watchlist/feed/\n\n"
 
 // robotsTxtHandler serves /robots.txt.
 //

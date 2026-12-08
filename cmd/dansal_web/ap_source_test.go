@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"path/filepath"
 	"testing"
 	"time"
 )
@@ -194,7 +195,9 @@ func TestClaimInboxActivity(t *testing.T) {
 
 // An activitypub source's activities bypass federated_events.
 func TestInboxRoutesAPSource(t *testing.T) {
-	db := initDB(":memory:")
+	// A file, not ":memory:": the status update runs in a goroutine, and with
+	// a pool every in-memory connection is its own empty database.
+	db := initDB(filepath.Join(t.TempDir(), "web.db"))
 	defer db.Close()
 	oldCall := apSocketCall
 	t.Cleanup(func() { apSocketCall = oldCall; invalidateAPSources() })

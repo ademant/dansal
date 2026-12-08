@@ -1,5 +1,10 @@
 {{define "content"}}
-<style>.wl-offline-note{margin:.5rem 0;padding:.4rem .6rem;border-radius:4px;background:var(--badge-warn-bg);color:var(--badge-warn-fg);font-size:.9rem}</style>
+<style nonce="{{.Nonce}}">.wl-offline-note{margin:.5rem 0;padding:.4rem .6rem;border-radius:4px;background:var(--badge-warn-bg);color:var(--badge-warn-fg);font-size:.9rem}
+.wl-feed{margin-top:1rem}
+.wl-feed-box{margin:.5rem 0}
+.wl-feed-box input{width:100%;font-family:monospace;font-size:.85rem}
+.wl-feed-actions{display:flex;flex-wrap:wrap;gap:.5rem;margin-top:.4rem}
+.wl-feed-hint{font-size:.85rem;color:var(--fg-dim)}</style>
 {{/* #1554: the watchlist page is a shell. base.js reads the ids from
      localStorage and fills #wl-list through POST /watchlist/events. */}}
 <h1>{{.Title}}</h1>
@@ -23,9 +28,24 @@
     <input type="text" id="wl-key-in" autocomplete="off" spellcheck="false" maxlength="32">
   </label>
   <button type="button" class="btn-secondary" data-fn="watchlistLoadServer" data-args="[]">{{.Strings.T "wl_load_btn"}}</button>
+  {{/* #2029: subscribe as a calendar. The address has its own token. */}}
+  <div class="wl-feed">
+    <button type="button" id="wl-feed-btn" class="btn-secondary" data-fn="watchlistSubscribe" data-args="[]">📅 {{.Strings.T "wl_feed_btn"}}</button>
+    <div id="wl-feed-box" class="wl-feed-box" hidden>
+      <label for="wl-feed-url">{{.Strings.T "wl_feed_label"}}</label>
+      <input type="text" id="wl-feed-url" readonly spellcheck="false">
+      <div class="wl-feed-actions">
+        <a id="wl-feed-webcal" class="btn-secondary" href="#">{{.Strings.T "wl_feed_open"}}</a>
+        <button type="button" class="btn-secondary" data-fn="watchlistCopyFeed" data-args='["@this"]' data-copied="{{.Strings.T "wl_copied"}}">{{.Strings.T "wl_feed_copy"}}</button>
+        <button type="button" id="wl-feed-regen" class="btn-secondary" data-fn="watchlistSubscribe" data-args="[]" data-confirm="{{.Strings.T "wl_feed_regen_confirm"}}" hidden>{{.Strings.T "wl_feed_regen"}}</button>
+      </div>
+    </div>
+    <p class="wl-feed-hint">{{.Strings.TF "wl_feed_hint" .Data.RetentionMonths}}</p>
+    <p id="wl-sync-note" class="wl-offline-note" role="status" hidden>{{.Strings.T "wl_feed_stale"}}</p>
+  </div>
   {{/* Honeypot (#1554): humans never see or fill this; bots that do get a fake success. */}}
   <input type="text" name="dansal_phone2" class="wl-hp" tabindex="-1" autocomplete="off" aria-hidden="true">
 </section>
 <p id="wl-offline-note" class="wl-offline-note" role="status" hidden data-offline-snapshot="{{.Strings.T "wl_offline_snapshot"}}"></p>
-<ul id="wl-list" class="wl-list" data-endpoint="/watchlist/events" data-navigate-label="{{.Strings.T "loc_navigate"}}" data-navigate-hint="{{.Strings.T "loc_navigate_hint"}}" data-copy-label="{{.Strings.T "wl_copy_coords"}}" data-copied-label="{{.Strings.T "wl_copied"}}" data-offline-unavailable="{{.Strings.T "wl_offline_unavailable"}}"data-remove-label="{{.Strings.T "wl_remove_btn"}}" data-cancelled-label="{{.Strings.T "wl_cancelled"}}" data-msg-ok="{{.Strings.T "wl_msg_ok"}}" data-msg-bad="{{.Strings.T "wl_msg_bad"}}" data-msg-instance="{{.Strings.T "wl_msg_instance"}}" data-msg-capped="{{.Strings.T "wl_msg_capped"}}" data-msg-saved="{{.Strings.T "wl_msg_saved"}}" data-msg-loaded="{{.Strings.T "wl_msg_loaded"}}" data-msg-rate="{{.Strings.T "wl_msg_rate"}}" data-msg-key-unknown="{{.Strings.T "wl_msg_key_unknown"}}" data-msg-server-bad="{{.Strings.T "wl_msg_server_bad"}}"></ul>
+<ul id="wl-list" class="wl-list" data-endpoint="/watchlist/events" data-navigate-label="{{.Strings.T "loc_navigate"}}" data-navigate-hint="{{.Strings.T "loc_navigate_hint"}}" data-copy-label="{{.Strings.T "wl_copy_coords"}}" data-copied-label="{{.Strings.T "wl_copied"}}" data-offline-unavailable="{{.Strings.T "wl_offline_unavailable"}}"data-remove-label="{{.Strings.T "wl_remove_btn"}}" data-cancelled-label="{{.Strings.T "wl_cancelled"}}" data-msg-ok="{{.Strings.T "wl_msg_ok"}}" data-msg-bad="{{.Strings.T "wl_msg_bad"}}" data-msg-instance="{{.Strings.T "wl_msg_instance"}}" data-msg-capped="{{.Strings.T "wl_msg_capped"}}" data-msg-saved="{{.Strings.T "wl_msg_saved"}}" data-msg-loaded="{{.Strings.T "wl_msg_loaded"}}" data-msg-rate="{{.Strings.T "wl_msg_rate"}}" data-msg-key-unknown="{{.Strings.T "wl_msg_key_unknown"}}" data-msg-server-bad="{{.Strings.T "wl_msg_server_bad"}}" data-msg-feed="{{.Strings.T "wl_msg_feed"}}"></ul>
 {{end}}

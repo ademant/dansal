@@ -32,6 +32,9 @@ Jede Veranstaltungsseite kann folgende Infos enthalten:
 - **Community-Pinnwand**: Fahrten, Unterkünfte, Tickets und Fundsachen
 - **Anfahrt**: Kleine Karte und Link, um über Openstreetmap Fahrtrouten ermitteln zu lassen.
 
+### Tabelle oder Karten
+Auf dem Computer kannst du die Liste unter der Karte mit **☰ Tabelle** und **▦ Karten** umschalten. Die Karten zeigen zu jeder Veranstaltung ein Bild und den Anfang der Beschreibung. Deine Wahl merkt sich der Browser. Auf dem Smartphone siehst du immer die Karten.
+
 ### Veranstaltungen filtern
 - **Nach Datum**: Wochenkalender oder die Liste kommender Veranstaltungen nutzen
 - **Nach Ort**: Karte zoomen/verschieben oder nach Stadt filtern. Auf der Suchseite (`/search`) schlägt das Feld **Ort** schon beim Tippen passende Orte vor – auch bei Tippfehlern („Magdeburh“ findet Magdeburg). Orte mit 🌐 haben (noch) keine Veranstaltungen; wählst du einen davon, zeigt die Suche Veranstaltungen im gewählten Umkreis. Findet sich nichts, drücke **Enter**, um den vollständigen Namen online nachschlagen zu lassen.

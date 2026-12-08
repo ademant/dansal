@@ -5295,6 +5295,8 @@ func registerAPIRoutes(smux routeMux) {
 	smux.HandleFunc("GET /api/v1/gallery-images/{id}", getGalleryImage)
 	smux.HandleFunc("GET /api/v1/org-images/{id}", getOrgImage)
 	smux.HandleFunc("GET /api/v1/event-banner/{event_id}", getEventBannerImage)
+	smux.HandleFunc("GET /api/v1/events/{id}/social/{file}", getEventSocialImage)      // #2036
+	smux.HandleFunc("GET /api/v1/organizations/{id}/social/{file}", getOrgSocialImage) // #2036
 
 	// Anonymous suggestion endpoints
 	smux.HandleFunc("POST /api/v1/events/suggest-preview", suggestPreviewHandler)

@@ -134,6 +134,19 @@
 </div>
 {{end}}
 
+<div class="org-promo">
+<details class="org-social">
+  <summary>🖼 {{$.Strings.T "social_org_title"}}</summary>
+  <form method="get" action="/api/v1/organizations/{{.Org.ID}}/social/post.jpg" class="org-social-form">
+    <input type="hidden" name="lang" value="{{$.LangCode}}">
+    <label>{{$.Strings.T "social_org_count"}} <input type="number" name="count" value="5" min="1" max="8"></label>
+    <button type="submit" class="btn-sm">{{$.Strings.T "social_post"}}</button>
+    <button type="submit" class="btn-sm" formaction="/api/v1/organizations/{{.Org.ID}}/social/story.jpg">{{$.Strings.T "social_story"}}</button>
+  </form>
+</details>
+{{template "display-builder" (dict "S" $.Strings "Field" "org" "Value" .Slug "Lang" $.LangCode)}}
+</div>
+
 <form method="get" action="/admin/organization/{{.Slug}}" class="event-filters">
   <label class="filter-check">
     <input type="checkbox" name="include_past" value="1" {{if .FilterIncludePast}}checked{{end}} data-on="change" data-fn="submitParentForm" data-args='["@this"]'>
@@ -319,7 +332,12 @@
 </dialog>
 
 {{end}}{{/* .Data */}}
-<style>
+<style nonce="{{$.Nonce}}">
+.org-promo{margin:.5rem 0 1rem}
+.org-promo .display-builder{margin:.4rem 0}
+.org-social>summary{cursor:pointer;color:var(--link);font-size:.9rem}
+.org-social-form{display:flex;flex-wrap:wrap;gap:.6rem;align-items:end;margin-top:.5rem;font-size:.85rem}
+.org-social-form input[type=number]{width:5rem}
 .org-banner{width:100%;max-height:280px;object-fit:cover;border-radius:6px;margin-bottom:1rem}
 .org-page-header{display:flex;align-items:center;gap:.75rem;margin-bottom:.5rem}
 .org-page-header h1{margin:0}

@@ -236,13 +236,14 @@
 </div>
 {{end}}
 {{end}}
+{{template "display-builder" (dict "S" $.Strings "Field" "location" "Value" $.Data.Location.ID "Lang" $.LangCode)}}
 
 </div>
 <p class="mtab-empty">{{$.Strings.T "evt_mtab_empty"}}</p>
 </div>
 {{end}}{{/* .Data */}}
 
-<style>
+<style nonce="{{$.Nonce}}">
 .loc-page-header{display:flex;align-items:center;gap:.75rem;margin-bottom:.75rem}
 .loc-page-header h1{margin:0}
 .loc-meta{margin-bottom:1rem;display:flex;flex-direction:column;gap:.35rem}

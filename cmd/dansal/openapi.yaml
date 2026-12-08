@@ -3508,6 +3508,47 @@ paths:
           description: OK
         '401':
           $ref: '#/components/responses/Unauthorized'
+  /api/v1/events/{id}/social/{file}:
+    get:
+      operationId: getEventSocialImage
+      summary: Social-media image of an event
+      description: Ready-to-post image (#2036) with the event picture (event → series → org image), title, time,
+        venue, tag badges, a cancelled band, the org logo, the site domain and a QR code to the event
+        page. Published events only. Generated on demand and cached until what it shows changes.
+      tags:
+      - events
+      security: []
+      parameters:
+      - $ref: '#/components/parameters/path_id'
+      - in: path
+        name: file
+        required: true
+        schema:
+          type: string
+          enum:
+          - post.jpg
+          - story.jpg
+        description: post.jpg is 1080×1350 (4:5), story.jpg 1080×1920 (9:16).
+      - in: query
+        name: lang
+        schema:
+          type: string
+        description: Language of the texts drawn into the image (one of the 12 UI languages; default
+          the site default).
+      responses:
+        '200':
+          content:
+            image/jpeg:
+              schema:
+                format: binary
+                type: string
+          description: The image, sent as an attachment with a readable file name.
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '500':
+          $ref: '#/components/responses/InternalError'
   /api/v1/events/{id}/share-text:
     get:
       operationId: getEventShareText
@@ -8081,6 +8122,54 @@ paths:
           $ref: '#/components/responses/Unauthorized'
         '403':
           $ref: '#/components/responses/Forbidden'
+  /api/v1/organizations/{id}/social/{file}:
+    get:
+      operationId: getOrgSocialImage
+      summary: Social-media image of an organization's next events
+      description: Ready-to-post image (#2036) with the org logo and name, then the next published events that haven't
+        ended (date, title, town), the site domain and a QR code to the org page.
+      tags:
+      - organizations
+      security: []
+      parameters:
+      - $ref: '#/components/parameters/path_id'
+      - in: path
+        name: file
+        required: true
+        schema:
+          type: string
+          enum:
+          - post.jpg
+          - story.jpg
+        description: post.jpg is 1080×1350 (4:5), story.jpg 1080×1920 (9:16).
+      - in: query
+        name: lang
+        schema:
+          type: string
+        description: Language of the texts drawn into the image (one of the 12 UI languages; default
+          the site default).
+      - in: query
+        name: count
+        schema:
+          type: integer
+          default: 5
+          minimum: 1
+          maximum: 8
+        description: Number of events; capped at 5 for post and 8 for story.
+      responses:
+        '200':
+          content:
+            image/jpeg:
+              schema:
+                format: binary
+                type: string
+          description: The image, sent as an attachment with a readable file name.
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '500':
+          $ref: '#/components/responses/InternalError'
   /api/v1/organizations/{id}/telegram:
     get:
       operationId: getOrgTelegram

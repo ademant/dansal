@@ -36,6 +36,8 @@ GET /search/results         # search results (same query params as GET /api/v1/e
 GET /festivals              # year-scoped festival planning view (map + calendar + list); ?year=YYYY, default current year
 GET /cities                 # city directory: every town with at least one geo-tagged venue with upcoming events
 GET /city/{slug}            # per-city hub: map + upcoming events in that town; "show past events" loads GET /city/{slug}/past-events on demand
+GET /display                # full-screen rotating upcoming events for screens (#2035), see below
+GET /display/events.json    # the same filtered set as JSON, for the page's 10-minute refresh
 ```
 
 **Homepage tabs (phones).** Below 640px the homepage shows one of three panels: map, calendar (the week view) or list. Desktop ignores the tabs. The tab is chosen in this order: `?view=map|week|list` (an explicit tab, also written back to the URL when a visitor switches); `?week=` or `?day=` (opens the calendar); `?mode=all` (opens the list); the last tab the visitor chose, kept in the browser's `localStorage` under `dansal_home_tab`; and the phone default, the map.
@@ -283,6 +285,49 @@ L.tileLayer('https://balfolk.jetzt/tiles/osm/{z}/{x}/{y}.png?t=' + TILE_TOKEN, {
 - **Cache cleanup (#2047):** a daily sweep (first run a minute after startup) deletes tiles not served for `tile_cache_max_idle_days` (default 180; a negative value disables it) and removes empty directories. Every cache hit records "last served" in the file's access time, set explicitly, so it works on `noatime` mounts; the modification time still means "fetched at". Optional `tile_cache_max_mb` caps the cache size, removing the least recently served tiles first (default 0 = no cap). Both are read at startup; restart dansal-web after changing them.
 - On its first sweep after the upgrade, an existing cache drops every PNG that already has an AVIF sibling and leaves a `.png-copies-cleaned` marker in the cache directory, so later PNG copies for non-AVIF clients are kept.
 - Currently supports only the `osm` scheme (OpenStreetMap standard tiles)
+
+## Display for screens
+
+`GET /display` (#2035) is a standalone full-screen page for an unattended
+screen (foyer, bar, festival info point): no navigation, no cookie notice,
+`noindex` (header and meta), not in the sitemap. Everything is set by URL
+parameters, so a screen just opens one bookmark:
+
+| Param | Default | Notes |
+|---|---|---|
+| `org` | all | org slug, repeatable |
+| `tag` | all | tag slug, repeatable (any of) |
+| `town` + `radius` | — | km, default 30; the town is looked up in the local place table, else among known venues; an unknown town shows nothing |
+| `lat` + `lon` | — | instead of `town` |
+| `location` | — | venue id, repeatable; includes its rooms |
+| `days` | 30 | look-ahead window, max 365 |
+| `seconds` | 20 | per slide or page, 5–600 |
+| `mode` | `rotate` | `rotate`: one event per slide; `list`: 5 rows per page (8 in portrait) |
+| `theme` | site default | `light` / `dark` |
+| `lang` | site default | |
+
+Each slide shows the event image (event, series, else the generated
+banner), time, title, venue, tag badges, a one-line excerpt, a cancelled
+band and a QR code to the absolute event URL (`static/qrcode.min.js`). The
+footer has the site name, "more at <domain>" and a clock. `static/display.js`
+refreshes the events from `/display/events.json` (same query) every 10
+minutes, reloads the page every 4 hours, and hides the cursor after 3 s
+without movement. The org dashboard and venue pages have a "Display for
+screens" form (the `display-builder` partial in `base.html`) that opens the
+URL with org/venue pre-filled.
+
+**Home page cards (#2023).** Below the map, desktop visitors can switch the
+event list between ☰ table (default) and ▦ cards; the choice is kept in
+`localStorage` (`homeListView`). Phones always get the cards. Both are built
+by `buildTile()` in `index.html` from the same filtered `tableRows()`, so
+filters, week/all, past events and "load more" behave the same. Cards show
+the image (`data-img`: event, else series; else a tint of the first
+home-group colour with its emoji), time range, title, venue, a plain-text
+excerpt (`data-excerpt`, `metaDesc`, 140 characters), badges and attribute
+icons, with "🔁 series" (`data-series`) and "cancelled" labels on the
+image. Colours are applied through CSSOM (`data-c` → `--c`), not `style=`.
+Images are served full size with `loading="lazy"`; if cards become the
+default, add width variants (`?w=`).
 
 ## Embeds
 

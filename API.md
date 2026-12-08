@@ -1201,6 +1201,8 @@ POST|DELETE /api/v1/locations/{id}/site-plan         # location write access
 # served from (public)
 GET    /api/v1/images/{event_id}
 GET    /api/v1/event-banner/{event_id}
+GET    /api/v1/events/{id}/social/{post|story}.jpg          # ?lang=; published events only (#2036)
+GET    /api/v1/organizations/{id}/social/{post|story}.jpg   # ?count=1..5 (post) / 1..8 (story), ?lang= (#2036)
 GET    /api/v1/musician-images/{id}
 GET    /api/v1/org-images/{id}
 GET    /api/v1/series-images/{id}
@@ -1216,6 +1218,8 @@ DELETE /api/v1/musicians/{id}/gallery/{gid}      # delete one picture
 Images are stored as AVIF (or JPEG fallback) and resized on upload to fit within 1024×1024 pixels. Served directly via `http.ServeFile`. The pre-#1384 upload/delete paths (`POST`/`DELETE` on the GET paths above) still work as [deprecated aliases](#deprecated-routes).
 
 **Generated event banner (#1082, #1083).** When an event has no image of its own, `GET /api/v1/event-banner/{event_id}` serves a generated JPEG fallback so `og:image`/JSON-LD never points at nothing: the series' or organization's banner, resized to 768px wide, with the event's date/time (series tier) or title/date-time/location (org tier) overlaid. Generated on first request and cached to disk like every other image; `404` when the event has no series/org banner to derive one from, so callers fall back to the plain org/website banner. Public, and one of the image paths exempt from CORS origin checks so scrapers may hotlink it directly (`Cross-Origin-Resource-Policy: cross-origin`).
+
+**Social-media images (#2036).** Ready-to-post JPEGs, no editor: `post.jpg` is 1080×1350 (4:5), `story.jpg` 1080×1920 (9:16). The event image shows the picture (event → series → org image, else the brand colour), title (wrapped, ellipsis after 3 or 4 lines; the picture shrinks first), time, venue and town, tag badges in their `tags.color`, a red "cancelled" band, an "AI image" label when the picture is AI-generated, the org logo (avatar, else org image), the site domain and a QR code to the event page. The org image lists the org's next published events that haven't ended (date block, title, town) under its logo and name, with a QR code to `/org/{slug}`. The brand colour is the event's first home-page tag colour (orgs have no accent colour yet). Texts drawn into the image (`social_*`, `tg_weekdays` in `email_i18n.yaml`) follow `?lang=`. Generated on demand into `{images_dir}/social/`, named by a hash of everything drawn, so an edit produces a new file and the older sibling is removed; sent as `Content-Disposition: attachment` with a readable file name, `ETag` = that hash. Drawing helpers are shared with the event banner (`image_draw.go`); the QR code is rendered in Go (`github.com/skip2/go-qrcode`), no external service.
 
 ### Avatars
 

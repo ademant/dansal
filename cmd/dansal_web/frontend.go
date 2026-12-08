@@ -909,6 +909,7 @@ type Templates struct {
 	adminEventDescription     *template.Template
 	seriesToken               *template.Template
 	embedEvents               *template.Template
+	display                   *template.Template // #2035
 	embedEvent                *template.Template
 	embedTimetable            *template.Template
 	embedOrg                  *template.Template
@@ -1023,6 +1024,7 @@ func loadTemplates() *Templates {
 		adminEventDescription:     load("admin_event_description"),
 		seriesToken:               load("series_token"),
 		embedEvents:               loadEmbed("embed_events"),
+		display:                   loadEmbed("display"),
 		embedEvent:                loadEmbed("embed_event"),
 		embedTimetable:            loadEmbed("embed_timetable"),
 		embedOrg:                  loadEmbed("embed_org"),
@@ -1790,50 +1792,63 @@ func apActorHandler(cfg *Config, db *sql.DB, client *DansalClient) http.HandlerF
 // route was registered with, mirroring the API's own route.
 func imageProxyHandler(client *DansalClient, prefix, idParam string) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		id := r.PathValue(idParam)
-		apiURL := client.BaseURL + prefix + id
-		// The query string selects the variant the caller wants and must be
-		// preserved: ?format=jpeg is the Fediverse JPEG sibling (#1054) and
-		// ?thumb=sq|wide the grid-thumbnail crops (#1158). Dropping it would
-		// silently hand back the canonical image instead.
-		if r.URL.RawQuery != "" {
-			apiURL += "?" + r.URL.RawQuery
-		}
-		req, err := http.NewRequestWithContext(r.Context(), http.MethodGet, apiURL, nil)
-		if err != nil {
-			logHTTPError(w, r, err, "proxy error", http.StatusBadGateway)
-			return
-		}
-		// A caller-supplied If-None-Match / If-Modified-Since is passed
-		// through so revalidations still answer 304 instead of re-sending
-		// the whole image.
-		for _, h := range []string{"If-None-Match", "If-Modified-Since", "Authorization"} {
-			if v := r.Header.Get(h); v != "" {
-				req.Header.Set(h, v)
-			}
-		}
-		resp, err := client.HTTP.Do(req)
-		if err != nil {
-			logHTTPError(w, r, err, "proxy error", http.StatusBadGateway)
-			return
-		}
-		defer resp.Body.Close()
-		for _, h := range []string{
-			"Content-Type", "Cache-Control", "ETag", "Last-Modified",
-			"Vary", "Cross-Origin-Resource-Policy",
-		} {
-			if v := resp.Header.Get(h); v != "" {
-				w.Header().Set(h, v)
-			}
-		}
-		// Write through the upstream status so a missing image stays a 404
-		// rather than becoming a broken image on the client.
-		w.WriteHeader(resp.StatusCode)
-		if resp.StatusCode == http.StatusNotModified {
-			return
-		}
-		io.Copy(w, resp.Body) //nolint:errcheck
+		proxyAPIImage(w, r, client, prefix+r.PathValue(idParam))
 	}
+}
+
+// imageProxySamePathHandler proxies routes whose web path is the API path
+// (the social-media images, #2036).
+func imageProxySamePathHandler(client *DansalClient) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		proxyAPIImage(w, r, client, r.URL.Path)
+	}
+}
+
+// proxyAPIImage fetches apiPath (plus the request's query) from the API
+// and streams the answer back with its caching headers.
+func proxyAPIImage(w http.ResponseWriter, r *http.Request, client *DansalClient, apiPath string) {
+	apiURL := client.BaseURL + apiPath
+	// The query string selects the variant the caller wants and must be
+	// preserved: ?format=jpeg is the Fediverse JPEG sibling (#1054) and
+	// ?thumb=sq|wide the grid-thumbnail crops (#1158). Dropping it would
+	// silently hand back the canonical image instead.
+	if r.URL.RawQuery != "" {
+		apiURL += "?" + r.URL.RawQuery
+	}
+	req, err := http.NewRequestWithContext(r.Context(), http.MethodGet, apiURL, nil)
+	if err != nil {
+		logHTTPError(w, r, err, "proxy error", http.StatusBadGateway)
+		return
+	}
+	// A caller-supplied If-None-Match / If-Modified-Since is passed
+	// through so revalidations still answer 304 instead of re-sending
+	// the whole image.
+	for _, h := range []string{"If-None-Match", "If-Modified-Since", "Authorization"} {
+		if v := r.Header.Get(h); v != "" {
+			req.Header.Set(h, v)
+		}
+	}
+	resp, err := client.HTTP.Do(req)
+	if err != nil {
+		logHTTPError(w, r, err, "proxy error", http.StatusBadGateway)
+		return
+	}
+	defer resp.Body.Close()
+	for _, h := range []string{
+		"Content-Type", "Cache-Control", "ETag", "Last-Modified",
+		"Vary", "Cross-Origin-Resource-Policy", "Content-Disposition",
+	} {
+		if v := resp.Header.Get(h); v != "" {
+			w.Header().Set(h, v)
+		}
+	}
+	// Write through the upstream status so a missing image stays a 404
+	// rather than becoming a broken image on the client.
+	w.WriteHeader(resp.StatusCode)
+	if resp.StatusCode == http.StatusNotModified {
+		return
+	}
+	io.Copy(w, resp.Body) //nolint:errcheck
 }
 
 // boardPageTitle returns a dynamic title for the /board page based on which

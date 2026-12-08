@@ -385,7 +385,7 @@ func main() {
 		r.HandleFunc("GET /search/geocode", geocodeHandler(cfg, db))
 		r.HandleFunc("GET /search/geocode/search", nominatimGeocodeSearchHandler(cfg))
 		r.HandleFunc("GET /search/geocode/reverse", nominatimGeocodeReverseHandler(cfg, db))
-		r.HandleFunc("GET /events/{id}", eventHandler(cfg, tmpls, client, i18n))
+		r.HandleFunc("GET /events/{id}", eventHandler(cfg, db, tmpls, client, i18n))
 		r.HandleFunc("GET /events/{id}/ap-event", requireAPSignature(cfg, apEventObjectHandler(cfg, client))) // #2022
 		r.HandleFunc("POST /events/{id}/assign-org", adminRateLimit(eventAssignOrgHandler(cfg, client)))
 		r.HandleFunc("POST /events/{id}/board", contactBoardPostHandler(cfg, db, client, i18n))

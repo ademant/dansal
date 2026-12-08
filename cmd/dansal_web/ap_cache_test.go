@@ -46,7 +46,7 @@ func TestAPEventCacheCoalescesConcurrentRequests(t *testing.T) {
 	}))
 	defer srv.Close()
 	client := &DansalClient{BaseURL: srv.URL, HTTP: srv.Client()}
-	h := eventHandler(&Config{Domain: "example.test"}, loadTemplates(), client, loadI18n(""))
+	h := eventHandler(&Config{Domain: "example.test"}, nil, loadTemplates(), client, loadI18n(""))
 
 	const n = 20
 	var wg sync.WaitGroup
@@ -85,7 +85,7 @@ func TestAPEventCacheServesTombstoneAndCachesIt(t *testing.T) {
 	}))
 	defer srv.Close()
 	client := &DansalClient{BaseURL: srv.URL, HTTP: srv.Client()}
-	h := eventHandler(&Config{Domain: "example.test"}, loadTemplates(), client, loadI18n(""))
+	h := eventHandler(&Config{Domain: "example.test"}, nil, loadTemplates(), client, loadI18n(""))
 
 	for i := 0; i < 3; i++ {
 		rec := httptest.NewRecorder()
@@ -116,7 +116,7 @@ func TestAPEventCacheRefreshesAfterTTL(t *testing.T) {
 	}))
 	defer srv.Close()
 	client := &DansalClient{BaseURL: srv.URL, HTTP: srv.Client()}
-	h := eventHandler(&Config{Domain: "example.test"}, loadTemplates(), client, loadI18n(""))
+	h := eventHandler(&Config{Domain: "example.test"}, nil, loadTemplates(), client, loadI18n(""))
 
 	rec := httptest.NewRecorder()
 	h(rec, apEventRequest(303))
@@ -152,7 +152,7 @@ func TestAPEventCacheConditionalGetStill304s(t *testing.T) {
 	}))
 	defer srv.Close()
 	client := &DansalClient{BaseURL: srv.URL, HTTP: srv.Client()}
-	h := eventHandler(&Config{Domain: "example.test"}, loadTemplates(), client, loadI18n(""))
+	h := eventHandler(&Config{Domain: "example.test"}, nil, loadTemplates(), client, loadI18n(""))
 
 	rec := httptest.NewRecorder()
 	h(rec, apEventRequest(404))
@@ -180,7 +180,7 @@ func TestInvalidateAPEventCache(t *testing.T) {
 	}))
 	defer srv.Close()
 	client := &DansalClient{BaseURL: srv.URL, HTTP: srv.Client()}
-	h := eventHandler(&Config{Domain: "example.test"}, loadTemplates(), client, loadI18n(""))
+	h := eventHandler(&Config{Domain: "example.test"}, nil, loadTemplates(), client, loadI18n(""))
 
 	h(httptest.NewRecorder(), apEventRequest(505))
 	h(httptest.NewRecorder(), apEventRequest(505))

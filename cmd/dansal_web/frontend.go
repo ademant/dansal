@@ -341,9 +341,13 @@ type EventData struct {
 	// BoardFormToken above: that one is consumed by the real board-post
 	// submission, but a visitor can fire several location lookups first, so
 	// its token must not be invalidated by being used.
-	GeoToken  string
-	PrevEvent *Event
-	NextEvent *Event
+	GeoToken string
+	// FediBoosts/FediLikes (#2041): fediverse boosts and favourites of the
+	// event's post; counts only.
+	FediBoosts int
+	FediLikes  int
+	PrevEvent  *Event
+	NextEvent  *Event
 	// Board session prefill (#1047): populated from dsw_board cookie when valid.
 	BoardSessionEmail    string
 	BoardSessionNickname string
@@ -1178,7 +1182,7 @@ func indexHandler(cfg *Config, tmpls *Templates, db *sql.DB, client *DansalClien
 	}
 }
 
-func eventHandler(cfg *Config, tmpls *Templates, client *DansalClient, i18n *I18n) http.HandlerFunc {
+func eventHandler(cfg *Config, db *sql.DB, tmpls *Templates, client *DansalClient, i18n *I18n) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		idStr := r.PathValue("id")
 		// #1457: some crawlers resolve the geo: navigation link (event.html)
@@ -1280,6 +1284,7 @@ func eventHandler(cfg *Config, tmpls *Templates, client *DansalClient, i18n *I18
 		}
 
 		noIndex := eventIsStale(event, time.Now())
+		fediBoosts, fediLikes := eventReactionCounts(db, event.ID) // #2041
 		td := tmplData(r, cfg, i18n, pageTitle, EventData{
 			Event:                  event,
 			Org:                    epd.org,
@@ -1302,6 +1307,8 @@ func eventHandler(cfg *Config, tmpls *Templates, client *DansalClient, i18n *I18
 			UserOrgs:               epd.userOrgs,
 			GeoToken:               newFormToken(),
 			PrevEvent:              epd.prevEvent,
+			FediBoosts:             fediBoosts,
+			FediLikes:              fediLikes,
 			NextEvent:              epd.nextEvent,
 			BoardSessionEmail:      bsEmail,
 			BoardSessionNickname:   bsNickname,

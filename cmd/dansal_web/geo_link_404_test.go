@@ -13,7 +13,7 @@ import (
 
 func TestEventHandlerGoneForGeoLinkPath(t *testing.T) {
 	cfg := &Config{Domain: "example.test"}
-	handler := eventHandler(cfg, loadTemplates(), nil, loadI18n(""))
+	handler := eventHandler(cfg, nil, loadTemplates(), nil, loadI18n(""))
 
 	req := httptest.NewRequest(http.MethodGet, "/events/geo:51.2,7.1", nil)
 	req.SetPathValue("id", "geo:51.2,7.1")
@@ -43,7 +43,7 @@ func TestLocationPageHandlerGoneForGeoLinkPath(t *testing.T) {
 // check mustn't swallow other bad-id cases.
 func TestEventHandlerStillNotFoundForOtherBadID(t *testing.T) {
 	cfg := &Config{Domain: "example.test"}
-	handler := eventHandler(cfg, loadTemplates(), nil, loadI18n(""))
+	handler := eventHandler(cfg, nil, loadTemplates(), nil, loadI18n(""))
 
 	req := httptest.NewRequest(http.MethodGet, "/events/not-a-number", nil)
 	req.SetPathValue("id", "not-a-number")

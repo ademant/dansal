@@ -83,11 +83,17 @@ type Config struct {
 	// stores incoming events, but only from accounts a local actor follows.
 	// Empty: bidirectional when show_federated_events is on (the events are
 	// shown), else broadcast. See effectiveRelayMode.
-	RelayMode        string `yaml:"relay_mode"`
-	RelayDisplayName string `yaml:"relay_display_name"` // fediverse display name for the relay actor
-	RelaySummary     string `yaml:"relay_summary"`      // fediverse bio/summary for the relay actor
-	RelayIconURL     string `yaml:"relay_icon_url"`     // absolute URL for relay actor avatar (JPEG, ≤400×400)
-	RelayImageURL    string `yaml:"relay_image_url"`    // absolute URL for relay actor banner
+	RelayMode string `yaml:"relay_mode"`
+	// APEventSoftware / APEventHosts (#2022): recipients whose server runs
+	// one of these (NodeInfo software.name, case-insensitive) or whose
+	// inbox host is listed get pushes as an Event object instead of a
+	// Note. Both empty: Notes only.
+	APEventSoftware  []string `yaml:"ap_event_software"`
+	APEventHosts     []string `yaml:"ap_event_hosts"`
+	RelayDisplayName string   `yaml:"relay_display_name"` // fediverse display name for the relay actor
+	RelaySummary     string   `yaml:"relay_summary"`      // fediverse bio/summary for the relay actor
+	RelayIconURL     string   `yaml:"relay_icon_url"`     // absolute URL for relay actor avatar (JPEG, ≤400×400)
+	RelayImageURL    string   `yaml:"relay_image_url"`    // absolute URL for relay actor banner
 	// WebfingerAliases maps common local-part probes (e.g. "admin", "info")
 	// that some Fediverse clients try by convention to the actor slug that
 	// should actually answer them, e.g. {"admin": "relay"} (issue #947).

@@ -456,6 +456,27 @@ CREATE TABLE IF NOT EXISTS org_slug_redirects (
 		)`)
 		db.Exec("INSERT OR IGNORE INTO schema_migrations VALUES (11)")
 	}
+	// Migration v12 (#2032): delivered.content_hash — the hash of what a
+	// delivered event looked like when last sent (NULL = not yet recorded,
+	// adopted without sending) — and delivered.closed — the row is no
+	// longer reconciled (Delete sent, or the event is over).
+	if !migrationApplied(db, 12) {
+		db.Exec("ALTER TABLE delivered ADD COLUMN content_hash TEXT")
+		db.Exec("ALTER TABLE delivered ADD COLUMN closed INTEGER NOT NULL DEFAULT 0")
+		db.Exec("INSERT OR IGNORE INTO schema_migrations VALUES (12)")
+	}
+	// Safety net: ensure both columns exist even if v12 was pre-marked.
+	for col, ddl := range map[string]string{
+		"content_hash": "ALTER TABLE delivered ADD COLUMN content_hash TEXT",
+		"closed":       "ALTER TABLE delivered ADD COLUMN closed INTEGER NOT NULL DEFAULT 0",
+	} {
+		var n int
+		db.QueryRow("SELECT COUNT(*) FROM pragma_table_info('delivered') WHERE name=?", col).Scan(&n)
+		if n == 0 {
+			db.Exec(ddl)
+		}
+	}
+
 	// Safety net: ensure the table exists even if v11 was pre-marked.
 	{
 		var n int
@@ -471,6 +492,29 @@ CREATE TABLE IF NOT EXISTS org_slug_redirects (
 		)`)
 		}
 	}
+
+	// Migration v13 (#2022): remote_instances — one row per fediverse
+	// host, with the server software NodeInfo reported (cached 24 h, a
+	// failed lookup 1 h). Decides Event vs Note per recipient; #2031 adds
+	// the directory columns.
+	if !migrationApplied(db, 13) {
+		db.Exec(`CREATE TABLE IF NOT EXISTS remote_instances (
+			host                TEXT PRIMARY KEY,
+			software            TEXT    NOT NULL DEFAULT '',
+			version             TEXT    NOT NULL DEFAULT '',
+			nodeinfo_fetched_at INTEGER NOT NULL DEFAULT 0,
+			nodeinfo_error      TEXT    NOT NULL DEFAULT ''
+		)`)
+		db.Exec("INSERT OR IGNORE INTO schema_migrations VALUES (13)")
+	}
+	// Safety net: ensure the table exists even if v13 was pre-marked.
+	db.Exec(`CREATE TABLE IF NOT EXISTS remote_instances (
+			host                TEXT PRIMARY KEY,
+			software            TEXT    NOT NULL DEFAULT '',
+			version             TEXT    NOT NULL DEFAULT '',
+			nodeinfo_fetched_at INTEGER NOT NULL DEFAULT 0,
+			nodeinfo_error      TEXT    NOT NULL DEFAULT ''
+		)`)
 
 	return db
 }
@@ -896,6 +940,52 @@ func getEventDeliveryHistory(db *sql.DB, eventID int) ([]deliveredRow, error) {
 	}
 
 	return history, nil
+}
+
+// setDeliveredHash records the content hash of what was last sent for
+// eventID to orgID's audience (#2032).
+func setDeliveredHash(db *sql.DB, eventID, orgID int, hash string) error {
+	_, err := db.Exec("UPDATE delivered SET content_hash = ? WHERE event_id = ? AND org_id = ?", hash, eventID, orgID)
+	return err
+}
+
+// closeDelivered stops reconciling eventID's row for orgID (#2032).
+func closeDelivered(db *sql.DB, eventID, orgID int) error {
+	_, err := db.Exec("UPDATE delivered SET closed = 1 WHERE event_id = ? AND org_id = ?", eventID, orgID)
+	return err
+}
+
+// apTrackRow is one delivered row the reconciliation watches (#2032).
+type apTrackRow struct {
+	EventID, OrgID int
+	Hash           string // "" = not recorded yet
+}
+
+// listTrackedDeliveries returns the open delivered rows of real orgs, the
+// relay (0) and tag followers (-1); IndexNow sentinels and transferred
+// rows are not reconciled.
+func listTrackedDeliveries(db *sql.DB) ([]apTrackRow, error) {
+	rows, err := db.Query(`SELECT event_id, org_id, COALESCE(content_hash,'') FROM delivered
+		WHERE closed = 0 AND transferred_to IS NULL AND org_id >= -1 ORDER BY event_id, org_id`)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var out []apTrackRow
+	for rows.Next() {
+		var r apTrackRow
+		if err := rows.Scan(&r.EventID, &r.OrgID, &r.Hash); err != nil {
+			return nil, err
+		}
+		out = append(out, r)
+	}
+	return out, rows.Err()
+}
+
+// listAllTagFollowers returns every tag follower once per inbox — the
+// audience of a Delete for an event whose tags are no longer known.
+func listAllTagFollowers(db *sql.DB) ([]struct{ ActorURI, InboxURL string }, error) {
+	return listFollowerRows(db, "SELECT MIN(actor_uri), inbox_url FROM tag_followers GROUP BY inbox_url")
 }
 
 func isDelivered(db *sql.DB, eventID, orgID int) bool {

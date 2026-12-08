@@ -298,8 +298,7 @@ func internalRelayRedeliverHandler(cfg *Config, db *sql.DB, client *DansalClient
 				if oerr != nil {
 					continue
 				}
-				activity := buildAnnounceActivity(cfg, relayActor.OrgSlug, orgActor.OrgSlug, e)
-				if err := deliverActivityToFollowers(cfg, db, relayActor, activity); err != nil {
+				if err := deliverPairToFollowers(cfg, db, relayActor, buildAnnounceActivity(cfg, relayActor.OrgSlug, orgActor.OrgSlug, e), buildAnnounceEventActivity(cfg, relayActor.OrgSlug, e)); err != nil {
 					logging.Errorf("relay redeliver event %d: %v", e.ID, err)
 				} else {
 					sent++

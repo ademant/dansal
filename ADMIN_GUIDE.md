@@ -154,6 +154,8 @@ Key settings (all others have sensible defaults):
 | `relay_actor_name` | Name of the ActivityPub relay actor (default `relay`; set before first deploy) |
 | `show_federated_events` | Show events from followed organisations on the main page |
 | `relay_mode` | `broadcast` (only send) or `bidirectional` (also store incoming events from followed accounts). Unset: `bidirectional` if `show_federated_events` is on, else `broadcast`. See [ActivityPub relay](#activitypub-relay) |
+| `ap_event_software` | Server software (NodeInfo `software.name`, case-insensitive) whose users get pushes as an `Event` object instead of a `Note`, e.g. `[gancio, mobilizon]`. Empty: Notes only. See [ActivityPub relay](#activitypub-relay) |
+| `ap_event_hosts` | Hosts that always get `Event` objects, without a NodeInfo lookup — for event platforms that have no NodeInfo, e.g. a Pavillion instance (`[calendar.example.org]`) |
 | `nodeinfo_description` | Instance description for fediverse crawlers |
 | `nodeinfo_maintainer_name` | Maintainer name for NodeInfo |
 | `nodeinfo_maintainer_email` | Maintainer email for NodeInfo |
@@ -175,7 +177,16 @@ Key settings (all others have sensible defaults):
 2. `Announce` (boost) from the relay actor (`relay_actor_name`) to the relay's followers.
 3. `Create` from the relay actor to followers of each of the event's tags (`/tags/{slug}`).
 
-An organization can opt out of 2 and 3 on its edit page ("Share through the instance relay and with tag followers", stored as `organizations.relay_opt_out`, default off = shared). Opting out applies from then on; nothing already sent is withdrawn. Opting back in shares the organization's upcoming events that were held back on the next delivery poll. Webmin's "Re-deliver to relay followers" skips opted-out organizations. Edits (`Update`) go only to the organization's own followers.
+An organization can opt out of 2 and 3 on its edit page ("Share through the instance relay and with tag followers", stored as `organizations.relay_opt_out`, default off = shared). Opting out applies from then on; nothing already sent is withdrawn. Opting back in shares the organization's upcoming events that were held back on the next delivery poll. Webmin's "Re-deliver to relay followers" skips opted-out organizations. 
+**Changes after sending (#2032).** Every five minutes the web server compares each event it has sent with the event as it is now, whatever changed it (edit form, API, feed import, cancel button):
+
+- content changed (title, time, venue, description, price, availability, cancellation, image) → `Update` to everyone who got it: the organization's followers, the relay's and the tag followers;
+- unpublished, deleted or no longer visible → `Delete` (`Tombstone`); moved to another organization → `Move`, and a `Create` to the new organization's followers;
+- over → no longer watched.
+
+At most 50 such sends per run; the rest follow in the next run. Events sent before this existed are taken over silently: nothing is resent on the first run. The post shows a ❌ cancelled / 🔁 postponed line, the admission (free, donation, price or price range, sold out, few tickets left) and the ticket link (booking URL, or the event page when registration is open).
+
+**Event objects for event platforms (#2022).** Mastodon and similar servers get a `Note`. Gancio, Mobilizon and Pavillion import `Event` objects and do little with a `Note`, so each push is sent per recipient: an `Event` if the recipient's inbox host is in `ap_event_hosts` or its server software is in `ap_event_software`, otherwise a `Note`. The software comes from the host's NodeInfo, cached in `remote_instances` (web DB) for 24 h, a failed lookup for 1 h; any failure means `Note`. The relay boosts an `Event` with an `Announce` of the Event's address only (FEP-8a8e). The Event lives at `/events/{id}/ap-event` (the Note keeps `/events/{id}`; the outbox stays Notes) and carries the time zone (`timezone`, FEP-8a8e), offers and the payment link (FEP-0ea0), and Mobilizon's `joinMode: external` with the ticket/event link, so Mobilizon doesn't offer its own registration. Pavillion has no NodeInfo: list such instances in `ap_event_hosts`.
 
 **Incoming.** Follows of the relay, organization and tag actors are always accepted. Incoming `Create`/`Announce`/`Update` of events depend on `relay_mode`:
 

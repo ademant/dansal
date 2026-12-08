@@ -1,7 +1,6 @@
 package main
 
 import (
-	"bytes"
 	"context"
 	"database/sql"
 	"encoding/json"
@@ -18,8 +17,6 @@ import (
 	"strconv"
 	"strings"
 	"time"
-
-	"github.com/yuin/goldmark"
 
 	"github.com/ademant/dansal/internal/netutil"
 )
@@ -1031,9 +1028,13 @@ func sendAccept(cfg *Config, actor *ActorRecord, followActivity map[string]any, 
 	}
 }
 
+// buildAPEvent is the Event-object form of an event (#2022), pushed to
+// event platforms instead of the Note. Its id is /events/{id}/ap-event, so
+// it never collides with the Note (/events/{id}) Mastodon already holds.
 func buildAPEvent(cfg *Config, slug string, e Event) APEvent {
 	base := actorURL(cfg, slug)
-	eventID := fmt.Sprintf("https://%s/events/%d", cfg.Domain, e.ID)
+	eventID := apEventObjectID(cfg, e.ID)
+	pageURL := fmt.Sprintf("https://%s/events/%d", cfg.Domain, e.ID)
 
 	var published string
 	if t, ok := parseTime(e.CreatedAt); ok {
@@ -1042,7 +1043,7 @@ func buildAPEvent(cfg *Config, slug string, e Event) APEvent {
 
 	eventURL := e.URL
 	if eventURL == "" {
-		eventURL = eventID
+		eventURL = pageURL
 	}
 
 	var updated string
@@ -1056,10 +1057,11 @@ func buildAPEvent(cfg *Config, slug string, e Event) APEvent {
 		Type:         "Event",
 		ID:           eventID,
 		Name:         e.Title,
-		Content:      e.Description,
+		Content:      apEventContent(e.Description),
 		MediaType:    "text/html",
-		StartTime:    e.StartTime,
-		EndTime:      e.EndTime,
+		StartTime:    apEventTime(e.StartTime),
+		EndTime:      apEventTime(e.EndTime),
+		Timezone:     apTimezoneName(),
 		Published:    published,
 		Updated:      updated,
 		AttributedTo: base,
@@ -1104,13 +1106,14 @@ func buildAPEvent(cfg *Config, slug string, e Event) APEvent {
 	// plus the tags' synonym hashtags.
 	apEvent.Tag = append(apEvent.Tag, apHashtags(cfg, e.Tags)...)
 	if e.ImageURL != "" {
-		apEvent.Attachment = []APDocument{{
+		apEvent.Attachment = append(apEvent.Attachment, APDocument{
 			Type:      "Document",
 			MediaType: "image/jpeg", // honest: apImageURL points at ?format=jpeg (#1054)
 			URL:       apImageURL(cfg, e.ImageURL),
 			Name:      e.Title,
-		}}
+		})
 	}
+	addAPEventPlatformFields(cfg, &apEvent, e, pageURL)
 	return apEvent
 }
 
@@ -1140,7 +1143,10 @@ func buildNoteContent(cfg *Config, e Event) string {
 	if eventURL == "" {
 		eventURL = fmt.Sprintf("https://%s/events/%d", cfg.Domain, e.ID)
 	}
+	str := noteStrings()
 	var b strings.Builder
+	// #2032: cancelled / postponed banner first.
+	b.WriteString(noteStatusBanner(str, e))
 	fmt.Fprintf(&b, `<p><a href="%s">%s</a></p>`, html.EscapeString(eventURL), html.EscapeString(e.Title))
 	if e.StartTime != "" {
 		if t, err := time.Parse(time.RFC3339, e.StartTime); err == nil {
@@ -1182,14 +1188,10 @@ func buildNoteContent(cfg *Config, e Event) string {
 			fmt.Fprintf(&b, "<p>%s</p>", label)
 		}
 	}
-	if e.Description != "" {
-		var md bytes.Buffer
-		if err := goldmark.Convert([]byte(e.Description), &md); err == nil {
-			b.WriteString(sanitizeMarkdownHTML(md.String()))
-		} else {
-			b.WriteString(html.EscapeString(e.Description))
-		}
-	}
+	// #2032: admission and ticket link.
+	b.WriteString(noteAdmission(str, e))
+	b.WriteString(noteTicketLink(str, cfg, e))
+	b.WriteString(markdownToAPHTML(e.Description))
 	// #1942: the same hashtags as the Hashtag objects, inline as links —
 	// Mastodon renders and indexes these.
 	if hs := eventHashtags(e.Tags); len(hs) > 0 {

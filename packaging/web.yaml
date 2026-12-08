@@ -67,6 +67,14 @@ show_federated_events: false
 # show_federated_events is true, else broadcast.
 # relay_mode: broadcast
 
+# Event platforms (#2022): followers on these server softwares (NodeInfo
+# software.name) get events as ActivityPub Event objects they can import;
+# everyone else (Mastodon, …) gets a Note. Empty list: Notes only.
+ap_event_software: [gancio, mobilizon]
+# Hosts that always get Event objects, without a NodeInfo lookup — for
+# platforms without NodeInfo such as Pavillion.
+# ap_event_hosts: [calendar.example.org]
+
 # Some Fediverse clients look up common local-part conventions (admin@domain,
 # info@domain) via WebFinger even without being told they exist. Map those to
 # a real actor slug (e.g. the relay actor) instead of a 404. Optional, empty

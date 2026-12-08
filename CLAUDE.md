@@ -181,6 +181,11 @@ Tier 4 fires as a fallback when tiers 1–3 all miss. This catches: (a) feeds us
 
 Outgoing: an org's events always go to its own followers; the relay `Announce` and the tag-follower `Create` are skipped when `organizations.relay_opt_out` is set (checked via `orgRelaySharing` in `cmd/dansal_web/relay_policy.go` — nothing is marked delivered, so opting back in catches up). Incoming event `Create`/`Announce`/`Update` go through `acceptsInboundEventsFrom`: dropped in `relay_mode: broadcast`, and in `bidirectional` only stored from accounts a local actor follows. Any new path that boosts or stores events must use these two helpers. Admin-facing description: ADMIN_GUIDE.md "ActivityPub relay".
 
+## ActivityPub reconciliation and Event objects (#2032, #2022)
+
+- **Reconciliation** (`cmd/dansal_web/ap_reconcile.go`): every 5 min, the open `delivered` rows (org, relay 0, tags -1) are compared with the current events by `apContentHash` (Note text + image + Event object, timestamps excluded); changed → Update, gone/unpublished → Delete, other org → Move, over → closed. The decisions are pure (`planAPReconcile`, `planMissingEvent`) and table-tested. Any path that sends an event must also call `setDeliveredHash`, or the next run sends a duplicate Update.
+- **Event vs Note per recipient** (`ap_event.go`): every push builds both forms and calls `deliverPair` / `deliverPairToFollowers`. `hostWantsEvent` checks `ap_event_hosts`, then `ap_event_software` against the cached NodeInfo (`remote_instances`). Never call `deliverActivityToInboxes` directly with an event Note. The Event object id is `/events/{id}/ap-event`; the Note keeps `/events/{id}`; the outbox stays Notes.
+
 ## Location aliases
 
 The `location_aliases` table (`location_id`, `alias`; replaced the old `locations.aliases` JSON column in #740) stores alternate names a location is known by in external feeds. Used in:

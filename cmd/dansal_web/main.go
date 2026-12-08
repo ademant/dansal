@@ -381,6 +381,7 @@ func main() {
 		r.HandleFunc("GET /search/geocode/search", nominatimGeocodeSearchHandler(cfg))
 		r.HandleFunc("GET /search/geocode/reverse", nominatimGeocodeReverseHandler(cfg, db))
 		r.HandleFunc("GET /events/{id}", eventHandler(cfg, tmpls, client, i18n))
+		r.HandleFunc("GET /events/{id}/ap-event", requireAPSignature(cfg, apEventObjectHandler(cfg, client))) // #2022
 		r.HandleFunc("POST /events/{id}/assign-org", adminRateLimit(eventAssignOrgHandler(cfg, client)))
 		r.HandleFunc("POST /events/{id}/board", contactBoardPostHandler(cfg, db, client, i18n))
 		// The board form's action URL is POST-only; crawlers that GET it got the
@@ -706,6 +707,7 @@ func main() {
 	}
 
 	i18n := loadI18n(cfg.I18nFile)
+	setAPNoteStrings(i18n) // #2032
 
 	var live liveHandler
 	live.store(buildHandler(cfg, i18n))
@@ -721,6 +723,7 @@ func main() {
 				continue
 			}
 			newI18n := loadI18n(newCfg.I18nFile)
+			setAPNoteStrings(newI18n)
 			live.store(buildHandler(newCfg, newI18n))
 			logging.Infof("configuration reloaded")
 		}

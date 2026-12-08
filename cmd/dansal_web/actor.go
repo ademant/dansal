@@ -764,6 +764,16 @@ func processInboxActivity(w http.ResponseWriter, r *http.Request, cfg *Config, d
 	// Signature verification happened in readInboxActivity, which also
 	// rejected empty actor fields (#999) before any processing.
 
+	// #2041: boosts and favourites of our events (counts only).
+	reactCtx := context.Background()
+	if r != nil { // tests pass none
+		reactCtx = r.Context()
+	}
+	if handleReactionActivity(reactCtx, cfg, db, client, actorField, raw) {
+		w.WriteHeader(http.StatusAccepted)
+		return
+	}
+
 	// #2034: a followed account's photo post with an event hashtag.
 	if handleRemoteImageActivity(cfg, db, actorField, raw) {
 		w.WriteHeader(http.StatusAccepted)

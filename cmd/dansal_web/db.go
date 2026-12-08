@@ -539,8 +539,27 @@ CREATE TABLE IF NOT EXISTS org_slug_redirects (
 		}
 	}
 
+	// v16 (#2041): fediverse boosts and favourites of our event objects.
+	if !migrationApplied(db, 16) {
+		db.Exec(eventReactionsDDL)
+		db.Exec("INSERT OR IGNORE INTO schema_migrations VALUES (16)")
+	}
+	db.Exec(eventReactionsDDL) // safety net (IF NOT EXISTS)
+
 	return db
 }
+
+// eventReactionsDDL is migration 16's table (#2041): one row per actor and
+// kind, so repeats are idempotent; activity_id matches the Undo.
+const eventReactionsDDL = `CREATE TABLE IF NOT EXISTS event_reactions (
+    event_id    INTEGER NOT NULL,
+    actor       TEXT    NOT NULL,
+    kind        TEXT    NOT NULL CHECK(kind IN ('like','boost')),
+    activity_id TEXT    NOT NULL DEFAULT '',
+    created_at  INTEGER NOT NULL,
+    PRIMARY KEY (event_id, actor, kind)
+);
+CREATE INDEX IF NOT EXISTS idx_event_reactions_activity ON event_reactions(activity_id)`
 
 // remoteInstanceColumns are migration 15's columns (#2031).
 var remoteInstanceColumns = [][2]string{
@@ -1291,6 +1310,7 @@ func removeRemoteActor(db *sql.DB, actorURI string) (int64, error) {
 		"DELETE FROM tag_followers WHERE actor_uri = ?",
 		"DELETE FROM follows WHERE followee_ap_id = ?",
 		"DELETE FROM federated_events WHERE actor_id = ?",
+		"DELETE FROM event_reactions WHERE actor = ?", // #2041
 	} {
 		res, err := tx.Exec(q, actorURI)
 		if err != nil {

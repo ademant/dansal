@@ -312,6 +312,9 @@ type IndexData struct {
 	// (#1991, HomeIntroHTML) — index-page-only (unlike TemplateData's
 	// site-wide fields), since it has no relevance to any other page.
 	HomeIntro template.HTML
+	// Collections (#2043): show_on_home collections with upcoming events,
+	// in their sort order.
+	Collections []Collection
 }
 
 type EventData struct {
@@ -857,6 +860,9 @@ type Templates struct {
 	tagsIndex                 *template.Template
 	cities                    *template.Template
 	city                      *template.Template
+	collection                *template.Template
+	adminCollections          *template.Template
+	adminCollectionEdit       *template.Template
 	adminMusicians            *template.Template
 	adminMusicianEdit         *template.Template
 	instructors               *template.Template
@@ -972,6 +978,9 @@ func loadTemplates() *Templates {
 		tagsIndex:                 load("tags"),
 		cities:                    load("cities"),
 		city:                      load("city"),
+		collection:                load("collection"),
+		adminCollections:          load("admin_collections"),
+		adminCollectionEdit:       load("admin_collection_edit"),
 		adminMusicians:            load("admin_musicians"),
 		adminMusicianEdit:         load("admin_musician_edit"),
 		instructors:               load("instructors"),
@@ -1108,8 +1117,10 @@ func indexHandler(cfg *Config, tmpls *Templates, db *sql.DB, client *DansalClien
 		var orgs []Organization
 		var dances []Dance
 		var tagMap map[string]Tag
+		var collections []Collection
 		err := fetchParallel(
 			func() error { var err error; events, err = client.GetEvents(r.Context(), ""); return err },
+			func() error { collections = homeCollections(r.Context(), client); return nil },
 			func() error {
 				var err error
 				orgs, err = client.GetOrganizations(r.Context())
@@ -1179,7 +1190,7 @@ func indexHandler(cfg *Config, tmpls *Templates, db *sql.DB, client *DansalClien
 		}
 		homeIntro := HomeIntroHTML(siteCfg.HomeIntro(i18n.detectLang(r)), effectiveSiteName(cfg))
 		td.Hreflang = true // #1953: frame, intro and synonyms line are translated
-		td.Data = IndexData{Events: events, TotalEvents: client.EventsTotal(), OrgMap: orgMap, TagMap: tagMap, FederatedEvents: fedEvents, Dances: dances, HolidayDates: holidayDates, ExternalOverlayJSON: template.JS(currentExternalOverlayJSON()), HomeIntro: homeIntro}
+		td.Data = IndexData{Events: events, TotalEvents: client.EventsTotal(), OrgMap: orgMap, TagMap: tagMap, FederatedEvents: fedEvents, Dances: dances, HolidayDates: holidayDates, ExternalOverlayJSON: template.JS(currentExternalOverlayJSON()), HomeIntro: homeIntro, Collections: collections}
 		renderTemplate(w, tmpls.index, td)
 	}
 }

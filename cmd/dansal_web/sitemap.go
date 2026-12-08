@@ -301,6 +301,17 @@ func buildSitemaps(r *http.Request, cfg *Config, client *DansalClient) (map[stri
 		urls = append(urls, sitemapURL{Loc: base + "/city/" + townSlug(c.Town), Priority: "0.7"})
 	}
 
+	// Collections (#2043) — those with upcoming events.
+	colls, err := client.GetCollections(ctx, false)
+	if err != nil {
+		logging.Errorf("sitemap: could not load collections: %v", err)
+	}
+	for _, c := range colls {
+		if c.UpcomingCount > 0 {
+			urls = append(urls, sitemapURL{Loc: base + "/c/" + c.Slug, LastMod: time.Unix(c.UpdatedAt, 0).UTC().Format("2006-01-02"), Priority: "0.6"})
+		}
+	}
+
 	// Organizations — every org has a public page at effectiveSlug(o),
 	// whether or not it has an explicit ActorName.
 	orgs, err := client.GetOrganizations(ctx)

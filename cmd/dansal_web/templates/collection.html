@@ -1,0 +1,138 @@
+{{template "base" .}}
+{{/* #2043: a collection page — an admin-defined event view. The events come
+     from GET /api/v1/events?collection={slug}, the same set the feeds, the
+     embed and the screen display show. */}}
+{{define "coll-event-item"}}
+<li class="coll-event{{if .Event.IsCancelled}} cancelled{{end}}">
+  <a href="/events/{{.Event.ID}}" class="coll-event-link">
+    <span class="coll-event-date">{{formatDate .LangCode .DateFormat .Event.StartTime}}</span>
+    <span class="coll-event-title">{{.Event.Title}}</span>
+    {{with .Event.Location}}<span class="coll-event-venue">{{.Location}}{{with .Town}}, {{.}}{{end}}</span>{{end}}
+  </a>
+</li>
+{{end}}
+{{define "head_extra"}}
+{{with .Data}}
+<link rel="alternate" type="application/rss+xml" title="{{.Collection.Name}}" href="/c/{{.Collection.Slug}}.rss">
+<link rel="alternate" type="application/feed+json" title="{{.Collection.Name}}" href="/c/{{.Collection.Slug}}.json">
+<link rel="alternate" type="text/calendar" title="{{.Collection.Name}}" href="/c/{{.Collection.Slug}}.ics">
+<script type="application/ld+json" nonce="{{$.Nonce}}">{{.ItemListLD}}</script>
+{{end}}
+{{end}}
+{{define "content"}}
+{{with .Data}}
+<style nonce="{{$.Nonce}}">
+.coll-desc { color: var(--fg-dim); margin: 0 0 1rem; }
+.coll-desc p { margin: .3rem 0; }
+.coll-subscribe { display: flex; flex-wrap: wrap; gap: .5rem; margin: 0 0 1rem; font-size: .9rem; }
+.coll-subscribe a { color: var(--link); }
+.coll-event-list { list-style: none; padding: 0; margin: .5rem 0 1rem; }
+.coll-event { border-bottom: 1px solid var(--border); }
+.coll-event:last-child { border-bottom: none; }
+.coll-event.cancelled .coll-event-title { text-decoration: line-through; opacity: .6; }
+.coll-event-link { display: grid; grid-template-columns: 7rem 1fr auto; gap: .3rem 1rem; align-items: center; padding: .5rem .25rem; text-decoration: none; color: inherit; }
+.coll-event-link:hover { background: var(--bg-alt); }
+.coll-event-date { font-size: .8rem; color: var(--fg-dim); white-space: nowrap; }
+.coll-event-venue { font-size: .8rem; color: var(--fg-dim); text-align: right; }
+@media(max-width:480px){ .coll-event-link { grid-template-columns: 1fr; gap: .1rem; } .coll-event-venue { text-align: left; } }
+.coll-map { height: 320px; border-radius: .4rem; margin-bottom: 1rem; }
+.coll-empty { color: var(--fg-faint); }
+.coll-fed { margin-top: 1.25rem; }
+.coll-share { margin-top: 1.5rem; font-size: .9rem; }
+.coll-share code { display: block; padding: .4rem; background: var(--bg-alt); border-radius: 4px; overflow-x: auto; white-space: nowrap; }
+</style>
+<h1>{{.Collection.Name}}</h1>
+{{with .Paragraphs}}<div class="coll-desc">{{range .}}<p>{{.}}</p>{{end}}</div>{{end}}
+
+<p class="coll-subscribe">
+  <span>{{$.Strings.T "coll_subscribe"}}</span>
+  <a href="webcal://{{$.Domain}}/c/{{.Collection.Slug}}.ics">📅 iCal</a>
+  <a href="/c/{{.Collection.Slug}}.rss">RSS</a>
+  <a href="/c/{{.Collection.Slug}}.json">JSON Feed</a>
+</p>
+
+<script nonce="{{$.Nonce}}" defer src="/static/leaflet/leaflet.js"></script>
+
+<div class="mtab-root" id="coll-tabs" data-mtab="events">
+<div class="mtabs mtabs-icons" role="tablist" aria-label="{{$.Strings.T "mtab_label"}}">
+  <button type="button" role="tab" class="mtab{{if not .Events}} is-empty{{end}}" data-tab="events" aria-controls="coll-tabs" aria-selected="true" tabindex="0"><span class="mtab-ico" aria-hidden="true">🗓️</span><span class="mtab-label">{{$.Strings.T "mtab_events"}}</span></button>
+  <button type="button" role="tab" class="mtab{{if eq (printf "%s" .GeoJSON) "[]"}} is-empty{{end}}" data-tab="map" aria-controls="coll-tabs" aria-selected="false" tabindex="-1"><span class="mtab-ico" aria-hidden="true">🗺️</span><span class="mtab-label">{{$.Strings.T "mtab_map"}}</span></button>
+  <button type="button" role="tab" class="mtab{{if not .Events}} is-empty{{end}}" data-tab="calendar" aria-controls="coll-tabs" aria-selected="false" tabindex="-1"><span class="mtab-ico" aria-hidden="true">📅</span><span class="mtab-label">{{$.Strings.T "mtab_calendar"}}</span></button>
+</div>
+
+<div class="mtab-panel" data-tab="events">
+{{if .Events}}
+<ul class="coll-event-list">
+  {{range .Events}}{{template "coll-event-item" (dict "Event" . "LangCode" $.LangCode "DateFormat" $.DateFormat)}}{{end}}
+</ul>
+{{else}}
+<p class="coll-empty">{{$.Strings.T "coll_empty"}}</p>
+{{end}}
+{{if .Federated}}
+<section class="coll-fed">
+  <h2 class="section-heading">{{$.Strings.T "coll_federated"}}</h2>
+  <ul class="coll-event-list">
+    {{range .Federated}}
+    <li class="coll-event"><a href="{{.URL}}" class="coll-event-link" rel="noopener nofollow">
+      <span class="coll-event-date">{{formatDate $.LangCode $.DateFormat .StartTime}}</span>
+      <span class="coll-event-title">{{.Name}}</span>
+      <span class="coll-event-venue">{{.LocationName}}</span>
+    </a></li>
+    {{end}}
+  </ul>
+</section>
+{{end}}
+</div>
+
+<div class="mtab-panel" data-tab="map">
+{{if ne (printf "%s" .GeoJSON) "[]"}}<div id="coll-map" class="coll-map"></div>{{end}}
+</div>
+
+{{if .Events}}
+<div class="mtab-panel" data-tab="calendar">
+{{template "month-calendar" (dict "ID" "coll-calendar" "Events" .Events "Strings" $.Strings "Nonce" $.Nonce)}}
+</div>
+{{end}}
+<p class="mtab-empty">{{$.Strings.T "evt_mtab_empty"}}</p>
+</div>
+
+<details class="coll-share">
+  <summary>{{$.Strings.T "coll_share"}}</summary>
+  <p>{{$.Strings.T "coll_embed_hint"}}</p>
+  <code>&lt;iframe src="https://{{$.Domain}}/embed/collection/{{.Collection.Slug}}" width="100%" height="500" loading="lazy"&gt;&lt;/iframe&gt;</code>
+  <p><a href="/display?collection={{.Collection.Slug}}">{{$.Strings.T "coll_display"}}</a></p>
+</details>
+
+<script nonce="{{$.Nonce}}">
+(function(){
+  document.addEventListener('DOMContentLoaded', function(){
+    var points = {{.GeoJSON}};
+    var map = null;
+    function initMap(){
+      if(map || !points || !points.length || !document.getElementById('coll-map')) return;
+      dansalLeafletCss();
+      map = L.map('coll-map',{maxZoom:18}).setView([50,10], 5);
+      attachTileLayer(map);
+      var bounds = [];
+      points.forEach(function(p){
+        var mk = L.marker([p.lat,p.lng]).addTo(map);
+        var a = document.createElement('a'); a.href = '/events/'+p.id; a.textContent = p.title;
+        var box = document.createElement('div'); box.appendChild(a);
+        if(p.venue){ var s = document.createElement('small'); s.textContent = p.venue; box.appendChild(document.createElement('br')); box.appendChild(s); }
+        mk.bindPopup(box);
+        bounds.push([p.lat,p.lng]);
+      });
+      if(bounds.length===1){map.setView(bounds[0],13);}
+      else if(bounds.length>1){map.fitBounds(bounds,{padding:[20,20]});}
+    }
+    var root = document.getElementById('coll-tabs');
+    var desktop = window.matchMedia('(min-width: 641px)').matches;
+    if(desktop) initMap();
+    if(root) dansalMtabs(root, function(tab){
+      if(tab === 'map'){ initMap(); if(map) map.invalidateSize(); }
+    });
+  });
+})();
+</script>
+{{end}}
+{{end}}

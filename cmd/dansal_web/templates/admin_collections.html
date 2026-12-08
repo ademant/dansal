@@ -1,0 +1,43 @@
+{{template "base" .}}
+{{define "content"}}
+<style nonce="{{$.Nonce}}">
+.coll-head{display:flex;align-items:center;gap:1rem;margin-bottom:.5rem;flex-wrap:wrap}
+.coll-head h1{margin:0}
+.coll-intro{color:var(--fg-dim);max-width:50rem}
+.coll-actions{white-space:nowrap}
+.coll-home{text-align:center}
+</style>
+<div class="coll-head">
+  <h1>{{.Strings.T "admin_coll_title"}}</h1>
+  <a href="/admin/collections/new" class="btn-primary">+ {{.Strings.T "admin_coll_new"}}</a>
+</div>
+<p class="coll-intro">{{.Strings.T "admin_coll_intro"}}</p>
+{{with .Data}}
+{{if .Collections}}
+<div class="table-wrap">
+<table class="event-table">
+  <thead><tr>
+    <th>{{$.Strings.T "col_name"}}</th>
+    <th>{{$.Strings.T "admin_coll_address"}}</th>
+    <th>{{$.Strings.T "admin_coll_upcoming"}}</th>
+    <th>{{$.Strings.T "admin_coll_on_home"}}</th>
+    <th></th>
+  </tr></thead>
+  <tbody>
+  {{range .Collections}}
+  <tr>
+    <td><a href="/admin/collections/{{.ID}}/edit">{{.Name}}</a></td>
+    <td><a href="/c/{{.Slug}}">/c/{{.Slug}}</a></td>
+    <td>{{.UpcomingCount}}</td>
+    <td class="coll-home">{{if .ShowOnHome}}✓ ({{.SortOrder}}){{end}}</td>
+    <td class="coll-actions"><a href="/admin/collections/{{.ID}}/edit">{{$.Strings.T "admin_edit"}}</a></td>
+  </tr>
+  {{end}}
+  </tbody>
+</table>
+</div>
+{{else}}
+<p>{{$.Strings.T "admin_coll_none"}}</p>
+{{end}}
+{{end}}
+{{end}}

@@ -24,10 +24,12 @@
   <a href="/admin/templates" class="mgmt-tab">{{.Strings.T "nav_admin_templates"}}</a>
   {{if ne .User.Role "publisher"}}<a href="/admin/oidc-providers" class="mgmt-tab">{{.Strings.T "admin_oidc_providers_title"}}</a>{{end}}
   {{if $isAdmin}}
+  <a href="/admin/collections" class="mgmt-tab">{{.Strings.T "admin_coll_title"}}</a>
   <a href="/admin/dances" class="mgmt-tab">{{.Strings.T "nav_admin_dances"}}</a>
   <a href="/admin/category-mappings" class="mgmt-tab">{{.Strings.T "admin_category_mappings_title"}}</a>
   {{if .RegistrationEnabled}}<a href="/admin/registrations" class="mgmt-tab">{{.Strings.T "nav_admin_registrations"}}{{if .PendingRegCount}}<span class="pending-badge">{{.PendingRegCount}}</span>{{end}}</a>{{end}}
   {{else}}
+  <span class="mgmt-tab mgmt-tab--off" title="{{.Strings.T "admin_management_admin_only"}}">{{.Strings.T "admin_coll_title"}}</span>
   <span class="mgmt-tab mgmt-tab--off" title="{{.Strings.T "admin_management_admin_only"}}">{{.Strings.T "nav_admin_dances"}}</span>
   <span class="mgmt-tab mgmt-tab--off" title="{{.Strings.T "admin_management_admin_only"}}">{{.Strings.T "admin_category_mappings_title"}}</span>
   {{if .RegistrationEnabled}}<span class="mgmt-tab mgmt-tab--off" title="{{.Strings.T "admin_management_admin_only"}}">{{.Strings.T "nav_admin_registrations"}}</span>{{end}}

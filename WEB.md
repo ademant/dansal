@@ -36,6 +36,8 @@ GET /search/results         # search results (same query params as GET /api/v1/e
 GET /festivals              # year-scoped festival planning view (map + calendar + list); ?year=YYYY, default current year
 GET /cities                 # city directory: every town with at least one geo-tagged venue with upcoming events
 GET /city/{slug}            # per-city hub: map + upcoming events in that town; "show past events" loads GET /city/{slug}/past-events on demand
+GET /c/{slug}               # collection page (#2043): name, description, events, map, calendar; also /c/{slug}.ics|.rss|.json
+GET /embed/collection/{slug} # the collection's events in the /embed/events widget (?mode=, ?limit=)
 GET /display                # full-screen rotating upcoming events for screens (#2035), see below
 GET /display/events.json    # the same filtered set as JSON, for the page's 10-minute refresh
 ```
@@ -286,6 +288,25 @@ L.tileLayer('https://balfolk.jetzt/tiles/osm/{z}/{x}/{y}.png?t=' + TILE_TOKEN, {
 - On its first sweep after the upgrade, an existing cache drops every PNG that already has an AVIF sibling and leaves a `.png-copies-cleaned` marker in the cache directory, so later PNG copies for non-AVIF clients are kept.
 - Currently supports only the `osm` scheme (OpenStreetMap standard tiles)
 
+## Collections
+
+A collection (#2043) is an admin-defined event view — tags with
+exclusions, organisations with exclusions, venues (with their rooms), feed
+sources, a centre + radius or bounding box, countries/regions, a look-ahead
+window. Admins create them at `/admin/collections` (edit form with a live
+count and the first matching events, via `POST /admin/collections/preview`).
+The filter lives in the API (`GET /api/v1/events?collection=`); dansal-web
+never filters a collection's events itself, so the page `/c/{slug}`, the
+feeds `/c/{slug}.ics|.rss|.json`, the embed `/embed/collection/{slug}` and
+`/display?collection={slug}` always list the same events. An unknown slug is
+a 404 everywhere (the display shows its empty state). With
+`include_federated`, the page adds federated events (no venue or
+organisation, so only time window and tags as hashtags count). The page has
+a schema.org `ItemList`; collections with upcoming events are in the
+sitemap, and those marked "show on home page" appear as links above the
+home page map, in their sort order (empty ones hidden). A follow-able
+ActivityPub actor per collection is not part of this yet.
+
 ## Display for screens
 
 `GET /display` (#2035) is a standalone full-screen page for an unattended
@@ -300,6 +321,7 @@ parameters, so a screen just opens one bookmark:
 | `town` + `radius` | — | km, default 30; the town is looked up in the local place table, else among known venues; an unknown town shows nothing |
 | `lat` + `lon` | — | instead of `town` |
 | `location` | — | venue id, repeatable; includes its rooms |
+| `collection` | — | a collection slug (#2043); the other parameters narrow it further |
 | `days` | 30 | look-ahead window, max 365 |
 | `seconds` | 20 | per slide or page, 5–600 |
 | `mode` | `rotate` | `rotate`: one event per slide; `list`: 5 rows per page (8 in portrait) |

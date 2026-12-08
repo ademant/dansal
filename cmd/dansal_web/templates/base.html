@@ -104,6 +104,7 @@
           {{if eq .User.Role "admin"}}<a href="/admin/locations/maintenance">{{.Strings.T "admin_loc_maintenance_title"}}</a>{{end}}
           {{if eq .User.Role "admin"}}
           {{if .RegistrationEnabled}}<a href="/admin/registrations">{{.Strings.T "nav_admin_registrations"}}{{if .PendingRegCount}}<span class="pending-badge">{{.PendingRegCount}}</span>{{end}}</a>{{end}}
+          <a href="/admin/collections">{{.Strings.T "admin_coll_title"}}</a>
           <a href="/admin/dances">{{.Strings.T "nav_admin_dances"}}</a>
           <a href="/admin/stats">{{.Strings.T "nav_admin_stats"}}</a>
           {{end}}

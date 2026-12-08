@@ -1272,6 +1272,186 @@ paths:
           $ref: '#/components/responses/BadRequest'
         '410':
           $ref: '#/components/responses/Gone'
+  /api/v1/collections:
+    get:
+      operationId: listCollections
+      summary: List collections (#2043)
+      description: Admin-defined named event views. With home=true only the ones shown on the home page, in sort_order.
+      tags:
+      - collections
+      security:
+      - {}
+      parameters:
+      - in: query
+        name: home
+        required: false
+        schema:
+          type: boolean
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                items:
+                  $ref: '#/components/schemas/Collection'
+                type: array
+          description: OK
+    post:
+      operationId: createCollection
+      summary: Create a collection (admin)
+      tags:
+      - collections
+      security:
+      - bearerAuth: []
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CollectionInput'
+        required: true
+      responses:
+        '201':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Collection'
+          description: Created
+          headers:
+            Location:
+              $ref: '#/components/headers/Location'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '409':
+          $ref: '#/components/responses/Conflict'
+  /api/v1/collections/preview:
+    post:
+      operationId: previewCollection
+      summary: Upcoming events an unsaved collection filter matches (admin)
+      tags:
+      - collections
+      security:
+      - bearerAuth: []
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CollectionFilter'
+        required: true
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                properties:
+                  count:
+                    type: integer
+                  events:
+                    items:
+                      properties:
+                        id:
+                          type: integer
+                        start_time:
+                          type: string
+                        title:
+                          type: string
+                        town:
+                          type: string
+                      type: object
+                    type: array
+                type: object
+          description: The number of matching events and the first 25
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+  /api/v1/collections/{id}:
+    get:
+      operationId: getCollection
+      summary: Get a collection by slug or id
+      tags:
+      - collections
+      security:
+      - {}
+      parameters:
+      - in: path
+        name: id
+        required: true
+        description: The collection slug or numeric id
+        schema:
+          type: string
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Collection'
+          description: OK
+        '404':
+          $ref: '#/components/responses/NotFound'
+    put:
+      operationId: updateCollection
+      summary: Replace a collection (admin)
+      tags:
+      - collections
+      security:
+      - bearerAuth: []
+      parameters:
+      - in: path
+        name: id
+        required: true
+        schema:
+          type: integer
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CollectionInput'
+        required: true
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Collection'
+          description: OK
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+    delete:
+      operationId: deleteCollection
+      summary: Delete a collection (admin)
+      tags:
+      - collections
+      security:
+      - bearerAuth: []
+      parameters:
+      - in: path
+        name: id
+        required: true
+        schema:
+          type: integer
+      responses:
+        '204':
+          description: Deleted
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
   /api/v1/dances:
     get:
       operationId: getDances
@@ -1598,6 +1778,12 @@ paths:
       - in: query
         name: has_festival
         required: false
+        schema:
+          type: string
+      - in: query
+        name: collection
+        required: false
+        description: Apply a saved collection's filter (slug or id, #2043); 404 when unknown
         schema:
           type: string
       - in: query
@@ -10902,6 +11088,104 @@ components:
           type: integer
         name:
           type: string
+      type: object
+    Collection:
+      description: A named event view (#2043).
+      properties:
+        created_at:
+          type: integer
+        description:
+          type: string
+        filter:
+          $ref: '#/components/schemas/CollectionFilter'
+        id:
+          type: integer
+        name:
+          type: string
+        show_on_home:
+          type: boolean
+        slug:
+          type: string
+        sort_order:
+          type: integer
+        upcoming_count:
+          description: Published events not yet ended that the filter matches
+          type: integer
+        updated_at:
+          type: integer
+      type: object
+    CollectionFilter:
+      description: All set conditions must hold; the *_any lists match any entry, the *_none lists exclude.
+      properties:
+        bbox:
+          description: min_lon, min_lat, max_lon, max_lat
+          items:
+            type: number
+          type: array
+        countries:
+          items:
+            type: string
+          type: array
+        include_federated:
+          type: boolean
+        lat:
+          type: number
+        locations_any:
+          description: Venue ids, a building includes its rooms
+          items:
+            type: integer
+          type: array
+        lon:
+          type: number
+        max_days_ahead:
+          type: integer
+        orgs_any:
+          items:
+            type: integer
+          type: array
+        orgs_none:
+          items:
+            type: integer
+          type: array
+        radius_km:
+          type: number
+        regions:
+          items:
+            type: string
+          type: array
+        sources_any:
+          items:
+            type: integer
+          type: array
+        tags_any:
+          items:
+            type: string
+          type: array
+        tags_none:
+          items:
+            type: string
+          type: array
+        town:
+          description: Label of the centre point, shown in the admin form
+          type: string
+      type: object
+    CollectionInput:
+      properties:
+        description:
+          type: string
+        filter:
+          $ref: '#/components/schemas/CollectionFilter'
+        name:
+          type: string
+        show_on_home:
+          type: boolean
+        slug:
+          type: string
+        sort_order:
+          type: integer
+      required:
+      - slug
+      - name
       type: object
     Dance:
       properties:

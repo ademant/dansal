@@ -161,6 +161,22 @@ as the nearest CSS colour name, left out when none is close) and
 just the site for all events) in `NAME`/`X-WR-CALNAME`, with a description in
 `DESCRIPTION`/`X-WR-CALDESC` and the instance zone in `X-WR-TIMEZONE`.
 
+**Watchlist calendar (#2029).** A watchlist with a server copy can get a
+feed token, separate from its key (`POST /watchlist/feed`, form-guarded,
+5 new addresses per hour and IP; a new one revokes the old). The calendar is
+served at `/watchlist/feed/<token>.ics` (`noindex`, `Cache-Control:
+private`, 30 requests per hour per token and IP, disallowed in robots.txt)
+with the shared VEVENT builder: the listed events (cancelled ones as
+`STATUS:CANCELLED`), plus events dropped from the list in the last 30 days
+that have ended (the watchlist page removes ended events from the browser's
+list), nothing that ended over 30 days ago, unknown ids dropped. Only hashes
+of the key and token are stored (`watchlists.feed_hash`, web migration v17).
+Once a key exists, `base.js` pushes every change, debounced, through
+`POST /watchlist/save`; updates aren't throttled beyond the form-token
+limit, only key creation is. Lists unused for the webmin-set retention
+(default 12 months) are deleted with their feed; a feed read counts as use.
+Operators should mention this in their privacy statement.
+
 **Add-to-calendar links (#2030).** The event page's 📅 menu also links to
 Google Calendar and Outlook (outlook.live.com) with the event in the query
 string: times in UTC (a multi-day event as whole days; no end time → 3

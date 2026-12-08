@@ -5,6 +5,7 @@ import (
 	"crypto/sha256"
 	"database/sql"
 	"encoding/hex"
+	"encoding/json"
 	"github.com/ademant/dansal/internal/logging"
 	"strconv"
 	"time"
@@ -45,15 +46,99 @@ func saveWatchlistForUUID(db *sql.DB, uuidHash, keyHash, idsJSON string) error {
 
 // updateWatchlistByKey replaces the ids of the list that matches both the UUID
 // and the key. It reports false when no such list exists.
+//
+// Ids dropped by this update are remembered for watchlistRecentKeep (#2029):
+// the watchlist page removes ended events from the local list, and a
+// subscribed calendar should keep them for a while.
 func updateWatchlistByKey(db *sql.DB, uuidHash, keyHash, idsJSON string) (bool, error) {
-	res, err := db.Exec(`UPDATE watchlists SET ids_json = ?, updated_at = ?
+	var oldIDs, oldRecent string
+	err := db.QueryRow("SELECT ids_json, recent_json FROM watchlists WHERE uuid_hash = ? AND key_hash = ?", uuidHash, keyHash).Scan(&oldIDs, &oldRecent)
+	if err == sql.ErrNoRows {
+		return false, nil
+	} else if err != nil {
+		return false, err
+	}
+	now := time.Now()
+	recent := mergeRecentWatchlist(oldIDs, oldRecent, idsJSON, now)
+	res, err := db.Exec(`UPDATE watchlists SET ids_json = ?, recent_json = ?, updated_at = ?
 		WHERE uuid_hash = ? AND key_hash = ?`,
-		idsJSON, time.Now().Unix(), uuidHash, keyHash)
+		idsJSON, recent, now.Unix(), uuidHash, keyHash)
 	if err != nil {
 		return false, err
 	}
 	n, _ := res.RowsAffected()
 	return n > 0, nil
+}
+
+// watchlistRecentKeep is how long a removed id stays in recent_json.
+const watchlistRecentKeep = 30 * 24 * time.Hour
+
+type watchlistRecent struct {
+	ID        int   `json:"id"`
+	RemovedAt int64 `json:"removed_at"`
+}
+
+// mergeRecentWatchlist returns the new recent_json: earlier entries still
+// within 30 days, plus the ids the update dropped; ids back on the list
+// leave it.
+func mergeRecentWatchlist(oldIDsJSON, oldRecentJSON, newIDsJSON string, now time.Time) string {
+	var oldIDs, newIDs []int
+	var recent []watchlistRecent
+	json.Unmarshal([]byte(oldIDsJSON), &oldIDs)
+	json.Unmarshal([]byte(newIDsJSON), &newIDs)
+	json.Unmarshal([]byte(oldRecentJSON), &recent)
+	keep := map[int]bool{}
+	for _, id := range newIDs {
+		keep[id] = true
+	}
+	cutoff := now.Add(-watchlistRecentKeep).Unix()
+	out := []watchlistRecent{}
+	seen := map[int]bool{}
+	for _, r := range recent {
+		if r.RemovedAt >= cutoff && !keep[r.ID] && !seen[r.ID] {
+			seen[r.ID] = true
+			out = append(out, r)
+		}
+	}
+	for _, id := range oldIDs {
+		if !keep[id] && !seen[id] {
+			seen[id] = true
+			out = append(out, watchlistRecent{ID: id, RemovedAt: now.Unix()})
+		}
+	}
+	if len(out) > watchlistMaxIDs {
+		out = out[len(out)-watchlistMaxIDs:]
+	}
+	b, _ := json.Marshal(out)
+	return string(b)
+}
+
+// setWatchlistFeed gives the list matching uuid+key a new feed token hash
+// (replacing, and so revoking, the old one).
+func setWatchlistFeed(db *sql.DB, uuidHash, keyHash, feedHash string) (bool, error) {
+	res, err := db.Exec("UPDATE watchlists SET feed_hash = ?, updated_at = ? WHERE uuid_hash = ? AND key_hash = ?",
+		feedHash, time.Now().Unix(), uuidHash, keyHash)
+	if err != nil {
+		return false, err
+	}
+	n, _ := res.RowsAffected()
+	return n > 0, nil
+}
+
+// loadWatchlistFeed returns the ids and recently removed ids for a feed
+// token hash. A read keeps the list from expiring (refreshed at most daily).
+func loadWatchlistFeed(db *sql.DB, feedHash string) (ids []int, recent []watchlistRecent, ok bool) {
+	var idsJSON, recentJSON string
+	var updated int64
+	if db.QueryRow("SELECT ids_json, recent_json, updated_at FROM watchlists WHERE feed_hash = ?", feedHash).Scan(&idsJSON, &recentJSON, &updated) != nil {
+		return nil, nil, false
+	}
+	json.Unmarshal([]byte(idsJSON), &ids)
+	json.Unmarshal([]byte(recentJSON), &recent)
+	if now := time.Now(); now.Unix()-updated > 24*3600 {
+		db.Exec("UPDATE watchlists SET updated_at = ? WHERE feed_hash = ?", now.Unix(), feedHash)
+	}
+	return ids, recent, true
 }
 
 // loadWatchlistByKey returns the stored ids JSON for a key, and whether a list

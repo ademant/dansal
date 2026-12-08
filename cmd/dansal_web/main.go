@@ -438,13 +438,15 @@ func main() {
 		r.HandleFunc("GET /guide", guideHandler(cfg, tmpls, i18n))
 		r.HandleFunc("GET /help", helpHandler(cfg, tmpls, i18n, help))
 		r.HandleFunc("GET /agenda", agendaHandler(cfg, tmpls, client, i18n))
-		r.HandleFunc("GET /watchlist", watchlistPageHandler(cfg, tmpls, i18n))
+		r.HandleFunc("GET /watchlist", watchlistPageHandler(cfg, db, tmpls, i18n))
 		r.HandleFunc("GET /sw.js", swHandler())
 		r.HandleFunc("GET /offline", offlineHandler(cfg, tmpls, i18n))
 		r.HandleFunc("POST /watchlist/events", watchlistLookupHandler(client))
 		r.HandleFunc("GET /watchlist/form-token", watchlistFormTokenHandler())
 		r.HandleFunc("POST /watchlist/save", watchlistSaveHandler(cfg, db))
 		r.HandleFunc("GET /watchlist/load", watchlistLoadHandler(db))
+		r.HandleFunc("POST /watchlist/feed", watchlistFeedCreateHandler(cfg, db))               // #2029
+		r.HandleFunc("GET /watchlist/feed/{file}", watchlistFeedHandler(cfg, db, client, i18n)) // #2029
 
 		r.HandleFunc("GET /login", loginPageHandler(cfg, tmpls, client, i18n))
 		r.HandleFunc("POST /login", loginHandler(cfg, tmpls, client, i18n))

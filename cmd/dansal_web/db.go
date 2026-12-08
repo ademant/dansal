@@ -546,6 +546,26 @@ CREATE TABLE IF NOT EXISTS org_slug_redirects (
 	}
 	db.Exec(eventReactionsDDL) // safety net (IF NOT EXISTS)
 
+	// v17 (#2029): watchlist calendar feed — a separate, revocable feed token
+	// (hash only) and the ids removed in the last 30 days, so past events
+	// stay in the subscribed calendar for a while.
+	if !migrationApplied(db, 17) {
+		db.Exec("ALTER TABLE watchlists ADD COLUMN feed_hash TEXT")
+		db.Exec("ALTER TABLE watchlists ADD COLUMN recent_json TEXT NOT NULL DEFAULT '[]'")
+		db.Exec("INSERT OR IGNORE INTO schema_migrations VALUES (17)")
+	}
+	for col, ddl := range map[string]string{ // safety net
+		"feed_hash":   "ALTER TABLE watchlists ADD COLUMN feed_hash TEXT",
+		"recent_json": "ALTER TABLE watchlists ADD COLUMN recent_json TEXT NOT NULL DEFAULT '[]'",
+	} {
+		var n int
+		db.QueryRow("SELECT COUNT(*) FROM pragma_table_info('watchlists') WHERE name = ?", col).Scan(&n)
+		if n == 0 {
+			db.Exec(ddl)
+		}
+	}
+	db.Exec("CREATE UNIQUE INDEX IF NOT EXISTS idx_watchlists_feed ON watchlists(feed_hash) WHERE feed_hash IS NOT NULL")
+
 	return db
 }
 

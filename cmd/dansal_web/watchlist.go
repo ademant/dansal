@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"database/sql"
 	"encoding/json"
 	"errors"
 	"net/http"
@@ -154,10 +155,20 @@ func watchlistItemFrom(ev Event) WatchlistItem {
 
 // watchlistPageHandler serves GET /watchlist. The page is a shell: base.js
 // reads the stored ids and fills the list.
-func watchlistPageHandler(cfg *Config, tmpls *Templates, i18n *I18n) http.HandlerFunc {
+// WatchlistPageData is the watchlist page's .Data.
+type WatchlistPageData struct {
+	// RetentionMonths: server copies unused this long are deleted (#2029).
+	RetentionMonths int
+}
+
+func watchlistPageHandler(cfg *Config, db *sql.DB, tmpls *Templates, i18n *I18n) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		title := i18n.T(r, "wl_page_title")
-		renderTemplate(w, tmpls.watchlist, tmplData(r, cfg, i18n, title, nil))
+		data := WatchlistPageData{RetentionMonths: watchlistDefaultRetentionMonths}
+		if db != nil {
+			data.RetentionMonths = int(watchlistRetention(db) / (30 * 24 * time.Hour))
+		}
+		renderTemplate(w, tmpls.watchlist, tmplData(r, cfg, i18n, title, data))
 	}
 }
 

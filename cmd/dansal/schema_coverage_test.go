@@ -52,6 +52,10 @@ var writeSchemaExemptions = map[string]string{
 	"/api/v1/contact-posts/{id}/contact":  "contact-posts",
 	"/api/v1/contact-posts/{id}/images":   "contact-posts",
 	"/api/v1/contact-requests/verify":     "contact-posts", // single-field {"token"} body (#1968)
+	// collections: admin-defined event views (#2043); the request shape is in openapi.yaml
+	"/api/v1/collections":         "collections",
+	"/api/v1/collections/preview": "collections",
+	"/api/v1/collections/{id}":    "collections",
 	// dances: admin dance-dictionary maintenance
 	"/api/v1/dances":      "dances",
 	"/api/v1/dances/{id}": "dances",

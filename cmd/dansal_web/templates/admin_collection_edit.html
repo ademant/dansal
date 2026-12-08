@@ -1,0 +1,185 @@
+{{template "base" .}}
+{{define "content"}}
+{{with .Data}}
+<style nonce="{{$.Nonce}}">
+.ce-wrap{display:grid;grid-template-columns:minmax(0,1fr) 22rem;gap:1.5rem;align-items:start}
+@media(max-width:900px){.ce-wrap{grid-template-columns:1fr}}
+.ce-form fieldset{border:1px solid var(--border);border-radius:6px;padding:.75rem 1rem;margin:0 0 1rem}
+.ce-form legend{font-weight:600;padding:0 .3rem}
+.ce-form label{display:block;margin:.4rem 0 .15rem;font-size:.9rem}
+.ce-form input[type=text],.ce-form input[type=number],.ce-form textarea,.ce-form select{width:100%;box-sizing:border-box;padding:.35rem .5rem;border:1px solid var(--border-mid);border-radius:4px;font:inherit}
+.ce-form select[multiple]{min-height:8rem}
+.ce-row{display:grid;grid-template-columns:repeat(auto-fit,minmax(9rem,1fr));gap:.5rem}
+.ce-check{display:flex!important;gap:.4rem;align-items:center}
+.ce-hint{color:var(--fg-dim);font-size:.82rem;margin:.2rem 0}
+.ce-tags{border-collapse:collapse;font-size:.9rem}
+.ce-tags th,.ce-tags td{padding:.15rem .6rem;text-align:left}
+.ce-tags td.ce-c{text-align:center}
+.ce-err{background:#fde8e8;color:#8a1010;border-radius:4px;padding:.5rem .75rem}
+.ce-ok{background:#e6f4ea;color:#14532d;border-radius:4px;padding:.5rem .75rem}
+.ce-preview{position:sticky;top:1rem;border:1px solid var(--border);border-radius:6px;padding:.75rem 1rem}
+.ce-preview h2{font-size:1rem;margin:0 0 .5rem}
+.ce-preview ul{list-style:none;padding:0;margin:.5rem 0 0;font-size:.85rem}
+.ce-preview li{padding:.2rem 0;border-bottom:1px solid var(--border)}
+.ce-count{font-size:1.4rem;font-weight:700}
+.ce-buttons{display:flex;gap:.5rem;align-items:center;flex-wrap:wrap}
+.ce-del{background:#b00020;color:#fff;border:none;border-radius:4px;padding:.4rem 1rem;cursor:pointer}
+</style>
+<p><a href="/admin/collections">← {{$.Strings.T "admin_coll_title"}}</a></p>
+<h1>{{if .IsNew}}{{$.Strings.T "admin_coll_new"}}{{else}}{{.Collection.Name}}{{end}}</h1>
+{{with .Error}}<p class="ce-err" role="alert">{{.}}</p>{{end}}
+{{if .Saved}}<p class="ce-ok" role="status">{{$.Strings.T "admin_coll_saved"}} <a href="/c/{{.Collection.Slug}}">/c/{{.Collection.Slug}}</a></p>{{end}}
+
+<div class="ce-wrap">
+<form method="post" action="/admin/collections{{if not .IsNew}}/{{.Collection.ID}}{{end}}" class="ce-form" id="ce-form">
+  <fieldset>
+    <legend>{{$.Strings.T "admin_coll_general"}}</legend>
+    <label for="ce-name">{{$.Strings.T "col_name"}}</label>
+    <input type="text" id="ce-name" name="name" value="{{.Collection.Name}}" required maxlength="200">
+    <label for="ce-slug">{{$.Strings.T "admin_coll_slug"}}</label>
+    <input type="text" id="ce-slug" name="slug" value="{{.Collection.Slug}}" required pattern="[a-z0-9][a-z0-9\-]*[a-z0-9]" maxlength="64">
+    <p class="ce-hint">{{$.Strings.T "admin_coll_slug_hint"}}</p>
+    <label for="ce-desc">{{$.Strings.T "admin_coll_description"}}</label>
+    <textarea id="ce-desc" name="description" rows="4" maxlength="5000">{{.Collection.Description}}</textarea>
+    <div class="ce-row">
+      <label class="ce-check"><input type="checkbox" name="show_on_home" value="1"{{if .Collection.ShowOnHome}} checked{{end}}> {{$.Strings.T "admin_coll_on_home"}}</label>
+      <div><label for="ce-sort">{{$.Strings.T "admin_coll_sort"}}</label><input type="number" id="ce-sort" name="sort_order" value="{{.Collection.SortOrder}}"></div>
+    </div>
+  </fieldset>
+
+  <fieldset>
+    <legend>{{$.Strings.T "admin_coll_tags"}}</legend>
+    <p class="ce-hint">{{$.Strings.T "admin_coll_tags_hint"}}</p>
+    <table class="ce-tags">
+      <thead><tr><th></th><th>{{$.Strings.T "admin_coll_any"}}</th><th>{{$.Strings.T "admin_coll_none_of"}}</th></tr></thead>
+      <tbody>
+      {{range .TagRows}}
+      <tr><td>{{.Label}}</td>
+        <td class="ce-c"><input type="checkbox" name="tags_any" value="{{.Slug}}" aria-label="{{$.Strings.T "admin_coll_any"}}: {{.Label}}"{{if .Any}} checked{{end}}></td>
+        <td class="ce-c"><input type="checkbox" name="tags_none" value="{{.Slug}}" aria-label="{{$.Strings.T "admin_coll_none_of"}}: {{.Label}}"{{if .None}} checked{{end}}></td></tr>
+      {{end}}
+      </tbody>
+    </table>
+  </fieldset>
+
+  <fieldset>
+    <legend>{{$.Strings.T "admin_coll_orgs"}}</legend>
+    <div class="ce-row">
+      <div><label for="ce-orgs-any">{{$.Strings.T "admin_coll_any"}}</label>
+      <select id="ce-orgs-any" name="orgs_any" multiple>{{range .OrgsAny}}<option value="{{.ID}}"{{if .Selected}} selected{{end}}>{{.Label}}</option>{{end}}</select></div>
+      <div><label for="ce-orgs-none">{{$.Strings.T "admin_coll_none_of"}}</label>
+      <select id="ce-orgs-none" name="orgs_none" multiple>{{range .OrgsNone}}<option value="{{.ID}}"{{if .Selected}} selected{{end}}>{{.Label}}</option>{{end}}</select></div>
+    </div>
+    <label for="ce-locs">{{$.Strings.T "admin_coll_locations"}}</label>
+    <select id="ce-locs" name="locations_any" multiple>{{range .Locations}}<option value="{{.ID}}"{{if .Selected}} selected{{end}}>{{.Label}}</option>{{end}}</select>
+    <p class="ce-hint">{{$.Strings.T "admin_coll_locations_hint"}}</p>
+    {{if .Sources}}
+    <label for="ce-sources">{{$.Strings.T "admin_coll_sources"}}</label>
+    <select id="ce-sources" name="sources_any" multiple>{{range .Sources}}<option value="{{.ID}}"{{if .Selected}} selected{{end}}>{{.Label}}</option>{{end}}</select>
+    {{end}}
+    <p class="ce-hint">{{$.Strings.T "admin_coll_multi_hint"}}</p>
+  </fieldset>
+
+  <fieldset>
+    <legend>{{$.Strings.T "admin_coll_area"}}</legend>
+    <div class="ce-row">
+      <div><label for="ce-town">{{$.Strings.T "admin_coll_town"}}</label><input type="text" id="ce-town" name="town" value="{{.Collection.Filter.Town}}"></div>
+      <div><label for="ce-radius">{{$.Strings.T "admin_coll_radius"}}</label><input type="number" id="ce-radius" name="radius_km" min="1" max="500" step="any" value="{{.Collection.Filter.RadiusStr}}"></div>
+    </div>
+    <p class="ce-hint"><button type="button" class="btn-secondary" id="ce-geocode">{{$.Strings.T "admin_coll_find_town"}}</button> <span id="ce-geo-msg"></span></p>
+    <div class="ce-row">
+      <div><label for="ce-lat">{{$.Strings.T "admin_coll_lat"}}</label><input type="text" id="ce-lat" name="lat" inputmode="decimal" value="{{.Collection.Filter.LatStr}}"></div>
+      <div><label for="ce-lon">{{$.Strings.T "admin_coll_lon"}}</label><input type="text" id="ce-lon" name="lon" inputmode="decimal" value="{{.Collection.Filter.LonStr}}"></div>
+    </div>
+    <div class="ce-row">
+      <div><label for="ce-countries">{{$.Strings.T "admin_coll_countries"}}</label><input type="text" id="ce-countries" name="countries" placeholder="DE, FR" value="{{.Collection.Filter.CountriesStr}}"></div>
+      <div><label for="ce-regions">{{$.Strings.T "admin_coll_regions"}}</label><input type="text" id="ce-regions" name="regions" value="{{.Collection.Filter.RegionsStr}}"></div>
+    </div>
+  </fieldset>
+
+  <fieldset>
+    <legend>{{$.Strings.T "admin_coll_time"}}</legend>
+    <label for="ce-days">{{$.Strings.T "admin_coll_days"}}</label>
+    <input type="number" id="ce-days" name="max_days_ahead" min="0" max="730" value="{{if .Collection.Filter.MaxDaysAhead}}{{.Collection.Filter.MaxDaysAhead}}{{end}}">
+    {{if .ShowFedHint}}
+    <label class="ce-check"><input type="checkbox" name="include_federated" value="1"{{if .Collection.Filter.IncludeFederated}} checked{{end}}> {{$.Strings.T "admin_coll_federated"}}</label>
+    <p class="ce-hint">{{$.Strings.T "admin_coll_federated_hint"}}</p>
+    {{end}}
+  </fieldset>
+
+  <div class="ce-buttons">
+    <button type="submit" class="btn-primary">{{$.Strings.T "admin_save"}}</button>
+    {{if not .IsNew}}<a href="/c/{{.Collection.Slug}}">{{$.Strings.T "admin_coll_view"}}</a>{{end}}
+  </div>
+</form>
+
+<aside class="ce-preview" aria-live="polite">
+  <h2>{{$.Strings.T "admin_coll_preview"}}</h2>
+  <p><span class="ce-count" id="ce-count">…</span> {{$.Strings.T "admin_coll_upcoming"}}</p>
+  <p class="ce-err" id="ce-preview-err" hidden></p>
+  <ul id="ce-preview-list"></ul>
+</aside>
+</div>
+
+{{if not .IsNew}}
+<form method="post" action="/admin/collections/{{.Collection.ID}}/delete" class="ce-buttons">
+  <button type="submit" class="ce-del" data-on="submit" data-confirm="{{$.Strings.T "admin_coll_confirm_delete"}}">{{$.Strings.T "admin_delete"}}</button>
+</form>
+{{end}}
+
+<script nonce="{{$.Nonce}}">
+(function(){
+  var form = document.getElementById('ce-form');
+  var countEl = document.getElementById('ce-count');
+  var listEl = document.getElementById('ce-preview-list');
+  var errEl = document.getElementById('ce-preview-err');
+  var timer = null, seq = 0;
+  function preview(){
+    var my = ++seq;
+    fetch('/admin/collections/preview', {method:'POST', body:new URLSearchParams(new FormData(form)), credentials:'same-origin'})
+      .then(function(r){ return r.json().then(function(d){ return {ok:r.ok, d:d}; }); })
+      .then(function(res){
+        if(my !== seq) return;
+        listEl.textContent = '';
+        if(!res.ok){ errEl.textContent = res.d.error || ''; errEl.hidden = false; countEl.textContent = '–'; return; }
+        errEl.hidden = true;
+        countEl.textContent = res.d.count;
+        (res.d.events || []).forEach(function(e){
+          var li = document.createElement('li');
+          var a = document.createElement('a'); a.href = '/events/' + e.id; a.textContent = e.title;
+          var d = new Date(e.start_time);
+          li.textContent = (isNaN(d) ? '' : d.toLocaleDateString(document.documentElement.lang || undefined) + ' ');
+          li.appendChild(a);
+          if(e.town) li.appendChild(document.createTextNode(' · ' + e.town));
+          listEl.appendChild(li);
+        });
+      })
+      .catch(function(){});
+  }
+  function schedule(){ clearTimeout(timer); timer = setTimeout(preview, 400); }
+  form.addEventListener('input', schedule);
+  form.addEventListener('change', schedule);
+  var _dirty = false;
+  form.addEventListener('input', function(){ if(!_dirty){ _dirty = true; window.addEventListener('beforeunload', guard); } });
+  function guard(e){ e.preventDefault(); e.returnValue = ''; }
+  form.addEventListener('submit', function(){ window.removeEventListener('beforeunload', guard); });
+  document.getElementById('ce-geocode').addEventListener('click', function(){
+    var town = document.getElementById('ce-town').value.trim();
+    var msg = document.getElementById('ce-geo-msg');
+    if(!town) return;
+    msg.textContent = '…';
+    nominatimSearch(town, '', 1, function(data){
+      if(!data.length){ msg.textContent = {{$.Strings.T "admin_coll_town_not_found"}}; return; }
+      document.getElementById('ce-lat').value = (+data[0].lat).toFixed(5);
+      document.getElementById('ce-lon').value = (+data[0].lon).toFixed(5);
+      var rad = document.getElementById('ce-radius');
+      if(!rad.value) rad.value = 30;
+      msg.textContent = data[0].display_name || '';
+      schedule();
+    });
+  });
+  document.addEventListener('DOMContentLoaded', preview);
+})();
+</script>
+{{end}}
+{{end}}

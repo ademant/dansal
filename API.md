@@ -973,6 +973,35 @@ Both list endpoints are public. Tags have three categories: `format`, `level`, `
 
 **Category aliases (#1840).** Feed `CATEGORIES` values that don't map cleanly to a tag (e.g. a venue's `Concert` being wanted as `bal-folk`) can be mapped with a `category_aliases` row: `POST /api/v1/category-aliases` accepts `{"category": "...", "tag_slug": "..."}` (the tag must be a known slug, `400` otherwise) and upserts it — one mapping per category string, so re-POSTing the same category replaces its tag. It applies on the *next* import; existing events are not retroactively retagged. `GET` returns every mapping as `[{"category","tag_slug"}]`; `DELETE ?category=...` removes one. Admin/user only, publishers refused (`403`) — the same write policy as fetch sources themselves.
 
+## Collections
+
+```
+GET    /api/v1/collections               # public; ?home=true: only show_on_home, in sort_order
+GET    /api/v1/collections/{slug|id}     # public
+POST   /api/v1/collections               # admin only
+POST   /api/v1/collections/preview       # admin only — body is a filter, answers {count, events[≤25]}
+PUT    /api/v1/collections/{id}          # admin only — full replace
+DELETE /api/v1/collections/{id}          # admin only
+```
+
+A collection (#2043) is a named, saved event view with its own page `/c/{slug}`, feeds (`/c/{slug}.ics`, `.rss`, `.json`), embed (`/embed/collection/{slug}`) and screen display (`/display?collection={slug}`). Body: `{"slug", "name", "description", "filter", "show_on_home", "sort_order"}`. The slug is 2–64 lowercase letters, digits and hyphens with at least one letter, and unique (`409` otherwise). Every list answer carries `upcoming_count`, the published events not yet over that match.
+
+`filter` — all set conditions must hold:
+
+| Field | Meaning |
+|---|---|
+| `tags_any` / `tags_none` | at least one of / none of these tag slugs (validated against the vocabulary) |
+| `orgs_any` / `orgs_none` | organisation ids; `orgs_none` keeps events without an organisation |
+| `locations_any` | venue ids; a building includes its rooms |
+| `sources_any` | fetch source ids (feeds, fediverse accounts) |
+| `lat` + `lon` + `radius_km` | circle, at most 500 km; `town` is only the label shown in the admin form. Rooms use their building's coordinates |
+| `bbox` | `[min_lon, min_lat, max_lon, max_lat]` |
+| `countries` / `regions` | ISO country codes / region names (case-insensitive), inherited from the building for rooms |
+| `max_days_ahead` | only events starting within that many days (0 = no limit, max 730) |
+| `include_federated` | dansal-web adds matching federated events (matched only by tags and time window) |
+
+`GET /api/v1/events?collection={slug}` applies a collection's filter on top of every other parameter (`404` for an unknown collection). This is the only place the filter is evaluated — page, feeds, embed, display and preview all call it. The radius is checked exactly after the query, so like `lat`/`lon`/`radius_km`, `X-Total-Count` counts the bounding box. Such requests skip the whole-table `ETag`, since editing a collection changes the result without touching any event.
+
 ## Events
 
 ```

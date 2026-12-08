@@ -17,6 +17,10 @@
 .home-intro-text ul,.home-intro-text ol{font-size:.95rem;color:var(--fg-2);margin:0 0 .75rem 1.25rem}
 @media(pointer:coarse){.nav-info-btn{width:44px;height:44px}}
 .travel-notice{font-size:.82rem;color:var(--fg-muted);margin:0 0 .4rem}
+.home-collections{display:flex;flex-wrap:wrap;gap:.4rem;margin:0 0 .6rem}
+.home-coll{display:inline-flex;align-items:center;gap:.35rem;padding:.25rem .7rem;border:1px solid var(--border-mid);border-radius:999px;text-decoration:none;color:inherit;font-size:.9rem;min-height:32px}
+.home-coll:hover{background:var(--bg-alt)}
+.home-coll-n{font-size:.75rem;color:var(--fg-dim)}
 .type-selector{display:flex;gap:.3rem;margin-bottom:.6rem;flex-wrap:wrap;align-items:center;max-width:100%;min-width:0}
 /* #1669: tighter pills on desktop, so the row wraps inside the content width. */
 .type-btn{padding:.25rem .6rem;border:1px solid var(--border-mid);border-radius:4px;background:var(--btn-bg);cursor:pointer;font-size:.88rem;color:var(--fg-2);transition:background .15s,color .15s;white-space:nowrap}
@@ -288,6 +292,11 @@ td.heat-past-1,td.heat-past-2,td.heat-past-3,td.heat-past-4{color:#333!important
 <!-- Leaflet CSS loads non-blocking via dansalLeafletCss() at map init (#1215) -->
 <!-- Filters -->
 <p class="travel-notice">{{$.Strings.T "index_travel_notice"}}</p>
+{{with .Collections}}
+<nav class="home-collections" aria-label="{{$.Strings.T "coll_home_label"}}">
+  {{range .}}<a href="/c/{{.Slug}}" class="home-coll">{{.Name}} <span class="home-coll-n">{{.UpcomingCount}}</span></a>{{end}}
+</nav>
+{{end}}
 <div class="type-selector">
   {{range homeGroups $.Strings $.Data.TagMap}}
   <button type="button" class="type-btn type-active" data-type="{{.Key}}">{{.Emoji}} {{.Label}}</button>

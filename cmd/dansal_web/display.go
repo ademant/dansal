@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"math"
 	"net/http"
@@ -47,17 +48,21 @@ type displayParams struct {
 	Seconds   int
 	Mode      string // rotate | list
 	Theme     string // light | dark | "" (site default)
+	// Collection (#2043): a saved collection's slug; its filter is applied
+	// by the API, the other parameters narrow it further.
+	Collection string
 }
 
 func parseDisplayParams(q url.Values) displayParams {
 	p := displayParams{
-		Orgs:     nonEmpty(q["org"]),
-		Tags:     nonEmpty(q["tag"]),
-		Town:     strings.TrimSpace(q.Get("town")),
-		RadiusKm: displayDefaultRadius,
-		Days:     displayDefaultDays,
-		Seconds:  displayDefaultSeconds,
-		Mode:     "rotate",
+		Orgs:       nonEmpty(q["org"]),
+		Tags:       nonEmpty(q["tag"]),
+		Town:       strings.TrimSpace(q.Get("town")),
+		Collection: strings.TrimSpace(q.Get("collection")),
+		RadiusKm:   displayDefaultRadius,
+		Days:       displayDefaultDays,
+		Seconds:    displayDefaultSeconds,
+		Mode:       "rotate",
 	}
 	if lat, err1 := strconv.ParseFloat(q.Get("lat"), 64); err1 == nil {
 		if lon, err2 := strconv.ParseFloat(q.Get("lon"), 64); err2 == nil && math.Abs(lat) <= 90 && math.Abs(lon) <= 180 {
@@ -202,6 +207,9 @@ func displayEvents(ctx context.Context, client *DansalClient, d displayDB, p dis
 	if len(p.Tags) == 1 {
 		q.Set("tag", p.Tags[0])
 	}
+	if p.Collection != "" {
+		q.Set("collection", p.Collection)
+	}
 	lat, lon, hasCoords := p.Lat, p.Lon, p.HasCoords
 	if !hasCoords && p.Town != "" {
 		lat, lon, hasCoords = displayResolveTown(ctx, client, d, p.Town)
@@ -241,6 +249,9 @@ func displayEvents(ctx context.Context, client *DansalClient, d displayDB, p dis
 		q.Set("location_id", strings.Join(ids, ","))
 	}
 	events, err := client.GetEventsFiltered(ctx, q)
+	if errors.Is(err, errNotFound) && p.Collection != "" {
+		return nil, nil // unknown collection: an empty screen, like an unknown town
+	}
 	if err != nil {
 		return nil, err
 	}

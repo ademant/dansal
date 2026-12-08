@@ -3197,6 +3197,12 @@ func migrateDB() {
 		mark(64)
 	}
 	db.Exec(eventRemoteImagesDDL) // safety net (IF NOT EXISTS)
+	// #2043: collections (named event views).
+	if !applied(65) {
+		db.Exec(collectionsDDL)
+		mark(65)
+	}
+	db.Exec(collectionsDDL) // safety net (IF NOT EXISTS)
 	// Safety net: ensure relay_opt_out exists even if migration 58 was pre-marked.
 	{
 		var n int
@@ -4924,6 +4930,8 @@ func createTables() error {
 	db.Exec("INSERT OR IGNORE INTO schema_migrations(version) VALUES(63)")
 	db.Exec(eventRemoteImagesDDL)
 	db.Exec("INSERT OR IGNORE INTO schema_migrations(version) VALUES(64)")
+	db.Exec(collectionsDDL)
+	db.Exec("INSERT OR IGNORE INTO schema_migrations(version) VALUES(65)")
 	db.Exec(`CREATE UNIQUE INDEX IF NOT EXISTS idx_users_display_name_unique
 		ON users(display_name COLLATE NOCASE)
 		WHERE display_name IS NOT NULL AND display_name != ''`)
@@ -5290,6 +5298,12 @@ func registerAPIRoutes(smux routeMux) {
 	smux.Handle("POST /api/v1/category-aliases", auth(createCategoryAlias))
 	smux.Handle("DELETE /api/v1/category-aliases", auth(deleteCategoryAlias))
 	smux.Handle("GET /api/v1/dances", optAuth(http.HandlerFunc(getDances)))
+	smux.Handle("GET /api/v1/collections", http.HandlerFunc(listCollections))
+	smux.Handle("GET /api/v1/collections/{id}", http.HandlerFunc(getCollection))
+	smux.Handle("POST /api/v1/collections", auth(createCollection))
+	smux.Handle("POST /api/v1/collections/preview", auth(previewCollection))
+	smux.Handle("PUT /api/v1/collections/{id}", auth(updateCollection))
+	smux.Handle("DELETE /api/v1/collections/{id}", auth(deleteCollection))
 	smux.Handle("GET /api/v1/images/{event_id}", optAuth(http.HandlerFunc(getEventImage)))
 	smux.HandleFunc("GET /api/v1/musician-images/{id}", getMusicianImage)
 	smux.HandleFunc("GET /api/v1/gallery-images/{id}", getGalleryImage)

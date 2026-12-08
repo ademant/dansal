@@ -423,6 +423,7 @@ func main() {
 		r.HandleFunc("GET /api/v1/tags/search", tagSearchHandler(client))
 		r.HandleFunc("GET /cities", citiesHandler(cfg, tmpls, client, i18n))
 		r.HandleFunc("GET /city/{slug}", cityHubHandler(cfg, tmpls, client, i18n))
+		r.HandleFunc("GET /c/{slug}", collectionHandler(cfg, tmpls, db, client, i18n)) // #2043, also .ics/.rss/.json
 		r.HandleFunc("GET /city/{slug}/past-events", cityPastEventsHandler(tmpls, i18n, client))
 		r.HandleFunc("GET /search/people", peopleSearchHandler(client))
 		r.HandleFunc("GET /search/locations", locationSearchHandler(client))
@@ -607,6 +608,13 @@ func main() {
 		r.HandleFunc("GET /series_token/{token}", seriesTokenPageHandler(cfg, tmpls, client, i18n))
 		r.HandleFunc("POST /series_token/{token}/events/{eventID}/description", seriesTokenSaveDescriptionHandler(cfg, client))
 
+		r.HandleFunc("GET /admin/collections", adminCollectionsHandler(cfg, tmpls, client, i18n)) // #2043
+		r.HandleFunc("GET /admin/collections/new", adminCollectionNewHandler(cfg, tmpls, client, i18n))
+		r.HandleFunc("GET /admin/collections/{id}/edit", adminCollectionEditHandler(cfg, tmpls, client, i18n))
+		r.HandleFunc("POST /admin/collections", adminRateLimit(adminCollectionSaveHandler(cfg, tmpls, client, i18n)))
+		r.HandleFunc("POST /admin/collections/preview", adminRateLimit(adminCollectionPreviewHandler(client)))
+		r.HandleFunc("POST /admin/collections/{id}", adminRateLimit(adminCollectionSaveHandler(cfg, tmpls, client, i18n)))
+		r.HandleFunc("POST /admin/collections/{id}/delete", adminRateLimit(adminCollectionDeleteHandler(client)))
 		r.HandleFunc("GET /admin/dances", adminDancesHandler(cfg, tmpls, client, i18n))
 		r.HandleFunc("POST /admin/dances", adminRateLimit(adminDanceCreateHandler(cfg, client)))
 		r.HandleFunc("POST /admin/dances/{id}/edit", adminRateLimit(adminDanceEditHandler(cfg, client)))
@@ -712,6 +720,7 @@ func main() {
 		r.HandleFunc("GET /embed/event/{id}", embedEventHandler(cfg, tmpls, client, i18n))
 		r.HandleFunc("GET /embed/timetable/{id}", embedTimetableHandler(cfg, tmpls, client, i18n))
 		r.HandleFunc("GET /embed/org/{slug}", embedOrgHandler(cfg, tmpls, client, i18n))
+		r.HandleFunc("GET /embed/collection/{slug}", embedCollectionHandler(cfg, tmpls, client, i18n)) // #2043
 		r.HandleFunc("GET /embed/next", embedNextHandler(cfg, tmpls, client, i18n))
 		r.HandleFunc("GET /embed/calendar", embedCalendarHandler(cfg, tmpls, client, i18n))
 		r.HandleFunc("GET /embed/locations", embedLocationsHandler(cfg, tmpls, client, i18n))

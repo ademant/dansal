@@ -2107,10 +2107,27 @@ func getEvents(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 
+	// #2043: ?collection={slug} applies a saved collection's filter. Its
+	// own edits don't show in the whole-table fingerprint below, so a
+	// collection request skips that shortcut.
+	var coll *Collection
+	if ref := r.URL.Query().Get("collection"); ref != "" {
+		c, err := getCollectionByRef(ref)
+		if errors.Is(err, errCollectionNotFound) {
+			writeError(w, "Collection not found", http.StatusNotFound)
+			return
+		}
+		if err != nil {
+			writeInternalError(w, err)
+			return
+		}
+		coll = &c
+	}
+
 	if !isAuthorizedAdmin {
 		where += " AND e.is_published = 1"
 		// Cache fingerprint for public clients: count + latest creation time.
-		if !strings.Contains(accept, "text/calendar") {
+		if coll == nil && !strings.Contains(accept, "text/calendar") {
 			if checkPublicCacheHeaders(w, r, "SELECT COUNT(*), MAX(COALESCE(datetime(changed_at,'unixepoch'), created_at)) FROM events WHERE is_published = 1") {
 				return
 			}
@@ -2151,6 +2168,9 @@ func getEvents(w http.ResponseWriter, r *http.Request) {
 	if err := applyEventFilters(r, &where, &args); err != nil {
 		writeError(w, err.Error(), http.StatusBadRequest)
 		return
+	}
+	if coll != nil {
+		applyCollectionFilter(coll.Filter, time.Now(), &where, &args)
 	}
 
 	// Total count ignoring LIMIT/OFFSET, so clients (e.g. the index page) can tell
@@ -2237,6 +2257,15 @@ func getEvents(w http.ResponseWriter, r *http.Request) {
 			}
 			events = filtered
 		}
+	}
+	if coll != nil && coll.Filter.Lat != nil {
+		filtered := events[:0]
+		for _, ev := range events {
+			if collectionInRadius(coll.Filter, ev) {
+				filtered = append(filtered, ev)
+			}
+		}
+		events = filtered
 	}
 
 	if r.URL.Query().Get("format") == "openactive" {

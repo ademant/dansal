@@ -54,6 +54,24 @@ Besucher können Veranstaltungen empfehlen (siehe [Besucher-Empfehlen](Besucher-
 
 Der automatische Import funktioniert nicht immer einwandfrei, da Veranstaltungen aus einem iCal-Feed nicht immer zuverlässig einer bereits gespeicherten Veranstaltung zugeordnet werden können. Entsprechende Veranstaltungen werden markiert und lassen sich über den Button **„Mögliche Duplikate"** anzeigen. In der Liste tragen sie ein Badge **„Mögliches Duplikat"** mit einem Link **„Klären"**, über den das Duplikat paarweise aufgelöst werden kann.
 
+## 🗂️ Sammlungen
+
+Eine Sammlung ist eine feste Auswahl von Veranstaltungen, zum Beispiel „Balfolk im Rheinland, ohne Workshops“. Sie bekommt eine eigene Seite unter `/c/…` mit Karte und Kalender, Abonnements (iCal, RSS, JSON), einen Einbettungscode für andere Webseiten und eine Bildschirmanzeige. Sammlungen legen Administratoren an:
+
+1. Im Menü **Sammlungen** öffnen und **Neue Sammlung** wählen
+2. **Name** und **Adresse** eintragen (z. B. `balfolk-rheinland`), optional eine **Beschreibung**
+3. Die Auswahl festlegen:
+   - **Tags**: „Eines davon“ ankreuzen, was dabei sein soll, „Keines davon“, was wegfallen soll
+   - **Organisationen**, **Orte** (ein Gebäude schließt seine Räume ein) und **Feed-Quellen**
+   - **Gebiet**: einen Ort eintragen, **Koordinaten suchen** klicken und den **Umkreis** in km angeben; oder Länder und Regionen
+   - **Zeitraum**: z. B. nur die nächsten 60 Tage
+4. Rechts zeigt die **Vorschau** sofort, wie viele Veranstaltungen passen, und die ersten davon
+5. **Speichern**
+
+Mit **Auf der Startseite zeigen** erscheint die Sammlung als Link über der Karte der Startseite (in der angegebenen **Reihenfolge**), solange sie kommende Veranstaltungen hat. Auf der Seite der Sammlung stehen unter **Einbetten und Bildschirmanzeige** der Einbettungscode und der Link zur Bildschirmanzeige.
+
+Wird die **Adresse** geändert, funktionieren alte Links und Abonnements nicht mehr.
+
 ---
 
 **Weiter zu**: [Benutzer-Musiker](Benutzer-Musiker) | [Benutzer](Benutzer)

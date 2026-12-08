@@ -96,7 +96,7 @@ func feedEventICSHandler(cfg *Config, client *DansalClient, i18n *I18n) http.Han
 		cal := ics.NewCalendar()
 		cal.SetMethod(ics.MethodPublish)
 		feedSetCalendarMeta(cal, strs, feedEventChangedAt(event))
-		feedAddEventToCalendar(cal, cfg.Domain, event, strs)
+		feedAddEventToCalendar(cal, newICalBuilder(r.Context(), cfg, client, strs), event)
 		w.Header().Set("Content-Type", "text/calendar; charset=utf-8")
 		w.Header().Set("Content-Disposition", fmt.Sprintf(`attachment; filename="event-%d.ics"`, id))
 		w.Write([]byte(cal.Serialize()))
@@ -125,7 +125,7 @@ func feedMainHandler(cfg *Config, db *sql.DB, client *DansalClient, i18n *I18n) 
 				}
 			}
 		}
-		serveEventFeed(w, r, cfg, cfg.Domain+" events", events, i18n)
+		serveEventFeed(w, r, cfg, client, cfg.Domain+" events", "", events, i18n)
 	}
 }
 
@@ -138,6 +138,7 @@ func federatedEventAsEvent(fe FederatedEvent) Event {
 		URL:         fe.URL,
 		IsPublished: true,
 		SourceURL:   fe.URL,
+		federated:   true,
 	}
 	if fe.LocationName != "" {
 		ev.Location = &Location{Location: fe.LocationName}
@@ -172,7 +173,7 @@ func feedOrgHandler(cfg *Config, db *sql.DB, client *DansalClient, i18n *I18n) h
 			http.Error(w, "could not load events", http.StatusBadGateway)
 			return
 		}
-		serveEventFeed(w, r, cfg, org.Name, events, i18n)
+		serveEventFeed(w, r, cfg, client, org.Name, org.Name, events, i18n)
 	}
 }
 
@@ -206,7 +207,7 @@ func feedMusicianHandler(cfg *Config, client *DansalClient, i18n *I18n) http.Han
 			http.Error(w, "could not load events", http.StatusBadGateway)
 			return
 		}
-		serveEventFeed(w, r, cfg, found.Bandname, events, i18n)
+		serveEventFeed(w, r, cfg, client, found.Bandname, found.Bandname, events, i18n)
 	}
 }
 
@@ -232,7 +233,7 @@ func feedInstructorHandler(cfg *Config, client *DansalClient, i18n *I18n) http.H
 			http.Error(w, "could not load events", http.StatusBadGateway)
 			return
 		}
-		serveEventFeed(w, r, cfg, instructor.Name, events, i18n)
+		serveEventFeed(w, r, cfg, client, instructor.Name, instructor.Name, events, i18n)
 	}
 }
 
@@ -272,7 +273,7 @@ func feedLocationHandler(cfg *Config, client *DansalClient, i18n *I18n) http.Han
 		if found.Town != "" {
 			label += ", " + found.Town
 		}
-		serveEventFeed(w, r, cfg, label, events, i18n)
+		serveEventFeed(w, r, cfg, client, label, label, events, i18n)
 	}
 }
 
@@ -302,12 +303,14 @@ func feedTypeHandler(cfg *Config, client *DansalClient, feedType string, i18n *I
 		if events == nil {
 			events = []Event{}
 		}
-		serveEventFeed(w, r, cfg, feedType+" events", events, i18n)
+		serveEventFeed(w, r, cfg, client, feedType+" events", "#"+tag, events, i18n)
 	}
 }
 
 // serveEventFeed dispatches to the right format renderer based on the {format} route variable.
-func serveEventFeed(w http.ResponseWriter, r *http.Request, cfg *Config, title string, events []Event, i18n *I18n) {
+// title names RSS/JSON feeds; scope (#2042) names the iCal calendar
+// ("<site> – <scope>", "" = all events).
+func serveEventFeed(w http.ResponseWriter, r *http.Request, cfg *Config, client *DansalClient, title, scope string, events []Event, i18n *I18n) {
 	if events == nil {
 		events = []Event{}
 	}
@@ -328,7 +331,12 @@ func serveEventFeed(w http.ResponseWriter, r *http.Request, cfg *Config, title s
 	selfURL := "https://" + cfg.Domain + r.URL.Path
 	switch r.PathValue("format") {
 	case "ical", "ics":
-		serveICalFeed(w, cfg, events, i18n.Strings(i18n.detectLang(r)))
+		strs := i18n.Strings(i18n.detectLang(r))
+		tz := ""
+		if client != nil {
+			tz = client.InstanceLocation(r.Context()).String()
+		}
+		serveICalFeed(w, cfg, newICalBuilder(r.Context(), cfg, client, strs), scope, tz, events)
 	case "json":
 		serveJSONFeed(w, events)
 	case "rss":
@@ -339,19 +347,19 @@ func serveEventFeed(w http.ResponseWriter, r *http.Request, cfg *Config, title s
 }
 
 // serveICalFeed writes a text/calendar (iCal) response.
-func serveICalFeed(w http.ResponseWriter, cfg *Config, events []Event, strs I18nStrings) {
+func serveICalFeed(w http.ResponseWriter, cfg *Config, b icalBuilder, scope, tz string, events []Event) {
 	cal := ics.NewCalendar()
 	cal.SetMethod(ics.MethodPublish)
-	cal.SetName(cfg.Domain)
 	var newest time.Time
 	for _, e := range events {
 		if t := feedEventChangedAt(e); t.After(newest) {
 			newest = t
 		}
 	}
-	feedSetCalendarMeta(cal, strs, newest)
+	feedSetCalendarMeta(cal, b.strs, newest)
+	feedSetCalendarScope(cal, cfg, b.strs, scope, tz, newest)
 	for _, e := range events {
-		feedAddEventToCalendar(cal, cfg.Domain, e, strs)
+		feedAddEventToCalendar(cal, b, e)
 	}
 	w.Header().Set("Content-Type", "text/calendar; charset=utf-8")
 	w.Header().Set("Content-Disposition", `attachment; filename="events.ics"`)
@@ -370,7 +378,8 @@ func feedSetCalendarMeta(cal *ics.Calendar, strs I18nStrings, newest time.Time) 
 	}
 }
 
-func feedAddEventToCalendar(cal *ics.Calendar, domain string, e Event, strs I18nStrings) {
+func feedAddEventToCalendar(cal *ics.Calendar, b icalBuilder, e Event) {
+	domain, strs := b.domain, b.strs
 	vevent := cal.AddEvent(fmt.Sprintf("event-%d@%s", e.ID, domain))
 	vevent.SetSummary(e.Title)
 	changedAt := feedEventChangedAt(e)
@@ -442,6 +451,7 @@ func feedAddEventToCalendar(cal *ics.Calendar, domain string, e Event, strs I18n
 	if len(e.Tags) > 0 {
 		vevent.SetProperty(ics.ComponentPropertyCategories, strings.Join(e.Tags, ","))
 	}
+	b.addExtras(vevent, e) // #2042
 }
 
 // serveJSONFeed writes events as an application/json array.

@@ -556,6 +556,9 @@ type Event struct {
 	PendingEditJSON        string `json:"pending_edit_json,omitempty"`
 	PendingEditSubmittedAt string `json:"pending_edit_submitted_at,omitempty"`
 	EmailVerified          bool   `json:"email_verified"`
+	// federated (#2042): built from a federated_events row; its ID is not an
+	// event of ours (no banner, no organizer).
+	federated bool
 }
 
 type Dance struct {

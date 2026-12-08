@@ -151,6 +151,23 @@ subscribers keep some history. `count` then limits only the upcoming events;
 every past event in the window is kept. Without the parameter the response is
 unchanged.
 
+**Calendar details (#2042).** Every VEVENT (feeds and the per-event `.ics`)
+carries `IMAGE` (RFC 7986: the event's own image as JPEG, else an approved
+fediverse photo, else the generated banner), `GEO` when the venue (or its
+parent building) has coordinates, `COLOR` (the first home-page tag's colour
+as the nearest CSS colour name, left out when none is close) and
+`ORGANIZER;CN=<org name>:<org page URL>` (never an email). Feeds are named
+`<site_name> – <scope>` (organization, musician, instructor, venue, `#tag`;
+just the site for all events) in `NAME`/`X-WR-CALNAME`, with a description in
+`DESCRIPTION`/`X-WR-CALDESC` and the instance zone in `X-WR-TIMEZONE`.
+
+**Add-to-calendar links (#2030).** The event page's 📅 menu also links to
+Google Calendar and Outlook (outlook.live.com) with the event in the query
+string: times in UTC (a multi-day event as whole days; no end time → 3
+hours), venue/address/town, and the first ~500 characters of the description
+followed by the event page URL. Hidden for cancelled events; nothing is
+loaded from Google or Microsoft until clicked.
+
 Unlike the other feed families, tag feeds aren't limited to the three legacy
 ball/workshop/festival slugs — `/tags/{slug}.atom` and `/tags/{slug}.jsonfeed`
 work for any tag in `GET /api/v1/tags` (an unknown slug 404s). They're

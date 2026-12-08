@@ -119,7 +119,7 @@ func TestICalFeedAppliesWindowAndRejectsBadValues(t *testing.T) {
 		r := httptest.NewRequest(http.MethodGet, "/feed/events.ics?"+query, nil)
 		r.SetPathValue("format", "ics")
 		rec := httptest.NewRecorder()
-		serveEventFeed(rec, r, cfg, "t", events, i18n)
+		serveEventFeed(rec, r, cfg, nil, "t", "", events, i18n)
 		return rec
 	}
 
@@ -197,7 +197,9 @@ func TestApplyFeedWindowCountKeepsPastEvents(t *testing.T) {
 func TestFeedPastDaysAPIRequest(t *testing.T) {
 	var gotQuery url.Values
 	api := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		gotQuery = r.URL.Query()
+		if r.URL.Path == "/api/v1/events" { // not the organizations/info lookups (#2042)
+			gotQuery = r.URL.Query()
+		}
 		w.Header().Set("X-Total-Count", "0")
 		w.Write([]byte("[]"))
 	}))

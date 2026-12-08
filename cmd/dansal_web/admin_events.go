@@ -2319,6 +2319,11 @@ func parseOrgChoice(r *http.Request, client *DansalClient) (*int, error) {
 func parseLocChoice(r *http.Request, bundle RefBundle) (EventLocReq, int) {
 	var locReq EventLocReq
 	var selectedLocID int
+	if formOnlineOnly(r) {
+		// #2044: an online-only event has no venue; the hidden picker may
+		// still hold a previous choice.
+		return locReq, 0
+	}
 	switch r.FormValue("loc_choice") {
 	case "existing":
 		if v := r.FormValue("loc_id"); v != "" {
@@ -2363,7 +2368,7 @@ func parseLocChoice(r *http.Request, bundle RefBundle) (EventLocReq, int) {
 // were silently discarded. The form gates this in JS too; this is the
 // backstop for a submit that bypasses the gate.
 func newLocNameMissing(r *http.Request, locReq EventLocReq) bool {
-	if r.FormValue("loc_choice") != "new" || locReq.Location != "" {
+	if r.FormValue("loc_choice") != "new" || locReq.Location != "" || formOnlineOnly(r) {
 		return false
 	}
 	return locReq.Address != "" || locReq.Zipcode != "" || locReq.Town != "" ||
@@ -2450,6 +2455,9 @@ func parseEventIDs(r *http.Request) (danceIDs, musicianIDs, instructorIDs []int)
 // roomIDFromForm returns the room_id field as an int pointer (nil when absent
 // or invalid). A room is just a child location (#687).
 func roomIDFromForm(r *http.Request) *int {
+	if formOnlineOnly(r) {
+		return nil // #2044: no venue, so no room either
+	}
 	if v := r.FormValue("room_id"); v != "" {
 		if n, err := strconv.Atoi(v); err == nil && n > 0 {
 			return &n
@@ -2672,6 +2680,7 @@ func adminEventCreateHandler(cfg *Config, tmpls *Templates, db *sql.DB, client *
 			ImageAIGenerated: r.FormValue("image_ai_generated") == "1",
 			IsPublished:      &createIsPublished,
 		}
+		req.AttendanceMode, req.OnlineURL = attendanceFromForm(r) // #2044
 
 		// Apply template overrides if submitted (suggestion acceptance flow).
 		if tplIDStr := r.FormValue("tpl_id"); tplIDStr != "" {
@@ -3186,6 +3195,7 @@ func adminEventSaveHandler(cfg *Config, tmpls *Templates, db *sql.DB, client *Da
 			LocationID:           saveLocationID,
 			ImageAIGenerated:     r.FormValue("image_ai_generated") == "1",
 		}
+		req.AttendanceMode, req.OnlineURL = attendanceFromForm(r) // #2044
 
 		// Apply template overrides if submitted (suggestion acceptance flow).
 		var tplOverride *templateEventData
@@ -3228,6 +3238,7 @@ func adminEventSaveHandler(cfg *Config, tmpls *Templates, db *sql.DB, client *Da
 			event.Food = req.Food
 			event.Drink = req.Drink
 			event.FloorCondition = req.FloorCondition
+			event.AttendanceMode, event.OnlineURL = req.AttendanceMode, req.OnlineURL
 			event.Attributes = req.Attributes
 			event.ContactName = req.ContactName
 			event.ContactEmail = req.ContactEmail

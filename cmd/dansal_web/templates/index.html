@@ -1151,6 +1151,7 @@ td.heat-past-1,td.heat-past-2,td.heat-past-3,td.heat-past-4{color:#333!important
     if(e.x)    badges+='<span class="badge cancelled">Abgesagt</span>';
     if(e.av==='limited')  badges+='<span class="badge avail-limited" style="margin-left:.2rem">&#x26A0;</span>';
     if(e.av==='sold_out') badges+='<span class="badge avail-sold-out" style="margin-left:.2rem">&#x26D4;</span>';
+    if(e.on==='mixed') badges+='<span class="badge online" title="{{$.Strings.T "badge_hybrid"}}">🏠+🌐</span>';
     var feeHtml = '';
     if     (e.fee==='free')     feeHtml='<span class="fee-sym fee-free">0€</span>';
     else if(e.fee==='donation') feeHtml='<span class="fee-sym fee-donation">♥</span>';
@@ -1195,6 +1196,8 @@ td.heat-past-1,td.heat-past-2,td.heat-past-3,td.heat-past-4{color:#333!important
     });
     if(d.availability==='limited') badges+='<span class="badge avail-limited" style="margin-left:.2rem">&#x26A0;</span>';
     if(d.availability==='sold_out') badges+='<span class="badge avail-sold-out" style="margin-left:.2rem">&#x26D4;</span>';
+    if(d.online==='online') badges+='<span class="badge online" title="{{$.Strings.T "badge_online"}}">🌐</span>';
+    else if(d.online==='mixed') badges+='<span class="badge online" title="{{$.Strings.T "badge_hybrid"}}">🏠+🌐</span>';
     var feeHtml='';
     if(d.fee==='free') feeHtml='<span class="fee-sym fee-free">0€</span>';
     else if(d.fee==='donation') feeHtml='<span class="fee-sym fee-donation">♥</span>';

@@ -167,6 +167,9 @@ var tmplFuncsLocation = template.FuncMap{
 	},
 	"placeAmenityJSON": placeAmenityJSON,
 	"navLinks":         navLinks,
+	// #2044: online and hybrid events.
+	"onlineAttendance": onlineAttendance,
+	"attendanceSchema": attendanceSchema,
 	// locationSameAsJSON builds a JSON array of sameAs URLs for a Place node
 	// from the location's external identifiers: OSM (osm_type + osm_id),
 	// Wikidata, and MusicBrainz Place. Returns empty string when none are set

@@ -106,7 +106,11 @@ func gancioEventsToRequests(events []gancioEvent, src FetchSource) []EventCreate
 			continue
 		}
 
-		town, country := parseGancioAddress(ge.Place.Address)
+		placeAddress := ge.Place.Address
+		if strings.EqualFold(strings.TrimSpace(placeAddress), "online") {
+			placeAddress = "" // #2044: Gancio's online place
+		}
+		town, country := parseGancioAddress(placeAddress)
 
 		tags := mergeTags(ge.Tags, src.Tags)
 
@@ -115,9 +119,26 @@ func gancioEventsToRequests(events []gancioEvent, src FetchSource) []EventCreate
 			eventURL = base + "/event/" + ge.Slug
 		}
 
-		var bookingURL string
-		if len(ge.OnlineLocations) > 0 {
-			bookingURL = ge.OnlineLocations[0]
+		// #2044: Gancio's online locations are the event's online link
+		// (they used to be parked in booking_url). Gancio files an
+		// online-only event under a place called "online": that is no venue.
+		placeName := ge.Place.Name
+		var attendanceMode, onlineURL string
+		for _, l := range ge.OnlineLocations {
+			if u, err := url.Parse(strings.TrimSpace(l)); err == nil && u.Scheme == "https" && u.Host != "" {
+				onlineURL = strings.TrimSpace(l)
+				break
+			}
+		}
+		placeIsOnline := strings.EqualFold(strings.TrimSpace(placeName), "online")
+		if placeIsOnline {
+			placeName = ""
+		}
+		if len(ge.OnlineLocations) > 0 || placeIsOnline {
+			attendanceMode = "online"
+			if placeName != "" || ge.Place.Latitude != nil {
+				attendanceMode = "mixed"
+			}
 		}
 
 		uid := fmt.Sprintf("%d@%s", ge.ID, strings.TrimPrefix(strings.TrimPrefix(base, "https://"), "http://"))
@@ -132,12 +153,13 @@ func gancioEventsToRequests(events []gancioEvent, src FetchSource) []EventCreate
 				EndTime:        endTime.Format(time.RFC3339),
 				Tags:           tags,
 				URL:            eventURL,
-				BookingURL:     bookingURL,
+				AttendanceMode: attendanceMode,
+				OnlineURL:      onlineURL,
 				OrganizationID: src.OrganizationID,
 				Dances:         src.DanceIDs,
 				Location: EventLocationRequest{
-					Location:  ge.Place.Name,
-					Address:   ge.Place.Address,
+					Location:  placeName,
+					Address:   placeAddress,
 					Town:      town,
 					Country:   country,
 					Latitude:  ge.Place.Latitude,

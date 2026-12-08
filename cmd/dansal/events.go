@@ -13,6 +13,7 @@ import (
 	"math"
 	"mime"
 	"net/http"
+	neturl "net/url"
 	"slices"
 	"strconv"
 	"strings"
@@ -64,31 +65,35 @@ type Event struct {
 	// room-column drag order (#1237) — a list of location IDs (rooms) in
 	// display order. Empty/absent means "no custom order saved yet", so
 	// the editor falls back to its default building→room derivation.
-	TimetableRoomOrder     []int           `json:"timetable_room_order,omitempty"`
-	Pricing                *Pricing        `json:"pricing,omitempty"`
-	Locations              []Location      `json:"locations,omitempty"`
-	Musicians              []Musician      `json:"musicians,omitempty"`
-	Instructors            []Instructor    `json:"instructors,omitempty"`
-	LocationID             *int            `json:"location_id,omitempty"`
-	Location               *Location       `json:"location,omitempty"`
-	Attributes             map[string]bool `json:"attributes,omitempty"`
-	FloorCondition         string          `json:"floor_condition,omitempty"`
-	ContactName            string          `json:"contact_name,omitempty"`
-	ContactEmail           string          `json:"contact_email,omitempty"`
-	BookingURL             string          `json:"booking_url,omitempty"`
-	Availability           string          `json:"availability,omitempty"`
-	TicketsTotal           int             `json:"tickets_total,omitempty"`
-	BookingEnabled         bool            `json:"booking_enabled,omitempty"`
-	ReservationRequested   bool            `json:"reservation_requested,omitempty"`
-	Food                   string          `json:"food,omitempty"`
-	Drink                  string          `json:"drink,omitempty"`
-	DanceNames             []string        `json:"dance_names,omitempty"`
-	ChangedAt              string          `json:"changed_at,omitempty"`
-	ChangedBy              string          `json:"changed_by,omitempty"`
-	FetchSourceID          int             `json:"fetch_source_id,omitempty"`
-	SeriesID               *int            `json:"series_id,omitempty"`
-	SeriesImageURL         string          `json:"series_image_url,omitempty"`
-	SeriesImageAIGenerated bool            `json:"series_image_ai_generated,omitempty"`
+	TimetableRoomOrder []int           `json:"timetable_room_order,omitempty"`
+	Pricing            *Pricing        `json:"pricing,omitempty"`
+	Locations          []Location      `json:"locations,omitempty"`
+	Musicians          []Musician      `json:"musicians,omitempty"`
+	Instructors        []Instructor    `json:"instructors,omitempty"`
+	LocationID         *int            `json:"location_id,omitempty"`
+	Location           *Location       `json:"location,omitempty"`
+	Attributes         map[string]bool `json:"attributes,omitempty"`
+	FloorCondition     string          `json:"floor_condition,omitempty"`
+	// AttendanceMode (#2044): "offline" (default), "online" or "mixed"
+	// (hybrid); OnlineURL is the stream/meeting link for online and mixed.
+	AttendanceMode         string   `json:"attendance_mode"`
+	OnlineURL              string   `json:"online_url,omitempty"`
+	ContactName            string   `json:"contact_name,omitempty"`
+	ContactEmail           string   `json:"contact_email,omitempty"`
+	BookingURL             string   `json:"booking_url,omitempty"`
+	Availability           string   `json:"availability,omitempty"`
+	TicketsTotal           int      `json:"tickets_total,omitempty"`
+	BookingEnabled         bool     `json:"booking_enabled,omitempty"`
+	ReservationRequested   bool     `json:"reservation_requested,omitempty"`
+	Food                   string   `json:"food,omitempty"`
+	Drink                  string   `json:"drink,omitempty"`
+	DanceNames             []string `json:"dance_names,omitempty"`
+	ChangedAt              string   `json:"changed_at,omitempty"`
+	ChangedBy              string   `json:"changed_by,omitempty"`
+	FetchSourceID          int      `json:"fetch_source_id,omitempty"`
+	SeriesID               *int     `json:"series_id,omitempty"`
+	SeriesImageURL         string   `json:"series_image_url,omitempty"`
+	SeriesImageAIGenerated bool     `json:"series_image_ai_generated,omitempty"`
 	// SeriesCadence (#1185) mirrors event_series.cadence for this event's
 	// series, if any — a human-readable recurrence description (e.g. "every
 	// 2nd + 4th Thursday, except holidays"). Denormalized onto every event
@@ -189,6 +194,11 @@ type EventWriteRequest struct {
 	ContactName          string          `json:"contact_name,omitempty"`
 	ContactEmail         string          `json:"contact_email,omitempty"`
 	ImageAIGenerated     bool            `json:"image_ai_generated,omitempty"`
+	// AttendanceMode/OnlineURL (#2044). On PUT an empty attendance_mode
+	// keeps the stored mode and link (older clients don't send them); on
+	// create it means "offline".
+	AttendanceMode string `json:"attendance_mode,omitempty" enum:"offline,online,mixed"`
+	OnlineURL      string `json:"online_url,omitempty"`
 }
 
 // EventMergePatchRequest is the body accepted by PATCH /api/v1/events/{id}
@@ -240,6 +250,8 @@ type EventMergePatchRequest struct {
 	Attributes           *map[string]bool  `json:"attributes,omitempty"`
 	ContactName          *string           `json:"contact_name,omitempty"`
 	ContactEmail         *string           `json:"contact_email,omitempty"`
+	AttendanceMode       *string           `json:"attendance_mode,omitempty" enum:"offline,online,mixed"`
+	OnlineURL            *string           `json:"online_url,omitempty"`
 }
 
 type EventCreateRequest struct {
@@ -363,7 +375,32 @@ var (
 func validFood(s string) bool           { return validFoodValues[s] }
 func validDrink(s string) bool          { return validDrinkValues[s] }
 func validFloorCondition(s string) bool { return validFloorConditionValues[s] }
-func validParking(s string) bool        { return validParkingValues[s] }
+
+// validAttendanceModes (#2044); "" means "not given" (keep / offline).
+var validAttendanceModes = map[string]bool{"": true, "offline": true, "online": true, "mixed": true}
+
+// normalizeAttendance validates and tidies an event's attendance mode and
+// online link (#2044): the mode must be offline/online/mixed (or empty), the
+// link an https URL with a host (or empty). An offline event keeps no link.
+// Returns the error message for a 400, or "".
+func normalizeAttendance(mode, onlineURL *string) string {
+	*mode = strings.ToLower(strings.TrimSpace(*mode))
+	*onlineURL = strings.TrimSpace(*onlineURL)
+	if !validAttendanceModes[*mode] {
+		return "invalid attendance_mode value (offline, online or mixed)"
+	}
+	if *onlineURL != "" {
+		u, err := neturl.Parse(*onlineURL)
+		if err != nil || u.Scheme != "https" || u.Host == "" || len(*onlineURL) > 2000 {
+			return "online_url must be an https URL"
+		}
+	}
+	if *mode == "offline" {
+		*onlineURL = ""
+	}
+	return ""
+}
+func validParking(s string) bool { return validParkingValues[s] }
 
 // stampEvent stamps changed_at/changed_by on an event without notifying
 // webhook subscribers — for callers that emit a more specific event type
@@ -444,7 +481,7 @@ func parseTimeToUnix(s string) (int64, error) {
 // SELECT used by all event list / single-event queries.
 // Dance names are aggregated once via a derived table JOIN rather than a
 // correlated subquery, so GROUP_CONCAT runs O(n) total instead of O(n) per row.
-const eventListSelect = `SELECT e.id, e.uid, e.title, e.description, e.start_time, e.end_time, e.has_ball, e.has_workshop, e.has_festival, e.is_cancelled, e.no_live_music, COALESCE((SELECT GROUP_CONCAT(et.tag, ',') FROM event_tags et WHERE et.event_id = e.id), ''), e.is_published, COALESCE(e.short_code,''), COALESCE(e.url,''), COALESCE(e.source,''), e.created_at, COALESCE(l.location,''), COALESCE(l.short_name,''), COALESCE(NULLIF(l.address,''), lp.address, ''), COALESCE(NULLIF(l.zipcode,''), lp.zipcode, ''), e.organization_id, COALESCE(json(e.pricing),''), e.location_id, COALESCE(NULLIF(l.town,''), lp.town, ''), COALESCE(NULLIF(l.country,''), lp.country, ''), COALESCE(NULLIF(l.country_code,''), lp.country_code, ''), COALESCE(NULLIF(l.region,''), lp.region, ''), COALESCE(l.latitude, lp.latitude), COALESCE(l.longitude, lp.longitude), COALESCE(e.workshop_difficulty,''), COALESCE(e.booking_url,''), COALESCE(e.availability,''), COALESCE(e.tickets_total,0), COALESCE(e.booking_enabled,0), COALESCE(dn.dance_names,''), COALESCE(e.changed_at,0), COALESCE(e.changed_by,''), COALESCE(e.fetch_source_id,0), COALESCE(e.food,''), COALESCE(e.drink,''), COALESCE(l.attributes,'{}'), COALESCE(json(e.attributes),'{}'), COALESCE(NULLIF(e.contact_name,''), o.contact_name, ''), COALESCE(NULLIF(e.contact_email,''), o.contact_email, ''), COALESCE(NULLIF(l.parking,''), lp.parking, ''), COALESCE(l.floor_condition,''), COALESCE(e.floor_condition,''), e.created_by_id, l.osm_id, COALESCE(l.osm_type,''), COALESCE(NULLIF(l.geohash,''), lp.geohash, ''), e.series_id, e.needs_duplicate_review, e.duplicate_of_id, l.parent_id, e.previous_start_time, COALESCE(e.suggester_email,''), COALESCE(e.suggester_name,''), COALESCE(e.pending_edit_json,''), COALESCE(e.pending_edit_submitted_at,0), COALESCE(e.image_ai_generated,0), e.email_verified, COALESCE((SELECT image_ai_generated FROM event_series WHERE id = e.series_id), 0), COALESCE((SELECT cadence FROM event_series WHERE id = e.series_id), ''), COALESCE(json(e.timetable_tracks),''), COALESCE(json(e.timetable_room_order),''), COALESCE(e.reservation_requested,0), COALESCE((SELECT attribution FROM fetch_sources WHERE id = e.fetch_source_id), ''), COALESCE((SELECT licence FROM fetch_sources WHERE id = e.fetch_source_id), ''), COALESCE((SELECT terms_url FROM fetch_sources WHERE id = e.fetch_source_id), ''), COALESCE((SELECT CAST(SUM(CASE WHEN type IN ('ride_offer','ride_request') THEN 1 ELSE 0 END) AS TEXT)||','||CAST(SUM(CASE WHEN type IN ('sleep_offer','sleep_request') THEN 1 ELSE 0 END) AS TEXT)||','||CAST(SUM(CASE WHEN type IN ('ticket_offer','ticket_request') THEN 1 ELSE 0 END) AS TEXT)||','||CAST(SUM(CASE WHEN type IN ('lost_item','found_item') THEN 1 ELSE 0 END) AS TEXT) FROM contact_posts WHERE event_id=e.id AND email_verified=1 AND expires_at>strftime('%s','now')),'0,0,0,0'), COALESCE((SELECT MAX(CAST(strftime('%s',created_at) AS INTEGER)) FROM contact_posts WHERE event_id=e.id AND email_verified=1 AND expires_at>strftime('%s','now')),0), COALESCE(l.accessibility_note,'') FROM events e LEFT JOIN locations l ON e.location_id = l.id LEFT JOIN (SELECT ed.event_id, GROUP_CONCAT(d.name,',') AS dance_names FROM event_dances ed JOIN dances d ON d.id=ed.dance_id GROUP BY ed.event_id) dn ON dn.event_id = e.id LEFT JOIN locations lp ON l.parent_id = lp.id LEFT JOIN organizations o ON e.organization_id = o.id`
+const eventListSelect = `SELECT e.id, e.uid, e.title, e.description, e.start_time, e.end_time, e.has_ball, e.has_workshop, e.has_festival, e.is_cancelled, e.no_live_music, COALESCE((SELECT GROUP_CONCAT(et.tag, ',') FROM event_tags et WHERE et.event_id = e.id), ''), e.is_published, COALESCE(e.short_code,''), COALESCE(e.url,''), COALESCE(e.source,''), e.created_at, COALESCE(l.location,''), COALESCE(l.short_name,''), COALESCE(NULLIF(l.address,''), lp.address, ''), COALESCE(NULLIF(l.zipcode,''), lp.zipcode, ''), e.organization_id, COALESCE(json(e.pricing),''), e.location_id, COALESCE(NULLIF(l.town,''), lp.town, ''), COALESCE(NULLIF(l.country,''), lp.country, ''), COALESCE(NULLIF(l.country_code,''), lp.country_code, ''), COALESCE(NULLIF(l.region,''), lp.region, ''), COALESCE(l.latitude, lp.latitude), COALESCE(l.longitude, lp.longitude), COALESCE(e.workshop_difficulty,''), COALESCE(e.booking_url,''), COALESCE(e.availability,''), COALESCE(e.tickets_total,0), COALESCE(e.booking_enabled,0), COALESCE(dn.dance_names,''), COALESCE(e.changed_at,0), COALESCE(e.changed_by,''), COALESCE(e.fetch_source_id,0), COALESCE(e.food,''), COALESCE(e.drink,''), COALESCE(l.attributes,'{}'), COALESCE(json(e.attributes),'{}'), COALESCE(NULLIF(e.contact_name,''), o.contact_name, ''), COALESCE(NULLIF(e.contact_email,''), o.contact_email, ''), COALESCE(NULLIF(l.parking,''), lp.parking, ''), COALESCE(l.floor_condition,''), COALESCE(e.floor_condition,''), e.created_by_id, l.osm_id, COALESCE(l.osm_type,''), COALESCE(NULLIF(l.geohash,''), lp.geohash, ''), e.series_id, e.needs_duplicate_review, e.duplicate_of_id, l.parent_id, e.previous_start_time, COALESCE(e.suggester_email,''), COALESCE(e.suggester_name,''), COALESCE(e.pending_edit_json,''), COALESCE(e.pending_edit_submitted_at,0), COALESCE(e.image_ai_generated,0), e.email_verified, COALESCE((SELECT image_ai_generated FROM event_series WHERE id = e.series_id), 0), COALESCE((SELECT cadence FROM event_series WHERE id = e.series_id), ''), COALESCE(json(e.timetable_tracks),''), COALESCE(json(e.timetable_room_order),''), COALESCE(e.reservation_requested,0), COALESCE((SELECT attribution FROM fetch_sources WHERE id = e.fetch_source_id), ''), COALESCE((SELECT licence FROM fetch_sources WHERE id = e.fetch_source_id), ''), COALESCE((SELECT terms_url FROM fetch_sources WHERE id = e.fetch_source_id), ''), COALESCE((SELECT CAST(SUM(CASE WHEN type IN ('ride_offer','ride_request') THEN 1 ELSE 0 END) AS TEXT)||','||CAST(SUM(CASE WHEN type IN ('sleep_offer','sleep_request') THEN 1 ELSE 0 END) AS TEXT)||','||CAST(SUM(CASE WHEN type IN ('ticket_offer','ticket_request') THEN 1 ELSE 0 END) AS TEXT)||','||CAST(SUM(CASE WHEN type IN ('lost_item','found_item') THEN 1 ELSE 0 END) AS TEXT) FROM contact_posts WHERE event_id=e.id AND email_verified=1 AND expires_at>strftime('%s','now')),'0,0,0,0'), COALESCE((SELECT MAX(CAST(strftime('%s',created_at) AS INTEGER)) FROM contact_posts WHERE event_id=e.id AND email_verified=1 AND expires_at>strftime('%s','now')),0), COALESCE(l.accessibility_note,''), COALESCE(e.attendance_mode,'offline'), COALESCE(e.online_url,'') FROM events e LEFT JOIN locations l ON e.location_id = l.id LEFT JOIN (SELECT ed.event_id, GROUP_CONCAT(d.name,',') AS dance_names FROM event_dances ed JOIN dances d ON d.id=ed.dance_id GROUP BY ed.event_id) dn ON dn.event_id = e.id LEFT JOIN locations lp ON l.parent_id = lp.id LEFT JOIN organizations o ON e.organization_id = o.id`
 
 // boolToInt is the SQLite integer for a flag column.
 func boolToInt(b bool) int {
@@ -563,7 +600,8 @@ func scanEventRow(s scanner) (Event, error) {
 		&event.SuggesterEmail, &event.SuggesterName, &event.PendingEditJSON, &pendingEditSubmittedEpoch,
 		&imageAIGeneratedInt, &emailVerifiedInt, &seriesImageAIGeneratedInt, &event.SeriesCadence, &event.TimetableTracksJSON, &event.TimetableRoomOrderJSON, &reservationRequestedInt,
 		&event.SourceAttribution, &event.SourceLicence, &event.SourceTermsURL,
-		&boardCountsStr, &boardLatestAt, &loc.AccessibilityNote); err != nil {
+		&boardCountsStr, &boardLatestAt, &loc.AccessibilityNote,
+		&event.AttendanceMode, &event.OnlineURL); err != nil {
 		return Event{}, err
 	}
 	if previousStartTime.Valid {
@@ -704,8 +742,8 @@ func attachURL(event *ics.VEvent) string {
 func addEventToCalendar(cal *ics.Calendar, event Event) {
 	vevent := cal.AddEvent(fmt.Sprintf("event-%d@go-calendar", event.ID))
 	vevent.SetSummary(event.Title)
-	if event.Description != "" {
-		vevent.SetDescription(event.Description)
+	if desc := icalDescriptionWithOnline(event.Description, event.AttendanceMode, event.OnlineURL); desc != "" {
+		vevent.SetDescription(desc)
 	}
 	if start, err := time.Parse(time.RFC3339, event.StartTime); err == nil {
 		vevent.SetProperty(ics.ComponentPropertyDtStart, start.UTC().Format("20060102T150405Z"))
@@ -715,7 +753,33 @@ func addEventToCalendar(cal *ics.Calendar, event Event) {
 	}
 	if event.Location != nil && event.Location.Location != "" {
 		vevent.SetLocation(event.Location.Location)
+	} else if event.AttendanceMode == "online" {
+		vevent.SetLocation("Online")
 	}
+	addICalConference(vevent, event.AttendanceMode, event.OnlineURL)
+}
+
+// addICalConference adds the RFC 7986 CONFERENCE property for an online or
+// hybrid event's link (#2044).
+func addICalConference(vevent *ics.VEvent, mode, onlineURL string) {
+	if onlineURL == "" || (mode != "online" && mode != "mixed") {
+		return
+	}
+	vevent.AddProperty(ics.ComponentProperty("CONFERENCE"), onlineURL,
+		ics.WithValue("URI"), &ics.KeyValues{Key: "FEATURE", Value: []string{"VIDEO"}})
+}
+
+// icalDescriptionWithOnline appends the online link to the description, for
+// calendar apps that ignore CONFERENCE (#2044).
+func icalDescriptionWithOnline(desc, mode, onlineURL string) string {
+	if onlineURL == "" || (mode != "online" && mode != "mixed") {
+		return desc
+	}
+	line := "Online: " + onlineURL
+	if desc == "" {
+		return line
+	}
+	return desc + "\n\n" + line
 }
 
 // buildEventsCalendar assembles an ics.Calendar from events, shared by the
@@ -937,6 +1001,14 @@ func applyEventFilters(r *http.Request, query *string, args *[]any) error {
 	// Task D: wheelchair filter
 	if q.Get("wheelchair") == "1" {
 		*query += ` AND json_extract(e.attributes,'$.wheelchair')=1`
+	}
+	// #2044: online filter — "online" = online or hybrid, "offline" = hide
+	// online-only events (hybrid ones still have a place).
+	switch q.Get("online") {
+	case "online":
+		*query += " AND COALESCE(e.attendance_mode,'offline') IN ('online','mixed')"
+	case "offline":
+		*query += " AND COALESCE(e.attendance_mode,'offline') <> 'online'"
 	}
 	// Task D: bookable filter
 	if q.Get("bookable") == "1" {
@@ -1228,6 +1300,10 @@ type EventInput struct {
 	CreatedByID                 *int
 	ImageAIGenerated            bool
 	ReservationRequested        bool
+	// AttendanceMode/OnlineURL (#2044). Empty = not given: a new event is
+	// offline, and a feed update keeps what is stored (a feed without
+	// online information must not undo a mode set by hand).
+	AttendanceMode, OnlineURL string
 }
 
 // duplicateURLError is returned by insertEvent when a manual create (no feed
@@ -1298,6 +1374,11 @@ func insertEventCore(q querier, in EventInput) (int, string, string, error) {
 	contactName, contactEmail := in.ContactName, in.ContactEmail
 	createdByID := in.CreatedByID
 	imageAIGenerated := in.ImageAIGenerated
+	attendanceMode, onlineURL := in.AttendanceMode, in.OnlineURL
+	insAttendanceMode := attendanceMode
+	if insAttendanceMode == "" {
+		insAttendanceMode = "offline"
+	}
 	reservationRequested := in.ReservationRequested
 
 	var uidArg any
@@ -1420,6 +1501,8 @@ func insertEventCore(q querier, in EventInput) (int, string, string, error) {
 				fetch_source_id=COALESCE(?,fetch_source_id),
 				organization_id=COALESCE(organization_id,?),
 				previous_start_time=COALESCE(?,previous_start_time),
+				attendance_mode=CASE WHEN ?!='' THEN ? ELSE attendance_mode END,
+				online_url=CASE WHEN ?!='' THEN ? ELSE online_url END,
 				email_verified=1
 				WHERE id=?`,
 				uidArg,
@@ -1435,6 +1518,8 @@ func insertEventCore(q querier, in EventInput) (int, string, string, error) {
 				fsArg,
 				orgIDArg,
 				previousStartTimeArg,
+				attendanceMode, attendanceMode,
+				onlineURL, onlineURL,
 				existingID,
 			)
 			if err != nil {
@@ -1451,14 +1536,14 @@ func insertEventCore(q querier, in EventInput) (int, string, string, error) {
 				fsArg = fetchSourceID
 			}
 			_, err = q.Exec(
-				"UPDATE events SET uid=COALESCE(uid,?), title=?, description=?, start_time=?, end_time=?, location_id=COALESCE(?,location_id), has_ball=?, has_workshop=?, has_festival=?, is_cancelled=?, workshop_difficulty=?, is_published=?, url=?, source_last_modified=?, pricing=jsonb(?), changed_at=?, changed_by=?, fetch_source_id=COALESCE(?,fetch_source_id), organization_id=COALESCE(organization_id,?), previous_start_time=COALESCE(?,previous_start_time), email_verified=1 WHERE id=?",
+				"UPDATE events SET uid=COALESCE(uid,?), title=?, description=?, start_time=?, end_time=?, location_id=COALESCE(?,location_id), has_ball=?, has_workshop=?, has_festival=?, is_cancelled=?, workshop_difficulty=?, is_published=?, url=?, source_last_modified=?, pricing=jsonb(?), changed_at=?, changed_by=?, fetch_source_id=COALESCE(?,fetch_source_id), organization_id=COALESCE(organization_id,?), previous_start_time=COALESCE(?,previous_start_time), attendance_mode=CASE WHEN ?!='' THEN ? ELSE attendance_mode END, online_url=CASE WHEN ?!='' THEN ? ELSE online_url END, email_verified=1 WHERE id=?",
 				uidArg, title, description, startTime, endTime, locIDArg, hasBall, hasWorkshop, hasFestival, isCancelled, workshopDifficulty, isPublished, urlVal(url), slmArg, pricingArg,
-				time.Now().UTC().Unix(), "fetch", fsArg, orgIDArg, previousStartTimeArg, existingID,
+				time.Now().UTC().Unix(), "fetch", fsArg, orgIDArg, previousStartTimeArg, attendanceMode, attendanceMode, onlineURL, onlineURL, existingID,
 			)
 		} else {
 			_, err = q.Exec(
-				"UPDATE events SET title=?, description=?, start_time=?, end_time=?, location_id=COALESCE(?,location_id), has_ball=?, has_workshop=?, has_festival=?, is_cancelled=?, workshop_difficulty=?, is_published=?, url=?, source_last_modified=?, pricing=jsonb(?), organization_id=COALESCE(organization_id,?), previous_start_time=COALESCE(?,previous_start_time), email_verified=1 WHERE id=?",
-				title, description, startTime, endTime, locIDArg, hasBall, hasWorkshop, hasFestival, isCancelled, workshopDifficulty, isPublished, urlVal(url), slmArg, pricingArg, orgIDArg, previousStartTimeArg, existingID,
+				"UPDATE events SET title=?, description=?, start_time=?, end_time=?, location_id=COALESCE(?,location_id), has_ball=?, has_workshop=?, has_festival=?, is_cancelled=?, workshop_difficulty=?, is_published=?, url=?, source_last_modified=?, pricing=jsonb(?), organization_id=COALESCE(organization_id,?), previous_start_time=COALESCE(?,previous_start_time), attendance_mode=CASE WHEN ?!='' THEN ? ELSE attendance_mode END, online_url=CASE WHEN ?!='' THEN ? ELSE online_url END, email_verified=1 WHERE id=?",
+				title, description, startTime, endTime, locIDArg, hasBall, hasWorkshop, hasFestival, isCancelled, workshopDifficulty, isPublished, urlVal(url), slmArg, pricingArg, orgIDArg, previousStartTimeArg, attendanceMode, attendanceMode, onlineURL, onlineURL, existingID,
 			)
 		}
 		if err != nil {
@@ -1502,8 +1587,8 @@ func insertEventCore(q querier, in EventInput) (int, string, string, error) {
 			createdByArg = *createdByID
 		}
 		result, err = q.Exec(
-			"INSERT INTO events (uid, title, description, start_time, end_time, location_id, has_ball, has_workshop, has_festival, is_cancelled, no_live_music, workshop_difficulty, is_published, organization_id, short_code, url, source, source_last_modified, pricing, booking_url, changed_at, changed_by, changed_by_id, fetch_source_id, food, drink, floor_condition, attributes, contact_name, contact_email, created_by_id, image_ai_generated, email_verified, timetable_tracks, reservation_requested) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, jsonb(?), ?, ?, ?, ?, ?, ?, ?, ?, jsonb(?), ?, ?, ?, ?, 1, jsonb(?), ?)",
-			uidArg, title, description, startTime, endTime, locIDArg, hasBall, hasWorkshop, hasFestival, isCancelled, noLiveMusic, workshopDifficulty, isPublished, orgIDArg, shortCode, urlVal(url), sourceArg, slmArg, pricingArg, urlVal(bookingURL), insChangedAt, insChangedBy, insChangedByID, insFetchSourceID, food, drink, floorCondition, attrsJSON(attributes), contactName, contactEmail, createdByArg, imageAIGenerated, timetableTracksArg, reservationRequested,
+			"INSERT INTO events (uid, title, description, start_time, end_time, location_id, has_ball, has_workshop, has_festival, is_cancelled, no_live_music, workshop_difficulty, is_published, organization_id, short_code, url, source, source_last_modified, pricing, booking_url, changed_at, changed_by, changed_by_id, fetch_source_id, food, drink, floor_condition, attributes, contact_name, contact_email, created_by_id, image_ai_generated, email_verified, timetable_tracks, reservation_requested, attendance_mode, online_url) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, jsonb(?), ?, ?, ?, ?, ?, ?, ?, ?, jsonb(?), ?, ?, ?, ?, 1, jsonb(?), ?, ?, ?)",
+			uidArg, title, description, startTime, endTime, locIDArg, hasBall, hasWorkshop, hasFestival, isCancelled, noLiveMusic, workshopDifficulty, isPublished, orgIDArg, shortCode, urlVal(url), sourceArg, slmArg, pricingArg, urlVal(bookingURL), insChangedAt, insChangedBy, insChangedByID, insFetchSourceID, food, drink, floorCondition, attrsJSON(attributes), contactName, contactEmail, createdByArg, imageAIGenerated, timetableTracksArg, reservationRequested, insAttendanceMode, onlineURL,
 		)
 		if err == nil {
 			break
@@ -1609,6 +1694,8 @@ func createEventFromRequest(q querier, req EventCreateRequest, locationID int64,
 			ContactEmail:       req.ContactEmail,
 			CreatedByID:        createdByID,
 			ImageAIGenerated:   req.ImageAIGenerated,
+			AttendanceMode:     req.AttendanceMode,
+			OnlineURL:          req.OnlineURL,
 		})
 		if err != nil {
 			return nil, counts, err
@@ -1994,7 +2081,8 @@ func getEvents(w http.ResponseWriter, r *http.Request) {
 		}
 		// #2003: the "no venue" worklist — events without a real location.
 		if r.URL.Query().Get("no_location") == "true" {
-			where += " AND e.location_id IS NULL"
+			// An online-only event has no venue by design (#2044).
+			where += " AND e.location_id IS NULL AND COALESCE(e.attendance_mode,'offline') <> 'online'"
 		}
 	}
 
@@ -2287,6 +2375,8 @@ func veventsToEventRequests(events []*ics.VEvent, icalOrgID *int) ([]EventCreate
 					Location: parseICalLocation(event),
 				},
 			})
+			last := &requests[len(requests)-1]
+			last.AttendanceMode, last.OnlineURL = parseICalOnline(event, &last.Location)
 			vevents = append(vevents, event)
 		}
 	}
@@ -2364,6 +2454,12 @@ func createEvent(w http.ResponseWriter, r *http.Request) {
 		}
 		if !validFloorCondition(req.FloorCondition) {
 			writeError(w, "invalid floor_condition value", http.StatusBadRequest)
+			return
+		}
+	}
+	for i := range requests {
+		if msg := normalizeAttendance(&requests[i].AttendanceMode, &requests[i].OnlineURL); msg != "" {
+			writeError(w, msg, http.StatusBadRequest)
 			return
 		}
 	}
@@ -2662,6 +2758,10 @@ func updateEvent(w http.ResponseWriter, r *http.Request) {
 		writeError(w, "invalid floor_condition value", http.StatusBadRequest)
 		return
 	}
+	if msg := normalizeAttendance(&req.AttendanceMode, &req.OnlineURL); msg != "" {
+		writeError(w, msg, http.StatusBadRequest)
+		return
+	}
 
 	var existingOrgID sql.NullInt64
 	var existingCreatedBy sql.NullInt64
@@ -2762,6 +2862,8 @@ func updateEvent(w http.ResponseWriter, r *http.Request) {
 		 availability=?, tickets_total=?, booking_enabled=?, reservation_requested=?, food=?, drink=?, floor_condition=?, attributes=jsonb(?),
 		 contact_name=?, contact_email=?, image_ai_generated=?, changed_at=?, changed_by=?, changed_by_id=?,
 		 previous_start_time=COALESCE(?,previous_start_time),
+		 attendance_mode=CASE WHEN ?!='' THEN ? ELSE attendance_mode END,
+		 online_url=CASE WHEN ?!='' THEN ? ELSE online_url END,
 		 timetable_tracks=CASE WHEN ? IS NOT NULL THEN jsonb(?) ELSE timetable_tracks END,
 		 timetable_room_order=CASE WHEN ? IS NOT NULL THEN jsonb(?) ELSE timetable_room_order END WHERE id=?`,
 		req.Title, req.Description, startTime, endTime, locationIDArg,
@@ -2769,7 +2871,10 @@ func updateEvent(w http.ResponseWriter, r *http.Request) {
 		req.WorkshopDifficulty, urlVal(req.URL), urlVal(req.BookingURL), orgIDArg, pricingArg,
 		req.Availability, req.TicketsTotal, req.BookingEnabled, req.ReservationRequested, req.Food, req.Drink, req.FloorCondition, attrsJSON(req.Attributes),
 		req.ContactName, req.ContactEmail, req.ImageAIGenerated, time.Now().UTC().Unix(), changedByUser, callerIDArg,
-		previousStartTimeArg, timetableTracksArg, timetableTracksArg, timetableRoomOrderArg, timetableRoomOrderArg, id,
+		previousStartTimeArg, req.AttendanceMode, req.AttendanceMode,
+		// online_url follows the mode: given mode → its (possibly empty) link.
+		req.AttendanceMode, req.OnlineURL,
+		timetableTracksArg, timetableTracksArg, timetableRoomOrderArg, timetableRoomOrderArg, id,
 	); err != nil {
 		writeInternalError(w, err)
 		return
@@ -2886,6 +2991,10 @@ func patchEvent(w http.ResponseWriter, r *http.Request) {
 		writeError(w, "invalid floor_condition value", http.StatusBadRequest)
 		return
 	}
+	if req.AttendanceMode != nil && *req.AttendanceMode == "" {
+		writeError(w, "invalid attendance_mode value (offline, online or mixed)", http.StatusBadRequest)
+		return
+	}
 
 	var (
 		title, description, url, workshopDifficulty, bookingURL, availability string
@@ -2900,20 +3009,21 @@ func patchEvent(w http.ResponseWriter, r *http.Request) {
 		ttTracksRaw                                                           sql.NullString
 		ttRoomOrderRaw                                                        sql.NullString
 		existingChangedAt                                                     int64
+		attendanceMode, onlineURL                                             string
 	)
 	err := db.QueryRow(`SELECT title, description, start_time, end_time, location_id, organization_id,
 		has_ball, has_workshop, has_festival, is_cancelled, is_published, COALESCE(url,''), json(pricing),
 		COALESCE(workshop_difficulty,''), COALESCE(booking_url,''), COALESCE(availability,''), tickets_total, booking_enabled,
 		COALESCE(food,''), COALESCE(drink,''), COALESCE(floor_condition,''), COALESCE(json(attributes),'{}'),
 		COALESCE(contact_name,''), COALESCE(contact_email,''), created_by_id, COALESCE(changed_at,0), json(timetable_tracks), json(timetable_room_order),
-		COALESCE(reservation_requested,0)
+		COALESCE(reservation_requested,0), COALESCE(attendance_mode,'offline'), COALESCE(online_url,'')
 		FROM events WHERE id=?`, id).Scan(
 		&title, &description, &startUnix, &endUnix, &existingLocationID, &existingOrgID,
 		&hasBall, &hasWorkshop, &hasFestival, &isCancelled, &isPublished, &url, &pricingRaw,
 		&workshopDifficulty, &bookingURL, &availability, &ticketsTotal, &bookingEnabled,
 		&food, &drink, &floorCondition, &attrsRaw,
 		&contactName, &contactEmail, &existingCreatedBy, &existingChangedAt, &ttTracksRaw, &ttRoomOrderRaw,
-		&reservationRequested,
+		&reservationRequested, &attendanceMode, &onlineURL,
 	)
 	if !rowOr404(w, err, "Event not found") {
 		return
@@ -3018,6 +3128,16 @@ func patchEvent(w http.ResponseWriter, r *http.Request) {
 	if req.ContactEmail != nil {
 		contactEmail = *req.ContactEmail
 	}
+	if req.AttendanceMode != nil {
+		attendanceMode = *req.AttendanceMode
+	}
+	if req.OnlineURL != nil {
+		onlineURL = *req.OnlineURL
+	}
+	if msg := normalizeAttendance(&attendanceMode, &onlineURL); msg != "" {
+		writeError(w, msg, http.StatusBadRequest)
+		return
+	}
 	if req.Attributes != nil {
 		attrsRaw = attrsJSON(*req.Attributes)
 	}
@@ -3112,13 +3232,15 @@ func patchEvent(w http.ResponseWriter, r *http.Request) {
 		 workshop_difficulty=?, url=?, booking_url=?, organization_id=?, pricing=jsonb(?),
 		 availability=?, tickets_total=?, booking_enabled=?, reservation_requested=?, food=?, drink=?, floor_condition=?, attributes=jsonb(?),
 		 contact_name=?, contact_email=?, changed_at=?, changed_by=?, changed_by_id=?,
-		 previous_start_time=COALESCE(?,previous_start_time), timetable_tracks=jsonb(?), timetable_room_order=jsonb(?) WHERE id=?`,
+		 previous_start_time=COALESCE(?,previous_start_time), timetable_tracks=jsonb(?), timetable_room_order=jsonb(?),
+		 attendance_mode=?, online_url=? WHERE id=?`,
 		title, description, startUnix, endUnix, locationIDArg,
 		hasBall, hasWorkshop, hasFestival, isCancelled, nlmArg, isPublished,
 		workshopDifficulty, urlVal(url), urlVal(bookingURL), orgIDArg, pricingArg,
 		availability, ticketsTotal, bookingEnabled, reservationRequested, food, drink, floorCondition, attrsRaw,
 		contactName, contactEmail, time.Now().UTC().Unix(), changedByUser, callerIDArg,
-		previousStartTimeArg, ttTracksArg, ttRoomOrderArg, id,
+		previousStartTimeArg, ttTracksArg, ttRoomOrderArg,
+		attendanceMode, onlineURL, id,
 	); err != nil {
 		writeInternalError(w, err)
 		return
@@ -3606,6 +3728,8 @@ func cloneEvent(w http.ResponseWriter, r *http.Request) {
 		ContactEmail:       cloneReq.ContactEmail,
 		CreatedByID:        &callerID,
 		ImageAIGenerated:   false,
+		AttendanceMode:     src.AttendanceMode,
+		OnlineURL:          src.OnlineURL,
 	})
 	if err != nil {
 		writeInternalError(w, err)

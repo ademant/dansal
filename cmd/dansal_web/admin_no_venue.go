@@ -27,8 +27,8 @@ func noVenueInfo(events []Event, orgs []Organization, locs []Location) map[int]N
 	}
 	places := func() ([]Location, error) { return locs, nil }
 	for _, e := range events {
-		if e.Location != nil || (e.LocationID != nil && *e.LocationID != 0) {
-			continue
+		if e.Location != nil || (e.LocationID != nil && *e.LocationID != 0) || onlineOnly(e) {
+			continue // #2044: an online-only event has no venue by design
 		}
 		var org *Organization
 		if e.OrganizationID != nil {

@@ -518,6 +518,8 @@ function growSDTable(inp){
 }
 </script>
 {{end}}
+{{/* #2044: "🌐 Online" / "🏠+🌐 Hybrid" badge. Args: M (attendance mode), S. */}}
+{{define "online-badge"}}{{if eq .M "online"}}<span class="badge online" title="{{.S.T "badge_online"}}">🌐 {{.S.T "badge_online"}}</span>{{else if eq .M "mixed"}}<span class="badge online" title="{{.S.T "badge_hybrid"}}">🏠+🌐 {{.S.T "badge_hybrid"}}</span>{{end}}{{end}}
 {{define "nav-links"}}{{with .N}}
 <details class="nav-choice">
   <summary title="{{$.S.T "loc_navigate_hint"}}">🧭 {{$.S.T "loc_navigate_with"}}</summary>
@@ -612,7 +614,8 @@ document.addEventListener('DOMContentLoaded', function(){
     data-hearing-loop="{{if index $ea "hearing_loop"}}1{{else}}0{{end}}"
     data-visual-support="{{if index $ea "visual_support"}}1{{else}}0{{end}}"
     data-bar="{{if index $ea "bar"}}1{{else}}0{{end}}"
-    data-kitchen="{{if index $ea "kitchen"}}1{{else}}0{{end}}">
+    data-kitchen="{{if index $ea "kitchen"}}1{{else}}0{{end}}"
+    data-online="{{if onlineAttendance .AttendanceMode}}{{.AttendanceMode}}{{end}}">
   <td class="col-time">{{if $.DateRange}}{{formatDateRange $.LangCode $.DateFormat .StartTime .EndTime}}{{else}}{{isoTime .StartTime}}{{end}}{{with $.Countdown}}<span class="fest-countdown fest-cd-{{$.CountdownKind}}">{{.}}</span>{{end}}</td>
   <td>
     <button type="button" class="wl-row-star" data-wl-star="{{.ID}}" data-fn="watchlistToggle" data-args="[{{.ID}}]" aria-pressed="false" title="{{$.Strings.T "wl_header_title"}}" aria-label="{{$.Strings.T "wl_header_title"}}">☆</button>
@@ -620,6 +623,7 @@ document.addEventListener('DOMContentLoaded', function(){
     {{if .SeriesID}}<span class="badge" title="{{$.Strings.T "badge_recurring"}}">🔁</span>{{end}}
     {{if eq .Availability "limited"}}<span class="badge avail-limited">{{$.Strings.T "badge_limited"}}</span>{{end}}
     {{if eq .Availability "sold_out"}}<span class="badge avail-sold-out">{{$.Strings.T "badge_sold_out"}}</span>{{end}}
+    {{template "online-badge" (dict "M" .AttendanceMode "S" $.Strings)}}
   </td>
   <td class="col-venue">
     {{if .Location}}{{if or .Location.ShortName .Location.Location}}<span class="venue">{{if .Location.ParentID}}{{if .Location.ParentShortName}}{{.Location.ParentShortName}}{{else}}{{.Location.ParentName}}{{end}} — {{if .Location.ShortName}}{{.Location.ShortName}}{{else}}{{.Location.Location}}{{end}}{{else if .Location.ShortName}}{{.Location.ShortName}}{{else}}{{.Location.Location}}{{end}}</span>{{end}}

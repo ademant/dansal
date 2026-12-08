@@ -3133,6 +3133,25 @@ func migrateDB() {
 			db.Exec("ALTER TABLE locations ADD COLUMN accessibility_note TEXT NOT NULL DEFAULT ''")
 		}
 	}
+	// #2044: online and hybrid events. attendance_mode is offline/online/mixed,
+	// validated in Go (validAttendanceMode) like food/drink — a CHECK would need
+	// a rebuild of the events table.
+	if !applied(61) {
+		db.Exec("ALTER TABLE events ADD COLUMN attendance_mode TEXT NOT NULL DEFAULT 'offline'")
+		db.Exec("ALTER TABLE events ADD COLUMN online_url TEXT NOT NULL DEFAULT ''")
+		mark(61)
+	}
+	// Safety net: ensure both columns exist even if migration 61 was pre-marked.
+	for col, ddl := range map[string]string{
+		"attendance_mode": "ALTER TABLE events ADD COLUMN attendance_mode TEXT NOT NULL DEFAULT 'offline'",
+		"online_url":      "ALTER TABLE events ADD COLUMN online_url TEXT NOT NULL DEFAULT ''",
+	} {
+		var n int
+		db.QueryRow("SELECT COUNT(*) FROM pragma_table_info('events') WHERE name=?", col).Scan(&n)
+		if n == 0 {
+			db.Exec(ddl)
+		}
+	}
 	// Safety net: ensure relay_opt_out exists even if migration 58 was pre-marked.
 	{
 		var n int
@@ -4116,6 +4135,8 @@ func createTables() error {
 		timetable_tracks TEXT,
 		timetable_room_order TEXT,
 		reservation_requested INTEGER DEFAULT 0,
+		attendance_mode TEXT NOT NULL DEFAULT 'offline',
+		online_url TEXT NOT NULL DEFAULT '',
 		-- location_id and organization_id are intentionally nullable (#736):
 		-- events may be created without a venue (online/TBD) or outside any org (admin-only).
 		-- Nullability is enforced at the endpoint level where required (e.g. non-admin batch import
@@ -4758,6 +4779,7 @@ func createTables() error {
 	db.Exec("INSERT OR IGNORE INTO schema_migrations(version) VALUES(58)")
 	db.Exec("INSERT OR IGNORE INTO schema_migrations(version) VALUES(59)")
 	db.Exec("INSERT OR IGNORE INTO schema_migrations(version) VALUES(60)")
+	db.Exec("INSERT OR IGNORE INTO schema_migrations(version) VALUES(61)")
 	db.Exec(`CREATE UNIQUE INDEX IF NOT EXISTS idx_users_display_name_unique
 		ON users(display_name COLLATE NOCASE)
 		WHERE display_name IS NOT NULL AND display_name != ''`)

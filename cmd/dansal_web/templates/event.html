@@ -18,11 +18,18 @@
   {{- with .PreviousStartTime}}
   "previousStartDate": "{{.}}",
   {{- end}}
-  "eventAttendanceMode": "https://schema.org/OfflineEventAttendanceMode",
+  "eventAttendanceMode": "{{attendanceSchema .AttendanceMode}}",
   "inLanguage": "{{$.LangCode}}"
+  {{- /* #2044: the online part as a VirtualLocation — alone for an online
+       event, next to the Place for a hybrid one. Google wants a url; the
+       event page stands in when no link is known yet. */}}
+  {{- $virtual := ""}}{{if onlineAttendance .AttendanceMode}}{{$virtual = or .OnlineURL $.CanonicalURL}}{{end}}
+  {{- $place := and (ne .AttendanceMode "online") (or .Location $.Data.OrgFallback)}}
+  {{- if and $virtual (not $place)}}, "location": {"@type": "VirtualLocation", "url": "{{$virtual}}"}
+  {{- else if $place}}, "location": {{if $virtual}}[{{end}}
   {{- with .Location}}
-  {{- if .ID}}, "location": {"@id": "https://{{$.Domain}}/location/{{.ID}}"}
-  {{- else}}, "location": {
+  {{- if .ID}}{"@id": "https://{{$.Domain}}/location/{{.ID}}"}
+  {{- else}}{
     "@type": "Place",
     "name": "{{.Location}}"
     {{- with .Address}}, "address": {"@type": "PostalAddress", "streetAddress": "{{.}}"{{with $.Data.Event.Location.Town}}, "addressLocality": "{{.}}"{{end}}{{with $.Data.Event.Location.Zipcode}}, "postalCode": "{{.}}"{{end}}{{with $.Data.Event.Location.DisplayRegion}}, "addressRegion": "{{.}}"{{end}}{{with $.Data.Event.Location.DisplayCountry}}, "addressCountry": "{{.}}"{{end}}}{{end}}
@@ -30,11 +37,13 @@
   }{{end}}
   {{- else}}{{with $.Data.OrgFallback}}
   {{- /* #1936: city-level Place from the organiser's home town — no @id
-       (not a venue page), no geo (no invented coordinates). */}}, "location": {
+       (not a venue page), no geo (no invented coordinates). */}}{
     "@type": "Place",
     "name": "{{.Town}}",
     "address": {"@type": "PostalAddress", "addressLocality": "{{.Town}}"{{with .Region}}, "addressRegion": "{{.}}"{{end}}, "addressCountry": "{{.Country}}"}
   }{{end}}
+  {{- end}}
+  {{- if $virtual}}, {"@type": "VirtualLocation", "url": "{{$virtual}}"}]{{end}}
   {{- end}}
   , "url": "{{$.CanonicalURL}}"
   {{- with .URL}}, "sameAs": ["{{.}}"]{{end}}
@@ -291,6 +300,12 @@
   {{else if showRescheduledBadge .StartTime .PreviousStartTime}}<p><span class="badge rescheduled">{{$.Strings.T "evt_rescheduled"}}</span></p>{{end}}
   {{if eq .Availability "limited"}}<p><span class="badge avail-limited">{{$.Strings.T "badge_limited"}}</span></p>{{end}}
   {{if eq .Availability "sold_out"}}<p><span class="badge avail-sold-out">{{$.Strings.T "badge_sold_out"}}</span></p>{{end}}
+  {{/* #2044: online / hybrid. The link is public (form hint says so); it
+       goes away once the event is over or cancelled. */}}
+  {{if onlineAttendance .AttendanceMode}}<p class="evt-online">
+    {{template "online-badge" (dict "M" .AttendanceMode "S" $.Strings)}}
+    {{if and .OnlineURL (not .IsCancelled) (not (eventIsOver .EndTime))}}<a class="btn-join-online" href="{{.OnlineURL}}" target="_blank" rel="nofollow noopener">{{$.Strings.T "evt_join_online"}} ↗</a>{{end}}
+  </p>{{end}}
   <div class="evt-header-meta">
     {{if .StartTime}}
     <span class="evt-time">

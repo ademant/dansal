@@ -387,3 +387,9 @@ footer{color:var(--fg-hint);font-size:.8rem;padding:.75rem 1rem;border-top:1px s
 .date-rule-set legend{font-size:.85rem;padding:0;margin-bottom:.2rem}
 .date-rule-set label,.date-rule-check{font-size:.9rem;display:inline-flex;align-items:center;gap:.25rem;white-space:nowrap}
 .date-rule-result{margin:0;display:flex;flex-direction:column;gap:.15rem;font-size:.88rem}
+
+/* #2044: online / hybrid events */
+.badge.online{background:var(--badge-info-bg);color:var(--badge-info-fg)}
+.evt-online{display:flex;flex-wrap:wrap;align-items:center;gap:.5rem}
+.btn-join-online{display:inline-block;background:#1a6eb5;color:#fff;border-radius:4px;padding:.3rem .8rem;text-decoration:none;font-weight:600}
+.btn-join-online:hover,.btn-join-online:focus-visible{background:#155a94;color:#fff}

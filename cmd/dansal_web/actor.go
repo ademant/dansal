@@ -1089,6 +1089,17 @@ func buildAPEvent(cfg *Config, slug string, e Event) APEvent {
 			apEvent.Location = place
 		}
 	}
+	// #2044: online part. An online-only event has no place at all.
+	if onlineAttendance(e.AttendanceMode) {
+		virtual := &APVirtualLocation{Type: "VirtualLocation", URL: e.OnlineURL}
+		apEvent.EventAttendanceMode = attendanceSchema(e.AttendanceMode)
+		switch {
+		case e.AttendanceMode == "online" || apEvent.Location == nil:
+			apEvent.Location = virtual
+		default:
+			apEvent.Location = []any{apEvent.Location, virtual}
+		}
+	}
 	// #1942: hashtag names without hyphens (Mastodon rejects #bal-folk),
 	// plus the tags' synonym hashtags.
 	apEvent.Tag = append(apEvent.Tag, apHashtags(cfg, e.Tags)...)
@@ -1154,8 +1165,21 @@ func buildNoteContent(cfg *Config, e Event) string {
 		if l.Town != "" {
 			parts = append(parts, l.Town)
 		}
-		if len(parts) > 0 {
+		if len(parts) > 0 && e.AttendanceMode != "online" {
 			fmt.Fprintf(&b, "<p>📍 %s</p>", html.EscapeString(strings.Join(parts, ", ")))
+		}
+	}
+	// #2044: the online part, with its link when there is one.
+	if onlineAttendance(e.AttendanceMode) {
+		label := "🌐 Online"
+		if e.AttendanceMode == "mixed" {
+			label = "🏠+🌐 Hybrid"
+		}
+		if e.OnlineURL != "" {
+			fmt.Fprintf(&b, `<p>%s: <a href="%s" rel="nofollow noopener noreferrer" target="_blank">%s</a></p>`,
+				label, html.EscapeString(e.OnlineURL), html.EscapeString(e.OnlineURL))
+		} else {
+			fmt.Fprintf(&b, "<p>%s</p>", label)
 		}
 	}
 	if e.Description != "" {

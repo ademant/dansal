@@ -15,6 +15,29 @@ npx playwright test tests/journeys/<f>.spec.ts --project=desktop --reporter=line
 - Always run BOTH `--project=desktop` and `--project=mobile` (Pixel 7). One-project pass = not done.
 - Runs take 15–60 s → `run_in_background`. Stderr `error: email already exists` = noise.
 
+FULL SUITE (background, dev)
+```bash
+scripts/e2e-dev-background.sh --shuffle            # whole suite, 1 playwright call per spec, ~1 h
+scripts/e2e-dev-background.sh --smoke              # after a dev deploy
+scripts/e2e-dev-background.sh --shuffle=SEED <spec…>   # replay an order
+kill "$(cat e2e/full-run.pid)"                     # stop
+```
+- Output: `e2e/runs/<stamp>.log` (`e2e/full-run.log` → latest); finished run appends 1 line to `e2e/runs/index.jsonl`.
+- Running? `pgrep -af 'playwright test'`; current file = last `^== tests/` line in the log.
+
+CHECK LAST RUN (until #2052 lands)
+- `runs/index.jsonl` last line: `exit`, `passed/failed/flaky/skipped` counts are right. `failed_tests` ALSO lists flaky ones; `causes`/`failures` empty and the printed "run diff" unreliable in --shuffle runs (sidecar wiped per spec).
+- `test-results/.last-run.json` / `analysis.json` = LAST SPEC FILE only → "passed" despite exit 1. Ignore for full runs.
+- Hard fail vs flaky: in the log, a test with a `✓ … (retry #1)` line = flaky; `✘ … (retry #1)` = failed. `✘ FAILED (retry 0)` from the failure reporter is printed before the retry → not proof of a hard fail.
+```bash
+L=e2e/full-run.log
+grep -nE '^\s+✘ |^\s+✓ .*retry' $L                         # attempts + retry outcome
+grep -nE '^\s+(Error|Test timeout)|^\s+> [0-9]+ \|' $L       # error + failing source line
+python3 -c "import json;[print(d['started'],d['exit'],d['passed'],d['failed'],d['flaky']) for d in map(json.loads,open('e2e/runs/index.jsonl').readlines()[-5:])]"
+```
+- Traces/screenshots survive only for the last spec file → rerun a single failing spec to get a trace.
+- Recurring patterns: timeouts with no assertion (API poll / `waitForURL` after save / `loadAllRows`) → suspect dev slowness first; `L is not defined` / `L.markerClusterGroup is not a function` on map pages → suspected Leaflet load-order race (seen Dec 2026, cause unconfirmed).
+
 SCRATCH INSTANCE (code not deployed to dev)
 ```bash
 S=<scratch>; mkdir -p $S/images

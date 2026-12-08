@@ -86,6 +86,7 @@
 
   <section class="form-section">
     <h2>{{$.Strings.T "series_dates"}}</h2>
+    {{template "series-date-rule" (dict "S" $.Strings "Nonce" $.Nonce "Open" false "Keep" .PrefillDateCount)}}
     <table class="growing-table" id="sd-table">
       <thead>
         <tr>
@@ -145,23 +146,6 @@ function filterLocOptions(q){
     if(!o.value){return;}
     o.hidden=q&&!(o.dataset.search||'').includes(q);
   });
-}
-function delRow(btn){
-  var row=btn.closest('tr');
-  var tbody=document.getElementById('sd-body');
-  if(tbody.querySelectorAll('tr').length>1){row.remove();}
-  else{row.querySelectorAll('input').forEach(function(i){i.value=''});}
-}
-function growSDTable(inp){
-  if(!inp.value)return;
-  var tbody=document.getElementById('sd-body');
-  var rows=tbody.querySelectorAll('tr');
-  var last=rows[rows.length-1];
-  // only grow if the changed row is the last one
-  if(!last.contains(inp))return;
-  var newRow=last.cloneNode(true);
-  newRow.querySelectorAll('input').forEach(function(i){i.value='';});
-  tbody.appendChild(newRow);
 }
 </script>
 {{end}}

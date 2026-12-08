@@ -664,7 +664,11 @@ func socialCacheDir() string { return filepath.Join(config.Server.ImagesDir, "so
 // when missing.
 func socialCached(prefix, hash string, render func() (*image.RGBA, error)) (string, error) {
 	dir := socialCacheDir()
-	path := filepath.Join(dir, prefix+hash+".jpg")
+	safePrefix := filepath.Base(prefix)
+	safePrefix = strings.ReplaceAll(safePrefix, "/", "-")
+	safePrefix = strings.ReplaceAll(safePrefix, "\\", "-")
+	safePrefix = strings.ReplaceAll(safePrefix, "..", "-")
+	path := filepath.Join(dir, safePrefix+hash+".jpg")
 	if _, err := os.Stat(path); err == nil {
 		return path, nil
 	}
@@ -689,7 +693,7 @@ func socialCached(prefix, hash string, render func() (*image.RGBA, error)) (stri
 		os.Remove(tmp.Name())
 		return "", err
 	}
-	if old, _ := filepath.Glob(filepath.Join(dir, prefix+"*.jpg")); len(old) > 0 {
+	if old, _ := filepath.Glob(filepath.Join(dir, safePrefix+"*.jpg")); len(old) > 0 {
 		for _, p := range old {
 			if p != path {
 				os.Remove(p)

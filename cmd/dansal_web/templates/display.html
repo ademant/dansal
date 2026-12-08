@@ -1,0 +1,67 @@
+<!DOCTYPE html>
+<html lang="{{.Lang}}"{{if .Theme}} class="{{.Theme}}"{{end}}>
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex, nofollow">
+<title>{{.Strings.T "events_title"}} — {{.SiteName}}</title>
+{{/* #2035: standalone full-screen page for unattended screens — no
+   navigation, no cookie notice. Sizes are in vmin so the same page reads
+   from across a room on a 16:9 TV and on a portrait screen. */}}
+<style nonce="{{.Nonce}}">
+:root{--bg:#f4f5f8;--card:#fff;--fg:#15171c;--dim:#4a4f5c;--accent:#1a6eb5;--cancel:#c62828;color-scheme:light dark}
+@media(prefers-color-scheme:dark){:root:not(.light){--bg:#0e1014;--card:#181b22;--fg:#eef0f6;--dim:#aab0c0;--accent:#6aabf5}}
+:root.dark{--bg:#0e1014;--card:#181b22;--fg:#eef0f6;--dim:#aab0c0;--accent:#6aabf5}
+*{box-sizing:border-box;margin:0;padding:0}
+html,body{height:100%;overflow:hidden}
+body{font-family:system-ui,sans-serif;background:var(--bg);color:var(--fg);display:flex;flex-direction:column}
+body.hide-cursor,body.hide-cursor *{cursor:none}
+#display-stage{flex:1;min-height:0;padding:3vmin 3vmin 0}
+.d-slide{height:100%;display:grid;grid-template-columns:55% 1fr;gap:3vmin;background:var(--card);border-radius:1.5vmin;overflow:hidden}
+.d-img{position:relative;min-height:0;background:var(--accent)}
+.d-img img{width:100%;height:100%;object-fit:cover;display:block}
+.d-cancel{position:absolute;left:0;right:0;top:42%;background:var(--cancel);color:#fff;font-weight:800;font-size:6vmin;text-align:center;padding:1vmin;letter-spacing:.05em;text-transform:uppercase}
+.is-cancelled .d-title{text-decoration:line-through;text-decoration-thickness:.08em}
+.d-body{display:flex;flex-direction:column;gap:1.6vmin;padding:4vmin 4vmin 3vmin 0;min-width:0}
+.d-when{font-size:4.2vmin;font-weight:700;color:var(--accent)}
+.d-title{font-size:6.4vmin;line-height:1.1;display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}
+.d-venue{font-size:3.4vmin;color:var(--dim)}
+.d-excerpt{font-size:2.8vmin;color:var(--dim);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.d-tags{display:flex;flex-wrap:wrap;gap:1vmin}
+.d-tag{--tag:var(--dim);font-size:2.4vmin;font-weight:600;padding:.4vmin 1.4vmin;border-radius:.8vmin;border:.3vmin solid var(--tag);color:var(--fg)}
+.d-qr{margin-top:auto;align-self:flex-end;background:#fff;padding:1.2vmin;border-radius:1vmin;width:24vmin;height:24vmin}
+.d-qr img,.d-qr canvas{width:100%!important;height:100%!important;display:block}
+.d-list{height:100%;display:flex;flex-direction:column;gap:1.6vmin}
+.d-row{flex:1;min-height:0;display:grid;grid-template-columns:16vmin 1fr auto;gap:2.4vmin;align-items:center;background:var(--card);border-radius:1.2vmin;padding:1.4vmin 2vmin}
+.d-date{background:var(--accent);color:#fff;border-radius:1vmin;text-align:center;font-weight:700;font-size:3vmin;padding:1vmin .5vmin;line-height:1.25}
+.d-row .d-title{font-size:4vmin;-webkit-line-clamp:2}
+.d-row .d-venue{font-size:2.6vmin}
+.d-row .d-qr{width:13vmin;height:13vmin;margin:0;padding:.8vmin;align-self:center}
+.d-row.is-cancelled .d-date{background:var(--cancel)}
+.d-empty{height:100%;display:flex;align-items:center;justify-content:center;font-size:6vmin;color:var(--dim);text-align:center}
+footer{display:flex;align-items:center;gap:3vmin;padding:1.6vmin 3vmin;font-size:2.8vmin;color:var(--dim)}
+footer .d-site{font-weight:700;color:var(--fg)}
+footer .d-clock{margin-left:auto;font-variant-numeric:tabular-nums;font-weight:700;color:var(--fg)}
+@media(orientation:portrait){
+  .d-slide{grid-template-columns:1fr;grid-template-rows:42% 1fr}
+  .d-body{padding:0 4vmin 3vmin}
+  .d-title{font-size:7vmin}
+}
+</style>
+</head>
+<body>
+<main id="display-stage" aria-live="polite"
+      data-mode="{{.Mode}}" data-seconds="{{.Seconds}}" data-feed="{{.FeedURL}}"
+      data-msg-cancelled="{{.Strings.T "badge_cancelled"}}" data-msg-none="{{.Strings.T "cities_no_upcoming"}}">
+  {{if not .Items}}<p class="d-empty">{{.Strings.T "cities_no_upcoming"}}</p>{{end}}
+</main>
+<footer>
+  <span class="d-site">{{.SiteName}}</span>
+  <span>{{.Strings.T "display_more_at"}} {{.Domain}}</span>
+  <span class="d-clock" id="d-clock"></span>
+</footer>
+<script type="application/json" id="display-data" nonce="{{.Nonce}}">{{.Items}}</script>
+<script nonce="{{.Nonce}}" defer src="/static/qrcode.min.js"></script>
+<script nonce="{{.Nonce}}" defer src="/static/display.js"></script>
+</body>
+</html>

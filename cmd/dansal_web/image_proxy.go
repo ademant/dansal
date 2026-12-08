@@ -30,11 +30,22 @@ var apiImagePrefixes = []struct {
 	{"/api/v1/gallery-images/", "id"},
 }
 
+// apiImageSamePath are image routes with more than one path value, proxied
+// under their own path.
+var apiImageSamePath = []string{
+	"/api/v1/events/{id}/social/{file}",
+	"/api/v1/organizations/{id}/social/{file}",
+}
+
 // registerImageProxy mounts imageProxyHandler for every image route the API
 // exposes, so the root-relative URLs the web templates render resolve against
 // the web origin in every deployment (#1374).
 func registerImageProxy(mux *http.ServeMux, client *DansalClient) {
 	for _, p := range apiImagePrefixes {
 		mux.Handle("GET "+p.apiPrefix+"{"+p.idParam+"}", imageProxyHandler(client, p.apiPrefix, p.idParam))
+	}
+	// Social-media images (#2036): two path values, same path on both tiers.
+	for _, pat := range apiImageSamePath {
+		mux.Handle("GET "+pat, imageProxySamePathHandler(client))
 	}
 }

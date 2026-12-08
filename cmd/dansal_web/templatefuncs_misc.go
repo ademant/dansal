@@ -69,6 +69,8 @@ func sanitizeMarkdownHTML(s string) string {
 // or chat.
 
 var tmplFuncsMisc = template.FuncMap{
+	// metaDesc: plain-text, truncated description (home cards, #2023).
+	"metaDesc": metaDesc,
 	"dict": func(pairs ...interface{}) (map[string]interface{}, error) {
 		if len(pairs)%2 != 0 {
 			return nil, fmt.Errorf("dict: odd number of arguments")

@@ -293,6 +293,7 @@
 .post-text-dialog{position:fixed;margin:auto;max-width:34rem;width:calc(100% - 2rem);border:none;border-radius:8px;background:var(--bg-card);color:var(--fg);padding:1.1rem 1.2rem 1rem;box-shadow:0 8px 32px rgba(0,0,0,.35)}
 .post-text-dialog::backdrop{background:rgba(0,0,0,.45)}
 .post-text-dialog h2{font-size:1.1rem;margin:0 0 .4rem;color:var(--heading)}
+.post-text-images{font-size:.9rem;margin:.2rem 0 .6rem}
 .post-text-hint{font-size:.88rem;color:var(--fg-dim);margin:0 0 .5rem}
 .post-text-dialog textarea{width:100%;font:inherit;font-size:.92rem;line-height:1.45;padding:.5rem;border:1px solid var(--border-mid);border-radius:4px;background:var(--bg);color:var(--fg);resize:vertical}
 .post-text-msg{min-height:1.2em;font-size:.85rem;color:var(--fg-dim);margin:.3rem 0}

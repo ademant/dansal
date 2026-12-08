@@ -366,6 +366,12 @@ footer{color:var(--fg-hint);font-size:.8rem;padding:.75rem 1rem;border-top:1px s
 
 /* #2033: "Navigate with…" choice on event and venue pages (shared "nav-links" partial). */
 .nav-choice{font-size:.85rem}
+.display-builder{margin:1.25rem 0;font-size:.9rem}
+.display-builder>summary{cursor:pointer;color:var(--link)}
+.display-builder-form{display:flex;flex-wrap:wrap;gap:.6rem 1rem;align-items:end;margin-top:.5rem}
+.display-builder-form label{display:flex;flex-direction:column;gap:.2rem;font-size:.85rem}
+.display-builder-form input[type=number]{width:6rem}
+.display-builder-hint{flex-basis:100%;color:var(--fg-dim);margin:0}
 .nav-choice>summary{cursor:pointer;color:var(--link);list-style:none;display:inline-block;padding:.2rem 0}
 .nav-choice>summary::-webkit-details-marker{display:none}
 .nav-choice>summary::after{content:" ▾"}

@@ -16,12 +16,9 @@ import (
 	"strconv"
 	"time"
 
-	xdraw "golang.org/x/image/draw"
-	"golang.org/x/image/font"
 	"golang.org/x/image/font/gofont/gobold"
 	"golang.org/x/image/font/gofont/goregular"
 	"golang.org/x/image/font/opentype"
-	"golang.org/x/image/math/fixed"
 )
 
 // Generated per-event fallback banner (#1082, #1083): when an event has no
@@ -260,23 +257,6 @@ func generateEventBannerImage(event Event, tier, cachePath string) error {
 	return jpeg.Encode(f, canvas, &jpeg.Options{Quality: eventBannerJPEGQuality})
 }
 
-// prepareBannerCanvas returns img resized to fit targetW wide (aspect ratio
-// preserved, never upscaled) as a drawable *image.RGBA.
-func prepareBannerCanvas(img image.Image, targetW int) *image.RGBA {
-	b := img.Bounds()
-	w, h := b.Dx(), b.Dy()
-	if w <= targetW {
-		dst := image.NewRGBA(image.Rect(0, 0, w, h))
-		draw.Draw(dst, dst.Bounds(), img, b.Min, draw.Src)
-		return dst
-	}
-	scale := float64(targetW) / float64(w)
-	newH := int(float64(h) * scale)
-	dst := image.NewRGBA(image.Rect(0, 0, targetW, newH))
-	xdraw.BiLinear.Scale(dst, dst.Bounds(), img, b, draw.Over, nil)
-	return dst
-}
-
 // eventBannerDateTime formats event's start time in a fixed, locale-neutral
 // format. It deliberately does not follow the viewer's UI language (unlike
 // the page itself) — the generated image is one static file shared across
@@ -288,16 +268,6 @@ func eventBannerDateTime(event Event) string {
 		return ""
 	}
 	return t.In(instanceTimezone).Format("2 Jan 2006 · 15:04")
-}
-
-// truncateRunes shortens s to at most max runes, appending an ellipsis if it
-// was cut, so an unusually long event title can't blow out the banner layout.
-func truncateRunes(s string, max int) string {
-	r := []rune(s)
-	if len(r) <= max {
-		return s
-	}
-	return string(r[:max]) + "…"
 }
 
 // drawBannerOverlay paints a semi-opaque band across the bottom of canvas
@@ -331,24 +301,4 @@ func drawBannerOverlay(canvas *image.RGBA, lines []string, boldFirst bool) error
 		drawCenteredLine(canvas, face, line, baseline, color.White)
 	}
 	return nil
-}
-
-// bannerFace builds a font.Face at size points/72dpi from an already-parsed
-// embedded font.
-func bannerFace(f *opentype.Font, size float64) (font.Face, error) {
-	return opentype.NewFace(f, &opentype.FaceOptions{
-		Size:    size,
-		DPI:     72,
-		Hinting: font.HintingFull,
-	})
-}
-
-// drawCenteredLine draws text horizontally centered on dst with its
-// baseline at y.
-func drawCenteredLine(dst *image.RGBA, face font.Face, text string, y int, col color.Color) {
-	d := &font.Drawer{Dst: dst, Src: image.NewUniform(col), Face: face}
-	w := d.MeasureString(text).Ceil()
-	x := max((dst.Bounds().Dx()-w)/2, 8)
-	d.Dot = fixed.Point26_6{X: fixed.I(x), Y: fixed.I(y)}
-	d.DrawString(text)
 }

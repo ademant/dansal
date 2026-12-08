@@ -246,6 +246,7 @@
     <p class="post-text-hint" id="post-text-hint">{{$.Strings.T "evt_post_text_hint"}}</p>
     <textarea id="post-text-area" rows="7" aria-labelledby="post-text-title" aria-describedby="post-text-hint"></textarea>
     <p class="post-text-msg" id="post-text-msg" role="status"></p>
+    <p class="post-text-images">🖼 {{$.Strings.T "social_images"}}: <a href="/api/v1/events/{{.ID}}/social/post.jpg?lang={{$.LangCode}}" download>{{$.Strings.T "social_post"}}</a> · <a href="/api/v1/events/{{.ID}}/social/story.jpg?lang={{$.LangCode}}" download>{{$.Strings.T "social_story"}}</a></p>
     <div class="post-text-actions">
       <button type="button" class="post-text-main" id="post-text-copy">{{$.Strings.T "admin_invite_copy"}}</button>
       <button type="button" id="post-text-share" hidden>{{$.Strings.T "evt_share"}}</button>

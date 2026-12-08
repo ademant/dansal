@@ -52,6 +52,37 @@ Zusätzlich teilt das Relay-Konto der Instanz eure Veranstaltungen, und wer eine
 
 Das gilt ab jetzt: Schon Geteiltes bleibt sichtbar. Setzt ihr den Haken wieder, werden eure kommenden Veranstaltungen, die noch nicht geteilt waren, beim nächsten Durchlauf (etwa eine Minute) nachgeholt.
 
+## 🖼 Bilder für soziale Medien
+
+Für Instagram, Facebook oder den WhatsApp-Status erzeugt dansal fertige Bilder aus euren Veranstaltungsdaten – mit Bild, Datum, Ort und einem QR-Code, der zur Veranstaltungsseite führt.
+
+**Für eine Veranstaltung:**
+1. Die Veranstaltung öffnen (sie muss veröffentlicht sein)
+2. Auf 📝 klicken
+3. Unter **Bilder für soziale Medien** auf **Beitrag (4:5)** oder **Story (9:16)** klicken – das Bild wird heruntergeladen
+
+Dieselben Links stehen im Bearbeitungsformular der Veranstaltung im Abschnitt **Bild**.
+
+**Für eure nächsten Veranstaltungen:**
+1. Die Übersicht der Organisation öffnen
+2. **Bild der nächsten Veranstaltungen** aufklappen
+3. Die **Anzahl Veranstaltungen** wählen (bis 5 im Beitrag, bis 8 in der Story)
+4. Auf **Beitrag (4:5)** oder **Story (9:16)** klicken
+
+Ändert ihr Titel, Zeit oder Ort, enthält das nächste heruntergeladene Bild den neuen Stand. Die Texte im Bild erscheinen in der Sprache, in der ihr dansal gerade benutzt. Als Logo dient euer Avatar, sonst euer Organisationsbild.
+
+## 📺 Anzeige für Bildschirme
+
+Habt ihr einen Bildschirm im Foyer oder an der Bar, kann er eure nächsten Veranstaltungen im Wechsel zeigen, jede mit einem QR-Code.
+
+1. Die Übersicht der Organisation öffnen (oder die Seite eures Veranstaltungsorts)
+2. **Anzeige für Bildschirme** aufklappen
+3. Darstellung, Sekunden pro Veranstaltung, Tage im Voraus und Farben wählen
+4. Auf **Anzeige öffnen** klicken
+5. Die geöffnete Seite im Browser des Bildschirms als Lesezeichen speichern und im Vollbild (meist F11) anzeigen
+
+Die Anzeige holt sich alle 10 Minuten den neuen Stand. Gibt es keine kommenden Veranstaltungen, steht dort „Keine kommenden Veranstaltungen“.
+
 ## 🔄 Automatische Feed-Synchronisation einrichten
 
 Unter **Feeds → Hinzufügen** (`/admin/fetchurls/new`) richtest du einen dauerhaften Feed ein, der regelmäßig automatisch abgerufen wird – im Unterschied zum einmaligen, von Hand bestätigten Import (siehe [Benutzer-Veranstaltungen](Benutzer-Veranstaltungen)).

@@ -532,6 +532,25 @@ function growSDTable(inp){
   </ul>
 </details>
 {{end}}{{end}}
+{{/* #2035: builds a /display URL (a GET form, opens in a new tab). Args:
+   S strings, Field "org" or "location", Value its slug or id, Lang. */}}
+{{define "display-builder"}}
+<details class="display-builder">
+  <summary>📺 {{.S.T "display_builder"}}</summary>
+  <form method="get" action="/display" target="_blank" class="display-builder-form">
+    <p class="display-builder-hint">{{.S.T "display_builder_hint"}}</p>
+    <input type="hidden" name="{{.Field}}" value="{{.Value}}">
+    <input type="hidden" name="lang" value="{{.Lang}}">
+    <label>{{.S.T "display_mode"}}
+      <select name="mode"><option value="rotate">{{.S.T "display_mode_rotate"}}</option><option value="list">{{.S.T "display_mode_list"}}</option></select></label>
+    <label>{{.S.T "display_seconds"}} <input type="number" name="seconds" value="20" min="5" max="600"></label>
+    <label>{{.S.T "display_days"}} <input type="number" name="days" value="30" min="1" max="365"></label>
+    <label>{{.S.T "nav_theme"}}
+      <select name="theme"><option value="">{{.S.T "display_theme_auto"}}</option><option value="light">{{.S.T "display_theme_light"}}</option><option value="dark">{{.S.T "display_theme_dark"}}</option></select></label>
+    <button type="submit" class="btn-sm">{{.S.T "display_open"}}</button>
+  </form>
+</details>
+{{end}}
 {{define "mobile-board-link"}}<a class="mtab-link" href="/board"{{if .Current}} aria-current="page"{{end}}><span class="mtab-ico" aria-hidden="true">📌</span><span class="mtab-label">{{.Strings.T "nav_board"}}</span></a>{{end}}
 {{define "month-calendar"}}
 {{$calEvents := festivalCalendarJSON .Events}}
@@ -605,6 +624,11 @@ document.addEventListener('DOMContentLoaded', function(){
     data-dances="{{range .DanceNames}}{{.}} {{end}}"
     data-id="{{.ID}}"
     data-start="{{.StartTime}}"
+    data-end="{{.EndTime}}"
+    {{- /* #2023: the home page's cards — image (event, else series), series flag, plain-text excerpt. */}}
+    data-img="{{if .ImageURL}}{{.ImageURL}}{{else}}{{.SeriesImageURL}}{{end}}"
+    data-series="{{if .SeriesID}}1{{end}}"
+    data-excerpt="{{metaDesc .Description 140}}"
     data-town="{{if .Location}}{{.Location.Town}}{{end}}"
     data-availability="{{.Availability}}"
     data-fee="{{if .Pricing}}{{if eq .Pricing.Type "free"}}free{{else if eq .Pricing.Type "donation"}}donation{{else if or (eq .Pricing.Type "single") (eq .Pricing.Type "multiple")}}paid{{end}}{{end}}"

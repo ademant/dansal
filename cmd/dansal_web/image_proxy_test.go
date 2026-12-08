@@ -180,3 +180,34 @@ func TestImageProxyUpstreamDownIs502(t *testing.T) {
 		t.Fatalf("status %d, want 502", resp.StatusCode)
 	}
 }
+
+// TestImageProxySocialImages (#2036): the social-media image routes reach
+// the API under the same path, with the query and the download name.
+func TestImageProxySocialImages(t *testing.T) {
+	var got forwardedImageReq
+	upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		got.path, got.rawQuery = r.URL.Path, r.URL.RawQuery
+		w.Header().Set("Content-Type", "image/jpeg")
+		w.Header().Set("Content-Disposition", `attachment; filename="ball-post.jpg"`)
+		io.WriteString(w, "JPEG") //nolint:errcheck
+	}))
+	defer upstream.Close()
+	mux := http.NewServeMux()
+	registerImageProxy(mux, &DansalClient{BaseURL: upstream.URL, HTTP: upstream.Client()})
+	front := httptest.NewServer(mux)
+	defer front.Close()
+
+	for _, path := range []string{"/api/v1/events/5/social/post.jpg", "/api/v1/organizations/3/social/story.jpg"} {
+		resp, err := front.Client().Get(front.URL + path + "?lang=fr&count=4")
+		if err != nil {
+			t.Fatal(err)
+		}
+		resp.Body.Close()
+		if resp.StatusCode != 200 || got.path != path || got.rawQuery != "lang=fr&count=4" {
+			t.Errorf("%s: status %d, upstream %q ?%q", path, resp.StatusCode, got.path, got.rawQuery)
+		}
+		if cd := resp.Header.Get("Content-Disposition"); cd != `attachment; filename="ball-post.jpg"` {
+			t.Errorf("%s: Content-Disposition %q", path, cd)
+		}
+	}
+}

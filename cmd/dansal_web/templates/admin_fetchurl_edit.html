@@ -94,6 +94,15 @@
   </select>
   <p class="field-hint">{{$.Strings.T "fetch_publish_mode_hint"}}</p>
 
+  {{if ne .Source.Type "activitypub"}}
+  <label for="missing_action">{{$.Strings.T "fetch_missing_action"}}</label>
+  <select id="missing_action" name="missing_action">
+    <option value="flag"{{if ne .Source.MissingAction "cancel"}} selected{{end}}>{{$.Strings.T "fetch_missing_flag"}}</option>
+    <option value="cancel"{{if eq .Source.MissingAction "cancel"}} selected{{end}}>{{$.Strings.T "fetch_missing_cancel"}}</option>
+  </select>
+  <p class="field-hint">{{$.Strings.T "fetch_missing_action_hint"}}</p>
+  {{end}}
+
   <label class="check-label"><input type="checkbox" name="opt_out" value="1"{{if .Source.OptOut}} checked{{end}}> {{$.Strings.T "fetch_opt_out"}}</label>
 
   {{if .Dances}}

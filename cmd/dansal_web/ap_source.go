@@ -32,11 +32,12 @@ import (
 const apSocketTimeout = 30 * time.Second
 
 type apSocketRequest struct {
-	Cmd           string         `json:"cmd"`
-	URL           string         `json:"url,omitempty"`
-	OrgID         int            `json:"org_id,omitempty"`
-	FetchSourceID int            `json:"fetch_source_id,omitempty"`
-	APIngest      *apIngestFrame `json:"ap_ingest,omitempty"`
+	Cmd           string          `json:"cmd"`
+	URL           string          `json:"url,omitempty"`
+	OrgID         int             `json:"org_id,omitempty"`
+	FetchSourceID int             `json:"fetch_source_id,omitempty"`
+	APIngest      *apIngestFrame  `json:"ap_ingest,omitempty"`
+	APResult      *apOutboxResult `json:"ap_result,omitempty"`
 }
 
 type apSocketResponse struct {
@@ -407,7 +408,7 @@ func handleAPSourceActivity(w http.ResponseWriter, cfg *Config, db *sql.DB, clie
 		ctx, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
 		defer cancel()
 		status := "ok"
-		if err := processAPSourceActivity(ctx, cfg, client.HTTP, src, raw); err != nil {
+		if err := processAPSourceActivity(ctx, cfg, fedHTTPClient, src, raw); err != nil {
 			status = "failed"
 			logging.Warnf("ap-source: source_id=%d activity=%s: %v", src.ID, activityID, err)
 		}
@@ -486,30 +487,45 @@ func apHost(u string) string {
 
 // processAPSourceActivity maps one activity and sends it to the API.
 func processAPSourceActivity(ctx context.Context, cfg *Config, httpClient *http.Client, src apSource, raw map[string]any) error {
+	frame, err := resolveAPSourceFrame(ctx, cfg, httpClient, raw)
+	if err != nil || frame == nil {
+		return err
+	}
+	return apSendIngest(cfg, src, *frame)
+}
+
+// resolveAPSourceFrame turns one activity of a source into an ingest frame,
+// dereferencing what it names. nil, nil: nothing to import (not an event,
+// someone else's object, our own event coming back). Shared by the inbox
+// and the outbox reader (#2025).
+func resolveAPSourceFrame(ctx context.Context, cfg *Config, httpClient *http.Client, raw map[string]any) (*apIngestFrame, error) {
 	actor := apString(raw["actor"])
-	typ := apString(raw["type"])
+	ownDomain := strings.ToLower(cfg.Domain)
 	var obj map[string]any
-	switch typ {
+	switch apString(raw["type"]) {
 	case "Delete":
 		id := apObjectID(raw["object"])
 		if id == "" || apHost(id) != apHost(actor) {
-			return nil // only the account's own objects
+			return nil, nil // only the account's own objects
 		}
-		return apSendIngest(cfg, src, apIngestFrame{Action: "unpublish", UID: id})
+		return &apIngestFrame{Action: "unpublish", UID: id}, nil
 	case "Create", "Update":
 		obj, _ = raw["object"].(map[string]any)
 		if obj == nil {
 			id := apObjectID(raw["object"])
-			if id == "" {
-				return nil
+			if id == "" || apHost(id) != apHost(actor) {
+				return nil, nil
 			}
 			var err error
 			if obj, err = apDeref(ctx, httpClient, id); err != nil {
-				return err
+				if errors.Is(err, errAPObjectGone) {
+					return nil, nil
+				}
+				return nil, err
 			}
 		}
 		if apHost(apObjectID(obj)) != apHost(actor) {
-			return nil // a Create/Update may only carry the sender's own object
+			return nil, nil // a Create/Update may only carry the sender's own object
 		}
 	case "Announce":
 		// A boost names someone else's object: always fetch it from its
@@ -518,30 +534,30 @@ func processAPSourceActivity(ctx context.Context, cfg *Config, httpClient *http.
 		if inner, ok := raw["object"].(map[string]any); ok && apString(inner["type"]) == "Create" {
 			id = apObjectID(inner["object"])
 		}
-		if id == "" {
-			return nil
+		if id == "" || apHost(id) == ownDomain {
+			return nil, nil
 		}
 		var err error
 		if obj, err = apDeref(ctx, httpClient, id); err != nil {
 			if errors.Is(err, errAPObjectGone) {
-				return nil
+				return nil, nil
 			}
-			return err
+			return nil, err
 		}
 	default:
-		return nil
+		return nil, nil
 	}
 	if apString(obj["type"]) != "Event" {
-		return nil // Notes and other objects aren't events
+		return nil, nil // Notes and other objects aren't events
 	}
-	if apHost(apObjectID(obj)) == strings.ToLower(cfg.Domain) {
-		return nil // loop protection: our own events coming back
+	if apHost(apObjectID(obj)) == ownDomain {
+		return nil, nil // loop protection: our own events coming back
 	}
 	frame, err := apEventToIngest(obj)
 	if err != nil {
-		return err
+		return nil, err
 	}
-	return apSendIngest(cfg, src, frame)
+	return &frame, nil
 }
 
 func apSendIngest(cfg *Config, src apSource, frame apIngestFrame) error {

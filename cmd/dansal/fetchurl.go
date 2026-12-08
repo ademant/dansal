@@ -45,6 +45,8 @@ type FetchURLRequest struct {
 	MaxFutureDays *int `json:"max_future_days,omitempty"`
 	// PublishMode (#2026): "auto" (default) or "review".
 	PublishMode string `json:"publish_mode,omitempty" enum:"auto,review"`
+	// MissingAction (#2028): "flag" (default) or "cancel".
+	MissingAction string `json:"missing_action,omitempty" enum:"flag,cancel"`
 }
 
 // FetchSourcePatchRequest is the body accepted by PATCH /api/v1/fetchurl/{id}.
@@ -67,6 +69,8 @@ type FetchSourcePatchRequest struct {
 	MaxFutureDays *int `json:"max_future_days"`
 	// PublishMode (#2026): "" leaves the setting as it is.
 	PublishMode string `json:"publish_mode,omitempty" enum:"auto,review"`
+	// MissingAction (#2028): "" leaves the setting as it is.
+	MissingAction string `json:"missing_action,omitempty" enum:"flag,cancel"`
 }
 
 type FetchSource struct {
@@ -120,6 +124,9 @@ type FetchSource struct {
 	// "review" stores new ones unpublished until an admin publishes or
 	// rejects them. Updates never change an event's publish state.
 	PublishMode string `json:"publish_mode"`
+	// MissingAction (#2028): what happens to an upcoming event missing
+	// from two successful runs in a row: "flag" or "cancel".
+	MissingAction string `json:"missing_action"`
 	// RobotsRule is the robots.txt rule that disallows this URL right now.
 	// Not stored: set only on the single-source GET (see getFetchSource).
 	RobotsRule string `json:"robots_rule,omitempty"`
@@ -140,7 +147,7 @@ type KuferConfig struct {
 }
 
 // fetchSourceCols is the SELECT column list for fetch_sources rows.
-const fetchSourceCols = "id, url, type, tags, COALESCE((SELECT GROUP_CONCAT(dance_id) FROM fetch_source_dances WHERE fetch_source_id = id),''), organization_id, last_fetched_at, last_result, created_at, template_id, template_mode, COALESCE(template_data,''), COALESCE(kufer_config,''), COALESCE(category_filter,''), imported_once, licence, attribution, terms_url, opt_out, robots_ack_at, robots_ack_by, robots_ack_reason, robots_ack_rule, max_past_days, max_future_days, publish_mode"
+const fetchSourceCols = "id, url, type, tags, COALESCE((SELECT GROUP_CONCAT(dance_id) FROM fetch_source_dances WHERE fetch_source_id = id),''), organization_id, last_fetched_at, last_result, created_at, template_id, template_mode, COALESCE(template_data,''), COALESCE(kufer_config,''), COALESCE(category_filter,''), imported_once, licence, attribution, terms_url, opt_out, robots_ack_at, robots_ack_by, robots_ack_reason, robots_ack_rule, max_past_days, max_future_days, publish_mode, missing_action"
 
 // templateImportData mirrors the JSON stored in event_templates.data.
 // Timetable uses the same TimetableEntryRequest as the direct API and event
@@ -704,7 +711,7 @@ func scanFetchSource(s scanner) (FetchSource, error) {
 	var lastFetched, lastResult sql.NullString
 	var orgID, templateID sql.NullInt64
 	var templateMode sql.NullString
-	if err := s.Scan(&src.ID, &src.URL, &src.Type, &tagsJSON, &danceIDsCSV, &orgID, &lastFetched, &lastResult, &src.CreatedAt, &templateID, &templateMode, &src.TemplateData, &src.KuferConfig, &categoryFilterJSON, &src.ImportedOnce, &src.Licence, &src.Attribution, &src.TermsURL, &src.OptOut, &src.RobotsAckAt, &src.RobotsAckBy, &src.RobotsAckReason, &src.RobotsAckRule, &src.MaxPastDays, &src.MaxFutureDays, &src.PublishMode); err != nil {
+	if err := s.Scan(&src.ID, &src.URL, &src.Type, &tagsJSON, &danceIDsCSV, &orgID, &lastFetched, &lastResult, &src.CreatedAt, &templateID, &templateMode, &src.TemplateData, &src.KuferConfig, &categoryFilterJSON, &src.ImportedOnce, &src.Licence, &src.Attribution, &src.TermsURL, &src.OptOut, &src.RobotsAckAt, &src.RobotsAckBy, &src.RobotsAckReason, &src.RobotsAckRule, &src.MaxPastDays, &src.MaxFutureDays, &src.PublishMode, &src.MissingAction); err != nil {
 		return FetchSource{}, err
 	}
 	if tagsJSON != "" {
@@ -911,6 +918,10 @@ func patchFetchSource(w http.ResponseWriter, r *http.Request) {
 		writeError(w, err.Error(), http.StatusBadRequest)
 		return
 	}
+	if req.MissingAction != "" && !validMissingAction(req.MissingAction) {
+		writeError(w, errMissingAction, http.StatusBadRequest)
+		return
+	}
 	if !validPublishMode(req.PublishMode) {
 		writeError(w, errPublishMode, http.StatusBadRequest)
 		return
@@ -989,6 +1000,13 @@ func patchFetchSource(w http.ResponseWriter, r *http.Request) {
 		}
 		src.PublishMode = req.PublishMode
 	}
+	if req.MissingAction != "" {
+		if _, err := db.Exec("UPDATE fetch_sources SET missing_action = ? WHERE id = ?", req.MissingAction, src.ID); err != nil {
+			writeInternalError(w, err)
+			return
+		}
+		src.MissingAction = req.MissingAction
+	}
 	if req.MaxPastDays != nil {
 		src.MaxPastDays = *req.MaxPastDays
 	}
@@ -1026,8 +1044,12 @@ func recordFetchResult(src FetchSource, events int, fetchErr error) {
 		return
 	}
 	importWriteMu.Lock()
+	result := fmt.Sprintf("%d", events)
+	if note, ok := missingNotes.LoadAndDelete(src.ID); ok { // #2028
+		result += "; " + note.(string)
+	}
 	db.Exec("UPDATE fetch_sources SET last_result = ?, consecutive_failures = 0 WHERE id = ?",
-		fmt.Sprintf("%d", events), src.ID)
+		result, src.ID)
 	importWriteMu.Unlock()
 }
 
@@ -1044,6 +1066,9 @@ func notifyAdminsFetchFailure(src FetchSource, failures int, fetchErr error) {
 func importFromSource(ctx context.Context, src FetchSource) ([]Event, ImportCounts, error) {
 	events, counts, err := importFromSourceDispatch(ctx, src)
 	noteReviewRun(src, counts)
+	if err == nil {
+		reconcileMissing(src, events, counts) // #2028
+	}
 	return events, counts, err
 }
 
@@ -1642,6 +1667,9 @@ func deriveICalEvent(vevent *ics.VEvent, vtLocs map[string]*time.Location, src F
 
 	eventCategories := parseICalCategories(vevent)
 	if !eventCategoriesMatchFilter(eventCategories, src.CategoryFilter) {
+		if rep != nil {
+			rep.Filtered = append(rep.Filtered, prop(ics.ComponentPropertyUniqueId))
+		}
 		return icalEventDerived{}, false
 	}
 	tags := mergeTags(eventCategories, src.Tags)
@@ -1926,9 +1954,16 @@ func fetchURL(w http.ResponseWriter, r *http.Request) {
 		writeError(w, err.Error(), http.StatusBadRequest)
 		return
 	}
+	if req.MissingAction != "" && !validMissingAction(req.MissingAction) {
+		writeError(w, errMissingAction, http.StatusBadRequest)
+		return
+	}
 	if !validPublishMode(req.PublishMode) {
 		writeError(w, errPublishMode, http.StatusBadRequest)
 		return
+	}
+	if req.MissingAction == "" {
+		req.MissingAction = missingActionFlag
 	}
 	if req.PublishMode == "" {
 		req.PublishMode = publishModeAuto
@@ -2026,9 +2061,9 @@ func fetchURL(w http.ResponseWriter, r *http.Request) {
 		writeInternalError(w, err)
 		return
 	}
-	db.Exec("UPDATE fetch_sources SET publish_mode = ? WHERE id = ?", req.PublishMode, sourceID)
+	db.Exec("UPDATE fetch_sources SET publish_mode = ?, missing_action = ? WHERE id = ?", req.PublishMode, req.MissingAction, sourceID)
 
-	src := FetchSource{ID: int(sourceID), URL: req.URL, Type: req.Type, Tags: req.Tags, OrganizationID: req.OrganizationID, TemplateID: req.TemplateID, TemplateMode: req.TemplateMode, TemplateData: req.TemplateData, KuferConfig: req.KuferConfig, CategoryFilter: req.CategoryFilter, PublishMode: req.PublishMode}
+	src := FetchSource{ID: int(sourceID), URL: req.URL, Type: req.Type, Tags: req.Tags, OrganizationID: req.OrganizationID, TemplateID: req.TemplateID, TemplateMode: req.TemplateMode, TemplateData: req.TemplateData, KuferConfig: req.KuferConfig, CategoryFilter: req.CategoryFilter, PublishMode: req.PublishMode, MissingAction: req.MissingAction}
 	if robotsRule != "" {
 		recordRobotsAck(&src, robotsRule, req.RobotsAckReason, resolveDisplayName(callerID))
 	}

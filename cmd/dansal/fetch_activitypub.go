@@ -6,6 +6,7 @@ import (
 	"errors"
 	"net/url"
 	"strings"
+	"time"
 
 	"github.com/ademant/dansal/internal/logging"
 )
@@ -196,4 +197,32 @@ func apIngest(ctx context.Context, src FetchSource, p apIngestPayload) (apIngest
 // source out: push-only activitypub sources.
 func skipScheduledFetch(src FetchSource) bool {
 	return strings.EqualFold(src.Type, fetchTypeActivityPub)
+}
+
+// apSourceResult is an outbox read's outcome (#2025): the number of items
+// handed to ap-ingest, or the error that stopped the read.
+type apSourceResult struct {
+	Items int    `json:"items"`
+	Error string `json:"error,omitempty"`
+}
+
+// adminAPSourceResult records an outbox read like a fetch run: last_result,
+// last_fetched_at and consecutive_failures (with the usual alert).
+func adminAPSourceResult(req adminRequest) adminResponse {
+	if req.APResult == nil {
+		return adminResponse{OK: false, Error: "ap_result required"}
+	}
+	src, err := scanFetchSource(db.QueryRow("SELECT "+fetchSourceCols+" FROM fetch_sources WHERE id = ? AND type = ?", req.FetchSourceID, fetchTypeActivityPub))
+	if err != nil {
+		return adminResponse{OK: false, Error: "activitypub source not found"}
+	}
+	importWriteMu.Lock()
+	db.Exec("UPDATE fetch_sources SET last_fetched_at = ? WHERE id = ?", time.Now().UTC().Unix(), src.ID)
+	importWriteMu.Unlock()
+	var readErr error
+	if req.APResult.Error != "" {
+		readErr = errors.New("outbox: " + req.APResult.Error)
+	}
+	recordFetchResult(src, req.APResult.Items, readErr)
+	return adminResponse{OK: true}
 }

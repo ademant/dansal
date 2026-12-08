@@ -239,6 +239,8 @@ type icalParseReport struct {
 	// date-only-startDate fallback). Empty defaults to "iCal" so every
 	// existing caller's log output is unchanged.
 	Kind string
+	// Filtered (#2028): UIDs dropped by the source's category filter.
+	Filtered []string
 }
 
 func (r *icalParseReport) kind() string {
@@ -275,6 +277,7 @@ func (r *icalParseReport) fold(c *ImportCounts) {
 	}
 	c.TimezoneFallback += r.TimezoneFallback
 	c.Unparsed += r.Unparsed
+	c.Filtered = append(c.Filtered, r.Filtered...)
 }
 
 // icalTZIDOf returns the TZID parameter of a raw DTSTART/DTEND property, or ""

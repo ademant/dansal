@@ -184,3 +184,29 @@ func sliceHas(s []string, v string) bool {
 	}
 	return false
 }
+
+// #2025: an outbox read's result is recorded like a fetch run.
+func TestAPSourceResult(t *testing.T) {
+	setupDedupTestDB(t)
+	db.Exec("INSERT INTO organizations (id, name) VALUES (4, 'Folk e.V.')")
+	src := apTestSource(t, 4, "")
+	read := func() (string, int) {
+		var lr string
+		var fails int
+		db.QueryRow("SELECT COALESCE(last_result,''), consecutive_failures FROM fetch_sources WHERE id = ?", src.ID).Scan(&lr, &fails)
+		return lr, fails
+	}
+	if resp := adminAPSourceResult(adminRequest{FetchSourceID: src.ID, APResult: &apSourceResult{Error: "GET x: HTTP 401"}}); !resp.OK {
+		t.Fatal(resp.Error)
+	}
+	if lr, fails := read(); lr != "error: outbox: GET x: HTTP 401" || fails != 1 {
+		t.Errorf("error: %q %d", lr, fails)
+	}
+	adminAPSourceResult(adminRequest{FetchSourceID: src.ID, APResult: &apSourceResult{Items: 3}})
+	if lr, fails := read(); lr != "3" || fails != 0 {
+		t.Errorf("ok: %q %d", lr, fails)
+	}
+	if resp := adminAPSourceResult(adminRequest{FetchSourceID: 999, APResult: &apSourceResult{}}); resp.OK {
+		t.Error("unknown source accepted")
+	}
+}

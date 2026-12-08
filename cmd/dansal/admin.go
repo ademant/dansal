@@ -67,6 +67,8 @@ type adminRequest struct {
 	URL           string           `json:"url,omitempty"`
 	FetchSourceID int              `json:"fetch_source_id,omitempty"`
 	APIngest      *apIngestPayload `json:"ap_ingest,omitempty"`
+	// APResult (#2025): outcome of an outbox read, for "ap-source-result".
+	APResult *apSourceResult `json:"ap_result,omitempty"`
 }
 
 type adminResponse struct {
@@ -316,6 +318,8 @@ func dispatchAdminCmdInner(req adminRequest) adminResponse {
 		return adminAPSourceEnsure(req)
 	case "ap-ingest":
 		return adminAPIngest(req)
+	case "ap-source-result": // #2025
+		return adminAPSourceResult(req)
 	default:
 		return adminResponse{OK: false, Error: "unknown command: " + req.Cmd}
 	}

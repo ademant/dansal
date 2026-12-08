@@ -516,8 +516,23 @@ CREATE TABLE IF NOT EXISTS org_slug_redirects (
 			nodeinfo_error      TEXT    NOT NULL DEFAULT ''
 		)`)
 
+	// v14 (#2024): inbox activities already handed to the import pipeline,
+	// so a redelivery (same activity id) is not ingested twice.
+	if !migrationApplied(db, 14) {
+		db.Exec(processedInboxDDL)
+		db.Exec("INSERT OR IGNORE INTO schema_migrations VALUES (14)")
+	}
+	db.Exec(processedInboxDDL) // safety net
+
 	return db
 }
+
+const processedInboxDDL = `CREATE TABLE IF NOT EXISTS processed_inbox_activities (
+	activity_id TEXT PRIMARY KEY,
+	actor       TEXT    NOT NULL DEFAULT '',
+	received_at INTEGER NOT NULL,
+	status      TEXT    NOT NULL DEFAULT ''
+)`
 
 // countryAliasSeeds are {alias, canonical} pairs carried over from the #214
 // migration's hardcoded country-name-variant list (cmd/dansal/main.go) — the

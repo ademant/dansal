@@ -24,6 +24,12 @@ internal_shared_secret: ""
 # Path to the SQLite database used to store AP keys and followers.
 db_path: /var/lib/dansal-web/web.db
 
+# Path to the dansal API admin socket (admin_socket in dansal's config.yaml).
+# Used to import events from followed fediverse accounts (#2024). When unset
+# it is derived from db_path: /var/lib/dansal-web/<instance>/web.db →
+# /var/lib/dansal/<instance>/dansal.sock.
+# admin_socket: /var/lib/dansal/dansal.sock
+
 # How often (seconds) the delivery worker polls the dansal API for new
 # published events and pushes them to follower inboxes.
 poll_secs: 300

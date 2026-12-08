@@ -165,6 +165,8 @@ func main() {
 		FetchRunTimeout: time.Duration(cfg.FetchRunTimeoutSecs) * time.Second,
 	}
 	startTemplatePruning(db, client) // #1792: drop templates whose org/location was deleted
+	startProcessedInboxCleanup(db)   // #2024
+	go migrateFollowsToSources(cfg, db)
 
 	tmpls := loadTemplates()
 
@@ -203,6 +205,7 @@ func main() {
 		r.HandleFunc("GET /org/{name}", actorOrFrontendHandler(cfg, tmpls, db, client, i18n))
 		r.HandleFunc("GET /org/{name}/outbox", requireAPSignature(cfg, outboxHandler(cfg, db, client)))
 		r.HandleFunc("GET /org/{name}/followers", requireAPSignature(cfg, followersHandler(cfg, db)))
+		r.HandleFunc("GET /org/{name}/following", requireAPSignature(cfg, followingHandler(cfg, db)))
 		r.HandleFunc("POST /org/{name}/inbox", inboxHandler(cfg, db, client))
 		r.HandleFunc("POST /inbox", sharedInboxHandler(cfg, db, client))
 		// Gancio's old inboxes (#1432): servers that still have the former
@@ -492,6 +495,8 @@ func main() {
 		r.HandleFunc("POST /admin/bookings/{id}/cancel", adminRateLimit(adminBookingCancelHandler(cfg, client)))
 		r.HandleFunc("POST /admin/bookings/{id}/delete", adminRateLimit(adminBookingDeleteHandler(cfg, client)))
 		r.HandleFunc("POST /admin/events/{id}/publish", adminRateLimit(adminEventPublishHandler(cfg, client)))
+		r.HandleFunc("POST /admin/events/{id}/reject", adminRateLimit(adminEventRejectHandler(client, true)))    // #2026
+		r.HandleFunc("POST /admin/events/{id}/unreject", adminRateLimit(adminEventRejectHandler(client, false))) // #2026
 		r.HandleFunc("POST /admin/events/{id}/cancel", adminRateLimit(adminEventCancelHandler(cfg, client)))
 		r.HandleFunc("POST /admin/events/{id}/pending-edit/approve", adminRateLimit(adminPendingEditHandler(cfg, client, true)))
 		r.HandleFunc("POST /admin/events/{id}/pending-edit/reject", adminRateLimit(adminPendingEditHandler(cfg, client, false)))
@@ -615,13 +620,13 @@ func main() {
 		r.HandleFunc("GET /admin/info", adminInfoHandler(cfg, tmpls, client, i18n))
 		r.HandleFunc("GET /admin/stats", adminStatsHandler(cfg, tmpls, client, i18n))
 
-		r.HandleFunc("GET /admin/fetchurls", adminFetchurlsHandler(cfg, tmpls, client, i18n))
+		r.HandleFunc("GET /admin/fetchurls", adminFetchurlsHandler(cfg, tmpls, db, client, i18n))
 		r.HandleFunc("GET /admin/fetchurls/new", adminFetchurlNewPageHandler(cfg, tmpls, db, client, i18n))
 		r.HandleFunc("POST /admin/fetchurls/new", adminRateLimit(adminFetchurlNewPostHandler(cfg, tmpls, db, client, i18n)))
 		r.HandleFunc("POST /admin/fetchurls/bulk", adminRateLimit(adminFetchurlBulkHandler(cfg, client)))
 		r.HandleFunc("GET /admin/fetchurls/{id}/edit", adminFetchurlEditPageHandler(cfg, tmpls, db, client, i18n))
 		r.HandleFunc("POST /admin/fetchurls/{id}/edit", adminRateLimit(adminFetchurlSaveHandler(cfg, tmpls, db, client, i18n)))
-		r.HandleFunc("POST /admin/fetchurls/{id}/delete", adminRateLimit(adminFetchurlDeleteHandler(cfg, client)))
+		r.HandleFunc("POST /admin/fetchurls/{id}/delete", adminRateLimit(adminFetchurlDeleteHandler(cfg, db, client)))
 		r.HandleFunc("POST /admin/fetchurls/{id}/run", adminRateLimit(adminFetchurlRunHandler(cfg, client)))
 		// Polling is read-only and frequent, so it skips the write rate limit (#1709).
 		r.HandleFunc("GET /admin/fetchurls/{id}/run/{job}", adminFetchurlRunJobHandler(cfg, client))

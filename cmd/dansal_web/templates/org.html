@@ -101,6 +101,7 @@
   <strong>{{$.Strings.T "org_follow_fediverse"}}</strong> <code>{{.Handle}}</code>
   <span class="fediverse-followers">{{$.Strings.TF "org_followers" .FollowerCount}}</span>
   <p style="margin-top:.5rem;font-size:.9rem">{{$.Strings.TF "org_fediverse_hint" .Handle}}</p>
+  {{if .Follows}}<p class="org-follows">{{$.Strings.T "org_follows"}} {{range $i, $f := .Follows}}{{if $i}}, {{end}}<a href="{{$f.URL}}" rel="nofollow noopener">{{$f.Handle}}</a>{{end}}</p>{{end}}
 </div>
 
 <div class="feed-links">
@@ -251,6 +252,7 @@ document.addEventListener('DOMContentLoaded', function(){
 {{end}}{{/* .Data */}}
 
 <style>
+.org-follows{margin-top:.5rem;font-size:.9rem;word-break:break-word}
 .org-banner{width:100%;max-height:280px;object-fit:cover;border-radius:6px;margin-bottom:1rem}
 .org-page-header{display:flex;align-items:center;gap:.75rem;margin-bottom:.5rem}
 .org-page-header h1{margin:0}

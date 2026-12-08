@@ -195,6 +195,8 @@ At most 50 such sends per run; the rest follow in the next run. Events sent befo
 
 Unset, `relay_mode` is `bidirectional` when `show_federated_events` is on and `broadcast` otherwise. Webmin's site-config page shows the effective mode and the opted-out organizations.
 
+**Fediverse accounts as event sources (#2024).** An admin can add a fediverse account (a Mobilizon group, a Gancio instance, any account that publishes `Event` objects) as a feed source: *Feed sources → New*, type "Fediverse account", the account as `@name@server` or URL, and an organization. The organization's actor follows the account; the source list shows the follow state (awaiting confirmation, confirmed, rejected). Nothing is polled: the account's `Create`/`Update`/`Announce` of `Event` objects are imported like a feed (dedup, venue matching, the source's tags, template, category filter, time window and publish mode), a `Delete` or a draft unpublishes the event. These sources are not subject to `relay_mode`, and their events don't go to `federated_events`. dansal-web hands them to the API over the admin socket (`admin_socket` in web.yaml; derived from `db_path` when unset: `/var/lib/dansal/<instance>/dansal.sock`). The organization page lists the confirmed accounts under "Follows:", and the actor has a `following` collection. Follows made earlier on the organization edit page were turned into such sources once, at the first start of this version (no new Follow is sent). Deleting the source sends `Undo{Follow}`.
+
 **Integrity proofs (FEP-8b32).** Incoming `proof` fields (Data Integrity / `eddsa-jcs-2022`, as Mastodon 5 forwards them) are not verified and never replace the HTTP signature. dansal does not forward other servers' activities — the relay only boosts this instance's own events — so there is nothing to pass proofs on to. A proof on an incoming Event object is kept unchanged in `federated_events.raw_json`; dansal's own activities carry no proof (its actors have RSA keys only).
 
 Per-user sharing settings (as in Mastodon 5) don't apply: organizations, not users, publish events here.
@@ -431,6 +433,8 @@ dansal_admin --config /etc/dansal/prod/config.yaml vacuum
 ```
 
 ### Feed Fetching
+
+**Review mode (#2026).** A feed source's "Publish" setting is *automatically* (default) or *after review*. In review mode new events from that source stay unpublished; admins are notified once per run and find them at *Events → 🛂 Awaiting review*. *Reject* keeps an event unpublished for good: later imports update its fields but never publish it, and the reject survives re-imports. Publishing an event by hand also clears a reject. Feed updates no longer re-publish an event an admin unpublished.
 
 ```bash
 # Manually trigger a fetch of all configured feed sources

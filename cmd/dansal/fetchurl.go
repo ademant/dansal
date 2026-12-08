@@ -26,7 +26,7 @@ import (
 
 type FetchURLRequest struct {
 	URL            string   `json:"url"`
-	Type           string   `json:"type" enum:"ical,json,folkdance-json,gancio-json,rss,kufer,jcal,jsonld"`
+	Type           string   `json:"type" enum:"ical,json,folkdance-json,gancio-json,rss,kufer,jcal,jsonld,activitypub"`
 	Tags           []string `json:"tags"`
 	Organization   string   `json:"organization,omitempty"`    // find-or-create by name
 	OrganizationID *int     `json:"organization_id,omitempty"` // takes precedence over Organization
@@ -43,11 +43,13 @@ type FetchURLRequest struct {
 	// MaxPastDays / MaxFutureDays (#1578): optional; default 1 and 365.
 	MaxPastDays   *int `json:"max_past_days,omitempty"`
 	MaxFutureDays *int `json:"max_future_days,omitempty"`
+	// PublishMode (#2026): "auto" (default) or "review".
+	PublishMode string `json:"publish_mode,omitempty" enum:"auto,review"`
 }
 
 // FetchSourcePatchRequest is the body accepted by PATCH /api/v1/fetchurl/{id}.
 type FetchSourcePatchRequest struct {
-	Type           string   `json:"type" enum:"ical,json,folkdance-json,gancio-json,rss,kufer,jcal,jsonld"`
+	Type           string   `json:"type" enum:"ical,json,folkdance-json,gancio-json,rss,kufer,jcal,jsonld,activitypub"`
 	Tags           []string `json:"tags"`
 	DanceIDs       []int    `json:"dance_ids"`
 	OrganizationID *int     `json:"organization_id"`
@@ -63,6 +65,8 @@ type FetchSourcePatchRequest struct {
 	// MaxPastDays / MaxFutureDays (#1578): nil leaves the setting as it is.
 	MaxPastDays   *int `json:"max_past_days"`
 	MaxFutureDays *int `json:"max_future_days"`
+	// PublishMode (#2026): "" leaves the setting as it is.
+	PublishMode string `json:"publish_mode,omitempty" enum:"auto,review"`
 }
 
 type FetchSource struct {
@@ -112,6 +116,10 @@ type FetchSource struct {
 	// MaxPastDays / MaxFutureDays (#1578): the import window; see fetch_window.go.
 	MaxPastDays   int `json:"max_past_days"`
 	MaxFutureDays int `json:"max_future_days"`
+	// PublishMode (#2026): "auto" publishes imported events at once;
+	// "review" stores new ones unpublished until an admin publishes or
+	// rejects them. Updates never change an event's publish state.
+	PublishMode string `json:"publish_mode"`
 	// RobotsRule is the robots.txt rule that disallows this URL right now.
 	// Not stored: set only on the single-source GET (see getFetchSource).
 	RobotsRule string `json:"robots_rule,omitempty"`
@@ -132,7 +140,7 @@ type KuferConfig struct {
 }
 
 // fetchSourceCols is the SELECT column list for fetch_sources rows.
-const fetchSourceCols = "id, url, type, tags, COALESCE((SELECT GROUP_CONCAT(dance_id) FROM fetch_source_dances WHERE fetch_source_id = id),''), organization_id, last_fetched_at, last_result, created_at, template_id, template_mode, COALESCE(template_data,''), COALESCE(kufer_config,''), COALESCE(category_filter,''), imported_once, licence, attribution, terms_url, opt_out, robots_ack_at, robots_ack_by, robots_ack_reason, robots_ack_rule, max_past_days, max_future_days"
+const fetchSourceCols = "id, url, type, tags, COALESCE((SELECT GROUP_CONCAT(dance_id) FROM fetch_source_dances WHERE fetch_source_id = id),''), organization_id, last_fetched_at, last_result, created_at, template_id, template_mode, COALESCE(template_data,''), COALESCE(kufer_config,''), COALESCE(category_filter,''), imported_once, licence, attribution, terms_url, opt_out, robots_ack_at, robots_ack_by, robots_ack_reason, robots_ack_rule, max_past_days, max_future_days, publish_mode"
 
 // templateImportData mirrors the JSON stored in event_templates.data.
 // Timetable uses the same TimetableEntryRequest as the direct API and event
@@ -696,7 +704,7 @@ func scanFetchSource(s scanner) (FetchSource, error) {
 	var lastFetched, lastResult sql.NullString
 	var orgID, templateID sql.NullInt64
 	var templateMode sql.NullString
-	if err := s.Scan(&src.ID, &src.URL, &src.Type, &tagsJSON, &danceIDsCSV, &orgID, &lastFetched, &lastResult, &src.CreatedAt, &templateID, &templateMode, &src.TemplateData, &src.KuferConfig, &categoryFilterJSON, &src.ImportedOnce, &src.Licence, &src.Attribution, &src.TermsURL, &src.OptOut, &src.RobotsAckAt, &src.RobotsAckBy, &src.RobotsAckReason, &src.RobotsAckRule, &src.MaxPastDays, &src.MaxFutureDays); err != nil {
+	if err := s.Scan(&src.ID, &src.URL, &src.Type, &tagsJSON, &danceIDsCSV, &orgID, &lastFetched, &lastResult, &src.CreatedAt, &templateID, &templateMode, &src.TemplateData, &src.KuferConfig, &categoryFilterJSON, &src.ImportedOnce, &src.Licence, &src.Attribution, &src.TermsURL, &src.OptOut, &src.RobotsAckAt, &src.RobotsAckBy, &src.RobotsAckReason, &src.RobotsAckRule, &src.MaxPastDays, &src.MaxFutureDays, &src.PublishMode); err != nil {
 		return FetchSource{}, err
 	}
 	if tagsJSON != "" {
@@ -903,9 +911,23 @@ func patchFetchSource(w http.ResponseWriter, r *http.Request) {
 		writeError(w, err.Error(), http.StatusBadRequest)
 		return
 	}
+	if !validPublishMode(req.PublishMode) {
+		writeError(w, errPublishMode, http.StatusBadRequest)
+		return
+	}
 
 	if req.Type != "" {
 		src.Type = req.Type
+	}
+	if src.Type == fetchTypeActivityPub {
+		if _, role := callerFromRequest(r); role != RoleAdmin {
+			writeError(w, "Forbidden: only admins may edit fediverse accounts", http.StatusForbidden)
+			return
+		}
+		if req.OrganizationID == nil {
+			writeError(w, "a fediverse account needs an organization to follow it from", http.StatusBadRequest)
+			return
+		}
 	}
 	if req.Tags != nil {
 		src.Tags = req.Tags
@@ -960,6 +982,13 @@ func patchFetchSource(w http.ResponseWriter, r *http.Request) {
 		writeInternalError(w, err)
 		return
 	}
+	if req.PublishMode != "" {
+		if _, err := db.Exec("UPDATE fetch_sources SET publish_mode = ? WHERE id = ?", req.PublishMode, src.ID); err != nil {
+			writeInternalError(w, err)
+			return
+		}
+		src.PublishMode = req.PublishMode
+	}
 	if req.MaxPastDays != nil {
 		src.MaxPastDays = *req.MaxPastDays
 	}
@@ -1013,10 +1042,21 @@ func notifyAdminsFetchFailure(src FetchSource, failures int, fetchErr error) {
 
 // importFromSource dispatches to the correct importer based on src.Type.
 func importFromSource(ctx context.Context, src FetchSource) ([]Event, ImportCounts, error) {
+	events, counts, err := importFromSourceDispatch(ctx, src)
+	noteReviewRun(src, counts)
+	return events, counts, err
+}
+
+// importFromSourceDispatch validates the source URL, applies robots.txt and
+// hands the source to its type's importer.
+func importFromSourceDispatch(ctx context.Context, src FetchSource) ([]Event, ImportCounts, error) {
 	// Defense-in-depth: re-validate scheme even though the URL was validated at
 	// storage time, guarding against any future path that bypasses the handler check.
 	if u, err := url.Parse(src.URL); err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Host == "" {
 		return nil, ImportCounts{}, fmt.Errorf("fetch URL must use http or https: %q", src.URL)
+	}
+	if skipScheduledFetch(src) {
+		return nil, ImportCounts{}, errActivityPubPushOnly // #2024
 	}
 	// robots.txt (#1484, #1545). A feed robots.txt disallows is refused unless
 	// someone has recorded an acknowledgement; an acknowledged feed is fetched
@@ -1169,7 +1209,7 @@ func importSingleEvent(tx querier, req EventCreateRequest, td *templateImportDat
 	if err != nil {
 		return nil, err
 	}
-	evs, evCounts, err := createEventFromRequest(tx, req, locationID, true, nil)
+	evs, evCounts, err := createEventFromRequest(tx, req, locationID, sourcePublishesAtOnce(tx, req.FetchSourceID), nil)
 	if err != nil {
 		return nil, err
 	}
@@ -1886,6 +1926,13 @@ func fetchURL(w http.ResponseWriter, r *http.Request) {
 		writeError(w, err.Error(), http.StatusBadRequest)
 		return
 	}
+	if !validPublishMode(req.PublishMode) {
+		writeError(w, errPublishMode, http.StatusBadRequest)
+		return
+	}
+	if req.PublishMode == "" {
+		req.PublishMode = publishModeAuto
+	}
 
 	if !strings.Contains(req.URL, "://") {
 		req.URL = "https://" + req.URL
@@ -1915,6 +1962,22 @@ func fetchURL(w http.ResponseWriter, r *http.Request) {
 	if req.OrganizationID == nil && req.Organization != "" {
 		req.OrganizationID = ensureOrgByName(req.Organization)
 	}
+	// #2024: a fediverse account is followed from an organization's actor,
+	// so it needs one; and only admins may follow accounts.
+	if req.Type == fetchTypeActivityPub {
+		if callerRole != RoleAdmin {
+			writeError(w, "Forbidden: only admins may add fediverse accounts", http.StatusForbidden)
+			return
+		}
+		if req.OrganizationID == nil {
+			writeError(w, "a fediverse account needs an organization to follow it from", http.StatusBadRequest)
+			return
+		}
+		if parsed.Scheme != "https" {
+			writeError(w, "a fediverse account must be an https actor URL", http.StatusBadRequest)
+			return
+		}
+	}
 	if callerRole != RoleAdmin {
 		if req.OrganizationID == nil || !isOrgMember(callerID, *req.OrganizationID) {
 			writeError(w, "Forbidden: organization_id must be one you belong to", http.StatusForbidden)
@@ -1925,7 +1988,10 @@ func fetchURL(w http.ResponseWriter, r *http.Request) {
 	// robots.txt (#1545): saving a feed that robots.txt disallows requires the
 	// caller to accept the restriction. Refused before anything is written, so
 	// the UI can show the notice and resend with robots_ack set.
-	robotsRule := robotsDisallowRule(r.Context(), req.URL)
+	robotsRule := ""
+	if req.Type != fetchTypeActivityPub { // #2024: an actor isn't crawled
+		robotsRule = robotsDisallowRule(r.Context(), req.URL)
+	}
 	if robotsRule != "" && !req.RobotsAck {
 		writeErrorCode(w, "robots_not_acknowledged", fmt.Sprintf("robots.txt restricts this URL (%s); confirm to save it as manual-only", robotsRule), http.StatusConflict)
 		return
@@ -1960,10 +2026,17 @@ func fetchURL(w http.ResponseWriter, r *http.Request) {
 		writeInternalError(w, err)
 		return
 	}
+	db.Exec("UPDATE fetch_sources SET publish_mode = ? WHERE id = ?", req.PublishMode, sourceID)
 
-	src := FetchSource{ID: int(sourceID), URL: req.URL, Type: req.Type, Tags: req.Tags, OrganizationID: req.OrganizationID, TemplateID: req.TemplateID, TemplateMode: req.TemplateMode, TemplateData: req.TemplateData, KuferConfig: req.KuferConfig, CategoryFilter: req.CategoryFilter}
+	src := FetchSource{ID: int(sourceID), URL: req.URL, Type: req.Type, Tags: req.Tags, OrganizationID: req.OrganizationID, TemplateID: req.TemplateID, TemplateMode: req.TemplateMode, TemplateData: req.TemplateData, KuferConfig: req.KuferConfig, CategoryFilter: req.CategoryFilter, PublishMode: req.PublishMode}
 	if robotsRule != "" {
 		recordRobotsAck(&src, robotsRule, req.RobotsAckReason, resolveDisplayName(callerID))
+	}
+	if skipScheduledFetch(src) {
+		// #2024: nothing to fetch; events arrive in the inbox once the
+		// account accepts the follow.
+		writeJSONStatus(w, http.StatusCreated, []Event{})
+		return
 	}
 	allEvents, counts, err := importFromSource(r.Context(), src)
 	if err != nil {
@@ -2122,6 +2195,9 @@ func bulkFetchURLsByIDs(w http.ResponseWriter, r *http.Request) {
 			if src.OrganizationID == nil || !memberOrgs[*src.OrganizationID] {
 				continue
 			}
+		}
+		if skipScheduledFetch(src) {
+			continue // #2024: push-only
 		}
 		sources = append(sources, src)
 	}

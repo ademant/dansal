@@ -1,8 +1,10 @@
 package main
 
 import (
+	"context"
 	"database/sql"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"github.com/ademant/dansal/internal/logging"
 	"net/http"
@@ -23,6 +25,8 @@ type AdminFetchurlsData struct {
 	// the same admin-vs-org-member filter the review page itself uses, so this
 	// count is exactly "how many are actionable for them", not a raw total.
 	PendingSuggestionCount int
+	// APFollow (#2024): follow state of each activitypub source, by id.
+	APFollow map[int]string
 }
 
 type AdminFetchurlEditData struct {
@@ -38,6 +42,8 @@ type AdminFetchurlEditData struct {
 	KuferKeywords      string
 	KuferSearchURL     string
 	KuferSearchMethod  string
+	// FollowState (#2024): pending, accepted, rejected or "" (activitypub only).
+	FollowState string
 }
 
 // kuferEditFields extracts the display fields for the edit form from a
@@ -53,7 +59,7 @@ func kuferEditFields(src FetchSource) (keywords, searchURL, searchMethod string)
 	return strings.Join(cfg.Keywords, ", "), cfg.SearchURL, cfg.SearchMethod
 }
 
-func adminFetchurlsHandler(cfg *Config, tmpls *Templates, client *DansalClient, i18n *I18n) http.HandlerFunc {
+func adminFetchurlsHandler(cfg *Config, tmpls *Templates, db *sql.DB, client *DansalClient, i18n *I18n) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		su, ok := requireLogin(w, r)
 		if !ok {
@@ -76,6 +82,12 @@ func adminFetchurlsHandler(cfg *Config, tmpls *Templates, client *DansalClient, 
 				return nil
 			}, memberOrgSet(r, client, su))
 		}
+		apFollow := map[int]string{}
+		for _, s := range sources {
+			if s.Type == "activitypub" {
+				apFollow[s.ID] = apFollowState(db, s.OrganizationID, s.URL)
+			}
+		}
 		pendingSuggestions, _ := client.ListFetchSuggestions(r.Context(), token)
 		title := i18n.T(r, "admin_fetchurls_title")
 		renderTemplate(w, tmpls.adminFetchurls, tmplData(r, cfg, i18n, title, AdminFetchurlsData{
@@ -84,6 +96,7 @@ func adminFetchurlsHandler(cfg *Config, tmpls *Templates, client *DansalClient, 
 			Orgs:                   orgs,
 			IsAdmin:                isAdmin,
 			PendingSuggestionCount: len(pendingSuggestions),
+			APFollow:               apFollow,
 		}))
 	}
 }
@@ -225,7 +238,39 @@ func adminFetchurlNewPostHandler(cfg *Config, tmpls *Templates, db *sql.DB, clie
 		kuferConfig := kuferConfigFromForm(r)
 		token := getSessionToken(r)
 		robotsAck := r.FormValue("robots_ack") != ""
-		_, err := client.CreateFetchSource(r.Context(), rawURL, typ, tags, orgID, templateID, templateMode, fetchTemplateData(db, templateID), kuferConfig, robotsAck, robotsAckReasonAdmin, token)
+		// #2024: a fediverse account is given as @name@host or a URL and
+		// resolved to its actor before the source is stored.
+		var apInbox, apErrorKey string
+		var err error
+		if typ == "activitypub" {
+			switch {
+			case su.Role != "admin":
+				forbidden(w, r)
+				return
+			case orgID == nil:
+				apErrorKey = "fetch_ap_org_required"
+			default:
+				var apID string
+				if apID, apInbox, err = resolveActorFromInput(r.Context(), client.HTTP, rawURL); err != nil {
+					logging.Warnf("fetch source: resolve %q: %v", rawURL, err)
+					apErrorKey = "fetch_ap_resolve_error"
+				} else {
+					rawURL = apID
+				}
+			}
+			if apErrorKey != "" && err == nil {
+				err = errors.New(apErrorKey)
+			}
+		}
+		if err == nil {
+			_, err = client.CreateFetchSource(r.Context(), rawURL, typ, tags, orgID, templateID, templateMode, fetchTemplateData(db, templateID), kuferConfig, r.FormValue("publish_mode"), robotsAck, robotsAckReasonAdmin, token)
+		}
+		if err == nil && typ == "activitypub" {
+			invalidateAPSources()
+			if ferr := followAPSource(r.Context(), cfg, db, client, *orgID, rawURL, apInbox); ferr != nil {
+				logging.Errorf("fetch source: follow %s from org %d: %v", rawURL, *orgID, ferr)
+			}
+		}
 		if err != nil {
 			robotsNotice, restricted := robotsNotAcknowledgedMessage(err)
 			orgs, _ := client.GetOrganizations(r.Context())
@@ -240,6 +285,9 @@ func adminFetchurlNewPostHandler(cfg *Config, tmpls *Templates, db *sql.DB, clie
 			}
 			title := i18n.T(r, "fetch_new_title")
 			errorKey := "fetch_add_error"
+			if apErrorKey != "" {
+				errorKey = apErrorKey
+			}
 			if restricted {
 				// Not an error in the feed itself: the user must accept robots.txt first (#1545).
 				errorKey = ""
@@ -293,7 +341,7 @@ func adminFetchurlEditPageHandler(cfg *Config, tmpls *Templates, db *sql.DB, cli
 		orgMap := buildOrgMap(orgs)
 		if su.Role != "admin" {
 			userOrgSet := memberOrgSet(r, client, su)
-			if src.OrganizationID == nil || !userOrgSet[*src.OrganizationID] {
+			if src.OrganizationID == nil || !userOrgSet[*src.OrganizationID] || src.Type == "activitypub" {
 				forbidden(w, r)
 				return
 			}
@@ -305,6 +353,7 @@ func adminFetchurlEditPageHandler(cfg *Config, tmpls *Templates, db *sql.DB, cli
 		title := i18n.T(r, "admin_edit")
 		kuferKw, kuferURL, kuferMethod := kuferEditFields(src)
 		renderTemplate(w, tmpls.adminFetchurlEdit, tmplData(r, cfg, i18n, title, AdminFetchurlEditData{
+			FollowState:        apFollowState(db, src.OrganizationID, src.URL),
 			Source:             src,
 			Orgs:               orgs,
 			OrgMap:             orgMap,
@@ -393,6 +442,12 @@ func adminFetchurlSaveHandler(cfg *Config, tmpls *Templates, db *sql.DB, client 
 			Attribution:  r.FormValue("attribution"),
 			TermsURL:     r.FormValue("terms_url"),
 			OptOut:       r.FormValue("opt_out") != "",
+			PublishMode:  r.FormValue("publish_mode"),
+		}
+		before, _ := client.GetFetchSource(r.Context(), id, token)
+		if before.Type == "activitypub" && su.Role != "admin" {
+			forbidden(w, r)
+			return
 		}
 		if err := client.UpdateFetchSource(r.Context(), id, update, token); err != nil {
 			src, _ := client.GetFetchSource(r.Context(), id, token)
@@ -419,11 +474,35 @@ func adminFetchurlSaveHandler(cfg *Config, tmpls *Templates, db *sql.DB, client 
 			}))
 			return
 		}
+		if before.Type == "activitypub" {
+			syncAPSourceFollow(r.Context(), cfg, db, client, before, orgID)
+		}
 		http.Redirect(w, r, "/admin/fetchurls", http.StatusSeeOther)
 	}
 }
 
-func adminFetchurlDeleteHandler(cfg *Config, client *DansalClient) http.HandlerFunc {
+// syncAPSourceFollow (#2024) follows the account from the source's (new)
+// organization: Undo from the old one when it changed, and a fresh Follow
+// when the follow is missing or was rejected.
+func syncAPSourceFollow(ctx context.Context, cfg *Config, db *sql.DB, client *DansalClient, before FetchSource, newOrg *int) {
+	invalidateAPSources()
+	if before.OrganizationID != nil && (newOrg == nil || *newOrg != *before.OrganizationID) {
+		unfollowAPSource(cfg, db, *before.OrganizationID, before.URL)
+	}
+	if newOrg == nil {
+		return
+	}
+	inbox, err := resolveInboxURL(ctx, client, before.URL)
+	if err != nil {
+		logging.Errorf("fetch source %d: resolve inbox of %s: %v", before.ID, before.URL, err)
+		return
+	}
+	if err := followAPSource(ctx, cfg, db, client, *newOrg, before.URL, inbox); err != nil {
+		logging.Errorf("fetch source %d: follow %s: %v", before.ID, before.URL, err)
+	}
+}
+
+func adminFetchurlDeleteHandler(cfg *Config, db *sql.DB, client *DansalClient) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		su, ok := requireLogin(w, r)
 		if !ok {
@@ -434,15 +513,18 @@ func adminFetchurlDeleteHandler(cfg *Config, client *DansalClient) http.HandlerF
 			return
 		}
 		token := getSessionToken(r)
+		src, ferr := client.GetFetchSource(r.Context(), id, token)
 		if su.Role != "admin" {
-			src, ferr := client.GetFetchSource(r.Context(), id, token)
-			if ferr != nil || src.OrganizationID == nil || !memberOrgSet(r, client, su)[*src.OrganizationID] {
+			if ferr != nil || src.OrganizationID == nil || !memberOrgSet(r, client, su)[*src.OrganizationID] || src.Type == "activitypub" {
 				forbidden(w, r)
 				return
 			}
 		}
 		if err := client.DeleteFetchSource(r.Context(), id, token); err != nil {
 			logging.Errorf("delete fetch source %d: %v", id, err)
+		} else if src.Type == "activitypub" && src.OrganizationID != nil {
+			invalidateAPSources() // #2024: stop following the account
+			unfollowAPSource(cfg, db, *src.OrganizationID, src.URL)
 		}
 		http.Redirect(w, r, "/admin/fetchurls", http.StatusSeeOther)
 	}
@@ -663,6 +745,7 @@ func adminFetchurlBulkHandler(cfg *Config, client *DansalClient) http.HandlerFun
 								Attribution:  src.Attribution,
 								TermsURL:     src.TermsURL,
 								OptOut:       src.OptOut,
+								PublishMode:  src.PublishMode,
 							}
 							if err := client.UpdateFetchSource(r.Context(), src.ID, update, token); err != nil {
 								logging.Errorf("bulk add tag %q to fetch source %d: %v", newTag, src.ID, err)

@@ -390,6 +390,9 @@ type OrgData struct {
 	Handle          string
 	FollowerCount   int
 	RecurringSeries []SeriesCadenceEntry
+	// Follows (#2024): fediverse accounts this org follows as event
+	// sources, accepted follows only.
+	Follows []APFollowLink
 }
 
 // SeriesCadenceEntry is one row in an org page's "recurring events" section
@@ -1474,6 +1477,7 @@ func orgFrontendHandler(cfg *Config, tmpls *Templates, db *sql.DB, client *Dansa
 			Handle:          handle,
 			FollowerCount:   followerCount,
 			RecurringSeries: recurringSeriesFromEvents(upcoming),
+			Follows:         acceptedFollowLinks(db, actor.ID),
 		})
 		orgDesc := entityDescription(seoStrs, "seo_entity_desc", org.Name, upcoming, seoLang, seoDateFormat, org.Description)
 		if orgDesc == "" {

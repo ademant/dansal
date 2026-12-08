@@ -72,6 +72,8 @@ type AdminEventsData struct {
 	FilterEmailNotVerified bool
 	FilterHasSource        bool
 	FilterNoLocation       bool
+	// FilterImportReview (#2026): "awaiting" or "rejected".
+	FilterImportReview string
 	// NoVenue (#2003): for each listed event without a location, what its
 	// page's structured data shows instead and any venue named in its
 	// description.
@@ -240,6 +242,29 @@ func adminEventPublishHandler(cfg *Config, client *DansalClient) http.HandlerFun
 			return
 		}
 		publishFlashRedirect(w, r, "/admin/events?unpublished=1", unusualPublished(r.Context(), client, token, []int{id}))
+	}
+}
+
+// adminEventRejectHandler rejects (or un-rejects) an imported event (#2026):
+// it stays unpublished and later imports keep it so.
+func adminEventRejectHandler(client *DansalClient, reject bool) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		if _, ok := requireAdmin(w, r); !ok {
+			return
+		}
+		id, ok := intPathValueOr404(w, r, "id")
+		if !ok {
+			return
+		}
+		do := client.UnrejectEvent
+		if reject {
+			do = client.RejectEvent
+		}
+		if err := do(r.Context(), id, getSessionToken(r)); err != nil {
+			http.Error(w, "reject failed: "+err.Error(), http.StatusBadGateway)
+			return
+		}
+		http.Redirect(w, r, safeReferer(r, "/admin/events?import_review=1"), http.StatusSeeOther)
 	}
 }
 
@@ -1404,6 +1429,14 @@ func adminEventsHandler(cfg *Config, tmpls *Templates, client *DansalClient, i18
 		filterEmailNotVerified := q.Get("email_not_verified") == "1"
 		filterHasSource := q.Get("has_source") == "1"
 		filterNoLocation := q.Get("no_location") == "1"
+		// #2026: ?import_review=1 awaiting review, =rejected the rejected ones.
+		filterImportReview := ""
+		switch q.Get("import_review") {
+		case "1":
+			filterImportReview = "awaiting"
+		case "rejected":
+			filterImportReview = "rejected"
+		}
 
 		params := url.Values{}
 		if includePast {
@@ -1468,6 +1501,12 @@ func adminEventsHandler(cfg *Config, tmpls *Templates, client *DansalClient, i18
 				params.Set("is_published", "true")
 			}
 		}
+		if filterImportReview != "" {
+			params.Set("import_review", filterImportReview)
+			if !includePast {
+				params.Set("include_past", "true")
+			}
+		}
 		if filterEmailNotVerified {
 			// email_verified=0 events can predate today (stuck since a feed
 			// import before the next server restart's backfill caught up), so
@@ -1484,7 +1523,7 @@ func adminEventsHandler(cfg *Config, tmpls *Templates, client *DansalClient, i18
 			dateFrom != "" || dateTo != "" || filterType != "" || filterDance != "" ||
 			filterCity != "" || createdAfter != "" || filterSource != "" ||
 			filterUnpublished || filterNotVerified || filterFlagged || filterEmailNotVerified ||
-			filterHasSource || filterNoLocation
+			filterHasSource || filterNoLocation || filterImportReview != ""
 		limit := adminListPageSize
 		if hasFilter {
 			limit = apiListLimit
@@ -1714,6 +1753,7 @@ func adminEventsHandler(cfg *Config, tmpls *Templates, client *DansalClient, i18
 			FilterEmailNotVerified: filterEmailNotVerified,
 			FilterHasSource:        filterHasSource,
 			FilterNoLocation:       filterNoLocation,
+			FilterImportReview:     filterImportReview,
 			NoVenue:                noVenueInfo(events, orgs, locs),
 			TotalCount:             total,
 			PrevURL:                prevURL,

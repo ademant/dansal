@@ -53,15 +53,15 @@
   <tr data-fetch-row data-fetch-id="{{.ID}}">
     <td class="col-check cell-cb"><input type="checkbox" name="src_ids" value="{{.ID}}" class="row-check"></td>
     <td class="url-cell cell-url"><span title="{{.URL}}">{{.URL}}</span>{{if .RobotsAckAt}} <span class="tag" title="{{.RobotsAckRule}}">{{$.Strings.T "fetch_robots_manual_badge"}}</span>{{end}}</td>
-    <td class="cell-type">{{.Type}}</td>
+    <td class="cell-type">{{.Type}}{{if eq .Type "activitypub"}}{{with index $.Data.APFollow .ID}}<br><span class="tag">{{$.Strings.T (printf "fetch_ap_follow_%s" .)}}</span>{{end}}{{end}}</td>
     <td class="mobile-hide">{{range .Tags}}<span class="tag">{{.}}</span>{{end}}</td>
     <td class="cell-org">{{$orgName}}</td>
     <td class="date-cell cell-date" data-val="{{.LastFetchedAt}}">{{if .LastFetchedAt}}{{formatDate $.LangCode .LastFetchedAt}}{{else}}{{$.Strings.T "fetch_never"}}{{end}}</td>
     <td class="result-cell mobile-hide">{{if .LastResult}}<span class="{{if hasPrefix .LastResult "error:"}}result-err{{else}}result-ok{{end}}" title="{{.LastResult}}">{{.LastResult}}</span>{{end}}</td>
     <td class="col-actions cell-actions">
       <a href="/admin/fetchurls/{{.ID}}/edit" class="btn-icon" title="{{$.Strings.T "admin_edit"}}" aria-label="{{$.Strings.T "admin_edit"}}">✏️</a>
-      <button type="button" class="btn-icon btn-run" title="{{$.Strings.T "fetch_run"}}" aria-label="{{$.Strings.T "fetch_run"}}"
-              data-run-url="/admin/fetchurls/{{.ID}}/run">🔄</button>
+      {{if ne .Type "activitypub"}}<button type="button" class="btn-icon btn-run" title="{{$.Strings.T "fetch_run"}}" aria-label="{{$.Strings.T "fetch_run"}}"
+              data-run-url="/admin/fetchurls/{{.ID}}/run">🔄</button>{{end}}
       <button type="button" class="btn-icon btn-del mobile-hide" title="{{$.Strings.T "admin_delete"}}" aria-label="{{$.Strings.T "admin_delete"}}"
               data-confirm="{{$.Strings.T "fetch_confirm_delete"}}" data-fn="rowAction" data-args="{{dargs (printf "/admin/fetchurls/%d/delete" .ID)}}">🗑️</button>
     </td>

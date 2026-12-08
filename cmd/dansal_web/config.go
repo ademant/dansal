@@ -45,11 +45,15 @@ type Config struct {
 	// on that mTLS location — the middleware additionally requires that secret.
 	MTLSAdmin bool   `yaml:"mtls_admin"`
 	DBPath    string `yaml:"db_path"`
-	PollSecs  int    `yaml:"poll_secs"`
-	I18nFile  string `yaml:"i18n_file"`  // optional path to override embedded i18n.yaml
-	PagesFile string `yaml:"pages_file"` // optional path to impressum/contact YAML
-	LegalDir  string `yaml:"legal_dir"`  // optional directory for legal markdown files (impressum.md, privacy.md, terms.md, contact.md)
-	HelpDir   string `yaml:"help_dir"`   // optional path to per-language help markdown overrides, e.g. /etc/dansal/help
+	// AdminSocket (#2024) is the dansal API's admin socket, used to hand
+	// events from followed fediverse accounts to the import pipeline.
+	// Default: derived from DBPath (see defaultAdminSocket).
+	AdminSocket string `yaml:"admin_socket"`
+	PollSecs    int    `yaml:"poll_secs"`
+	I18nFile    string `yaml:"i18n_file"`  // optional path to override embedded i18n.yaml
+	PagesFile   string `yaml:"pages_file"` // optional path to impressum/contact YAML
+	LegalDir    string `yaml:"legal_dir"`  // optional directory for legal markdown files (impressum.md, privacy.md, terms.md, contact.md)
+	HelpDir     string `yaml:"help_dir"`   // optional path to per-language help markdown overrides, e.g. /etc/dansal/help
 
 	// NodeInfo metadata (served at /nodeinfo/2.1)
 	NodeInfoDescription     string `yaml:"nodeinfo_description"`
@@ -279,6 +283,17 @@ func defaultTileCacheDir(cfg *Config) string {
 	return filepath.Join(filepath.Dir(cfg.DBPath), "tiles")
 }
 
+// defaultAdminSocket derives the API's admin socket from the web DB path:
+// /var/lib/dansal-web/<instance>/web.db → /var/lib/dansal/<instance>/dansal.sock,
+// otherwise the single-instance default /var/lib/dansal/dansal.sock.
+func defaultAdminSocket(dbPath string) string {
+	dir := filepath.Dir(dbPath)
+	if filepath.Dir(dir) == "/var/lib/dansal-web" {
+		return filepath.Join("/var/lib/dansal", filepath.Base(dir), "dansal.sock")
+	}
+	return "/var/lib/dansal/dansal.sock"
+}
+
 // publicBaseURL returns the canonical public URL of the web app.
 func (cfg *Config) publicBaseURL() string {
 	if cfg.BaseURL != "" {
@@ -367,6 +382,9 @@ func loadConfig() *Config {
 	}
 	if cfg.TileCacheDir == "" {
 		cfg.TileCacheDir = defaultTileCacheDir(cfg)
+	}
+	if cfg.AdminSocket == "" {
+		cfg.AdminSocket = defaultAdminSocket(cfg.DBPath)
 	}
 
 	cfg.configPath = configPath

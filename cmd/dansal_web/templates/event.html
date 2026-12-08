@@ -48,6 +48,7 @@
   , "url": "{{$.CanonicalURL}}"
   {{- with .URL}}, "sameAs": ["{{.}}"]{{end}}
   {{- $img := .ImageURL}}
+  {{- if not $img}}{{$img = .RemoteImageURL}}{{end}}{{/* #2034: approved fediverse photo */}}
   {{- /* #1897: every event without its own image gets its generated banner. */}}
   {{- if not $img}}{{$img = printf "/api/v1/event-banner/%d?format=jpeg" .ID}}{{end}}
   {{- if not $img}}{{$img = $.OGImage}}{{end}}
@@ -188,11 +189,15 @@
 <p class="evt-tab-empty" hidden>{{$.Strings.T "evt_mtab_empty"}}</p>
 {{with .Event}}
 
-{{if or .ImageURL $.Data.SeriesImageURL (and $.Data.Org $.Data.Org.ImageURL)}}
+{{if or .ImageURL .RemoteImageURL $.Data.SeriesImageURL (and $.Data.Org $.Data.Org.ImageURL)}}
 <div class="evt-hero" style="position:relative;display:inline-block;width:100%">
   {{if .ImageURL}}
   <img src="{{.ImageURL}}" fetchpriority="high" class="evt-hero-img" role="button" tabindex="0" alt="{{.Title}}{{if .ImageAIGenerated}}; {{$.Strings.T "evt_image_ai_label"}}{{end}}" style="width:100%;display:block">
   {{if .ImageAIGenerated}}<img src="/ai-badge" alt="{{$.Strings.T "evt_image_ai_label"}}" style="position:absolute;bottom:8px;right:8px;max-width:64px;max-height:64px;pointer-events:none">{{end}}
+  {{else if .RemoteImageURL}}
+  {{/* #2034: a photo a followed fediverse account posted with the event hashtag; linked, never copied. */}}
+  <img src="{{.RemoteImageURL}}" fetchpriority="high" class="evt-hero-img" role="button" tabindex="0" referrerpolicy="no-referrer" alt="{{or .RemoteImageAlt .Title}}">
+  {{with .RemoteImageSource}}<p class="evt-hero-credit"><a href="{{.}}" rel="nofollow noopener noreferrer" target="_blank">{{$.Strings.T "evt_remote_photo_credit"}}</a></p>{{end}}
   {{else}}
   {{/* No own image: a series-banner+date or org-banner+title overlay is generated server-side (#1082, #1083) rather than showing the plain, identical-across-every-event banner. */}}
   {{$bannerAI := $.Data.SeriesImageAIGenerated}}

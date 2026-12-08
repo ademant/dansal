@@ -1,0 +1,41 @@
+{{template "base" .}}
+{{define "content"}}
+<style nonce="{{$.Nonce}}">
+.rimg-tabs{display:flex;gap:1rem;margin-bottom:1rem}
+.rimg-tabs a[aria-current]{font-weight:700;text-decoration:none}
+.rimg-list{list-style:none;padding:0;display:grid;gap:1rem;grid-template-columns:repeat(auto-fill,minmax(260px,1fr))}
+.rimg-item{border:1px solid var(--border);border-radius:6px;padding:.6rem;display:flex;flex-direction:column;gap:.4rem}
+.rimg-item img{width:100%;max-height:260px;object-fit:contain;background:#111;border-radius:4px}
+.rimg-meta{font-size:.85rem;color:var(--fg-dim);word-break:break-word}
+.rimg-actions{display:flex;gap:.5rem;flex-wrap:wrap}
+.rimg-actions form{margin:0}
+</style>
+{{with .Data}}
+<h1>{{$.Strings.T "rimg_title"}}</h1>
+<p>{{$.Strings.T "rimg_intro"}}</p>
+<nav class="rimg-tabs">
+  <a href="/admin/remote-images"{{if eq .Status "pending"}} aria-current="page"{{end}}>{{$.Strings.T "rimg_pending"}}</a>
+  <a href="/admin/remote-images?status=approved"{{if eq .Status "approved"}} aria-current="page"{{end}}>{{$.Strings.T "rimg_approved"}}</a>
+</nav>
+{{if .Error}}<p class="form-error" role="alert">{{.Error}}</p>{{end}}
+{{if .Images}}
+<ul class="rimg-list">
+  {{range .Images}}
+  <li class="rimg-item">
+    <a href="{{.URL}}" target="_blank" rel="noopener noreferrer"><img src="{{.URL}}" alt="{{.Alt}}" loading="lazy" referrerpolicy="no-referrer"></a>
+    <a href="/admin/events/{{.EventID}}/edit"><strong>{{.EventTitle}}</strong></a>
+    <span class="rimg-meta">{{.EventStart}}</span>
+    {{with .Alt}}<span class="rimg-meta">{{$.Strings.T "rimg_alt"}}: {{.}}</span>{{end}}
+    <span class="rimg-meta"><a href="{{.NoteID}}" target="_blank" rel="nofollow noopener noreferrer">{{.Actor}}</a></span>
+    <div class="rimg-actions">
+      {{if eq .Status "pending"}}<form method="post" action="/admin/remote-images/{{.ID}}/approve"><button type="submit" class="btn-primary">{{$.Strings.T "rimg_approve"}}</button></form>{{end}}
+      <form method="post" action="/admin/remote-images/{{.ID}}/delete" data-on="submit" data-confirm="{{$.Strings.T "rimg_delete_confirm"}}"><button type="submit" class="btn-secondary">{{if eq .Status "pending"}}{{$.Strings.T "rimg_reject"}}{{else}}{{$.Strings.T "rimg_remove"}}{{end}}</button></form>
+    </div>
+  </li>
+  {{end}}
+</ul>
+{{else}}
+<p>{{$.Strings.T "rimg_empty"}}</p>
+{{end}}
+{{end}}
+{{end}}

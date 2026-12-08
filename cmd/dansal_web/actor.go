@@ -649,6 +649,14 @@ func readInboxActivity(w http.ResponseWriter, r *http.Request) (raw map[string]a
 		writeJSONError(w, r, http.StatusUnauthorized, "signature verification failed")
 		return nil, false
 	}
+	// #2031: a blocked server is refused right after verification, which
+	// also refuses its Follows.
+	if isURLBlocked(actorField) {
+		logging.Debugf("inbox: %s refused: host blocked", actorField)
+		writeJSONError(w, r, http.StatusForbidden, "blocked")
+		return nil, false
+	}
+	noteHostSeen(actorField)
 	return raw, true
 }
 
@@ -755,6 +763,12 @@ func processInboxActivity(w http.ResponseWriter, r *http.Request, cfg *Config, d
 
 	// Signature verification happened in readInboxActivity, which also
 	// rejected empty actor fields (#999) before any processing.
+
+	// #2034: a followed account's photo post with an event hashtag.
+	if handleRemoteImageActivity(cfg, db, actorField, raw) {
+		w.WriteHeader(http.StatusAccepted)
+		return
+	}
 
 	// #2024: a followed account that is an activitypub fetch source goes to
 	// the import pipeline instead of federated_events. An admin chose to
@@ -1146,13 +1160,11 @@ func buildAPEvent(cfg *Config, slug string, e Event) APEvent {
 	// #1942: hashtag names without hyphens (Mastodon rejects #bal-folk),
 	// plus the tags' synonym hashtags.
 	apEvent.Tag = append(apEvent.Tag, apHashtags(cfg, e.Tags)...)
-	if e.ImageURL != "" {
-		apEvent.Attachment = append(apEvent.Attachment, APDocument{
-			Type:      "Document",
-			MediaType: "image/jpeg", // honest: apImageURL points at ?format=jpeg (#1054)
-			URL:       apImageURL(cfg, e.ImageURL),
-			Name:      e.Title,
-		})
+	if h, ok := apEventHashtag(cfg, e); ok { // #2034, outside the topic cap
+		apEvent.Tag = append(apEvent.Tag, h)
+	}
+	if doc, ok := apEventImage(cfg, e); ok {
+		apEvent.Attachment = append(apEvent.Attachment, doc)
 	}
 	addAPEventPlatformFields(cfg, &apEvent, e, pageURL)
 	return apEvent
@@ -1235,7 +1247,9 @@ func buildNoteContent(cfg *Config, e Event) string {
 	b.WriteString(markdownToAPHTML(e.Description))
 	// #1942: the same hashtags as the Hashtag objects, inline as links —
 	// Mastodon renders and indexes these.
-	if hs := eventHashtags(e.Tags); len(hs) > 0 {
+	hs := eventHashtags(e.Tags)
+	eh, hasEH := apEventHashtag(cfg, e)
+	if len(hs) > 0 || hasEH {
 		b.WriteString("<p>")
 		for i, h := range hs {
 			if i > 0 {
@@ -1243,6 +1257,14 @@ func buildNoteContent(cfg *Config, e Event) string {
 			}
 			fmt.Fprintf(&b, `<a href="https://%s/tags/%s" class="mention hashtag" rel="tag">#<span>%s</span></a>`,
 				cfg.Domain, html.EscapeString(h.Slug), html.EscapeString(h.Name))
+		}
+		// #2034: the event's own hashtag, for photos posted about it.
+		if hasEH {
+			if len(hs) > 0 {
+				b.WriteByte(' ')
+			}
+			fmt.Fprintf(&b, `<a href="%s" class="mention hashtag" rel="tag">#<span>%s</span></a>`,
+				html.EscapeString(eh.Href), html.EscapeString(strings.TrimPrefix(eh.Name, "#")))
 		}
 		b.WriteString("</p>")
 	}
@@ -1277,13 +1299,11 @@ func buildNoteFromEvent(cfg *Config, slug string, e Event) APNote {
 		URL:          eventURL,
 	}
 	note.Tag = append(note.Tag, apHashtags(cfg, e.Tags)...) // #1942
-	if e.ImageURL != "" {
-		note.Attachment = []APDocument{{
-			Type:      "Document",
-			MediaType: "image/jpeg", // honest: apImageURL points at ?format=jpeg (#1054)
-			URL:       apImageURL(cfg, e.ImageURL),
-			Name:      e.Title,
-		}}
+	if h, ok := apEventHashtag(cfg, e); ok {                // #2034, outside the topic cap
+		note.Tag = append(note.Tag, h)
+	}
+	if doc, ok := apEventImage(cfg, e); ok {
+		note.Attachment = []APDocument{doc}
 	}
 	return note
 }

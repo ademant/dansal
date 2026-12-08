@@ -1,0 +1,78 @@
+{{template "base" .}}
+{{define "content"}}
+<style nonce="{{$.Nonce}}">
+.fedi-filter{display:flex;flex-wrap:wrap;gap:.5rem;align-items:flex-end;margin-bottom:1rem}
+.fedi-filter .form-group{margin:0;min-width:10rem}
+.fedi-filter label.check{display:flex;gap:.3rem;align-items:center;font-weight:400;margin:0}
+.fedi-table td{vertical-align:top}
+.fedi-host{font-weight:600;word-break:break-all}
+.fedi-sub{font-size:.8rem;color:var(--fg-dim)}
+.fedi-err{font-size:.8rem;color:var(--badge-danger-fg);word-break:break-word}
+.fedi-actions form{display:inline-block;margin:0 0 .25rem}
+.fedi-actions input[type=text]{width:9rem;padding:.25rem .4rem;font-size:.8rem}
+.fedi-actions .btn{padding:.25rem .6rem;font-size:.8rem}
+.fedi-blocked td{background:var(--badge-danger-bg)}
+.fedi-sort a{color:inherit}
+.fedi-scroll{overflow-x:auto}
+</style>
+<h1>Fediverse servers</h1>
+{{with .Data}}
+{{if .Flash}}<div class="alert alert-ok">{{.Flash}}</div>{{end}}
+{{if .NoDB}}<div class="alert alert-warn">web_db_path is not configured in webmin.yaml.</div>
+{{else if .Error}}<div class="alert alert-danger">{{.Error}}</div>
+{{else}}
+<p class="fedi-sub">{{.Total}} servers known, {{.BlockedCount}} blocked. Filled by dansal-web from followers, follows, inbound activity and deliveries; NodeInfo is refreshed daily (hourly after an error). A block refuses the server's activities and follows, stops deliveries to it and hides its federated events, within 30 seconds; its followers stay stored.</p>
+
+<form method="get" action="/fediverse" class="fedi-filter">
+  <div class="form-group"><label for="q">Host or name</label><input type="text" id="q" name="q" value="{{.Query.Get "q"}}"></div>
+  <div class="form-group"><label for="software">Software</label>
+    <select id="software" name="software"><option value="">all</option>
+      {{$sel := .Query.Get "software"}}{{range .SoftwareList}}<option value="{{.}}"{{if eq . $sel}} selected{{end}}>{{.}}</option>{{end}}
+    </select></div>
+  <label class="check"><input type="checkbox" name="errors" value="1"{{if eq (.Query.Get "errors") "1"}} checked{{end}}> has errors</label>
+  <label class="check"><input type="checkbox" name="blocked" value="1"{{if eq (.Query.Get "blocked") "1"}} checked{{end}}> blocked</label>
+  <input type="hidden" name="sort" value="{{.Query.Get "sort"}}">
+  <button type="submit" class="btn">Filter</button>
+  <a href="/fediverse" class="btn btn-secondary">Reset</a>
+</form>
+
+<div class="fedi-scroll">
+<table class="fedi-table">
+  <thead><tr class="fedi-sort">
+    <th><a href="?sort=host">Server</a></th>
+    <th><a href="?sort=software">Software</a></th>
+    <th><a href="?sort=followers">Followers / follows</a></th>
+    <th><a href="?sort=seen">Last seen</a></th>
+    <th><a href="?sort=errors">Deliveries (7 days)</a></th>
+    <th>Actions</th>
+  </tr></thead>
+  <tbody>
+  {{range .Instances}}
+  <tr{{if .Blocked}} class="fedi-blocked"{{end}}>
+    <td><div class="fedi-host">{{.Host}}</div>{{with .Title}}<div class="fedi-sub">{{.}}</div>{{end}}
+      {{if .Blocked}}<span class="badge badge-danger">blocked</span>{{with .BlockedReason}} <span class="fedi-sub">{{.}}</span>{{end}}{{end}}</td>
+    <td>{{if .Software}}{{.Software}} {{.Version}}{{else}}—{{end}}{{if .UsersTotal}}<div class="fedi-sub">{{.UsersTotal}} users</div>{{end}}
+      {{with .NodeInfoErr}}<div class="fedi-err">NodeInfo: {{.}}</div>{{end}}</td>
+    <td>{{.Followers}} org/relay · {{.TagFollowers}} tag<div class="fedi-sub">we follow {{.Follows}}</div></td>
+    <td>{{if .LastSeen}}{{unixDate .LastSeen}}{{else}}—{{end}}<div class="fedi-sub">first {{unixDate .FirstSeen}}</div></td>
+    <td>{{.RecentDeliveries}}{{if .RecentFailures}} <span class="badge badge-warn">{{.RecentFailures}} failed</span>{{end}}
+      {{if .DeliveryOK}}<div class="fedi-sub">last ok {{unixDate .DeliveryOK}}</div>{{end}}
+      {{if gt .DeliveryErrAt .DeliveryOK}}<div class="fedi-err">{{unixDate .DeliveryErrAt}}: {{.DeliveryErr}}</div>{{end}}</td>
+    <td class="fedi-actions">
+      <form method="post" action="/fediverse/{{.Host}}/refresh"><button type="submit" class="btn btn-secondary">Refresh</button></form>
+      {{if .Blocked}}
+      <form method="post" action="/fediverse/{{.Host}}/unblock"><button type="submit" class="btn">Unblock</button></form>
+      {{else}}
+      <form method="post" action="/fediverse/{{.Host}}/block"><input type="text" name="reason" placeholder="reason" aria-label="Block reason"> <button type="submit" class="btn btn-danger" data-confirm="Block {{.Host}}?">Block</button></form>
+      {{end}}
+    </td>
+  </tr>
+  {{else}}
+  <tr><td colspan="6">No servers match.</td></tr>
+  {{end}}
+  </tbody>
+</table>
+</div>
+{{end}}
+{{end}}
+{{end}}

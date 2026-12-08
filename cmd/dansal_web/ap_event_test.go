@@ -59,14 +59,14 @@ func stubNodeInfo(t *testing.T, software map[string]string) map[string]int {
 	calls := map[string]int{}
 	var mu sync.Mutex
 	old := nodeInfoLookup
-	nodeInfoLookup = func(_ context.Context, host string) (string, string, error) {
+	nodeInfoLookup = func(_ context.Context, host string) (nodeInfo, error) {
 		mu.Lock()
 		calls[host]++
 		mu.Unlock()
 		if sw, ok := software[host]; ok {
-			return sw, "1.0", nil
+			return nodeInfo{Software: sw, Version: "1.0"}, nil
 		}
-		return "", "", errors.New("HTTP 404")
+		return nodeInfo{}, errors.New("HTTP 404")
 	}
 	t.Cleanup(func() { nodeInfoLookup = old })
 	return calls

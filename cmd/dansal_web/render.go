@@ -57,7 +57,10 @@ func renderEmbed(w http.ResponseWriter, tmpl *template.Template, data any) {
 // description plus an absolute OG image URL ("" to keep the default banner).
 func renderPage(w http.ResponseWriter, cfg *Config, tmpl *template.Template, td TemplateData, metaDescription, ogImage string) {
 	td.MetaDescription = metaDescription
-	if ogImage != "" {
+	switch {
+	case strings.HasPrefix(ogImage, "https://"): // a remote event photo (#2034)
+		td.OGImage = ogImage
+	case ogImage != "":
 		td.OGImage = "https://" + cfg.Domain + ogImage
 	}
 	renderTemplate(w, tmpl, td)

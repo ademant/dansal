@@ -122,6 +122,7 @@ func classifyDeliveryOutcome(status int, err error) string {
 // prunes rows past the retention window and logs one summary line when
 // anything was delivered. Called once per poll cycle.
 func flushDeliveryStats(db *sql.DB, now time.Time) {
+	flushInstanceActivity(db, now) // #2031
 	m := deliveryStats.drain()
 	if len(m) > 0 {
 		if err := upsertDeliveryStats(db, m); err != nil {

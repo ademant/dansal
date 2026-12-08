@@ -114,6 +114,10 @@ func main() {
 		mux.HandleFunc("POST /site-config/timezone", requireLogin(cfg, siteConfigTimezoneHandler(cfg)))
 		mux.HandleFunc("POST /site-config/places/import", requireLogin(cfg, siteConfigPlacesImportHandler(cfg, webDB)))
 		mux.HandleFunc("GET /bot-stats", requireLogin(cfg, botStatsPageHandler(cfg, tmpls)))
+		mux.HandleFunc("GET /fediverse", requireLogin(cfg, fediversePageHandler(cfg, tmpls, webDB))) // #2031
+		mux.HandleFunc("POST /fediverse/{host}/refresh", requireLogin(cfg, fediverseActionHandler(webDB, "refresh")))
+		mux.HandleFunc("POST /fediverse/{host}/block", requireLogin(cfg, fediverseActionHandler(webDB, "block")))
+		mux.HandleFunc("POST /fediverse/{host}/unblock", requireLogin(cfg, fediverseActionHandler(webDB, "unblock")))
 		return mux
 	}
 

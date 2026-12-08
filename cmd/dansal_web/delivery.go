@@ -5,6 +5,7 @@ import (
 	"context"
 	"database/sql"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"github.com/ademant/dansal/internal/logging"
 	"html"
@@ -101,6 +102,10 @@ func retryFailedDeliveries(cfg *Config, db *sql.DB) {
 		} else {
 			keyID := actorKeyID(cfg, actor.OrgSlug)
 			postErr = postToInbox(context.Background(), f.InboxURL, keyID, actor.PrivateKeyPEM, []byte(f.ActivityJSON))
+		}
+		if errors.Is(postErr, errHostBlocked) {
+			deleteDeliveryFailure(db, f.ActivityID, f.OrgID, f.InboxURL) // #2031
+			continue
 		}
 		if postErr != nil {
 			newAttempts := f.Attempts + 1
@@ -258,6 +263,9 @@ func deliverActivityToInboxes(cfg *Config, db *sql.DB, actor *ActorRecord, activ
 	now := time.Now().Unix()
 
 	for _, f := range followers {
+		if isURLBlocked(f.InboxURL) {
+			continue // #2031: kept as a follower, not delivered to
+		}
 		if err := postToInbox(context.Background(), f.InboxURL, keyID, actor.PrivateKeyPEM, body); err != nil {
 			logging.Errorf("deliver to %s: %v", f.InboxURL, err)
 			nextAttempt := now + deliveryBackoff(1)
@@ -434,6 +442,9 @@ func deliverDeleteToFollowers(cfg *Config, db *sql.DB, eventID, orgID int) {
 }
 
 func postToInbox(ctx context.Context, inboxURL, keyID, privateKeyPEM string, body []byte) error {
+	if isURLBlocked(inboxURL) { // #2031
+		return errHostBlocked
+	}
 	req, err := http.NewRequestWithContext(ctx, http.MethodPost, inboxURL, bytes.NewReader(body))
 	if err != nil {
 		return err
@@ -445,13 +456,17 @@ func postToInbox(ctx context.Context, inboxURL, keyID, privateKeyPEM string, bod
 	resp, err := fedHTTPClient.Do(req)
 	if err != nil {
 		deliveryStats.add(inboxURL, activityTypeOf(body), classifyDeliveryOutcome(0, err))
+		noteDelivery(inboxURL, err)
 		return err
 	}
 	resp.Body.Close()
 	deliveryStats.add(inboxURL, activityTypeOf(body), classifyDeliveryOutcome(resp.StatusCode, nil))
 	if resp.StatusCode >= 300 {
-		return fmt.Errorf("remote returned %d", resp.StatusCode)
+		err := fmt.Errorf("remote returned %d", resp.StatusCode)
+		noteDelivery(inboxURL, err)
+		return err
 	}
+	noteDelivery(inboxURL, nil)
 	return nil
 }
 

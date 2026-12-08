@@ -524,7 +524,37 @@ CREATE TABLE IF NOT EXISTS org_slug_redirects (
 	}
 	db.Exec(processedInboxDDL) // safety net
 
+	// v15 (#2031): remote_instances becomes the directory of known servers.
+	if !migrationApplied(db, 15) {
+		for _, c := range remoteInstanceColumns {
+			db.Exec("ALTER TABLE remote_instances ADD COLUMN " + c[0] + " " + c[1])
+		}
+		db.Exec("INSERT OR IGNORE INTO schema_migrations VALUES (15)")
+	}
+	for _, c := range remoteInstanceColumns { // safety net
+		var n int
+		db.QueryRow("SELECT COUNT(*) FROM pragma_table_info('remote_instances') WHERE name = ?", c[0]).Scan(&n)
+		if n == 0 {
+			db.Exec("ALTER TABLE remote_instances ADD COLUMN " + c[0] + " " + c[1])
+		}
+	}
+
 	return db
+}
+
+// remoteInstanceColumns are migration 15's columns (#2031).
+var remoteInstanceColumns = [][2]string{
+	{"title", "TEXT NOT NULL DEFAULT ''"},
+	{"description", "TEXT NOT NULL DEFAULT ''"},
+	{"users_total", "INTEGER NOT NULL DEFAULT 0"},
+	{"users_active_month", "INTEGER NOT NULL DEFAULT 0"},
+	{"first_seen_at", "INTEGER NOT NULL DEFAULT 0"},
+	{"last_seen_at", "INTEGER NOT NULL DEFAULT 0"},
+	{"last_delivery_ok_at", "INTEGER NOT NULL DEFAULT 0"},
+	{"last_delivery_error_at", "INTEGER NOT NULL DEFAULT 0"},
+	{"last_delivery_error", "TEXT NOT NULL DEFAULT ''"},
+	{"blocked", "INTEGER NOT NULL DEFAULT 0"},
+	{"blocked_reason", "TEXT NOT NULL DEFAULT ''"},
 }
 
 const processedInboxDDL = `CREATE TABLE IF NOT EXISTS processed_inbox_activities (
@@ -567,6 +597,7 @@ var countryAliasSeeds = [][2]string{
 }
 
 func addTagFollower(db *sql.DB, slug, actorURI, inboxURL, followActivityID string) error {
+	noteHostKnown(actorURI) // #2031
 	_, err := db.Exec(
 		"INSERT OR IGNORE INTO tag_followers (tag_slug, actor_uri, inbox_url, follow_activity_id) VALUES (?, ?, ?, ?)",
 		slug, actorURI, inboxURL, followActivityID,
@@ -803,6 +834,7 @@ func resolveOrgSlugRedirect(db *sql.DB, slug string) (target string, gone bool) 
 }
 
 func addFollower(db *sql.DB, orgID int, actorURI, inboxURL string) error {
+	noteHostKnown(actorURI) // #2031
 	_, err := db.Exec(
 		"INSERT OR IGNORE INTO followers (org_id, actor_uri, inbox_url) VALUES (?, ?, ?)",
 		orgID, actorURI, inboxURL,
@@ -1023,6 +1055,7 @@ type FollowRecord struct {
 }
 
 func addFollow(db *sql.DB, actorID int, followeeAPID, followeeInbox, followActivityID string) error {
+	noteHostKnown(followeeAPID) // #2031
 	_, err := db.Exec(
 		"INSERT OR IGNORE INTO follows (actor_id, followee_ap_id, followee_inbox, follow_activity_id) VALUES (?, ?, ?, ?)",
 		actorID, followeeAPID, followeeInbox, followActivityID,
@@ -1294,6 +1327,9 @@ func listFederatedEvents(db *sql.DB) ([]FederatedEvent, error) {
 		}
 		if tagsStr != "" {
 			fe.Tags = strings.Split(tagsStr, ",")
+		}
+		if isURLBlocked(fe.ActorID) { // #2031: hidden while the host is blocked
+			continue
 		}
 		fes = append(fes, fe)
 	}

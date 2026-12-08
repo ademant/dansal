@@ -493,7 +493,12 @@ type Event struct {
 	// ImportRejected (#2026): an admin rejected this imported event.
 	ImportRejected bool `json:"import_rejected,omitempty"`
 	// SourceMissing (#2028): missing from two runs of its fetch source.
-	SourceMissing        bool             `json:"source_missing,omitempty"`
+	SourceMissing bool `json:"source_missing,omitempty"`
+	// RemoteImageURL/Alt (#2034): an approved fediverse photo, shown where
+	// ImageURL is empty. Absolute, remote — never append ?w=/?format=.
+	RemoteImageURL       string           `json:"remote_image_url,omitempty"`
+	RemoteImageAlt       string           `json:"remote_image_alt,omitempty"`
+	RemoteImageSource    string           `json:"remote_image_source,omitempty"`
 	ContactName          string           `json:"contact_name,omitempty"`
 	ContactEmail         string           `json:"contact_email,omitempty"`
 	BookingURL           string           `json:"booking_url,omitempty"`

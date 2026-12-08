@@ -9,6 +9,7 @@ import (
 	"log"
 	"net/http"
 	"strings"
+	"time"
 )
 
 //go:embed templates
@@ -23,6 +24,7 @@ type Templates struct {
 	maintenance   *template.Template
 	siteConfig    *template.Template
 	botStats      *template.Template
+	fediverse     *template.Template // #2031
 }
 
 var tmplFuncs = template.FuncMap{
@@ -32,7 +34,14 @@ var tmplFuncs = template.FuncMap{
 		}
 		return fmt.Sprintf("%d", 100*part/total)
 	},
-	"add":   func(a, b int) int { return a + b },
+	"add": func(a, b int) int { return a + b },
+	// unixDate formats a unix timestamp as a UTC date and time; "—" for 0.
+	"unixDate": func(ts int64) string {
+		if ts == 0 {
+			return "—"
+		}
+		return time.Unix(ts, 0).UTC().Format("2006-01-02 15:04")
+	},
 	"bytes": fmtBytes,
 	// dargs JSON-encodes its arguments as an array, for use in a
 	// data-args="{{dargs ...}}" attribute consumed by the delegated event
@@ -67,6 +76,7 @@ func loadTemplates() *Templates {
 		maintenance:   load("maintenance"),
 		siteConfig:    load("siteconfig"),
 		botStats:      load("botstats"),
+		fediverse:     load("fediverse"),
 	}
 }
 

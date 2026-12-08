@@ -3289,6 +3289,103 @@ paths:
           $ref: '#/components/responses/Forbidden'
         '404':
           $ref: '#/components/responses/NotFound'
+  /api/v1/remote-images:
+    get:
+      operationId: listRemoteImages
+      summary: List fediverse photos staged for events
+      description: 'Admin only (#2034). Photos (e.g. Pixelfed) posted by followed accounts with an event''s
+        hashtag. Only the URL is stored. Default status is pending.'
+      tags:
+      - events
+      security:
+      - bearerAuth: []
+      parameters:
+      - name: status
+        in: query
+        schema:
+          type: string
+          enum:
+          - pending
+          - approved
+          - all
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  type: object
+                  properties:
+                    id:
+                      type: integer
+                    event_id:
+                      type: integer
+                    event_title:
+                      type: string
+                    event_start:
+                      type: string
+                      format: date-time
+                    url:
+                      type: string
+                    alt:
+                      type: string
+                    actor:
+                      type: string
+                    note_id:
+                      type: string
+                    status:
+                      type: string
+                    created_at:
+                      type: integer
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+  /api/v1/remote-images/{id}/approve:
+    post:
+      operationId: approveRemoteImage
+      summary: Approve a fediverse photo
+      description: Admin only (#2034). The newest approved photo is shown where the event has no uploaded
+        image.
+      tags:
+      - events
+      security:
+      - bearerAuth: []
+      parameters:
+      - $ref: '#/components/parameters/path_id'
+      responses:
+        '204':
+          description: No Content
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+  /api/v1/remote-images/{id}:
+    delete:
+      operationId: deleteRemoteImage
+      summary: Reject or detach a fediverse photo
+      description: Admin only (#2034). Deletes the reference; the event is unchanged.
+      tags:
+      - events
+      security:
+      - bearerAuth: []
+      parameters:
+      - $ref: '#/components/parameters/path_id'
+      responses:
+        '204':
+          description: No Content
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
   /api/v1/events/{id}/reject:
     post:
       operationId: rejectImportedEvent
@@ -10895,6 +10992,16 @@ components:
         source_missing:
           description: The event was missing from two successful runs of its fetch source (#2028).
           type: boolean
+        remote_image_url:
+          description: An approved fediverse photo tagged with the event's hashtag (#2034); shown where
+            image_url is empty. Never downloaded.
+          type: string
+        remote_image_alt:
+          description: Alt text of remote_image_url.
+          type: string
+        remote_image_source:
+          description: The fediverse post remote_image_url comes from (credit link).
+          type: string
         online_url:
           description: Stream or meeting link (online/mixed events only)
           type: string

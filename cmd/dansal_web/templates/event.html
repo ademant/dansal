@@ -234,6 +234,8 @@
     <button type="button" class="btn-icon" data-fn="toggleInfoPopup" data-args='["@this"]' title="{{$.Strings.T "evt_add_to_calendar"}}" aria-label="{{$.Strings.T "evt_add_to_calendar"}}">📅</button>
     <div class="cal-menu" hidden>
       <a href="/events/{{.ID}}.ics" rel="nofollow">{{$.Strings.T "evt_add_to_calendar"}}</a>
+      {{with googleCalendarURL . $.CanonicalURL}}<a href="{{.}}" target="_blank" rel="nofollow noopener noreferrer">{{$.Strings.T "evt_add_google_calendar"}}</a>{{end}}
+      {{with outlookCalendarURL . $.CanonicalURL}}<a href="{{.}}" target="_blank" rel="nofollow noopener noreferrer">{{$.Strings.T "evt_add_outlook"}}</a>{{end}}
       {{if $.Data.Org}}<a href="webcal://{{$.Domain}}/feed/org/{{$.Data.OrgSlug}}/events.ics">{{$.Strings.T "cal_subscribe"}}</a>{{else}}<a href="webcal://{{$.Domain}}/feed/events.ics">{{$.Strings.T "cal_subscribe"}}</a>{{end}}
     </div>
   </div>

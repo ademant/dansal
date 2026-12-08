@@ -167,6 +167,9 @@ var tmplFuncsLocation = template.FuncMap{
 	},
 	"placeAmenityJSON": placeAmenityJSON,
 	"navLinks":         navLinks,
+	// #2030: add-to-calendar links.
+	"googleCalendarURL":  googleCalendarURL,
+	"outlookCalendarURL": outlookCalendarURL,
 	// #2044: online and hybrid events.
 	"onlineAttendance": onlineAttendance,
 	"attendanceSchema": attendanceSchema,

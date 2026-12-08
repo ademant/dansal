@@ -288,33 +288,7 @@ func adminSeriesCreateHandler(cfg *Config, client *DansalClient) http.HandlerFun
 		// Skip the first prefill_count rows — those correspond to existing events
 		// being assigned via assign_event_ids and must not generate new events.
 		prefillCount, _ := strconv.Atoi(r.FormValue("prefill_count"))
-		dates := r.Form["series_date"]
-		starts := r.Form["series_start"]
-		ends := r.Form["series_end"]
-		for i, d := range dates {
-			if i < prefillCount {
-				continue
-			}
-			d = strings.TrimSpace(d)
-			if d == "" {
-				continue
-			}
-			st := r.FormValue("default_start_time")
-			et := r.FormValue("default_end_time")
-			if i < len(starts) && strings.TrimSpace(starts[i]) != "" {
-				st = starts[i]
-			}
-			if i < len(ends) && strings.TrimSpace(ends[i]) != "" {
-				et = ends[i]
-			}
-			if err := client.AddSeriesDate(r.Context(), created.ID, map[string]any{
-				"date":       d,
-				"start_time": st,
-				"end_time":   et,
-			}, token); err != nil {
-				logging.Errorf("add series date %s to series %d: %v", d, created.ID, err)
-			}
-		}
+		addSeriesDatesFromForm(r, client, created.ID, prefillCount, r.FormValue("default_start_time"), r.FormValue("default_end_time"), token)
 
 		// Assign any events that were passed from the bulk-assign flow.
 		var assignIDs []int
@@ -541,6 +515,69 @@ func adminSeriesSaveDescriptionsHandler(cfg *Config, client *DansalClient) http.
 			if err := client.UpdateSeriesDescriptions(r.Context(), id, updates, token); err != nil {
 				logging.Errorf("update %d series descriptions: %v", len(updates), err)
 			}
+		}
+		http.Redirect(w, r, fmt.Sprintf("/admin/series/%d", id), http.StatusSeeOther)
+	}
+}
+
+// addSeriesDatesFromForm creates one series date per filled series_date row
+// (series_start/series_end override the given defaults), skipping the first
+// skip rows. Used by the new-series form and the edit form's "add several
+// dates" table (#2037). Returns how many were added and how many failed.
+func addSeriesDatesFromForm(r *http.Request, client *DansalClient, seriesID, skip int, defStart, defEnd, token string) (added, failed int) {
+	dates := r.Form["series_date"]
+	starts := r.Form["series_start"]
+	ends := r.Form["series_end"]
+	for i, d := range dates {
+		if i < skip {
+			continue
+		}
+		d = strings.TrimSpace(d)
+		if d == "" {
+			continue
+		}
+		st, et := defStart, defEnd
+		if i < len(starts) && strings.TrimSpace(starts[i]) != "" {
+			st = starts[i]
+		}
+		if i < len(ends) && strings.TrimSpace(ends[i]) != "" {
+			et = ends[i]
+		}
+		body := map[string]any{"date": d}
+		if st != "" {
+			body["start_time"] = st
+		}
+		if et != "" {
+			body["end_time"] = et
+		}
+		if err := client.AddSeriesDate(r.Context(), seriesID, body, token); err != nil {
+			logging.Errorf("add series date %s to series %d: %v", d, seriesID, err)
+			failed++
+			continue
+		}
+		added++
+	}
+	return added, failed
+}
+
+// adminSeriesAddDatesHandler adds every row of the edit form's "add several
+// dates" table (#2037); empty times fall back to the series defaults.
+func adminSeriesAddDatesHandler(cfg *Config, client *DansalClient) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		if _, ok := requireLogin(w, r); !ok {
+			return
+		}
+		id, ok := intPathValueOr404(w, r, "id")
+		if !ok {
+			return
+		}
+		if err := r.ParseForm(); err != nil {
+			http.Error(w, "bad request", http.StatusBadRequest)
+			return
+		}
+		if _, failed := addSeriesDatesFromForm(r, client, id, 0, "", "", getSessionToken(r)); failed > 0 {
+			http.Error(w, fmt.Sprintf("failed to add %d date(s)", failed), http.StatusBadGateway)
+			return
 		}
 		http.Redirect(w, r, fmt.Sprintf("/admin/series/%d", id), http.StatusSeeOther)
 	}

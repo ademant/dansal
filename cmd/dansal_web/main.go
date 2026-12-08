@@ -582,6 +582,8 @@ func main() {
 		r.HandleFunc("POST /admin/series/{id}/descriptions", adminRateLimit(adminSeriesSaveDescriptionsHandler(cfg, client)))
 		r.HandleFunc("POST /admin/series/{id}/delete", adminRateLimit(adminSeriesDeleteHandler(cfg, client)))
 		r.HandleFunc("POST /admin/series/{id}/add-date", adminRateLimit(adminSeriesAddDateHandler(cfg, client)))
+		r.HandleFunc("POST /admin/series/{id}/add-dates", adminRateLimit(adminSeriesAddDatesHandler(cfg, client))) // #2037
+		r.HandleFunc("GET /admin/api/series/date-rule", adminSeriesDateRuleHandler(client))                        // #2037
 		r.HandleFunc("POST /admin/series/{id}/token/regenerate", adminRateLimit(adminSeriesRegenerateTokenHandler(cfg, client)))
 		r.HandleFunc("POST /admin/series/{id}/token/revoke", adminRateLimit(adminSeriesRevokeTokenHandler(cfg, client)))
 		r.HandleFunc("POST /admin/series/{id}/apply-to-events", adminRateLimit(adminSeriesApplyToEventsHandler(cfg, client)))

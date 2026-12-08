@@ -376,6 +376,148 @@ var DANSAL_TILE_TOKEN="{{$.TileToken}}";
 {{/* #2033: "Navigate with…" choice. Called with (dict "N" (navLinks lat lon name)
      "S" $.Strings). geo: has no target (it opens a native app, CLAUDE.md);
      base.js moves the platform's likely choice to the top. */}}
+{{/* #2037: "fill dates by rule" for the series forms. Fills the date table
+     #sd-body (keeping its first data-keep rows: events being assigned) from
+     GET /admin/api/series/date-rule; nothing is saved until the form is.
+     Args: S (Strings), Nonce, Open, Keep. */}}
+{{define "series-date-rule"}}{{$S := .S}}
+<details class="date-rule" id="date-rule"{{if .Open}} open{{end}} data-keep="{{.Keep}}"
+  data-msg-filled="{{$S.T "series_rule_filled"}}" data-msg-skipped="{{$S.T "series_rule_skipped"}}"
+  data-msg-none="{{$S.T "series_rule_none"}}" data-msg-noholidays="{{$S.T "series_rule_no_holidays"}}"
+  data-msg-capped="{{$S.T "series_rule_capped"}}" data-msg-invalid="{{$S.T "series_rule_invalid"}}"
+  data-msg-error="{{$S.T "admin_save_error"}}">
+  <summary>{{$S.T "series_rule_title"}}</summary>
+  <div class="date-rule-body">
+    <div class="date-rule-row">
+      <label>{{$S.T "series_rule_kind"}}
+        <select name="rule_kind" id="rule-kind">
+          <option value="weekly">{{$S.T "series_rule_kind_weekly"}}</option>
+          <option value="monthly_nth">{{$S.T "series_rule_kind_monthly_nth"}}</option>
+          <option value="monthly_day">{{$S.T "series_rule_kind_monthly_day"}}</option>
+        </select>
+      </label>
+      <label class="rule-for-weekly">{{$S.T "series_rule_interval"}}
+        <input type="number" name="rule_interval" min="1" max="12" value="1" class="date-rule-num">
+      </label>
+      <label class="rule-for-monthly_day" hidden>{{$S.T "series_rule_day"}}
+        <input type="number" name="rule_day" min="1" max="31" class="date-rule-num">
+      </label>
+    </div>
+    <fieldset class="date-rule-set rule-for-monthly_nth" hidden>
+      <legend>{{$S.T "series_rule_nth"}}</legend>
+      <label><input type="checkbox" name="rule_nth" value="1"> {{$S.T "series_rule_nth_1"}}</label>
+      <label><input type="checkbox" name="rule_nth" value="2"> {{$S.T "series_rule_nth_2"}}</label>
+      <label><input type="checkbox" name="rule_nth" value="3"> {{$S.T "series_rule_nth_3"}}</label>
+      <label><input type="checkbox" name="rule_nth" value="4"> {{$S.T "series_rule_nth_4"}}</label>
+      <label><input type="checkbox" name="rule_nth" value="-1"> {{$S.T "series_rule_nth_last"}}</label>
+    </fieldset>
+    <fieldset class="date-rule-set rule-for-weekly rule-for-monthly_nth">
+      <legend>{{$S.T "series_rule_weekdays"}}</legend>
+      {{range $d := (list 1 2 3 4 5 6 0)}}<label><input type="checkbox" name="rule_weekday" value="{{$d}}"> <span class="rule-wd" data-wd="{{$d}}"></span></label>
+      {{end}}
+    </fieldset>
+    <div class="date-rule-row">
+      <label>{{$S.T "series_rule_from"}} <input type="date" name="rule_from"></label>
+      <label>{{$S.T "series_rule_until"}} <input type="date" name="rule_until"></label>
+      <label>{{$S.T "series_rule_count"}} <input type="number" name="rule_count" min="1" max="52" class="date-rule-num"></label>
+    </div>
+    <label class="date-rule-check"><input type="checkbox" name="skip_holidays" value="1" checked> {{$S.T "series_rule_skip_holidays"}}</label>
+    <div class="date-rule-row">
+      <button type="button" class="btn-sm" id="rule-fill">{{$S.T "series_rule_fill"}}</button>
+      <span class="hint">{{$S.T "series_rule_hint"}}</span>
+    </div>
+    <p class="date-rule-result" id="rule-result" aria-live="polite" hidden></p>
+  </div>
+</details>
+<script nonce="{{.Nonce}}">
+(function(){
+  var box=document.getElementById('date-rule');
+  if(!box) return;
+  var lang=document.documentElement.lang||'en';
+  // Weekday names in the page language (2024-01-07 was a Sunday).
+  box.querySelectorAll('.rule-wd').forEach(function(sp){
+    var d=new Date(Date.UTC(2024,0,7+Number(sp.getAttribute('data-wd'))));
+    try{ sp.textContent=new Intl.DateTimeFormat(lang,{weekday:'short',timeZone:'UTC'}).format(d); }
+    catch(e){ sp.textContent=['Sun','Mon','Tue','Wed','Thu','Fri','Sat'][d.getUTCDay()]; }
+  });
+  var kind=document.getElementById('rule-kind');
+  function syncKind(){
+    box.querySelectorAll('[class*="rule-for-"]').forEach(function(el){
+      el.hidden=!el.classList.contains('rule-for-'+kind.value);
+    });
+  }
+  kind.addEventListener('change',syncKind); syncKind();
+  var from=box.querySelector('[name=rule_from]');
+  if(!from.value) from.value=new Date().toISOString().slice(0,10);
+  function fmt(iso){
+    try{ return new Date(iso+'T12:00:00Z').toLocaleDateString(lang,{weekday:'short',day:'numeric',month:'short',year:'numeric',timeZone:'UTC'}); }
+    catch(e){ return iso; }
+  }
+  function say(lines){
+    var out=document.getElementById('rule-result');
+    out.textContent='';
+    lines.forEach(function(l){ var p=document.createElement('span'); p.textContent=l; out.appendChild(p); });
+    out.hidden=!lines.length;
+  }
+  function fillTable(dates){
+    var tbody=document.getElementById('sd-body');
+    var rows=Array.prototype.slice.call(tbody.querySelectorAll('tr'));
+    var keep=Number(box.getAttribute('data-keep'))||0;
+    var tmpl=rows[rows.length-1].cloneNode(true);
+    tmpl.querySelectorAll('input').forEach(function(i){ i.value=''; });
+    rows.slice(keep).forEach(function(r){ r.remove(); });
+    dates.concat(['']).forEach(function(d){
+      var r=tmpl.cloneNode(true);
+      r.querySelector('[name=series_date]').value=d;
+      tbody.appendChild(r);
+    });
+  }
+  document.getElementById('rule-fill').addEventListener('click',function(){
+    var p=new URLSearchParams();
+    box.querySelectorAll('input,select').forEach(function(el){
+      if(!el.name||((el.type==='checkbox')&&!el.checked)||el.value==='') return;
+      if(el.closest('[hidden]')) return;
+      p.append(el.name,el.value);
+    });
+    ['default_location_id','organization_id'].forEach(function(n){
+      var el=document.querySelector('[name='+n+']');
+      if(el&&el.value) p.set(n,el.value);
+    });
+    fetch('/admin/api/series/date-rule?'+p.toString(),{credentials:'same-origin'})
+      .then(function(r){ return r.json().catch(function(){ return {}; }).then(function(j){ return {ok:r.ok,status:r.status,j:j}; }); })
+      .then(function(res){
+        var j=res.j||{};
+        if(!res.ok){ say([box.getAttribute(res.status===400?'data-msg-invalid':'data-msg-error')]); return; }
+        if(!j.dates.length){ say([box.getAttribute('data-msg-none')]); return; }
+        fillTable(j.dates);
+        var lines=[box.getAttribute('data-msg-filled').replace('%d',j.dates.length)];
+        if(j.capped) lines.push(box.getAttribute('data-msg-capped').replace('%d',j.dates.length));
+        if(j.skipped.length) lines.push(box.getAttribute('data-msg-skipped').replace('%s',j.skipped.map(fmt).join(', ')));
+        if(j.no_holiday_rules) lines.push(box.getAttribute('data-msg-noholidays'));
+        say(lines);
+      })
+      .catch(function(){ say([box.getAttribute('data-msg-error')]); });
+  });
+})();
+// Growing date table shared by the series forms (#sd-body).
+function delRow(btn){
+  var row=btn.closest('tr');
+  var tbody=document.getElementById('sd-body');
+  if(tbody.querySelectorAll('tr').length>1){row.remove();}
+  else{row.querySelectorAll('input').forEach(function(i){i.value=''});}
+}
+function growSDTable(inp){
+  if(!inp.value)return;
+  var tbody=document.getElementById('sd-body');
+  var rows=tbody.querySelectorAll('tr');
+  var last=rows[rows.length-1];
+  if(!last.contains(inp))return;
+  var newRow=last.cloneNode(true);
+  newRow.querySelectorAll('input').forEach(function(i){i.value='';});
+  tbody.appendChild(newRow);
+}
+</script>
+{{end}}
 {{define "nav-links"}}{{with .N}}
 <details class="nav-choice">
   <summary title="{{$.S.T "loc_navigate_hint"}}">🧭 {{$.S.T "loc_navigate_with"}}</summary>

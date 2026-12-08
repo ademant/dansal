@@ -374,3 +374,16 @@ footer{color:var(--fg-hint);font-size:.8rem;padding:.75rem 1rem;border-top:1px s
 .nav-choice-list li{margin:0}
 .nav-choice-list a{display:block;padding:.4rem .6rem;min-height:44px;box-sizing:border-box;text-decoration:none;color:var(--fg)}
 .nav-choice-list a:hover,.nav-choice-list a:focus-visible{background:var(--bg-hover)}
+
+/* #2037: "fill dates by rule" box in the series forms */
+.date-rule{border:1px solid var(--border);border-radius:6px;padding:.4rem .7rem;margin:.3rem 0 .8rem}
+.date-rule>summary{cursor:pointer;font-weight:600;font-size:.92rem}
+.date-rule [hidden]{display:none!important}
+.date-rule-body{display:flex;flex-direction:column;gap:.55rem;margin-top:.55rem}
+.date-rule-row{display:flex;flex-wrap:wrap;gap:.5rem 1rem;align-items:flex-end}
+.date-rule-row>label{display:flex;flex-direction:column;font-size:.85rem;gap:.15rem}
+.date-rule-num{max-width:6rem}
+.date-rule-set{border:none;padding:0;margin:0;display:flex;flex-wrap:wrap;gap:.25rem .8rem}
+.date-rule-set legend{font-size:.85rem;padding:0;margin-bottom:.2rem}
+.date-rule-set label,.date-rule-check{font-size:.9rem;display:inline-flex;align-items:center;gap:.25rem;white-space:nowrap}
+.date-rule-result{margin:0;display:flex;flex-direction:column;gap:.15rem;font-size:.88rem}

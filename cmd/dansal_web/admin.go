@@ -167,7 +167,9 @@ func splitEventLocations(allLocs []Location, event Event) (orgFirst, others []Lo
 	return
 }
 
-var locAttrKeys = []string{"wheelchair", "hearing_loop", "visual_support", "bar", "kitchen", "toilet"}
+// locAttrKeys lists the tri-state venue attributes (also overridable per
+// event). smoke_free and quiet_room were added in #2027.
+var locAttrKeys = []string{"wheelchair", "hearing_loop", "visual_support", "smoke_free", "quiet_room", "bar", "kitchen", "toilet"}
 
 // locationAttrsFromForm reads the tri-state (unset/yes/no) attribute radio
 // groups on the location edit form (#1188). It shares eventAttrsFromForm's

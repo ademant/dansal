@@ -261,6 +261,11 @@
          the top-level building, so when the event is assigned to a room,
          topLocationID resolves to the room's parent for selection purposes. */}}
     <input type="hidden" id="loc_choice" name="loc_choice" value="{{if .Event.LocationID}}existing{{else if .Event.Location}}new{{end}}">
+    {{/* #2038: quick picks for the organisation's own and recently used
+         venues, filled by venuePicksLoad() when an organisation is chosen. */}}
+    <div id="venue-picks" class="venue-picks" hidden
+         data-org-label="{{$.Strings.T "evt_venue_picks_org"}}"
+         data-recent-label="{{$.Strings.T "evt_venue_picks_recent"}}"></div>
     <select id="loc_id" name="loc_id" hidden>
       <option value="">—</option>
       {{range .LocOrgFirst}}<option value="{{.ID}}" data-orgs="{{joinInts .OrganizationIDs}}"{{if eq .ID (topLocationID $.Data.Event)}} selected{{end}}>{{if .ShortName}}{{.ShortName}}{{else}}{{.Location}}{{end}}{{if .Town}}, {{.Town}}{{end}}</option>{{end}}
@@ -406,6 +411,16 @@
       <label class="check-label"><input type="radio" name="attr_visual_support" value=""{{if eq (attrState $a "visual_support") ""}} checked{{end}}> {{$.Strings.T "attr_inherit"}}</label>
       <label class="check-label"><input type="radio" name="attr_visual_support" value="1"{{if eq (attrState $a "visual_support") "1"}} checked{{end}}> {{$.Strings.T "attr_yes"}}</label>
       <label class="check-label"><input type="radio" name="attr_visual_support" value="0"{{if eq (attrState $a "visual_support") "0"}} checked{{end}}> {{$.Strings.T "attr_no"}}</label>
+
+      <span class="attr-override-name">{{$.Strings.T "access_smoke_free"}}</span>
+      <label class="check-label"><input type="radio" name="attr_smoke_free" value=""{{if eq (attrState $a "smoke_free") ""}} checked{{end}}> {{$.Strings.T "attr_inherit"}}</label>
+      <label class="check-label"><input type="radio" name="attr_smoke_free" value="1"{{if eq (attrState $a "smoke_free") "1"}} checked{{end}}> {{$.Strings.T "attr_yes"}}</label>
+      <label class="check-label"><input type="radio" name="attr_smoke_free" value="0"{{if eq (attrState $a "smoke_free") "0"}} checked{{end}}> {{$.Strings.T "attr_no"}}</label>
+
+      <span class="attr-override-name">{{$.Strings.T "access_quiet_room"}}</span>
+      <label class="check-label"><input type="radio" name="attr_quiet_room" value=""{{if eq (attrState $a "quiet_room") ""}} checked{{end}}> {{$.Strings.T "attr_inherit"}}</label>
+      <label class="check-label"><input type="radio" name="attr_quiet_room" value="1"{{if eq (attrState $a "quiet_room") "1"}} checked{{end}}> {{$.Strings.T "attr_yes"}}</label>
+      <label class="check-label"><input type="radio" name="attr_quiet_room" value="0"{{if eq (attrState $a "quiet_room") "0"}} checked{{end}}> {{$.Strings.T "attr_no"}}</label>
 
       <span class="attr-override-name">{{$.Strings.T "attr_bar"}}</span>
       <label class="check-label"><input type="radio" name="attr_bar" value=""{{if eq (attrState $a "bar") ""}} checked{{end}}> {{$.Strings.T "attr_inherit"}}</label>
@@ -988,6 +1003,11 @@
 
 <style>
 .evt-edit-layout{display:grid;grid-template-columns:160px 1fr;gap:1.5rem;align-items:start;max-width:1500px}
+.venue-picks{display:flex;flex-wrap:wrap;align-items:center;gap:.35rem;margin:.2rem 0 .7rem}
+.venue-picks-label{font-size:.8rem;color:var(--fg-2);margin-right:.15rem}
+.venue-picks-label:not(:first-child){margin-left:.5rem}
+.venue-pick{border:1px solid var(--border-mid);background:var(--bg-card);color:var(--fg);border-radius:1rem;padding:.3rem .75rem;font-size:.85rem;cursor:pointer;min-height:36px}
+.venue-pick:hover,.venue-pick:focus-visible{background:var(--bg-hover)}
 .evt-nav{position:sticky;top:4rem;display:flex;flex-direction:column;gap:.15rem}
 .evt-nav-group{display:flex;flex-direction:column;gap:.15rem}
 .evt-nav-sep{border:none;border-top:1px solid var(--border);margin:.5rem 0}
@@ -1645,11 +1665,53 @@ function restoreOrgOptions(){
   if(!orgSel) return;
   Array.prototype.forEach.call(orgSel.options,function(o){ o.hidden=false; });
 }
+// #2038: venue quick picks for the chosen organisation. Chips are built
+// with DOM methods (names are user data). A chip selects the building
+// exactly like the picker's "assign" button, then the room if it is one.
+var _venuePicksSeq=0;
+function venuePicksLoad(){
+  var box=document.getElementById('venue-picks'), orgSel=document.getElementById('org_id');
+  if(!box) return;
+  var orgID=orgSel?orgSel.value:'';
+  var seq=++_venuePicksSeq;
+  if(!orgID){ box.hidden=true; box.textContent=''; return; }
+  fetch('/admin/api/org/'+encodeURIComponent(orgID)+'/venue-picks',{credentials:'same-origin'})
+    .then(function(r){ return r.ok?r.json():[]; })
+    .catch(function(){ return []; })
+    .then(function(picks){
+      if(seq!==_venuePicksSeq) return; // a later org change won
+      box.textContent='';
+      var lastKind='';
+      (picks||[]).forEach(function(p){
+        if(p.kind!==lastKind){
+          var lbl=document.createElement('span');
+          lbl.className='venue-picks-label';
+          lbl.textContent=box.getAttribute(p.kind==='org'?'data-org-label':'data-recent-label')||'';
+          box.appendChild(lbl);
+          lastKind=p.kind;
+        }
+        var b=document.createElement('button');
+        b.type='button';
+        b.className='venue-pick';
+        b.textContent=p.label;
+        b.addEventListener('click',function(){
+          var nf=document.getElementById('loc-new');
+          if(nf && nf.style.display!=='none') cancelLocCreateNew();
+          assignLoc(p.building_id,p.building_name,p.town||'');
+          if(p.room_id) setRoom(p.room_id,p.room_name);
+          if(typeof _markDirty==='function') _markDirty();
+        });
+        box.appendChild(b);
+      });
+      box.hidden=!box.childElementCount;
+    });
+}
 // Wire up the two selects for bidirectional filtering.
 (function(){
   var orgSel=document.getElementById('org_id');
   var locSel=document.getElementById('loc_id');
-  if(orgSel) orgSel.addEventListener('change', function(){ filterLocsByOrg(); reorderLocPickerTable(); });
+  if(orgSel) orgSel.addEventListener('change', function(){ filterLocsByOrg(); reorderLocPickerTable(); venuePicksLoad(); });
+  venuePicksLoad();
   if(locSel) locSel.addEventListener('change', filterOrgsByLoc);
   // Apply on load if values are pre-selected (filter list but don't auto-assign).
   if(locSel&&locSel.value) filterOrgsByLoc(false);

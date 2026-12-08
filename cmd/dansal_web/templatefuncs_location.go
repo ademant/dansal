@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"html/template"
+	"net/url"
 	"strconv"
 	"strings"
 )
@@ -164,6 +165,8 @@ var tmplFuncsLocation = template.FuncMap{
 		}
 		return e.Location.ID
 	},
+	"placeAmenityJSON": placeAmenityJSON,
+	"navLinks":         navLinks,
 	// locationSameAsJSON builds a JSON array of sameAs URLs for a Place node
 	// from the location's external identifiers: OSM (osm_type + osm_id),
 	// Wikidata, and MusicBrainz Place. Returns empty string when none are set
@@ -236,4 +239,88 @@ var tmplFuncsLocation = template.FuncMap{
 		}
 		return "0"
 	},
+}
+
+// placeAmenityNames maps the location attribute keys (locAttrKeys) to the
+// English names used for schema.org LocationFeatureSpecification (#2027).
+var placeAmenityNames = map[string]string{
+	"wheelchair":     "Wheelchair accessible",
+	"hearing_loop":   "Hearing loop",
+	"visual_support": "Visual support",
+	"toilet":         "Toilets",
+	"smoke_free":     "Smoke-free",
+	"quiet_room":     "Quiet room",
+	"bar":            "Bar",
+	"kitchen":        "Kitchen",
+}
+
+// placeAmenityJSON builds the JSON-LD amenityFeature array for a Place: one
+// LocationFeatureSpecification per attribute that is set (yes or no; unset
+// means unknown and is left out), plus the free-text accessibility notes
+// (building first, then the room's own). Returns "" when there is nothing,
+// so templates can gate on {{with placeAmenityJSON .}}. json.Marshal escapes
+// <, > and &, so the free text is safe inside the <script> element.
+func placeAmenityJSON(loc Location) template.JS {
+	type feature struct {
+		Type  string `json:"@type"`
+		Name  string `json:"name"`
+		Value any    `json:"value"`
+	}
+	var out []feature
+	for _, k := range locAttrKeys {
+		v, set := loc.Attributes[k]
+		if !set {
+			continue
+		}
+		out = append(out, feature{"LocationFeatureSpecification", placeAmenityNames[k], v})
+	}
+	var notes []string
+	for _, n := range []string{loc.ParentAccessibilityNote, loc.AccessibilityNote} {
+		if n = strings.TrimSpace(n); n != "" {
+			notes = append(notes, n)
+		}
+	}
+	if len(notes) > 0 {
+		out = append(out, feature{"LocationFeatureSpecification", "Accessibility notes", strings.Join(notes, "\n\n")})
+	}
+	if len(out) == 0 {
+		return ""
+	}
+	b, _ := json.Marshal(out)
+	return template.JS(b)
+}
+
+// NavLinks are the "Navigate with…" targets for one place (#2033). Plain
+// links: nothing is loaded from Apple or Google until a visitor clicks.
+type NavLinks struct {
+	OSM, Apple, Google template.URL
+	// Geo is the geo: URI for Android map apps (OsmAnd, Organic Maps, …).
+	// iOS doesn't handle geo:, hence the other entries.
+	Geo template.URL
+}
+
+// navLinks builds the navigation URLs for a place. Returns nil without
+// coordinates so templates can gate on {{with navLinks …}}. The name labels
+// the pin in the geo: and Apple Maps links; everything is escaped here, and
+// the results are template.URL because html/template would otherwise reject
+// the geo: scheme.
+func navLinks(lat, lon *float64, name string) *NavLinks {
+	if lat == nil || lon == nil {
+		return nil
+	}
+	ll := strconv.FormatFloat(*lat, 'f', -1, 64) + "," + strconv.FormatFloat(*lon, 'f', -1, 64)
+	geo := "geo:" + ll + "?q=" + ll
+	if name = strings.TrimSpace(name); name != "" {
+		geo += "(" + strings.ReplaceAll(url.QueryEscape(name), "+", "%20") + ")"
+	}
+	apple := url.Values{"ll": {ll}}
+	if name != "" {
+		apple.Set("q", name)
+	}
+	return &NavLinks{
+		OSM:    template.URL("https://www.openstreetmap.org/directions?" + url.Values{"engine": {"fossgis_osrm_car"}, "to": {ll}}.Encode()),
+		Apple:  template.URL("https://maps.apple.com/?" + apple.Encode()),
+		Google: template.URL("https://www.google.com/maps/dir/?" + url.Values{"api": {"1"}, "destination": {ll}}.Encode()),
+		Geo:    template.URL(geo),
+	}
 }

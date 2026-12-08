@@ -11544,6 +11544,10 @@ components:
       type: object
     Location:
       properties:
+        accessibility_note:
+          description: Free-text access details (entrance, steps, toilets, floor, seating) beyond
+            the yes/no attributes (#2027). Not inherited by rooms.
+          type: string
         address:
           type: string
         aliases:
@@ -11614,6 +11618,9 @@ components:
           - 'null'
         osm_type:
           type: string
+        parent_accessibility_note:
+          description: On a room, the building's accessibility_note (read-only, filled at read time).
+          type: string
         parent_id:
           type:
           - integer
@@ -11659,6 +11666,10 @@ components:
       type: object
     LocationCreateRequest:
       properties:
+        accessibility_note:
+          description: Free-text access details (#2027), trimmed, at most 1000 characters.
+          maxLength: 1000
+          type: string
         address:
           type: string
         aliases:

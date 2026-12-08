@@ -669,6 +669,7 @@ func main() {
 		r.HandleFunc("POST /admin/locations/{id}/site-plan", adminRateLimit(adminLocationSitePlanUploadHandler(cfg, client)))
 		r.HandleFunc("POST /admin/locations/{id}/site-plan/delete", adminRateLimit(adminLocationSitePlanDeleteHandler(cfg, client)))
 		r.HandleFunc("POST /admin/api/location/{id}/room/quick-create", adminRateLimit(adminRoomQuickCreateHandler(client)))
+		r.HandleFunc("GET /admin/api/org/{id}/venue-picks", adminVenuePicksHandler(client)) // #2038
 
 		r.HandleFunc("GET /admin/enrich", adminEnrichPageHandler(cfg, tmpls, db, client, i18n))
 		r.HandleFunc("POST /admin/enrich/preview", adminRateLimit(adminEnrichPreviewHandler(cfg, tmpls, db, client, i18n)))

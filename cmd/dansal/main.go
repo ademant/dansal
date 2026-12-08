@@ -3120,6 +3120,19 @@ func migrateDB() {
 			db.Exec("ALTER TABLE users ADD COLUMN last_active_at INTEGER")
 		}
 	}
+	// #2027: free-text accessibility note per venue/room.
+	if !applied(60) {
+		db.Exec("ALTER TABLE locations ADD COLUMN accessibility_note TEXT NOT NULL DEFAULT ''")
+		mark(60)
+	}
+	// Safety net: ensure accessibility_note exists even if migration 60 was pre-marked.
+	{
+		var n int
+		db.QueryRow("SELECT COUNT(*) FROM pragma_table_info('locations') WHERE name='accessibility_note'").Scan(&n)
+		if n == 0 {
+			db.Exec("ALTER TABLE locations ADD COLUMN accessibility_note TEXT NOT NULL DEFAULT ''")
+		}
+	}
 	// Safety net: ensure relay_opt_out exists even if migration 58 was pre-marked.
 	{
 		var n int
@@ -4185,6 +4198,7 @@ func createTables() error {
 		size_sqm INTEGER,
 		plan_x REAL,
 		plan_y REAL,
+		accessibility_note TEXT NOT NULL DEFAULT '',
 		created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
 		updated_at INTEGER,
 		updated_by TEXT DEFAULT ''
@@ -4743,6 +4757,7 @@ func createTables() error {
 	db.Exec("INSERT OR IGNORE INTO schema_migrations(version) VALUES(57)")
 	db.Exec("INSERT OR IGNORE INTO schema_migrations(version) VALUES(58)")
 	db.Exec("INSERT OR IGNORE INTO schema_migrations(version) VALUES(59)")
+	db.Exec("INSERT OR IGNORE INTO schema_migrations(version) VALUES(60)")
 	db.Exec(`CREATE UNIQUE INDEX IF NOT EXISTS idx_users_display_name_unique
 		ON users(display_name COLLATE NOCASE)
 		WHERE display_name IS NOT NULL AND display_name != ''`)

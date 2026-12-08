@@ -865,9 +865,14 @@ type Location struct {
 	Parking         string          `json:"parking,omitempty"`
 	FloorCondition  string          `json:"floor_condition,omitempty"`
 	NoStreetShoes   bool            `json:"no_street_shoes,omitempty"`
-	Aliases         []string        `json:"aliases,omitempty"`
-	UpdatedAt       int64           `json:"updated_at,omitempty"`
-	UpdatedBy       string          `json:"updated_by,omitempty"`
+	// AccessibilityNote (#2027) has no omitempty: UpdateLocation sends a
+	// merge-patch, and an emptied note must reach the API to clear it.
+	// ParentAccessibilityNote is the building's note on a room (read-only).
+	AccessibilityNote       string   `json:"accessibility_note"`
+	ParentAccessibilityNote string   `json:"parent_accessibility_note,omitempty"`
+	Aliases                 []string `json:"aliases,omitempty"`
+	UpdatedAt               int64    `json:"updated_at,omitempty"`
+	UpdatedBy               string   `json:"updated_by,omitempty"`
 
 	// A room is a child Location with ParentID set, inheriting
 	// address/coordinates from its parent (#687) rather than copying them.

@@ -234,7 +234,7 @@ Once the count is low enough to matter, dropping `'unsafe-inline'` from `style-s
 
 ## Navigation deep-links
 
-Use `geo:lat,lon?q=lat,lon` links alongside OpenStreetMap links to let mobile users open OsmAnd or other native navigation apps. Both `event.html` and `location.html` have these. No `target="_blank"` on `geo:` links — they open native apps, not browser tabs.
+Event and venue pages offer a "🧭 Navigate with…" `<details>` choice (#2033): the shared `nav-links` partial in `base.html`, fed by `navLinks(lat, lon, name)` (`templatefuncs_location.go`), which builds and escapes all four URLs — OpenStreetMap directions, Apple Maps, Google Maps (route) and `geo:lat,lon?q=lat,lon(name)` for Android apps (OsmAnd, Organic Maps). iOS doesn't handle `geo:`, hence the others. Plain links, nothing loaded from Apple/Google until clicked. No `target="_blank"` on `geo:` links — they open native apps, not browser tabs. `base.js` only reorders the list (Apple first on iOS/macOS, `geo:` first on Android); never decide server-side by User-Agent. Use the partial for any new navigate link rather than hand-writing URLs.
 
 ## Unsaved-changes guard pattern
 

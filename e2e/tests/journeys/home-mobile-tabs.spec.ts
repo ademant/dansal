@@ -30,6 +30,35 @@ test.describe("Homepage phone tabs (#1613)", () => {
     await expect.poll(() => requested.length, { timeout: 15000 }).toBeGreaterThan(0);
   });
 
+  test("a later visit starting on the list loads the map only when the map tab opens (#2046)", async ({ page }) => {
+    const leaflet: string[] = [];
+    const tiles: string[] = [];
+    page.on("request", (r) => {
+      if (r.url().includes("/static/leaflet/leaflet.js")) leaflet.push(r.url());
+      if (r.url().includes("/tiles/")) tiles.push(r.url());
+    });
+    await page.addInitScript(() => localStorage.setItem("dansal_home_tab", "list"));
+    await page.goto("/");
+    if (!(await isPhoneLayout(page))) test.skip(true, "mobile-only: tab bar");
+    await expect(page.locator("#home-tabs")).toHaveAttribute("data-mtab", "list");
+    await page.waitForLoadState("load");
+    // The old idle preload fired right after the load event; give it time.
+    await page.waitForTimeout(2500);
+    expect(leaflet, "Leaflet must not load while the list tab is shown").toHaveLength(0);
+    expect(tiles, "no map tiles while the list tab is shown").toHaveLength(0);
+
+    await page.locator("#mtab-map").click();
+    await expect(page.locator("#mpanel-map .leaflet-container")).toBeVisible({ timeout: 15000 });
+    expect(leaflet.length).toBeGreaterThan(0);
+  });
+
+  test("a later visit starting on the map loads it at once (#2046)", async ({ page }) => {
+    await page.addInitScript(() => localStorage.setItem("dansal_home_tab", "map"));
+    await page.goto("/");
+    if (!(await isPhoneLayout(page))) test.skip(true, "mobile-only: tab bar");
+    await expect(page.locator("#mpanel-map .leaflet-container")).toBeVisible({ timeout: 15000 });
+  });
+
   test("?view=map opens the map tab and ?week= opens the calendar", async ({ page }) => {
     await page.goto("/?view=map");
     if (!(await isPhoneLayout(page))) test.skip(true, "mobile-only: tab bar");

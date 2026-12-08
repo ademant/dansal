@@ -41,6 +41,7 @@ type Actor struct {
 	Inbox                     string       `json:"inbox"`
 	Outbox                    string       `json:"outbox"`
 	Followers                 string       `json:"followers"`
+	Following                 string       `json:"following,omitempty"` // #2024: org actors
 	ManuallyApprovesFollowers bool         `json:"manuallyApprovesFollowers"`
 	Discoverable              bool         `json:"discoverable"`
 	Indexable                 bool         `json:"indexable"`

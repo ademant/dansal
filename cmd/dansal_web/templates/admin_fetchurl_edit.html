@@ -11,8 +11,8 @@
 <div class="fetch-action-bar">
   <button type="button" id="back-btn" class="btn-secondary" data-fn="safeGoBack" data-args="[]" title="{{$.Strings.T "btn_go_back"}}" aria-label="{{$.Strings.T "btn_go_back"}}">←</button>
   <button type="submit" id="save-btn" class="btn-primary" form="fetch-edit-form">{{$.Strings.T "admin_save"}}</button>
-  <button type="button" id="test-btn" class="btn-secondary" data-fn="testFeed" data-args="[]">{{$.Strings.T "fetch_test"}}</button>
-  {{if .Source.ID}}<button type="button" id="run-btn" class="btn-secondary" data-run-url="/admin/fetchurls/{{.Source.ID}}/run">{{$.Strings.T "fetch_run"}}</button>{{end}}
+  {{if ne .Source.Type "activitypub"}}<button type="button" id="test-btn" class="btn-secondary" data-fn="testFeed" data-args="[]">{{$.Strings.T "fetch_test"}}</button>
+  {{if .Source.ID}}<button type="button" id="run-btn" class="btn-secondary" data-run-url="/admin/fetchurls/{{.Source.ID}}/run">{{$.Strings.T "fetch_run"}}</button>{{end}}{{end}}
 </div>
 
 <form method="post" action="/admin/events/import" enctype="multipart/form-data" target="dansalFeedTest" id="test-feed-form" style="display:none">
@@ -38,6 +38,11 @@
     <button type="button" id="copy-url-btn" class="btn-copy" data-fn="copyFetchURL" data-args='["@this"]' title="{{$.Strings.T "admin_invite_copy"}}" aria-label="{{$.Strings.T "admin_invite_copy"}}">⧉</button>
   </div>
 
+  {{if eq .Source.Type "activitypub"}}
+  <input type="hidden" name="type" value="activitypub">
+  <p class="field-hint">{{$.Strings.T "fetch_type_activitypub"}} · {{$.Strings.T "fetch_ap_follow_state"}}: <strong>{{if .FollowState}}{{$.Strings.T (printf "fetch_ap_follow_%s" .FollowState)}}{{else}}—{{end}}</strong></p>
+  <p class="field-hint">{{$.Strings.T "fetch_ap_edit_hint"}}</p>
+  {{else}}
   <label for="type">{{$.Strings.T "fetch_type"}}</label>
   <select id="type" name="type" data-on="change" data-fn="toggleKuferFields" data-args='["@value"]'>
     <option value="ical"{{if eq .Source.Type "ical"}} selected{{end}}>iCal</option>
@@ -47,6 +52,7 @@
     <option value="jcal"{{if eq .Source.Type "jcal"}} selected{{end}}>jCal</option>
     <option value="jsonld"{{if eq .Source.Type "jsonld"}} selected{{end}}>{{$.Strings.T "fetch_type_jsonld"}}</option>
   </select>
+  {{end}}
 
   <div id="kufer-fields" style="{{if ne .Source.Type "kufer"}}display:none{{end}}">
     <label for="kufer_keywords">{{$.Strings.T "fetch_kufer_keywords"}}</label>
@@ -80,6 +86,13 @@
 
   <label for="terms_url">{{$.Strings.T "fetch_terms_url"}}</label>
   <input id="terms_url" type="url" name="terms_url" value="{{.Source.TermsURL}}">
+
+  <label for="publish_mode">{{$.Strings.T "fetch_publish_mode"}}</label>
+  <select id="publish_mode" name="publish_mode">
+    <option value="auto"{{if ne .Source.PublishMode "review"}} selected{{end}}>{{$.Strings.T "fetch_publish_auto"}}</option>
+    <option value="review"{{if eq .Source.PublishMode "review"}} selected{{end}}>{{$.Strings.T "fetch_publish_review"}}</option>
+  </select>
+  <p class="field-hint">{{$.Strings.T "fetch_publish_mode_hint"}}</p>
 
   <label class="check-label"><input type="checkbox" name="opt_out" value="1"{{if .Source.OptOut}} checked{{end}}> {{$.Strings.T "fetch_opt_out"}}</label>
 

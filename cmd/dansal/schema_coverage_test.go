@@ -82,6 +82,7 @@ var writeSchemaExemptions = map[string]string{
 	"/api/v1/events/{id}/pending-edit/reject":             "events",
 	"/api/v1/events/{id}/publish":                         "events",
 	"/api/v1/events/{id}/recheck-source":                  "events",
+	"/api/v1/events/{id}/reject":                          "events", // #2026: no body
 	"/api/v1/events/{id}/remove-from-series":              "events",
 	"/api/v1/events/{id}/syndicate/eventbrite":            "events",
 	"/api/v1/events/{id}/syndicate/social-dance-today":    "events",

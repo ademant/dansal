@@ -56,6 +56,7 @@
     <a href="{{if .Data.FilterFlagged}}/admin/events{{else}}/admin/events?flagged=1&include_past=1{{end}}" class="evt-hdr-btn evt-hdr-dup{{if .Data.FilterFlagged}} evt-hdr-active{{end}}{{if .PossibleDuplicateCount}} has-badge{{end}}" role="button" aria-pressed="{{if .Data.FilterFlagged}}true{{else}}false{{end}}" title="{{if .Data.FilterFlagged}}{{.Strings.T "filter_clear"}}{{else}}{{.Strings.T "admin_filter_duplicates"}}{{end}}" aria-label="{{if .Data.FilterFlagged}}{{.Strings.T "filter_clear"}}{{else}}{{.Strings.T "admin_filter_duplicates"}}{{end}}"><span class="ehb-icon">⚠️</span><span class="ehb-label">{{.Strings.T "admin_filter_duplicates"}}{{if .PossibleDuplicateCount}} *{{end}}</span></a>
     <a href="{{if .Data.FilterEmailNotVerified}}/admin/events{{else}}/admin/events?email_not_verified=1{{end}}" class="evt-hdr-btn evt-hdr-unpub{{if .Data.FilterEmailNotVerified}} evt-hdr-active{{end}}{{if .NotVerifiedEventCount}} has-badge{{end}}" role="button" aria-pressed="{{if .Data.FilterEmailNotVerified}}true{{else}}false{{end}}" title="{{if .Data.FilterEmailNotVerified}}{{.Strings.T "filter_clear"}}{{else}}{{.Strings.T "admin_filter_email_not_verified"}}{{end}}" aria-label="{{if .Data.FilterEmailNotVerified}}{{.Strings.T "filter_clear"}}{{else}}{{.Strings.T "admin_filter_email_not_verified"}}{{end}}"><span class="ehb-icon">📪</span><span class="ehb-label">{{.Strings.T "admin_filter_email_not_verified"}}{{if .NotVerifiedEventCount}} *{{end}}</span></a>
     <a href="{{if .Data.FilterNoLocation}}/admin/events{{else}}/admin/events?no_location=1{{end}}" class="evt-hdr-btn evt-hdr-unpub{{if .Data.FilterNoLocation}} evt-hdr-active{{end}}" role="button" aria-pressed="{{if .Data.FilterNoLocation}}true{{else}}false{{end}}" title="{{if .Data.FilterNoLocation}}{{.Strings.T "filter_clear"}}{{else}}{{.Strings.T "admin_filter_no_venue"}}{{end}}" aria-label="{{if .Data.FilterNoLocation}}{{.Strings.T "filter_clear"}}{{else}}{{.Strings.T "admin_filter_no_venue"}}{{end}}"><span class="ehb-icon">📍</span><span class="ehb-label">{{.Strings.T "admin_filter_no_venue"}}</span></a>
+    {{if eq .User.Role "admin"}}<a href="{{if .Data.FilterImportReview}}/admin/events{{else}}/admin/events?import_review=1{{end}}" class="evt-hdr-btn evt-hdr-unpub{{if .Data.FilterImportReview}} evt-hdr-active{{end}}" role="button" aria-pressed="{{if .Data.FilterImportReview}}true{{else}}false{{end}}" title="{{if .Data.FilterImportReview}}{{.Strings.T "filter_clear"}}{{else}}{{.Strings.T "admin_filter_import_review"}}{{end}}" aria-label="{{if .Data.FilterImportReview}}{{.Strings.T "filter_clear"}}{{else}}{{.Strings.T "admin_filter_import_review"}}{{end}}"><span class="ehb-icon">🛂</span><span class="ehb-label">{{.Strings.T "admin_filter_import_review"}}</span></a>{{end}}
   </div>
 </div>
 {{with .Data}}{{if .UnpublishedPastCount}}<p class="unpublished-past-notice">⚠ {{$.Strings.TF "unpublished_past_notice" .UnpublishedPastCount}} <a href="{{.UnpublishedPastURL}}">{{$.Strings.T "unpublished_past_show"}}</a></p>{{end}}{{end}}
@@ -64,6 +65,11 @@
 {{end}}
 {{if eq .FilterSource "suggestion"}}
 <p class="import-notice" style="background:var(--badge-warn-bg);color:var(--badge-warn-fg);border-color:#ffc107">{{$.Strings.T "admin_suggestions_notice"}} — <a href="/admin/events">{{$.Strings.T "filter_clear"}}</a></p>
+{{end}}
+{{if eq .FilterImportReview "awaiting"}}
+<p class="import-notice">{{$.Strings.T "admin_import_review_notice"}} — <a href="/admin/events?import_review=rejected">{{$.Strings.T "admin_import_review_show_rejected"}}</a> · <a href="/admin/events">{{$.Strings.T "filter_clear"}}</a></p>
+{{else if eq .FilterImportReview "rejected"}}
+<p class="import-notice">{{$.Strings.T "admin_import_review_rejected_notice"}} — <a href="/admin/events?import_review=1">{{$.Strings.T "admin_filter_import_review"}}</a> · <a href="/admin/events">{{$.Strings.T "filter_clear"}}</a></p>
 {{end}}
 {{if .FilterFlagged}}
 <p class="import-notice" style="background:var(--badge-danger-bg);color:var(--badge-danger-fg);border-color:#c0392b">{{$.Strings.T "admin_duplicates_notice"}} — <a href="/admin/events">{{$.Strings.T "filter_clear"}}</a></p>
@@ -166,14 +172,16 @@
       {{if .IsCancelled}}<span class="badge cancelled">{{$.Strings.T "badge_cancelled"}}</span>
       {{else if .IsPublished}}<span class="badge pub" title="{{$.Strings.T "evt_published"}}">✓</span>
       {{else}}<span class="badge unpub">{{$.Strings.T "musician_unpublished"}}</span>{{if index $.Data.NewVenueEventIDs .ID}} <a class="badge-new-venue" href="/admin/locations/{{derefInt .LocationID}}/edit" title="{{$.Strings.T "venue_new_badge_title"}}">🆕 {{$.Strings.T "venue_new_badge"}}</a>{{end}}{{with unusualDate .StartTime}} <span class="badge-unusual-date" title="{{if eq . "past"}}{{$.Strings.T "date_note_past"}}{{else}}{{$.Strings.T "date_note_far"}}{{end}}">⚠ {{if eq . "past"}}{{$.Strings.T "date_note_past"}}{{else}}{{$.Strings.T "date_note_far"}}{{end}}</span>{{end}}{{end}}
+      {{if .ImportRejected}}<span class="badge unpub">{{$.Strings.T "admin_import_rejected_badge"}}</span>{{end}}
       {{if .PendingEditJSON}}<span class="badge" style="background:var(--badge-warn-bg);color:var(--badge-warn-fg);border:1px solid #ffc107" title="{{$.Strings.T "badge_pending_edit"}}">✏</span>{{end}}
       {{if not .EmailVerified}}<span class="badge" style="background:var(--badge-warn-bg);color:var(--badge-warn-fg);border:1px solid #ffc107" title="{{$.Strings.T "admin_filter_email_not_verified"}}">📪</span>{{end}}
     </td>
     <td class="cell-actions" style="white-space:nowrap">
       {{if .Editable}}<a href="/admin/events/{{.ID}}/edit" class="btn-icon" title="{{$.Strings.T "admin_edit"}}" aria-label="{{$.Strings.T "admin_edit"}}">✏️</a>{{end}}
+      {{if $.Data.FilterImportReview}}{{if .ImportRejected}}<form method="post" action="/admin/events/{{.ID}}/unreject" class="inline-form"><button type="submit" class="btn-sm">{{$.Strings.T "admin_import_unreject"}}</button></form>{{else}}<form method="post" action="/admin/events/{{.ID}}/publish" class="inline-form"><button type="submit" class="btn-sm btn-pub">{{$.Strings.T "admin_event_publish"}}</button></form> <form method="post" action="/admin/events/{{.ID}}/reject" class="inline-form"><button type="submit" class="btn-sm btn-del">{{$.Strings.T "admin_import_reject"}}</button></form>{{end}}{{end}}
       {{if .BookingEnabled}}<a href="/admin/events/{{.ID}}/bookings" class="btn-sm mobile-hide">{{$.Strings.T "admin_bookings_title"}}</a>{{end}}
       {{if and .Cancelable (not .IsCancelled)}}<form method="post" action="/admin/events/{{.ID}}/cancel" style="display:inline" data-on="submit" data-confirm="{{$.Strings.T "admin_event_confirm_cancel"}}"><button type="submit" class="btn-icon" title="{{$.Strings.T "admin_event_cancel"}}" aria-label="{{$.Strings.T "admin_event_cancel"}}">🚫</button></form>{{end}}
-      {{if .Deletable}}<button type="button" class="btn-icon btn-del mobile-hide" title="{{$.Strings.T "admin_delete"}}" aria-label="{{$.Strings.T "admin_delete"}}" data-confirm="{{$.Strings.T "admin_event_confirm_delete"}}" data-fn="delEvent" data-args="{{dargs .ID}}">🗑️</button>{{end}}
+      {{if .Deletable}}<button type="button" class="btn-icon btn-del mobile-hide" title="{{$.Strings.T "admin_delete"}}" aria-label="{{$.Strings.T "admin_delete"}}" data-confirm="{{if .FetchSourceID}}{{$.Strings.T "admin_event_confirm_delete_imported"}}{{else}}{{$.Strings.T "admin_event_confirm_delete"}}{{end}}" data-fn="delEvent" data-args="{{dargs .ID}}">🗑️</button>{{end}}
     </td>
   </tr>
   {{end}}
@@ -317,6 +325,7 @@
 .btn-del{background:#b00020;color:#fff;border:none}
 .btn-del:hover{background:#800016}
 .btn-pub{background:#217a3c;color:#fff;border:none}
+.inline-form{display:inline}
 .btn-pub:hover{background:#155727}
 .btn-merge{background:#856404;color:#fff;border:none}
 .btn-assign{background:#1a6eb5;color:#fff;border:none}

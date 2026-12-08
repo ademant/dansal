@@ -186,6 +186,11 @@ Outgoing: an org's events always go to its own followers; the relay `Announce` a
 - **Reconciliation** (`cmd/dansal_web/ap_reconcile.go`): every 5 min, the open `delivered` rows (org, relay 0, tags -1) are compared with the current events by `apContentHash` (Note text + image + Event object, timestamps excluded); changed → Update, gone/unpublished → Delete, other org → Move, over → closed. The decisions are pure (`planAPReconcile`, `planMissingEvent`) and table-tested. Any path that sends an event must also call `setDeliveredHash`, or the next run sends a duplicate Update.
 - **Event vs Note per recipient** (`ap_event.go`): every push builds both forms and calls `deliverPair` / `deliverPairToFollowers`. `hostWantsEvent` checks `ap_event_hosts`, then `ap_event_software` against the cached NodeInfo (`remote_instances`). Never call `deliverActivityToInboxes` directly with an event Note. The Event object id is `/events/{id}/ap-event`; the Note keeps `/events/{id}`; the outbox stays Notes.
 
+## Feed review mode and fediverse sources (#2026, #2024)
+
+- `fetch_sources.publish_mode` (`auto`/`review`): `importSingleEvent` asks `sourcePublishesAtOnce`; `events.import_rejected` is sticky — the normal-path feed UPDATEs never touch `is_published` for `fetch_source_id > 0`, so neither a reject nor a manual unpublish is undone by a re-import. Only `publishEvent` clears `import_rejected`.
+- Type `activitypub` is push-only: `skipScheduledFetch` keeps it out of fetch-all/bulk/run, `importFromSourceDispatch` returns `errActivityPubPushOnly`. dansal-web's inbox (`ap_source.go`) routes an activitypub source's activities to the API via the admin socket (`ap-sources`, `ap-ingest`, `ap-source-ensure`) instead of `federated_events`; the ingest goes through `importEntriesAfterCommit` + `importSingleEvent` like every feed — don't add a separate insert path. FEP-8a8e/Mobilizon mapping lives only in `apEventToIngest`. Redeliveries are deduplicated in the web DB's `processed_inbox_activities`.
+
 ## Location aliases
 
 The `location_aliases` table (`location_id`, `alias`; replaced the old `locations.aliases` JSON column in #740) stores alternate names a location is known by in external feeds. Used in:

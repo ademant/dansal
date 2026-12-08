@@ -137,6 +137,7 @@ func actorFromOrg(cfg *Config, org Organization, actor *ActorRecord) Actor {
 		Inbox:                     base + "/inbox",
 		Outbox:                    base + "/outbox",
 		Followers:                 base + "/followers",
+		Following:                 base + "/following",
 		ManuallyApprovesFollowers: false,
 		Discoverable:              true,
 		Indexable:                 true,
@@ -539,6 +540,33 @@ func followersHandler(cfg *Config, db *sql.DB) http.HandlerFunc {
 	}
 }
 
+// followingHandler serves an org actor's following collection (#2024): the
+// accounts it follows as event sources, accepted follows only.
+func followingHandler(cfg *Config, db *sql.DB) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		slug := r.PathValue("name")
+		actor, err := getActorBySlug(db, slug)
+		if err == sql.ErrNoRows {
+			writeJSONError(w, r, http.StatusNotFound, "actor not found")
+			return
+		} else if err != nil {
+			writeJSONError(w, r, http.StatusInternalServerError, err.Error())
+			return
+		}
+		uris := []string{}
+		for _, f := range acceptedFollowLinks(db, actor.ID) {
+			uris = append(uris, f.URL)
+		}
+		writeJSON(w, http.StatusOK, OrderedCollection{
+			Context:    APContext,
+			Type:       "OrderedCollection",
+			ID:         actorURL(cfg, slug) + "/following",
+			TotalItems: len(uris),
+			Items:      uris,
+		})
+	}
+}
+
 func inboxHandler(cfg *Config, db *sql.DB, client *DansalClient) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		slug := r.PathValue("name")
@@ -727,6 +755,17 @@ func processInboxActivity(w http.ResponseWriter, r *http.Request, cfg *Config, d
 
 	// Signature verification happened in readInboxActivity, which also
 	// rejected empty actor fields (#999) before any processing.
+
+	// #2024: a followed account that is an activitypub fetch source goes to
+	// the import pipeline instead of federated_events. An admin chose to
+	// follow it, so relay_mode (#2010) doesn't apply.
+	switch activityType {
+	case "Create", "Update", "Announce", "Delete":
+		if src, ok := apSourceFor(cfg, actorField); ok && apObjectID(raw["object"]) != actorField {
+			handleAPSourceActivity(w, cfg, db, client, src, raw)
+			return
+		}
+	}
 
 	switch activityType {
 	case "Follow":

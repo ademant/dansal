@@ -63,6 +63,10 @@ type adminRequest struct {
 	HeartbeatIntervalMins int                      `json:"heartbeat_interval_mins,omitempty"`
 	EventID               int                      `json:"event_id,omitempty"`
 	Timezone              string                   `json:"timezone,omitempty"`
+	// #2024: activitypub fetch sources (dansal-web's inbox → API).
+	URL           string           `json:"url,omitempty"`
+	FetchSourceID int              `json:"fetch_source_id,omitempty"`
+	APIngest      *apIngestPayload `json:"ap_ingest,omitempty"`
 }
 
 type adminResponse struct {
@@ -145,6 +149,7 @@ var mutatingAdminCmds = map[string]bool{
 	"delete-entity":            true,
 	"delete-all-events":        true,
 	"import-locations-geojson": true,
+	"ap-source-ensure":         true,
 }
 
 // adminAuditTarget returns a short, identifying description of req for audit
@@ -180,6 +185,8 @@ func adminAuditTarget(req adminRequest) string {
 		return "timezone=" + req.Timezone
 	case "delete-event":
 		return fmt.Sprintf("event_id=%d", req.EventID)
+	case "ap-source-ensure":
+		return fmt.Sprintf("url=%s org_id=%d", req.URL, req.OrgID)
 	case "delete-entity":
 		return fmt.Sprintf("kind=%s id=%d confirm=%t", req.Kind, req.EntityID, req.Confirm)
 	default:
@@ -303,6 +310,12 @@ func dispatchAdminCmdInner(req adminRequest) adminResponse {
 		return adminExportLocationsGeoJSON(req)
 	case "import-locations-geojson":
 		return adminImportLocationsGeoJSON(req)
+	case "ap-sources": // #2024
+		return adminAPSources()
+	case "ap-source-ensure":
+		return adminAPSourceEnsure(req)
+	case "ap-ingest":
+		return adminAPIngest(req)
 	default:
 		return adminResponse{OK: false, Error: "unknown command: " + req.Cmd}
 	}
@@ -333,6 +346,10 @@ func adminFetchAll() adminResponse {
 		// fetched. Already-imported events and their attribution are left
 		// as-is — this only stops future polling.
 		if src.OptOut {
+			continue
+		}
+		// #2024: activitypub sources are pushed to, never fetched.
+		if skipScheduledFetch(src) {
 			continue
 		}
 		sources = append(sources, src)

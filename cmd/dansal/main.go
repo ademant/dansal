@@ -3152,6 +3152,26 @@ func migrateDB() {
 			db.Exec(ddl)
 		}
 	}
+	// v62 (#2026): fetch_sources.publish_mode ('auto' publishes imported
+	// events at once, 'review' stores new ones unpublished for an admin to
+	// publish or reject) and events.import_rejected (a sticky rejection that
+	// later imports of the same event keep).
+	if !applied(62) {
+		db.Exec("ALTER TABLE fetch_sources ADD COLUMN publish_mode TEXT NOT NULL DEFAULT 'auto'")
+		db.Exec("ALTER TABLE events ADD COLUMN import_rejected INTEGER NOT NULL DEFAULT 0")
+		mark(62)
+	}
+	// Safety net: ensure both columns exist even if migration 62 was pre-marked.
+	for _, c := range []struct{ table, col, ddl string }{
+		{"fetch_sources", "publish_mode", "ALTER TABLE fetch_sources ADD COLUMN publish_mode TEXT NOT NULL DEFAULT 'auto'"},
+		{"events", "import_rejected", "ALTER TABLE events ADD COLUMN import_rejected INTEGER NOT NULL DEFAULT 0"},
+	} {
+		var n int
+		db.QueryRow("SELECT COUNT(*) FROM pragma_table_info('"+c.table+"') WHERE name=?", c.col).Scan(&n)
+		if n == 0 {
+			db.Exec(c.ddl)
+		}
+	}
 	// Safety net: ensure relay_opt_out exists even if migration 58 was pre-marked.
 	{
 		var n int
@@ -3168,6 +3188,9 @@ func migrateDB() {
 			db.Exec("ALTER TABLE fetch_sources ADD COLUMN " + col + " INTEGER NOT NULL DEFAULT " + def)
 		}
 	}
+	// #2024: fetch_sources.type gains 'activitypub'. Last, so every column
+	// the rebuild copies (incl. v62's publish_mode) exists by now.
+	migrateFetchSourcesActivityPubType()
 }
 
 // migrateEventTagsFK adds FOREIGN KEY (tag) REFERENCES tags(slug) ON DELETE CASCADE
@@ -3439,6 +3462,67 @@ func migrateFetchSourcesJcalType() {
 	}
 	db.Exec("CREATE INDEX IF NOT EXISTS idx_fetch_sources_organization_id ON fetch_sources(organization_id)")
 	logging.Infof("migrateFetchSourcesJcalType: added 'jcal' to fetch_sources.type CHECK constraint")
+}
+
+// fetchSourcesColumns is every fetch_sources column at the time of the
+// 'activitypub' rebuild (#2024), in table order.
+const fetchSourcesColumns = `id, url, type, tags, organization_id, last_fetched_at, last_result,
+	created_at, template_id, template_mode, template_data, consecutive_failures,
+	created_by_id, updated_at, updated_by, kufer_config, category_filter, imported_once,
+	licence, attribution, terms_url, opt_out, robots_ack_at, robots_ack_by,
+	robots_ack_reason, robots_ack_rule, max_past_days, max_future_days, publish_mode`
+
+// migrateFetchSourcesActivityPubType widens fetch_sources.type's CHECK
+// constraint to allow 'activitypub' (#2024): a followed fediverse account
+// as an event source. Same rebuild pattern as migrateFetchSourcesJsonldType,
+// with every column the table has by now.
+func migrateFetchSourcesActivityPubType() {
+	var schema string
+	db.QueryRow("SELECT sql FROM sqlite_master WHERE type='table' AND name='fetch_sources'").Scan(&schema)
+	if schema == "" || strings.Contains(schema, "'activitypub'") {
+		return
+	}
+	if err := rebuildTable("fetch_sources_chk", []string{
+		`CREATE TABLE fetch_sources_chk (
+			id INTEGER PRIMARY KEY AUTOINCREMENT,
+			url TEXT UNIQUE NOT NULL,
+			type TEXT NOT NULL DEFAULT 'ical' CHECK(type IN ('ical','json','folkdance-json','gancio-json','rss','kufer','jcal','jsonld','activitypub')),
+			tags TEXT,
+			organization_id INTEGER REFERENCES organizations(id) ON DELETE SET NULL,
+			last_fetched_at INTEGER,
+			last_result TEXT,
+			created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+			template_id INTEGER,
+			template_mode TEXT NOT NULL DEFAULT '',
+			template_data TEXT,
+			consecutive_failures INTEGER NOT NULL DEFAULT 0,
+			created_by_id INTEGER REFERENCES users(id),
+			updated_at INTEGER,
+			updated_by TEXT DEFAULT '',
+			kufer_config TEXT,
+			category_filter TEXT,
+			imported_once INTEGER NOT NULL DEFAULT 0,
+			licence TEXT NOT NULL DEFAULT '',
+			attribution TEXT NOT NULL DEFAULT '',
+			terms_url TEXT NOT NULL DEFAULT '',
+			opt_out INTEGER NOT NULL DEFAULT 0,
+			robots_ack_at TEXT NOT NULL DEFAULT '',
+			robots_ack_by TEXT NOT NULL DEFAULT '',
+			robots_ack_reason TEXT NOT NULL DEFAULT '',
+			robots_ack_rule TEXT NOT NULL DEFAULT '',
+			max_past_days INTEGER NOT NULL DEFAULT 1,
+			max_future_days INTEGER NOT NULL DEFAULT 365,
+			publish_mode TEXT NOT NULL DEFAULT 'auto'
+		)`,
+		`INSERT INTO fetch_sources_chk (` + fetchSourcesColumns + `) SELECT ` + fetchSourcesColumns + ` FROM fetch_sources`,
+		`DROP TABLE fetch_sources`,
+		`ALTER TABLE fetch_sources_chk RENAME TO fetch_sources`,
+	}); err != nil {
+		logging.Errorf("migrateFetchSourcesActivityPubType: %v", err)
+		return
+	}
+	db.Exec("CREATE INDEX IF NOT EXISTS idx_fetch_sources_organization_id ON fetch_sources(organization_id)")
+	logging.Infof("migrateFetchSourcesActivityPubType: added 'activitypub' to fetch_sources.type CHECK constraint")
 }
 
 // migrateFetchSourcesJsonldType widens fetch_sources.type's CHECK constraint
@@ -4137,6 +4221,7 @@ func createTables() error {
 		reservation_requested INTEGER DEFAULT 0,
 		attendance_mode TEXT NOT NULL DEFAULT 'offline',
 		online_url TEXT NOT NULL DEFAULT '',
+		import_rejected INTEGER NOT NULL DEFAULT 0,
 		-- location_id and organization_id are intentionally nullable (#736):
 		-- events may be created without a venue (online/TBD) or outside any org (admin-only).
 		-- Nullability is enforced at the endpoint level where required (e.g. non-admin batch import
@@ -4270,7 +4355,7 @@ func createTables() error {
 	CREATE TABLE IF NOT EXISTS fetch_sources (
 		id INTEGER PRIMARY KEY AUTOINCREMENT,
 		url TEXT UNIQUE NOT NULL,
-		type TEXT NOT NULL DEFAULT 'ical' CHECK(type IN ('ical','json','folkdance-json','gancio-json','rss','kufer','jcal','jsonld')),
+		type TEXT NOT NULL DEFAULT 'ical' CHECK(type IN ('ical','json','folkdance-json','gancio-json','rss','kufer','jcal','jsonld','activitypub')),
 		tags TEXT,
 		organization_id INTEGER REFERENCES organizations(id) ON DELETE SET NULL,
 		last_fetched_at INTEGER,
@@ -4295,7 +4380,8 @@ func createTables() error {
 		robots_ack_reason TEXT NOT NULL DEFAULT '',
 		robots_ack_rule TEXT NOT NULL DEFAULT '',
 		max_past_days INTEGER NOT NULL DEFAULT 1,
-		max_future_days INTEGER NOT NULL DEFAULT 365
+		max_future_days INTEGER NOT NULL DEFAULT 365,
+		publish_mode TEXT NOT NULL DEFAULT 'auto'
 	);
 	CREATE TABLE IF NOT EXISTS location_organizations (
 		location_id INTEGER NOT NULL,
@@ -4780,6 +4866,7 @@ func createTables() error {
 	db.Exec("INSERT OR IGNORE INTO schema_migrations(version) VALUES(59)")
 	db.Exec("INSERT OR IGNORE INTO schema_migrations(version) VALUES(60)")
 	db.Exec("INSERT OR IGNORE INTO schema_migrations(version) VALUES(61)")
+	db.Exec("INSERT OR IGNORE INTO schema_migrations(version) VALUES(62)")
 	db.Exec(`CREATE UNIQUE INDEX IF NOT EXISTS idx_users_display_name_unique
 		ON users(display_name COLLATE NOCASE)
 		WHERE display_name IS NOT NULL AND display_name != ''`)
@@ -5186,6 +5273,8 @@ func registerAPIRoutes(smux routeMux) {
 	smux.Handle("PUT /api/v1/events/{id}", auth(accountMutationLimit(updateEvent)))
 	smux.Handle("PATCH /api/v1/events/{id}", auth(accountMutationLimit(patchEvent)))
 	smux.Handle("POST /api/v1/events/{id}/publish", auth(publishEvent))
+	smux.Handle("POST /api/v1/events/{id}/reject", auth(rejectEventHandler))   // #2026
+	smux.Handle("DELETE /api/v1/events/{id}/reject", auth(rejectEventHandler)) // #2026
 	smux.Handle("POST /api/v1/events/{id}/cancel", auth(cancelEvent))
 	smux.Handle("POST /api/v1/events/{id}/clone", auth(cloneEvent))
 	smux.Handle("POST /api/v1/events/{id}/recheck-source", auth(recheckEventSource))

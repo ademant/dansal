@@ -393,32 +393,20 @@
 </form>
 
 <fieldset class="follows-fieldset">
-  <legend>Follow external actors</legend>
-  {{if .FollowErr}}<p class="form-error" role="alert">{{.FollowErr}}</p>{{end}}
+  <legend>{{$.Strings.T "org_follows_legend"}}</legend>
   {{if .Follows}}
   <table class="follows-table">
     <tbody>
     {{range .Follows}}
     <tr>
       <td class="followee-url">{{.FolloweeAPID}}</td>
-      <td class="follow-state {{.State}}">{{.State}}</td>
-      <td>
-        <form method="post" action="/admin/organizations/{{$orgID}}/unfollow" style="margin:0">
-          <input type="hidden" name="followee_ap_id" value="{{.FolloweeAPID}}">
-          <button type="submit" class="btn-sm btn-del">Unfollow</button>
-        </form>
-      </td>
+      <td class="follow-state {{.State}}">{{$.Strings.T (printf "fetch_ap_follow_%s" .State)}}</td>
     </tr>
     {{end}}
     </tbody>
   </table>
-  {{else}}
-  <p class="empty-note">No followed actors yet.</p>
   {{end}}
-  <form method="post" action="/admin/organizations/{{$orgID}}/follow" style="display:flex;gap:.5rem;margin-top:.75rem;align-items:center">
-    <input type="text" name="followee" placeholder="@relay@other.example or https://..." style="flex:1;padding:.4rem .6rem;border:1px solid var(--border-mid);border-radius:4px;font-size:.95rem">
-    <button type="submit" class="btn-primary" style="white-space:nowrap">Follow</button>
-  </form>
+  <p class="empty-note">{{$.Strings.T "org_follows_moved"}} <a href="/admin/fetchurls/new?type=activitypub&amp;org_id={{$orgID}}">{{$.Strings.T "org_follows_add"}}</a></p>
 </fieldset>
 {{end}}
 {{end}}

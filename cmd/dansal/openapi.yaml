@@ -1493,6 +1493,16 @@ paths:
         schema:
           type: string
       - in: query
+        name: import_review
+        required: false
+        description: 'Admin views only (#2026). `awaiting`: unpublished, not rejected events from fetch
+          sources in review mode. `rejected`: rejected imported events.'
+        schema:
+          type: string
+          enum:
+          - awaiting
+          - rejected
+      - in: query
         name: is_published
         required: false
         schema:
@@ -3256,6 +3266,47 @@ paths:
       summary: Publish an event
       description: 'Set is_published=1. Admin/publisher: can publish any event. Regular user: only events
         assigned to their org.'
+      tags:
+      - events
+      security:
+      - bearerAuth: []
+      parameters:
+      - $ref: '#/components/parameters/path_id'
+      responses:
+        '204':
+          description: No Content
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+  /api/v1/events/{id}/reject:
+    post:
+      operationId: rejectImportedEvent
+      summary: Reject an imported event
+      description: 'Admin only (#2026). Unpublishes the event and marks it rejected (import_rejected).
+        Later imports of the same event keep it unpublished. Publishing the event clears the mark.'
+      tags:
+      - events
+      security:
+      - bearerAuth: []
+      parameters:
+      - $ref: '#/components/parameters/path_id'
+      responses:
+        '204':
+          description: No Content
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+    delete:
+      operationId: unrejectImportedEvent
+      summary: Un-reject an imported event
+      description: Admin only (#2026). Clears the rejection; the event stays unpublished and is back in
+        the awaiting-review list.
       tags:
       - events
       security:
@@ -10830,6 +10881,9 @@ components:
           - online
           - mixed
           type: string
+        import_rejected:
+          description: An admin rejected this imported event; later imports keep it unpublished (#2026).
+          type: boolean
         online_url:
           description: Stream or meeting link (online/mixed events only)
           type: string
@@ -11305,6 +11359,13 @@ components:
         max_past_days:
           description: 'MaxPastDays / MaxFutureDays (#1578): the import window; see fetch_window.go.'
           type: integer
+        publish_mode:
+          description: '#2026: auto publishes imported events at once; review stores new ones unpublished
+            until an admin publishes or rejects them.'
+          enum:
+          - auto
+          - review
+          type: string
         opt_out:
           description: 'OptOut (#1483): set when the publisher has asked to stop being fetched. The recurring
             importer (fetch-all) skips opted-out sources; already-imported events and their attribution
@@ -11374,6 +11435,12 @@ components:
           type:
           - integer
           - 'null'
+        publish_mode:
+          description: '#2026: auto or review; empty leaves the setting as it is.'
+          enum:
+          - auto
+          - review
+          type: string
         opt_out:
           type: boolean
         organization_id:
@@ -11407,6 +11474,7 @@ components:
           - kufer
           - jcal
           - jsonld
+          - activitypub
           type: string
       type: object
     FetchURLRequest:
@@ -11426,6 +11494,12 @@ components:
           type:
           - integer
           - 'null'
+        publish_mode:
+          description: '#2026: auto (default) or review.'
+          enum:
+          - auto
+          - review
+          type: string
         organization:
           description: find-or-create by name
           type: string
@@ -11466,6 +11540,7 @@ components:
           - kufer
           - jcal
           - jsonld
+          - activitypub
           type: string
         url:
           type: string

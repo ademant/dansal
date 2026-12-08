@@ -126,6 +126,14 @@ function updateActorPreview(v) {
 // toggleKuferFields: shared by the fetchurl new/edit forms' "type" select.
 function toggleKuferFields(val) {
   document.getElementById('kufer-fields').style.display = val === 'kufer' ? '' : 'none';
+  // #2024: a fediverse account is entered as @name@host, not a URL.
+  var u = document.getElementById('url'), hint = document.getElementById('ap-hint');
+  if (u && u.dataset.phAp) {
+    var ap = val === 'activitypub';
+    u.type = ap ? 'text' : 'url';
+    u.placeholder = ap ? u.dataset.phAp : u.dataset.phFeed;
+    if (hint) hint.hidden = !ap;
+  }
 }
 function closeWindow() { window.close(); }
 

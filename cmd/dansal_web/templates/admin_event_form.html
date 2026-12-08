@@ -54,8 +54,12 @@
   {{if not .IsTemplateMode}}
   <button type="submit" id="save-btn" class="btn-primary" form="evt-form" disabled>{{$.Strings.T "admin_save"}}</button>
   <button type="submit" name="intent" value="clone" form="evt-form" class="btn-secondary">{{$.Strings.T "admin_clone"}}</button>
-  {{if and (not .IsNew) .CanDelete}}<form method="post" action="/admin/events/{{.Event.ID}}/delete" style="margin:0" data-on="submit" data-confirm="{{$.Strings.T "admin_event_confirm_delete"}}">
+  {{if and (not .IsNew) .CanDelete}}<form method="post" action="/admin/events/{{.Event.ID}}/delete" class="evt-bar-form" data-on="submit" data-confirm="{{if .Event.FetchSourceID}}{{$.Strings.T "admin_event_confirm_delete_imported"}}{{else}}{{$.Strings.T "admin_event_confirm_delete"}}{{end}}">
     <button type="submit" class="btn-del">{{$.Strings.T "admin_delete"}}</button>
+  </form>{{end}}
+  {{/* #2026: an imported event comes back after a delete; Reject keeps it hidden. */}}
+  {{if and (not .IsNew) .Event.FetchSourceID (eq $.User.Role "admin") (not .Event.ImportRejected)}}<form method="post" action="/admin/events/{{.Event.ID}}/reject" class="evt-bar-form" title="{{$.Strings.T "admin_import_reject_hint"}}">
+    <button type="submit" class="btn-secondary">{{$.Strings.T "admin_import_reject"}}</button>
   </form>{{end}}
   {{if and (not .IsNew) .Event.SuggesterEmail (not .Event.IsPublished)}}
   <button type="button" id="decline-suggestion-btn" class="btn-del">{{$.Strings.T "admin_suggestion_decline"}}</button>
@@ -1022,6 +1026,7 @@
 {{end}}
 
 <style>
+.evt-bar-form{margin:0}
 .evt-edit-layout{display:grid;grid-template-columns:160px 1fr;gap:1.5rem;align-items:start;max-width:1500px}
 .attendance-row{margin-bottom:.7rem;display:flex;flex-direction:column;gap:.2rem;max-width:32rem}
 .attendance-row label{font-weight:600;font-size:.9rem}

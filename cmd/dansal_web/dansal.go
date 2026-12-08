@@ -488,8 +488,10 @@ type Event struct {
 	FloorCondition     string          `json:"floor_condition,omitempty"`
 	// AttendanceMode (#2044): "offline" (in person), "online" or "mixed"
 	// (hybrid); OnlineURL is the stream/meeting link for online and mixed.
-	AttendanceMode       string           `json:"attendance_mode,omitempty"`
-	OnlineURL            string           `json:"online_url,omitempty"`
+	AttendanceMode string `json:"attendance_mode,omitempty"`
+	OnlineURL      string `json:"online_url,omitempty"`
+	// ImportRejected (#2026): an admin rejected this imported event.
+	ImportRejected       bool             `json:"import_rejected,omitempty"`
 	ContactName          string           `json:"contact_name,omitempty"`
 	ContactEmail         string           `json:"contact_email,omitempty"`
 	BookingURL           string           `json:"booking_url,omitempty"`
@@ -944,6 +946,9 @@ type FetchSource struct {
 	RobotsAckReason string `json:"robots_ack_reason,omitempty"`
 	RobotsAckRule   string `json:"robots_ack_rule,omitempty"`
 	RobotsRule      string `json:"robots_rule,omitempty"`
+	// PublishMode (#2026): "auto" or "review" (new events stay unpublished
+	// until an admin publishes or rejects them).
+	PublishMode string `json:"publish_mode,omitempty"`
 }
 
 // KuferConfig mirrors cmd/dansal's type of the same name — the JSON shape
@@ -1504,6 +1509,15 @@ func (c *DansalClient) PublishEvent(ctx context.Context, id int, token string) e
 	return c.do(ctx, http.MethodPost, fmt.Sprintf("/api/v1/events/%d/publish", id), token, nil, nil, http.StatusNoContent)
 }
 
+// RejectEvent / UnrejectEvent (#2026): admin rejection of an imported event.
+func (c *DansalClient) RejectEvent(ctx context.Context, id int, token string) error {
+	return c.do(ctx, http.MethodPost, fmt.Sprintf("/api/v1/events/%d/reject", id), token, nil, nil, http.StatusNoContent)
+}
+
+func (c *DansalClient) UnrejectEvent(ctx context.Context, id int, token string) error {
+	return c.do(ctx, http.MethodDelete, fmt.Sprintf("/api/v1/events/%d/reject", id), token, nil, nil, http.StatusNoContent)
+}
+
 func (c *DansalClient) CancelEvent(ctx context.Context, id int, token string) error {
 	return c.do(ctx, http.MethodPost, fmt.Sprintf("/api/v1/events/%d/cancel", id), token, nil, nil, http.StatusNoContent)
 }
@@ -1846,11 +1860,14 @@ func (c *DansalClient) DeleteOrganization(ctx context.Context, id int, token str
 	return nil
 }
 
-func (c *DansalClient) CreateFetchSource(ctx context.Context, rawURL, typ string, tags []string, orgID *int, templateID *int, templateMode, templateData string, kuferConfig string, robotsAck bool, robotsReason, token string) (int, error) {
+func (c *DansalClient) CreateFetchSource(ctx context.Context, rawURL, typ string, tags []string, orgID *int, templateID *int, templateMode, templateData string, kuferConfig, publishMode string, robotsAck bool, robotsReason, token string) (int, error) {
 	payload := map[string]any{
 		"url":  rawURL,
 		"type": typ,
 		"tags": tags,
+	}
+	if publishMode != "" {
+		payload["publish_mode"] = publishMode
 	}
 	if robotsAck {
 		payload["robots_ack"] = true
@@ -1906,6 +1923,7 @@ type FetchSourceUpdate struct {
 	Attribution  string
 	TermsURL     string
 	OptOut       bool
+	PublishMode  string // #2026; "" keeps the setting
 }
 
 func (c *DansalClient) UpdateFetchSource(ctx context.Context, id int, u FetchSourceUpdate, token string) error {
@@ -1922,6 +1940,9 @@ func (c *DansalClient) UpdateFetchSource(ctx context.Context, id int, u FetchSou
 		"attribution":     u.Attribution,
 		"terms_url":       u.TermsURL,
 		"opt_out":         u.OptOut,
+	}
+	if u.PublishMode != "" {
+		payload["publish_mode"] = u.PublishMode
 	}
 	body, _ := json.Marshal(payload)
 	return c.do(ctx, http.MethodPatch, fmt.Sprintf("/api/v1/feeds/%d", id), token, body, nil)

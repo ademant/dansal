@@ -72,7 +72,6 @@ type AdminOrgEditData struct {
 	ErrorDetail           string // #1421: API validation message / reference
 	ErrorRef              string
 	Follows               []FollowRecord
-	FollowErr             string
 	Members               []OrgMember
 	AssignedLocations     []Location
 	UnassignedLocations   []Location
@@ -357,7 +356,6 @@ func adminOrgEditPageHandler(cfg *Config, tmpls *Templates, client *DansalClient
 		renderTemplate(w, tmpls.adminOrgEdit, tmplData(r, cfg, i18n, title, AdminOrgEditData{
 			Org:                   org,
 			Follows:               follows,
-			FollowErr:             r.URL.Query().Get("follow_err"),
 			Members:               members,
 			AssignedLocations:     assigned,
 			UnassignedLocations:   unassigned,
@@ -370,82 +368,28 @@ func adminOrgEditPageHandler(cfg *Config, tmpls *Templates, client *DansalClient
 	}
 }
 
+// adminOrgFollowHandler and adminOrgUnfollowHandler: following an account
+// is now a fetch source of type activitypub (#2024); the old form's routes
+// send the admin there.
 func adminOrgFollowHandler(cfg *Config, db *sql.DB, client *DansalClient) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		_, ok := requireAdmin(w, r)
-		if !ok {
+		if _, ok := requireAdmin(w, r); !ok {
 			return
 		}
 		id, ok := intPathValueOr404(w, r, "id")
 		if !ok {
 			return
 		}
-		if err := r.ParseForm(); err != nil {
-			http.Error(w, "bad request", http.StatusBadRequest)
-			return
-		}
-		input := strings.TrimSpace(r.FormValue("followee"))
-		if input == "" {
-			http.Redirect(w, r, fmt.Sprintf("/admin/organizations/%d/edit", id), http.StatusSeeOther)
-			return
-		}
-		actor, err := getActorByOrgID(db, id)
-		if err != nil {
-			http.Redirect(w, r, fmt.Sprintf("/admin/organizations/%d/edit?follow_err=no+actor", id), http.StatusSeeOther)
-			return
-		}
-		apID, inboxURL, err := resolveActorFromInput(r.Context(), client.HTTP, input)
-		if err != nil {
-			logging.Errorf("follow resolve %q: %v", input, err)
-			http.Redirect(w, r, fmt.Sprintf("/admin/organizations/%d/edit?follow_err=%s", id, url.QueryEscape("could not resolve: "+err.Error())), http.StatusSeeOther)
-			return
-		}
-		followActivityID, err := sendFollowActivity(cfg, actor, apID, inboxURL)
-		if err != nil {
-			logging.Errorf("sendFollow %s: %v", apID, err)
-			http.Redirect(w, r, fmt.Sprintf("/admin/organizations/%d/edit?follow_err=%s", id, url.QueryEscape("delivery failed: "+err.Error())), http.StatusSeeOther)
-			return
-		}
-		if err := addFollow(db, actor.ID, apID, inboxURL, followActivityID); err != nil {
-			logging.Errorf("addFollow: %v", err)
-		}
-		http.Redirect(w, r, fmt.Sprintf("/admin/organizations/%d/edit", id), http.StatusSeeOther)
+		http.Redirect(w, r, fmt.Sprintf("/admin/fetchurls/new?type=activitypub&org_id=%d", id), http.StatusSeeOther)
 	}
 }
 
 func adminOrgUnfollowHandler(cfg *Config, db *sql.DB, client *DansalClient) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		_, ok := requireAdmin(w, r)
-		if !ok {
+		if _, ok := requireAdmin(w, r); !ok {
 			return
 		}
-		id, ok := intPathValueOr404(w, r, "id")
-		if !ok {
-			return
-		}
-		if err := r.ParseForm(); err != nil {
-			http.Error(w, "bad request", http.StatusBadRequest)
-			return
-		}
-		followeeAPID := strings.TrimSpace(r.FormValue("followee_ap_id"))
-		if followeeAPID == "" {
-			http.Redirect(w, r, fmt.Sprintf("/admin/organizations/%d/edit", id), http.StatusSeeOther)
-			return
-		}
-		actor, err := getActorByOrgID(db, id)
-		if err != nil {
-			http.Redirect(w, r, fmt.Sprintf("/admin/organizations/%d/edit", id), http.StatusSeeOther)
-			return
-		}
-		if follow, err := getFollow(db, actor.ID, followeeAPID); err == nil {
-			if err := sendUndoFollow(cfg, actor, followeeAPID, follow.FolloweeInbox, follow.FollowActivityID); err != nil {
-				logging.Errorf("sendUndoFollow %s: %v", followeeAPID, err)
-			}
-		}
-		if err := removeFollow(db, actor.ID, followeeAPID); err != nil {
-			logging.Errorf("removeFollow: %v", err)
-		}
-		http.Redirect(w, r, fmt.Sprintf("/admin/organizations/%d/edit", id), http.StatusSeeOther)
+		http.Redirect(w, r, "/admin/fetchurls", http.StatusSeeOther)
 	}
 }
 

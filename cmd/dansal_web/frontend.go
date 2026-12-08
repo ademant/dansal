@@ -695,6 +695,9 @@ type geoEvent struct {
 	Drink              string   `json:"drink,omitempty"`
 	Wheelchair         bool     `json:"wc,omitempty"`
 	HearingLoop        bool     `json:"hl,omitempty"`
+	// Hybrid (#2044): "mixed" for an event that is also online. Online-only
+	// events have no pin at all.
+	Hybrid string `json:"on,omitempty"`
 	// Ext/Src (#1220): set only for the external map overlay (see
 	// external_overlay.go) — a live pin sourced from a third-party site
 	// (e.g. folkbalbende.be), never a dansal event. index.html's JS uses
@@ -711,6 +714,9 @@ func eventsToGeo(events []Event) []geoEvent {
 	for _, e := range events {
 		if e.Location == nil || e.Location.Latitude == nil || e.Location.Longitude == nil || (*e.Location.Latitude == 0 && *e.Location.Longitude == 0) {
 			continue
+		}
+		if onlineOnly(e) {
+			continue // #2044: no place to pin
 		}
 		lat := *e.Location.Latitude
 		lng := *e.Location.Longitude
@@ -743,8 +749,13 @@ func eventsToGeo(events []Event) []geoEvent {
 		if l := e.Location; l != nil {
 			locName, locShortName, locTown, locCountry = l.Location, l.ShortName, l.Town, l.Country
 		}
+		var hybrid string
+		if e.AttendanceMode == "mixed" {
+			hybrid = "mixed"
+		}
 		geo = append(geo, geoEvent{
-			ID: e.ID, Title: e.Title, Start: e.StartTime, End: end,
+			Hybrid: hybrid,
+			ID:     e.ID, Title: e.Title, Start: e.StartTime, End: end,
 			Location: locName, ShortName: locShortName, Town: locTown, Country: locCountry,
 			Lat: lat, Lng: lng, URL: e.URL,
 			Tags: e.Tags, WorkshopDifficulty: e.WorkshopDifficulty,

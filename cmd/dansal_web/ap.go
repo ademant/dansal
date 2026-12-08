@@ -102,24 +102,37 @@ type APTombstone struct {
 }
 
 type APEvent struct {
-	Context      any          `json:"@context,omitempty"`
-	Type         string       `json:"type"`
-	ID           string       `json:"id"`
-	Name         string       `json:"name"`
-	Content      string       `json:"content,omitempty"`
-	MediaType    string       `json:"mediaType,omitempty"`
-	StartTime    string       `json:"startTime,omitempty"`
-	EndTime      string       `json:"endTime,omitempty"`
-	Published    string       `json:"published,omitempty"`
-	Updated      string       `json:"updated,omitempty"`
-	AttributedTo string       `json:"attributedTo,omitempty"`
-	Organizer    any          `json:"organizer,omitempty"`
-	To           []string     `json:"to,omitempty"`
-	CC           []string     `json:"cc,omitempty"`
-	Location     *APPlace     `json:"location,omitempty"`
-	URL          string       `json:"url,omitempty"`
-	Tag          []APHashtag  `json:"tag,omitempty"`
-	Attachment   []APDocument `json:"attachment,omitempty"`
+	Context      any      `json:"@context,omitempty"`
+	Type         string   `json:"type"`
+	ID           string   `json:"id"`
+	Name         string   `json:"name"`
+	Content      string   `json:"content,omitempty"`
+	MediaType    string   `json:"mediaType,omitempty"`
+	StartTime    string   `json:"startTime,omitempty"`
+	EndTime      string   `json:"endTime,omitempty"`
+	Published    string   `json:"published,omitempty"`
+	Updated      string   `json:"updated,omitempty"`
+	AttributedTo string   `json:"attributedTo,omitempty"`
+	Organizer    any      `json:"organizer,omitempty"`
+	To           []string `json:"to,omitempty"`
+	CC           []string `json:"cc,omitempty"`
+	// Location is a *APPlace, an *APVirtualLocation (online event) or a
+	// []any of both (hybrid event, #2044).
+	Location any `json:"location,omitempty"`
+	// EventAttendanceMode (#2044): schema.org's attendance mode, set for
+	// online and hybrid events only (in person stays the unmarked default).
+	EventAttendanceMode string       `json:"eventAttendanceMode,omitempty"`
+	URL                 string       `json:"url,omitempty"`
+	Tag                 []APHashtag  `json:"tag,omitempty"`
+	Attachment          []APDocument `json:"attachment,omitempty"`
+}
+
+// APVirtualLocation is an online event's location (#2044), the shape
+// FEP-8a8e suggests and Gancio/Mobilizon read: a schema.org VirtualLocation
+// with the link.
+type APVirtualLocation struct {
+	Type string `json:"type"`
+	URL  string `json:"url,omitempty"`
 }
 
 type APNote struct {

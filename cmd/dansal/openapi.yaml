@@ -1647,6 +1647,15 @@ paths:
         required: false
         schema:
           type: string
+      - description: 'online: only online and hybrid events; offline: leave out online-only events (#2044)'
+        in: query
+        name: online
+        required: false
+        schema:
+          enum:
+          - online
+          - offline
+          type: string
       - in: query
         name: bookable
         required: false
@@ -10814,6 +10823,16 @@ components:
           type: string
         fetch_source_id:
           type: integer
+        attendance_mode:
+          description: offline (in person), online or mixed (hybrid) (#2044)
+          enum:
+          - offline
+          - online
+          - mixed
+          type: string
+        online_url:
+          description: Stream or meeting link (online/mixed events only)
+          type: string
         floor_condition:
           type: string
         food:
@@ -11130,6 +11149,17 @@ components:
           - none
           type: string
         end_time:
+          type: string
+        attendance_mode:
+          description: 'In person (offline, the default), online-only or hybrid (mixed) (#2044). On PUT, omitted or empty keeps the stored mode and link; on create it means offline.'
+          enum:
+          - offline
+          - online
+          - mixed
+          type: string
+        online_url:
+          description: Stream or meeting link for online/mixed events; https only. Dropped for offline events. On PUT it is only applied together with attendance_mode.
+          maxLength: 2000
           type: string
         floor_condition:
           enum:

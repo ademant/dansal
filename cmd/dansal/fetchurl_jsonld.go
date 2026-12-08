@@ -15,6 +15,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"github.com/ademant/dansal/internal/logging"
+	"net/url"
 	"strconv"
 	"strings"
 	"time"
@@ -244,6 +245,75 @@ func jsonldLocation(v any, index map[string]map[string]any) EventLocationRequest
 	return loc
 }
 
+// jsonldAttendance reads an Event node's online information (#2044):
+// eventAttendanceMode and a VirtualLocation (alone, or next to a Place in a
+// location array). It returns the mode ("" when the node says nothing),
+// the https link, and the physical location left for jsonldLocation.
+func jsonldAttendance(node map[string]any, index map[string]map[string]any) (mode, onlineURL string, place any) {
+	isVirtual := func(v any) (string, bool) {
+		m, ok := resolveJSONLDRef(v, index).(map[string]any)
+		if !ok {
+			return "", false
+		}
+		var types []string
+		switch t := m["@type"].(type) {
+		case string:
+			types = []string{t}
+		case []any:
+			for _, x := range t {
+				types = append(types, jsonldString(x))
+			}
+		}
+		for _, t := range types {
+			if strings.TrimPrefix(t, "schema:") == "VirtualLocation" {
+				return jsonldString(m["url"]), true
+			}
+		}
+		return "", false
+	}
+	place = node["location"]
+	var virtualURL string
+	virtual := false
+	switch l := node["location"].(type) {
+	case []any:
+		place = nil
+		for _, item := range l {
+			if u, ok := isVirtual(item); ok {
+				virtual = true
+				if virtualURL == "" {
+					virtualURL = u
+				}
+			} else if place == nil {
+				place = item
+			}
+		}
+	default:
+		if u, ok := isVirtual(l); ok {
+			virtual, virtualURL, place = true, u, nil
+		}
+	}
+	if u, err := url.Parse(strings.TrimSpace(virtualURL)); err == nil && u.Scheme == "https" && u.Host != "" {
+		onlineURL = strings.TrimSpace(virtualURL)
+	}
+	am := jsonldString(node["eventAttendanceMode"])
+	switch {
+	case strings.Contains(am, "MixedEventAttendanceMode"):
+		mode = "mixed"
+	case strings.Contains(am, "OnlineEventAttendanceMode"):
+		mode = "online"
+	case strings.Contains(am, "OfflineEventAttendanceMode"):
+		mode = "offline"
+	case virtual && place != nil:
+		mode = "mixed"
+	case virtual:
+		mode = "online"
+	}
+	if mode == "offline" {
+		onlineURL = ""
+	}
+	return mode, onlineURL, place
+}
+
 // jsonldPricing maps a schema.org Offer (or the first of an array of Offers)
 // to a Pricing. Best-effort: a page with a complex multi-tier offers list
 // just doesn't get pricing populated rather than guessing which tier to use.
@@ -381,6 +451,7 @@ func parseJSONLDBody(body []byte, src FetchSource, rep *icalParseReport) ([]Even
 			rep.fallback(label, "")
 		}
 
+		attendanceMode, onlineURL, place := jsonldAttendance(node, index)
 		reqs = append(reqs, EventCreateRequest{
 			Source:           src.URL,
 			FetchSourceID:    src.ID,
@@ -393,8 +464,10 @@ func parseJSONLDBody(body []byte, src FetchSource, rep *icalParseReport) ([]Even
 				URL:            jsonldString(node["url"]),
 				OrganizationID: src.OrganizationID,
 				Dances:         src.DanceIDs,
-				Location:       jsonldLocation(node["location"], index),
+				Location:       jsonldLocation(place, index),
 				Pricing:        jsonldPricing(node["offers"]),
+				AttendanceMode: attendanceMode,
+				OnlineURL:      onlineURL,
 			},
 		})
 	}

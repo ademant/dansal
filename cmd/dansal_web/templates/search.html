@@ -68,6 +68,16 @@
     </select>
   </div>
 
+  {{/* #2044: online / hybrid events */}}
+  <div class="sf-field">
+    <label>&nbsp;</label>
+    <select id="sf-online" aria-label="{{$.Strings.T "filter_online"}}">
+      <option value="">{{$.Strings.T "filter_online_all"}}</option>
+      <option value="online">🌐 {{$.Strings.T "filter_online_only"}}</option>
+      <option value="offline">{{$.Strings.T "filter_online_hide"}}</option>
+    </select>
+  </div>
+
   <button type="button" id="sf-reset-btn" class="reset-filters-btn">{{$.Strings.T "clear_filters"}}</button>
 </div>
 
@@ -668,10 +678,12 @@
     });
   });
   document.getElementById('sf-dance').addEventListener('change', render);
+  document.getElementById('sf-online').addEventListener('change', render);
   document.getElementById('sf-reset-btn').addEventListener('click', function(){
     typeFilter = {ball:true, workshop:true, festival:true};
     ['ball','workshop','festival'].forEach(function(t){ document.getElementById('sf-type-'+t).checked = true; });
     document.getElementById('sf-dance').value = '';
+    document.getElementById('sf-online').value = '';
     document.getElementById('sf-town').value = '';
     document.getElementById('sf-country').value = '';
     document.getElementById('sf-region').value = '';
@@ -694,6 +706,9 @@
     }
     var dance = document.getElementById('sf-dance').value.toLowerCase();
     if(dance && (r.dataset.dances||'').toLowerCase().indexOf(dance)<0) return false;
+    var online = document.getElementById('sf-online').value;
+    if(online==='online' && !r.dataset.online) return false;
+    if(online==='offline' && r.dataset.online==='online') return false;
     if(townFilter){
       var town=(r.dataset.town||'').toLowerCase();
       if(town.indexOf(townFilter.toLowerCase())<0) return false;

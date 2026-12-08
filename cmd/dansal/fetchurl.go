@@ -532,6 +532,48 @@ func parseICalLocation(vevent *ics.VEvent) EventLocationRequest {
 	return loc
 }
 
+// parseICalOnline reads a VEVENT's online information (#2044): the link from
+// CONFERENCE (RFC 7986), X-GOOGLE-CONFERENCE, or a LOCATION that is only a
+// URL; a LOCATION of just "online" marks an online event without a link.
+// A URL-only or "online" LOCATION is cleared from loc so it never becomes a
+// venue. mode is "online" when no physical place remains, "mixed" when one
+// does, "" when the event shows no online sign.
+func parseICalOnline(vevent *ics.VEvent, loc *EventLocationRequest) (mode, onlineURL string) {
+	httpsURL := func(v string) string {
+		v = strings.TrimSpace(v)
+		if u, err := url.Parse(v); err == nil && u.Scheme == "https" && u.Host != "" && !strings.ContainsAny(v, " \t\n") {
+			return v
+		}
+		return ""
+	}
+	for _, p := range vevent.Properties {
+		if p.IANAToken == "CONFERENCE" {
+			if onlineURL = httpsURL(p.Value); onlineURL != "" {
+				break
+			}
+		}
+	}
+	if onlineURL == "" {
+		onlineURL = httpsURL(xprop(vevent, "X-GOOGLE-CONFERENCE"))
+	}
+	online := onlineURL != ""
+	if u := httpsURL(loc.Location); u != "" {
+		if onlineURL == "" {
+			onlineURL = u
+		}
+		loc.Location, online = "", true
+	} else if strings.EqualFold(strings.TrimSpace(loc.Location), "online") {
+		loc.Location, online = "", true
+	}
+	if !online {
+		return "", ""
+	}
+	if loc.Location != "" || loc.Address != "" || loc.Town != "" || loc.Latitude != nil {
+		return "mixed", onlineURL
+	}
+	return "online", onlineURL
+}
+
 // parseAppleStructuredLocation extracts location data from the non-standard
 // X-APPLE-STRUCTURED-LOCATION property.  Returns nil when the property is absent.
 func parseAppleStructuredLocation(vevent *ics.VEvent) *EventLocationRequest {
@@ -1473,6 +1515,8 @@ func parseICalToRequests(cal *ics.Calendar, src FetchSource, rep *icalParseRepor
 					OrganizationID: src.OrganizationID,
 					Dances:         src.DanceIDs,
 					Location:       d.loc,
+					AttendanceMode: d.attendanceMode,
+					OnlineURL:      d.onlineURL,
 				},
 			})
 		}
@@ -1492,6 +1536,8 @@ type icalEventDerived struct {
 	icalSequence       int
 	url                string
 	loc                EventLocationRequest
+	attendanceMode     string // #2044, see parseICalOnline
+	onlineURL          string
 	isCancelled        bool
 	// usedFallback (#1392) is true when startT came from icalFallbackTime
 	// rather than a TZID golang-ical could resolve itself. Only
@@ -1569,6 +1615,8 @@ func deriveICalEvent(vevent *ics.VEvent, vtLocs map[string]*time.Location, src F
 		occs = [][2]time.Time{{startT, endT}}
 	}
 
+	loc := parseICalLocation(vevent)
+	attendanceMode, onlineURL := parseICalOnline(vevent, &loc)
 	return icalEventDerived{
 		title:              title,
 		description:        prop(ics.ComponentPropertyDescription),
@@ -1577,7 +1625,9 @@ func deriveICalEvent(vevent *ics.VEvent, vtLocs map[string]*time.Location, src F
 		sourceLastModified: sourceLastModified,
 		icalSequence:       icalSequence,
 		url:                attachURL(vevent),
-		loc:                parseICalLocation(vevent),
+		loc:                loc,
+		attendanceMode:     attendanceMode,
+		onlineURL:          onlineURL,
 		isCancelled:        prop(ics.ComponentPropertyStatus) == "CANCELLED",
 		usedFallback:       usedFallback,
 		occs:               occs,
@@ -1743,6 +1793,8 @@ func parseICalBody(body []byte, src FetchSource, rep *icalParseReport) ([]icalIm
 						OrganizationID: src.OrganizationID,
 						Dances:         src.DanceIDs,
 						Location:       d.loc,
+						AttendanceMode: d.attendanceMode,
+						OnlineURL:      d.onlineURL,
 					},
 				},
 				vevent: vevent,

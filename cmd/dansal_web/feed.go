@@ -386,6 +386,15 @@ func feedAddEventToCalendar(cal *ics.Calendar, domain string, e Event, strs I18n
 	if createdAt, ok := strutil.ParseTime(e.CreatedAt); ok && changedAt.Sub(createdAt) > feedUpdateMarkerThreshold {
 		desc = strs.T("last_updated_label") + ": " + changedAt.UTC().Format("2006-01-02") + "\n\n" + desc
 	}
+	if onlineAttendance(e.AttendanceMode) && e.OnlineURL != "" {
+		// #2044: also in the text, for calendar apps that ignore CONFERENCE.
+		line := "Online: " + e.OnlineURL
+		if desc != "" {
+			desc += "\n\n" + line
+		} else {
+			desc = line
+		}
+	}
 	if desc != "" {
 		vevent.SetDescription(desc)
 	}
@@ -418,6 +427,14 @@ func feedAddEventToCalendar(cal *ics.Calendar, domain string, e Event, strs I18n
 		if l.Latitude != nil && l.Longitude != nil {
 			ics.SetGeo(vevent, *l.Latitude, *l.Longitude)
 		}
+	}
+	if e.Location == nil && e.AttendanceMode == "online" {
+		vevent.SetLocation("Online")
+	}
+	if onlineAttendance(e.AttendanceMode) && e.OnlineURL != "" {
+		// RFC 7986 CONFERENCE (#2044).
+		vevent.AddProperty(ics.ComponentProperty("CONFERENCE"), e.OnlineURL,
+			ics.WithValue("URI"), &ics.KeyValues{Key: "FEATURE", Value: []string{"VIDEO"}})
 	}
 	if e.URL != "" {
 		vevent.SetProperty(ics.ComponentPropertyUrl, e.URL)

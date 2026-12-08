@@ -464,28 +464,32 @@ func (c *DansalClient) doMergePatch(ctx context.Context, path, token string, bod
 }
 
 type Event struct {
-	ID                   int              `json:"id"`
-	Title                string           `json:"title"`
-	Description          string           `json:"description"`
-	StartTime            string           `json:"start_time"`
-	EndTime              string           `json:"end_time"`
-	HasBall              bool             `json:"has_ball"`
-	HasWorkshop          bool             `json:"has_workshop"`
-	HasFestival          bool             `json:"has_festival"`
-	WorkshopDifficulty   string           `json:"workshop_difficulty,omitempty"`
-	IsCancelled          bool             `json:"is_cancelled"`
-	NoLiveMusic          bool             `json:"no_live_music,omitempty"`
-	Tags                 []string         `json:"tags"`
-	IsPublished          bool             `json:"is_published"`
-	ShortCode            string           `json:"short_code"`
-	URL                  string           `json:"url,omitempty"`
-	ImageURL             string           `json:"image_url,omitempty"`
-	ImageAIGenerated     bool             `json:"image_ai_generated,omitempty"`
-	OrganizationID       *int             `json:"organization_id,omitempty"`
-	LocationID           *int             `json:"location_id,omitempty"`
-	Location             *Location        `json:"location,omitempty"`
-	Attributes           map[string]bool  `json:"attributes,omitempty"`
-	FloorCondition       string           `json:"floor_condition,omitempty"`
+	ID                 int             `json:"id"`
+	Title              string          `json:"title"`
+	Description        string          `json:"description"`
+	StartTime          string          `json:"start_time"`
+	EndTime            string          `json:"end_time"`
+	HasBall            bool            `json:"has_ball"`
+	HasWorkshop        bool            `json:"has_workshop"`
+	HasFestival        bool            `json:"has_festival"`
+	WorkshopDifficulty string          `json:"workshop_difficulty,omitempty"`
+	IsCancelled        bool            `json:"is_cancelled"`
+	NoLiveMusic        bool            `json:"no_live_music,omitempty"`
+	Tags               []string        `json:"tags"`
+	IsPublished        bool            `json:"is_published"`
+	ShortCode          string          `json:"short_code"`
+	URL                string          `json:"url,omitempty"`
+	ImageURL           string          `json:"image_url,omitempty"`
+	ImageAIGenerated   bool            `json:"image_ai_generated,omitempty"`
+	OrganizationID     *int            `json:"organization_id,omitempty"`
+	LocationID         *int            `json:"location_id,omitempty"`
+	Location           *Location       `json:"location,omitempty"`
+	Attributes         map[string]bool `json:"attributes,omitempty"`
+	FloorCondition     string          `json:"floor_condition,omitempty"`
+	// AttendanceMode (#2044): "offline" (in person), "online" or "mixed"
+	// (hybrid); OnlineURL is the stream/meeting link for online and mixed.
+	AttendanceMode       string           `json:"attendance_mode,omitempty"`
+	OnlineURL            string           `json:"online_url,omitempty"`
 	ContactName          string           `json:"contact_name,omitempty"`
 	ContactEmail         string           `json:"contact_email,omitempty"`
 	BookingURL           string           `json:"booking_url,omitempty"`
@@ -2339,6 +2343,8 @@ type EventCreateReq struct {
 	Food               string          `json:"food,omitempty"`
 	Drink              string          `json:"drink,omitempty"`
 	FloorCondition     string          `json:"floor_condition,omitempty"`
+	AttendanceMode     string          `json:"attendance_mode,omitempty"` // #2044
+	OnlineURL          string          `json:"online_url,omitempty"`
 	Attributes         map[string]bool `json:"attributes,omitempty"`
 	ContactName        string          `json:"contact_name,omitempty"`
 	ContactEmail       string          `json:"contact_email,omitempty"`
@@ -2360,18 +2366,22 @@ type EventCreateReq struct {
 }
 
 type EventUpdateReq struct {
-	Title                string          `json:"title"`
-	Description          string          `json:"description,omitempty"`
-	StartTime            string          `json:"start_time"`
-	EndTime              string          `json:"end_time,omitempty"`
-	HasBall              bool            `json:"has_ball"`
-	HasWorkshop          bool            `json:"has_workshop"`
-	HasFestival          bool            `json:"has_festival"`
-	WorkshopDifficulty   string          `json:"workshop_difficulty,omitempty"`
-	BookingURL           string          `json:"booking_url,omitempty"`
-	Food                 string          `json:"food,omitempty"`
-	Drink                string          `json:"drink,omitempty"`
-	FloorCondition       string          `json:"floor_condition,omitempty"`
+	Title              string `json:"title"`
+	Description        string `json:"description,omitempty"`
+	StartTime          string `json:"start_time"`
+	EndTime            string `json:"end_time,omitempty"`
+	HasBall            bool   `json:"has_ball"`
+	HasWorkshop        bool   `json:"has_workshop"`
+	HasFestival        bool   `json:"has_festival"`
+	WorkshopDifficulty string `json:"workshop_difficulty,omitempty"`
+	BookingURL         string `json:"booking_url,omitempty"`
+	Food               string `json:"food,omitempty"`
+	Drink              string `json:"drink,omitempty"`
+	FloorCondition     string `json:"floor_condition,omitempty"`
+	// #2044: offline/online/mixed and the online link; sent always, so a
+	// form save can switch back to "offline" and clear the link.
+	AttendanceMode       string          `json:"attendance_mode,omitempty"`
+	OnlineURL            string          `json:"online_url"`
 	Attributes           map[string]bool `json:"attributes,omitempty"`
 	ContactName          string          `json:"contact_name,omitempty"`
 	ContactEmail         string          `json:"contact_email,omitempty"`

@@ -257,6 +257,25 @@
   <section class="form-section" id="sec-location">
     <h2>{{$.Strings.T "evt_location"}} <a href="/help#location-form" class="help-badge" title="{{$.Strings.T "nav_help"}}">?</a></h2>
 
+    {{/* #2044: in person / online / hybrid. Online-only hides the venue
+         picker (its values are ignored on save); the link field shows for
+         online and hybrid. */}}
+    {{$am := or .Event.AttendanceMode "offline"}}
+    <div class="attendance-row">
+      <label for="attendance_mode">{{$.Strings.T "evt_attendance_mode"}}</label>
+      <select id="attendance_mode" name="attendance_mode">
+        <option value="offline"{{if eq $am "offline"}} selected{{end}}>{{$.Strings.T "evt_attendance_offline"}}</option>
+        <option value="online"{{if eq $am "online"}} selected{{end}}>{{$.Strings.T "evt_attendance_online"}}</option>
+        <option value="mixed"{{if eq $am "mixed"}} selected{{end}}>{{$.Strings.T "evt_attendance_mixed"}}</option>
+      </select>
+    </div>
+    <div id="online-url-wrap" class="attendance-row"{{if not (onlineAttendance $am)}} hidden{{end}}>
+      <label for="online_url">{{$.Strings.T "evt_online_url"}}</label>
+      <input type="url" id="online_url" name="online_url" value="{{.Event.OnlineURL}}" placeholder="https://…" pattern="https://.+" maxlength="2000">
+      <p class="field-hint">{{$.Strings.T "evt_online_url_hint"}}</p>
+    </div>
+
+    <div id="loc-venue-block"{{if eq $am "online"}} hidden{{end}}>
     {{/* A room is a child Location (#687): the venue picker only ever offers
          the top-level building, so when the event is assigned to a room,
          topLocationID resolves to the room's parent for selection purposes. */}}
@@ -389,6 +408,7 @@
       </div>
     </div>
     {{end}}
+    </div>{{/* #loc-venue-block */}}
   </section>
 
   <!-- Venue attribute overrides -->
@@ -1003,6 +1023,9 @@
 
 <style>
 .evt-edit-layout{display:grid;grid-template-columns:160px 1fr;gap:1.5rem;align-items:start;max-width:1500px}
+.attendance-row{margin-bottom:.7rem;display:flex;flex-direction:column;gap:.2rem;max-width:32rem}
+.attendance-row label{font-weight:600;font-size:.9rem}
+.attendance-row .field-hint{margin:0}
 .venue-picks{display:flex;flex-wrap:wrap;align-items:center;gap:.35rem;margin:.2rem 0 .7rem}
 .venue-picks-label{font-size:.8rem;color:var(--fg-2);margin-right:.15rem}
 .venue-picks-label:not(:first-child){margin-left:.5rem}
@@ -1344,7 +1367,8 @@ function _syncNewLocName(){
   var inp=document.getElementById('new_loc_name');
   var hint=document.getElementById('new_loc_name_hint');
   if(!panel||!inp||!hint) return;
-  var open=panel.style.display!=='none'&&document.getElementById('loc_choice').value==='new';
+  var am=document.getElementById('attendance_mode');
+  var open=panel.style.display!=='none'&&document.getElementById('loc_choice').value==='new'&&!(am&&am.value==='online');
   inp.required=open;
   var hasData=['new_loc_short_name','new_loc_address','new_loc_zip','new_loc_town','new_loc_lat','new_loc_lng'].some(function(id){
     var el=document.getElementById(id);
@@ -1706,6 +1730,18 @@ function venuePicksLoad(){
       box.hidden=!box.childElementCount;
     });
 }
+// #2044: attendance mode toggles the venue block and the link field.
+(function(){
+  var sel=document.getElementById('attendance_mode');
+  if(!sel) return;
+  function sync(){
+    document.getElementById('loc-venue-block').hidden=sel.value==='online';
+    var w=document.getElementById('online-url-wrap');
+    w.hidden=sel.value==='offline';
+    if(typeof _syncNewLocName==='function') _syncNewLocName();
+  }
+  sel.addEventListener('change',sync);
+})();
 // Wire up the two selects for bidirectional filtering.
 (function(){
   var orgSel=document.getElementById('org_id');

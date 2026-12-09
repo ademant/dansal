@@ -19,24 +19,24 @@ FULL SUITE (background, dev)
 ```bash
 scripts/e2e-dev-background.sh --shuffle            # whole suite, 1 playwright call per spec, ~1 h
 scripts/e2e-dev-background.sh --smoke              # after a dev deploy
-scripts/e2e-dev-background.sh --shuffle=SEED <spec…>   # replay an order
+scripts/e2e-dev-background.sh --shuffle=SEED <spec…>   # replay an order / rerun selected specs
+scripts/e2e-dev-background.sh --status             # active run (spec N/M) + last finished run
 kill "$(cat e2e/full-run.pid)"                     # stop
 ```
-- Output: `e2e/runs/<stamp>.log` (`e2e/full-run.log` → latest); finished run appends 1 line to `e2e/runs/index.jsonl`.
-- Running? `pgrep -af 'playwright test'`; current file = last `^== tests/` line in the log.
+- Per run `<stamp>` in `e2e/runs/`: `<stamp>.log` (`e2e/full-run.log` → latest), `<stamp>.failures.jsonl` (1 line/test: project, title, `outcome` failed|flaky, `cause`, `error`, `error_id`), `<stamp>/<spec>/` = test-results copy (trace/screenshot/video) of each spec file whose playwright call exited ≠ 0 (hard failure or setup failure; flaky-only specs get none). A dir holding only `analysis.json`/`results.json` = global setup failed.
+- `runs/index.jsonl`: 1 line per finished run — counts, `failed_tests` (hard only), `flaky_tests`, `causes`, `failures`, `new_failures`/`fixed` vs previous run, `artifacts` dir.
 
-CHECK LAST RUN (until #2052 lands)
-- `runs/index.jsonl` last line: `exit`, `passed/failed/flaky/skipped` counts are right. `failed_tests` ALSO lists flaky ones; `causes`/`failures` empty and the printed "run diff" unreliable in --shuffle runs (sidecar wiped per spec).
-- `test-results/.last-run.json` / `analysis.json` = LAST SPEC FILE only → "passed" despite exit 1. Ignore for full runs.
-- Hard fail vs flaky: in the log, a test with a `✓ … (retry #1)` line = flaky; `✘ … (retry #1)` = failed. `✘ FAILED (retry 0)` from the failure reporter is printed before the retry → not proof of a hard fail.
+CHECK LAST RUN
+- Start with `--status`; it reads the same index.jsonl line. Hard failure = still failing after the retry; flaky = failed, then passed.
+- `e2e/test-results/` (`.last-run.json`, `analysis.json`) = LAST SPEC FILE only → can say "passed" despite exit 1. Ignore for full runs; use `runs/<stamp>/<spec>/`.
+- Trace: `npx playwright show-trace e2e/runs/<stamp>/<spec>/<test-dir>/trace.zip`.
+- GAP — global-setup failures are NOT recorded: the admin magic-link login (`global-setup.ts:42`, `openEmailedLink`) can time out → that spec runs 0 tests, counts as nothing, exit ≠ 0 with fewer passed than usual (~390–450). Always check:
 ```bash
 L=e2e/full-run.log
-grep -nE '^\s+✘ |^\s+✓ .*retry' $L                         # attempts + retry outcome
-grep -nE '^\s+(Error|Test timeout)|^\s+> [0-9]+ \|' $L       # error + failing source line
-python3 -c "import json;[print(d['started'],d['exit'],d['passed'],d['failed'],d['flaky']) for d in map(json.loads,open('e2e/runs/index.jsonl').readlines()[-5:])]"
+grep -n 'at globalSetup' $L | while IFS=: read n _; do awk -v n=$n 'NR<=n && /^== tests/{s=$0} NR==n{print s}' $L; done   # specs that never ran
+grep -nE '^\s+(Error|Test timeout)|^\s+> [0-9]+ \|' $L       # error + failing source line, if more detail needed
 ```
-- Traces/screenshots survive only for the last spec file → rerun a single failing spec to get a trace.
-- Recurring patterns: timeouts with no assertion (API poll / `waitForURL` after save / `loadAllRows`) → suspect dev slowness first; `L is not defined` / `L.markerClusterGroup is not a function` on map pages → suspected Leaflet load-order race (seen Dec 2026, cause unconfirmed).
+- Recurring patterns (Dec 2026, causes unconfirmed): timeouts with no assertion (API poll / `waitForURL` after save / `loadAllRows`) → suspect dev slowness first; `L is not defined` / `L.markerClusterGroup is not a function` / `initDateRangePicker is not defined` on public pages → suspected script load-order race; `index-discovery:71` "far marker never visible" (event in week list, marker not on map) fails repeatedly on both projects.
 
 SCRATCH INSTANCE (code not deployed to dev)
 ```bash

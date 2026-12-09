@@ -129,6 +129,7 @@ dansal helps dance communities organize, publish, and discover events — from b
 | System administrators | [Admin Guide](ADMIN_GUIDE.md) |
 | Developers | [Developer Guide](DEVELOPER_GUIDE.md) |
 | REST API reference | [API.md](API.md) |
+| Fediverse developers & federating instances | [FEDERATION.md](FEDERATION.md) |
 | Docker deployment | [Docker Guide](DOCKER.md) |
 
 ## 🔧 Quick Start
@@ -187,4 +188,4 @@ Contributions are welcome — code, translations, and documentation alike. See [
 
 ## 📜 License
 
-[MIT License](LICENSE) — Copyright © 2024 dansal contributors
+[MIT License](LICENSE) — Copyright © 2026 ademant and dansal contributors

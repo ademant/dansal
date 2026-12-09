@@ -171,6 +171,8 @@ Key settings (all others have sensible defaults):
 
 ### ActivityPub relay
 
+What dansal sends and accepts, for admins of other fediverse servers, is described in [FEDERATION.md](FEDERATION.md).
+
 **Outgoing.** Every published event of an organization is sent, once, three ways:
 
 1. `Create` from the organization's actor to the organization's followers (always).

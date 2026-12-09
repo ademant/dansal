@@ -1,0 +1,134 @@
+# publiccode.yml — https://yml.publiccode.tools
+# Keep softwareVersion/releaseDate in sync with the latest GitHub release.
+publiccodeYmlVersion: "0.4"
+
+name: dansal
+url: "https://github.com/ademant/dansal"
+landingURL: "https://balfolk.jetzt"
+softwareVersion: "1.7.0"
+releaseDate: "2026-06-04"
+
+platforms:
+  - web
+  - linux
+
+categories:
+  - event-management
+  - online-community
+
+developmentStatus: stable
+softwareType: "standalone/web"
+
+description:
+  en:
+    shortDescription: >-
+      Self-hosted, federated event calendar for dance communities, built to
+      aggregate the calendars that organizers already publish.
+    longDescription: >
+      dansal helps dance communities organize, publish and discover events —
+      from bal folk and fest-noz to workshops, festivals and open sessions. It
+      runs as a self-hosted service and federates with the wider fediverse via
+      ActivityPub.
+
+
+      Most organizers already publish their events somewhere: on a venue's
+      website, in a club's iCal feed or in a regional association's calendar.
+      dansal imports and merges these existing feeds on a schedule, with
+      deduplication, venue matching and per-source attribution, so a regional
+      calendar does not depend on everyone typing their events in again.
+      Organizers can also enter events directly, and visitors can suggest
+      events for review.
+
+
+      Visitors find events on a map, in a weekly calendar, on city, venue,
+      organizer and tag pages, and can subscribe to any of these as iCal, RSS
+      or JSON feeds. Organizations, the instance and tags can be followed from
+      Mastodon and other fediverse software. Events can be embedded in other
+      websites and shown on screens in foyers or at festivals. The interface
+      is available in 12 languages.
+    features:
+      - Map, weekly calendar and list views with filters
+      - Scheduled import of iCal, RSS and JSON feeds with five-tier deduplication
+      - Venues with rooms, aliases and coordinates
+      - iCal, RSS and JSON feeds for every list
+      - schema.org JSON-LD for search engines
+      - ActivityPub federation of organizations, tags and events
+      - Embeddable widgets and a screen display mode
+      - Festival timetables with several rooms and days
+      - Web admin interface and command-line administration
+      - User interface in 12 languages
+  de:
+    shortDescription: >-
+      Selbst gehosteter, föderierter Veranstaltungskalender für
+      Tanzgemeinschaften, der vorhandene Kalender der Veranstalter zusammenführt.
+    longDescription: >
+      dansal hilft Tanzgemeinschaften, Veranstaltungen zu organisieren, zu
+      veröffentlichen und zu finden — vom Balfolk und Fest-Noz bis zu
+      Workshops, Festivals und offenen Sessions. Es läuft als selbst gehosteter
+      Dienst und ist über ActivityPub mit dem Fediverse verbunden.
+
+
+      Die meisten Veranstalter veröffentlichen ihre Termine bereits irgendwo:
+      auf der Website eines Veranstaltungsorts, im iCal-Feed eines Vereins oder
+      im Kalender eines regionalen Verbands. dansal importiert diese
+      vorhandenen Feeds regelmäßig und führt sie zusammen — mit
+      Duplikaterkennung, Zuordnung der Veranstaltungsorte und Angabe der
+      Quelle —, damit ein regionaler Kalender nicht davon abhängt, dass alle
+      ihre Termine noch einmal eintippen. Veranstalter können Termine auch
+      direkt eintragen, Besucher können Termine zur Prüfung vorschlagen.
+
+
+      Besucher finden Veranstaltungen auf einer Karte, in einem
+      Wochenkalender, auf Seiten für Städte, Orte, Veranstalter und Tags und
+      können jede dieser Listen als iCal-, RSS- oder JSON-Feed abonnieren.
+      Organisationen, die Instanz und Tags lassen sich von Mastodon und
+      anderer Fediverse-Software aus folgen. Veranstaltungen können in andere
+      Websites eingebettet und auf Bildschirmen im Foyer oder auf Festivals
+      gezeigt werden. Die Oberfläche gibt es in 12 Sprachen.
+    features:
+      - Karte, Wochenkalender und Liste mit Filtern
+      - Regelmäßiger Import von iCal-, RSS- und JSON-Feeds mit fünfstufiger Duplikaterkennung
+      - Veranstaltungsorte mit Räumen, Aliasnamen und Koordinaten
+      - iCal-, RSS- und JSON-Feeds für jede Liste
+      - schema.org-JSON-LD für Suchmaschinen
+      - ActivityPub-Föderation von Organisationen, Tags und Veranstaltungen
+      - Einbettbare Widgets und eine Anzeige für Bildschirme
+      - Festival-Zeitpläne über mehrere Räume und Tage
+      - Web-Verwaltung und Verwaltung über die Kommandozeile
+      - Oberfläche in 12 Sprachen
+
+legal:
+  license: MIT
+
+maintenance:
+  type: community
+  contacts:
+    - name: ademant
+      affiliation: "https://github.com/ademant"
+
+localisation:
+  localisationReady: true
+  availableLanguages:
+    - de
+    - br
+    - en
+    - es
+    - fr
+    - it
+    - nl
+    - uk
+    - ca
+    - pt
+    - pl
+    - cs
+
+dependsOn:
+  open:
+    - name: SQLite
+      versionMin: "3.35"
+      optional: false
+    - name: Go
+      versionMin: "1.27"
+      optional: false
+    - name: nginx
+      optional: true

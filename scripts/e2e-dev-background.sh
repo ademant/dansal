@@ -27,6 +27,16 @@
 # copied to e2e/runs/<timestamp>/<spec>/. test-results/ itself only ever
 # describes the last spec file of a run.
 #
+# Global setup (#2076): when a spec file's `playwright test` call fails in
+# global-setup.ts (the admin login) no test runs, so neither Playwright's
+# counts nor the failure reporter see it. The runner then appends a failure
+# of its own for the file (project "setup", cause infrastructure) to the
+# failures file; index.jsonl lists those files in setup_failed, they count as
+# hard failures in failed_tests, the run diff and the infrastructure abort.
+#
+# Node: the worker sources e2e/bin/node-env.sh (#2075), so node/npx come from
+# PATH or from nvm, whichever has the version in e2e/.nvmrc.
+#
 # Causes (printed per failure and stored in index.jsonl):
 #   infrastructure  the admin CLI, API or admin socket failed, not the page
 #   timeout         a test or wait ran out of time
@@ -88,6 +98,7 @@ if os.path.exists(failures_path):
         details = [json.loads(l) for l in f if l.strip()]
 hard = [d for d in details if d.get("outcome", "failed") == "failed"]
 flaky = [d for d in details if d.get("outcome") == "flaky"]
+setup_failed = sorted({d["spec"] for d in hard if d.get("project") == "setup" and d.get("spec")})
 
 def key(d):
     return f'{d["project"]} {d["title"]}'
@@ -124,6 +135,8 @@ if causes:
     print("causes: " + ", ".join(f"{k} {v}" for k, v in sorted(causes.items())))
 if flaky:
     print(f"flaky: {len(flaky)}" + "".join(f"\n    ~ {key(d)}" for d in flaky))
+if setup_failed:
+    print(f"global setup failed, no tests ran: {len(setup_failed)}" + "".join(f"\n    ! {s}" for s in setup_failed))
 
 artifacts = os.path.splitext(log)[0]
 record = {
@@ -135,6 +148,7 @@ record = {
     **counts,
     "failed_tests": sorted(now_failing),
     "flaky_tests": sorted(key(d) for d in flaky),
+    "setup_failed": setup_failed,
     "new_failures": new,
     "fixed": fixed,
     "causes": causes,
@@ -174,6 +188,25 @@ infra_count() {
   # The reporter writes compact JSON (no space after the colon), outcome
   # right before cause; flaky tests don't count.
   if [[ -f "$failures" ]]; then grep -c '"outcome":"failed","cause":"infrastructure"' "$failures" || true; else echo 0; fi
+}
+
+# Appends a failure for a spec file whose global setup failed (no test ran,
+# so the reporter wrote nothing). Same compact JSON as the reporter, outcome
+# right before cause, so infra_count() counts it. Args: spec file, its output.
+record_setup_failure() {
+  python3 - "$1" "$2" "$failures" <<'PY2'
+import json, re, sys
+spec, out, path = sys.argv[1:4]
+text = open(out, errors="replace").read()
+text = re.sub(r"\x1b\[[0-9;]*m", "", text)
+err = next((l.strip() for l in text.splitlines() if re.search(r"Error\b", l)), "global setup failed")
+rec = {"title": f"{spec} (global setup)", "project": "setup", "outcome": "failed",
+       "cause": "infrastructure", "error_id": None, "error": err[:300], "spec": spec,
+       "location": "e2e/global-setup.ts"}
+with open(path, "a") as f:
+    f.write(json.dumps(rec, separators=(",", ":"), ensure_ascii=False) + "\n")
+PY2
+  echo "global setup failed for $1: recorded as an infrastructure failure"
 }
 
 # Copies test-results/ of the spec file that just failed to
@@ -229,8 +262,15 @@ print(f"  log: {r['log']}")
 if r.get("artifacts"):
     print(f"  artifacts: {r['artifacts']}")
 details = r.get("failures", [])
-hard = [d for d in details if d.get("outcome", "failed") == "failed"]
+setup = [d for d in details if d.get("project") == "setup"]
+hard = [d for d in details if d.get("outcome", "failed") == "failed" and d.get("project") != "setup"]
 flaky = [d for d in details if d.get("outcome") == "flaky"]
+if setup:
+    print(f"\nglobal setup failed, no tests ran: {len(setup)} spec file(s)")
+    for d in setup:
+        print(f"  ! {d.get('spec', d['title'])}")
+        if d.get("error"):
+            print(f"      {d['error']}")
 print(f"\nhard failures: {len(hard)}")
 if not details and r.get("failed", 0) + r.get("flaky", 0) > 0:
     print("  (no per-test details recorded for this run)")
@@ -260,6 +300,12 @@ fi
 if [[ "${1:-}" == "--worker" ]]; then
   shift
   cd "$root/e2e"
+  # node/npx from PATH or nvm (#2075); without a usable node nothing can run.
+  # shellcheck source=../e2e/bin/node-env.sh
+  if ! . "$root/e2e/bin/node-env.sh"; then
+    echo "EXIT 2"
+    exit 2
+  fi
 
   # The public dev URL. dev.balfolk.jetzt resolves to this machine and nginx
   # proxies it to the local web frontend. The web's admin CSRF check compares
@@ -359,12 +405,19 @@ print("\n".join(files))
 
       echo "== $f"
       before=$(infra_count)
+      # The output also goes to a temp file, to tell a global-setup failure
+      # (no test ran) from test failures (#2076).
+      spec_out="$(mktemp)"
       # shellcheck disable=SC2046
-      npx playwright test "$f" --workers=1 $(file_opts "$f") "${opts[@]}" && rc=0 || rc=$?
+      npx playwright test "$f" --workers=1 $(file_opts "$f") "${opts[@]}" 2>&1 | tee "$spec_out" && rc=0 || rc=${PIPESTATUS[0]}
       if [[ $rc -ne 0 ]]; then
         round_rc=$rc
+        if grep -q 'at globalSetup' "$spec_out"; then
+          record_setup_failure "$f" "$spec_out"
+        fi
         keep_artifacts "$f" "$round"
       fi
+      rm -f "$spec_out"
 
       # Three files in a row that failed on infrastructure mean the instance is
       # not usable: stop the round rather than run the rest into the same wall.

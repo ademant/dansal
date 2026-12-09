@@ -1,6 +1,9 @@
 {
   "name": "dansal-e2e",
   "private": true,
+  "engines": {
+    "node": ">=20.9.0"
+  },
   "scripts": {
     "test": "playwright test",
     "test:desktop": "playwright test --project=desktop",

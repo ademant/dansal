@@ -71,19 +71,22 @@ test.describe("Index page: discovery mechanics", () => {
   test("clicking the far marker opens its popup and links to the right event", async ({ page }) => {
     await page.goto("/");
     await openHomeTab(page, "map");
-    // The initial fit-to-bounds view (z3 on a full instance) groups the far
-    // event into a cluster with everything else, so its own marker only
-    // appears after zooming in — zoom by clicking the largest cluster.
+    // The far event (Tokyo) can sit in a cluster: with other events at low
+    // zoom, or with further far-fixture events at the very same spot (#2072).
+    // Zoom into the cluster at the far location — the east-most one, since
+    // every other fixture and real event is in Europe — never the largest,
+    // which zooms Tokyo out of view. A same-spot cluster spreads its markers
+    // out (spiderfy) once clicked at full zoom.
     const marker = page.locator(`.leaflet-marker-icon[title="${fixture.farEventTitle}"]`);
     for (let i = 0; i < 10 && !(await marker.isVisible().catch(() => false)); i++) {
       const clusters = page.locator(".marker-cluster");
       const n = await clusters.count();
       let best = -1;
-      let bestCount = -1;
+      let bestX = -Infinity;
       for (let j = 0; j < n; j++) {
-        const count = parseInt((await clusters.nth(j).innerText()).trim(), 10);
-        if (count > bestCount) {
-          bestCount = count;
+        const box = await clusters.nth(j).boundingBox();
+        if (box && box.x > bestX) {
+          bestX = box.x;
           best = j;
         }
       }

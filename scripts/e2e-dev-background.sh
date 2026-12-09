@@ -2,6 +2,7 @@
 # Run the Playwright e2e suite against dev in the background.
 #
 #   scripts/e2e-dev-background.sh [--shuffle[=SEED]] [--repeat=N] [--smoke] [spec files...] [playwright args...]
+#   scripts/e2e-dev-background.sh --status
 #
 # Each run writes its output to e2e/runs/<timestamp>.log. e2e/full-run.log links
 # to the latest one, and each finished run appends a line to e2e/runs/index.jsonl
@@ -10,6 +11,21 @@
 # or fixed compared with the previous run). The PID of the active run goes to
 # $PIDFILE (default e2e/full-run.pid). Stop it with:
 #   kill "$(cat e2e/full-run.pid)"
+#
+#   scripts/e2e-dev-background.sh --status
+# shows the active run (PID, spec file N of M) and the last finished run: hard
+# failures with cause and first error line, flaky tests, and what is new or
+# fixed compared with the run before.
+#
+# Failed and flaky tests: the failure reporter writes one line per test to
+# e2e/runs/<timestamp>.failures.jsonl ($E2E_FAILURES_FILE), classified by the
+# test's final outcome — "failed" (still failing after the retry) or "flaky"
+# (failed, then passed). Only hard failures count as failed in index.jsonl
+# (failed_tests); flaky ones are listed in flaky_tests. Playwright empties
+# e2e/test-results/ at the start of every call, so after a spec file that
+# failed, its test-results/ (traces, screenshots, videos, analysis.json) is
+# copied to e2e/runs/<timestamp>/<spec>/. test-results/ itself only ever
+# describes the last spec file of a run.
 #
 # Causes (printed per failure and stored in index.jsonl):
 #   infrastructure  the admin CLI, API or admin socket failed, not the page
@@ -45,7 +61,9 @@ set -euo pipefail
 root="$(cd "$(dirname "$0")/.." && pwd)"
 runs="$root/e2e/runs"
 index="$runs/index.jsonl"
-failures="$root/e2e/test-results/failures.jsonl"
+# Set by the launcher for each run; the default only matters for --status
+# and for a worker started by hand.
+failures="${E2E_FAILURES_FILE:-$root/e2e/test-results/failures.jsonl}"
 
 # Appends one summary line for the run in $E2E_RUN_LOG to $index, then prints
 # the tests that are new or fixed compared with the previous record (into the
@@ -56,24 +74,27 @@ import datetime, json, os, re, sys
 
 log, index, exit_code, args, started, failures_path = sys.argv[1:7]
 counts = {"passed": 0, "failed": 0, "flaky": 0, "skipped": 0}
-failed = []
 with open(log, errors="replace") as f:
     for line in f:
         m = re.match(r"^  (\d+) (passed|failed|flaky|skipped)\b", line)
         if m:
             counts[m.group(2)] += int(m.group(1))
-        m = re.match(r"^  \d+\) (.+?)\s*$", line)
-        if m:
-            failed.append(m.group(1))
 
-# One entry per failed test, from the reporter's sidecar (empty if none ran).
+# One entry per failed or flaky test, from the reporter's sidecar. The
+# "N) title" lines of the log are not used: they include flaky tests.
 details = []
 if os.path.exists(failures_path):
     with open(failures_path) as f:
         details = [json.loads(l) for l in f if l.strip()]
+hard = [d for d in details if d.get("outcome", "failed") == "failed"]
+flaky = [d for d in details if d.get("outcome") == "flaky"]
 
 def key(d):
     return f'{d["project"]} {d["title"]}'
+
+def hard_keys(record):
+    # Records from before #2052 have no outcome; all their entries were failures.
+    return {key(d) for d in record.get("failures", []) if d.get("outcome", "failed") == "failed"}
 
 previous = None
 if os.path.exists(index):
@@ -82,11 +103,12 @@ if os.path.exists(index):
             if l.strip():
                 previous = json.loads(l)
 
-now_failing = {key(d) for d in details}
+now_failing = {key(d) for d in hard}
+new, fixed = [], []
 if previous is None or "failures" not in previous:
     print("\nrun diff: no previous run with failure details to compare with")
 else:
-    before = {key(d) for d in previous["failures"]}
+    before = hard_keys(previous)
     new = sorted(now_failing - before)
     fixed = sorted(before - now_failing)
     print(f"\nrun diff vs {previous['finished']} (exit {previous['exit']}):")
@@ -96,11 +118,14 @@ else:
         print("  no change in the set of failing tests")
 
 causes = {}
-for d in details:
+for d in hard:
     causes[d["cause"]] = causes.get(d["cause"], 0) + 1
 if causes:
     print("causes: " + ", ".join(f"{k} {v}" for k, v in sorted(causes.items())))
+if flaky:
+    print(f"flaky: {len(flaky)}" + "".join(f"\n    ~ {key(d)}" for d in flaky))
 
+artifacts = os.path.splitext(log)[0]
 record = {
     "started": started,
     "finished": datetime.datetime.now().astimezone().isoformat(timespec="seconds"),
@@ -108,9 +133,13 @@ record = {
     "exit": int(exit_code),
     "log": log,
     **counts,
-    "failed_tests": failed,
+    "failed_tests": sorted(now_failing),
+    "flaky_tests": sorted(key(d) for d in flaky),
+    "new_failures": new,
+    "fixed": fixed,
     "causes": causes,
     "failures": details,
+    "artifacts": artifacts if os.path.isdir(artifacts) else None,
 }
 with open(index, "a") as f:
     f.write(json.dumps(record) + "\n")
@@ -140,11 +169,93 @@ wait_healthy() {
   return 1
 }
 
-# Number of infrastructure-cause failures recorded so far in this run.
+# Number of infrastructure-cause hard failures recorded so far in this run.
 infra_count() {
-  # The reporter writes compact JSON (no space after the colon).
-  if [[ -f "$failures" ]]; then grep -c '"cause":"infrastructure"' "$failures" || true; else echo 0; fi
+  # The reporter writes compact JSON (no space after the colon), outcome
+  # right before cause; flaky tests don't count.
+  if [[ -f "$failures" ]]; then grep -c '"outcome":"failed","cause":"infrastructure"' "$failures" || true; else echo 0; fi
 }
+
+# Copies test-results/ of the spec file that just failed to
+# runs/<stamp>/[r<round>-]<spec>/, before the next call empties it.
+# Args: spec file, round.
+keep_artifacts() {
+  local name dest
+  name="$(basename "$1" .spec.ts)"
+  [[ $repeat -gt 1 ]] && name="r$2-$name"
+  dest="$E2E_RUN_ARTIFACTS/$name"
+  mkdir -p "$dest"
+  cp -a test-results/. "$dest/" 2>/dev/null || true
+  echo "artifacts of $1 kept in $dest"
+}
+
+# --status: the active run and the last finished one.
+show_status() {
+  local pidfile="${PIDFILE:-$root/e2e/full-run.pid}"
+  if [[ -f "$pidfile" ]] && kill -0 "$(cat "$pidfile")" 2>/dev/null; then
+    local log
+    log="$(readlink -f "$root/e2e/full-run.log")"
+    python3 - "$(cat "$pidfile")" "$log" <<'PY'
+import re, sys
+pid, log = sys.argv[1:3]
+total, done, current, rnd = 0, 0, "", ""
+with open(log, errors="replace") as f:
+    for line in f:
+        m = re.match(r"^=== round (\d+/\d+).*?\((\d+) files", line)
+        if m:
+            rnd, total, done = m.group(1), int(m.group(2)), 0
+            continue
+        m = re.match(r"^== (?:SKIP )?(\S+)", line)
+        if m:
+            done += 1
+            current = m.group(1).rstrip(":")
+print(f"running: PID {pid}, round {rnd or '?'}, spec file {done}/{total}: {current}")
+print(f"log: {log}")
+PY
+  else
+    echo "no active run"
+  fi
+  if [[ ! -s "$index" ]]; then
+    echo "no finished run recorded"
+    return 0
+  fi
+  python3 - "$index" <<'PY'
+import json, sys
+records = [json.loads(l) for l in open(sys.argv[1]) if l.strip()]
+r = records[-1]
+print(f"\nlast finished run: {r['started']} → {r['finished']}, exit {r['exit']}, args: {r['args'] or '-'}")
+print(f"  passed {r.get('passed', 0)}, failed {r.get('failed', 0)}, flaky {r.get('flaky', 0)}, skipped {r.get('skipped', 0)}")
+print(f"  log: {r['log']}")
+if r.get("artifacts"):
+    print(f"  artifacts: {r['artifacts']}")
+details = r.get("failures", [])
+hard = [d for d in details if d.get("outcome", "failed") == "failed"]
+flaky = [d for d in details if d.get("outcome") == "flaky"]
+print(f"\nhard failures: {len(hard)}")
+if not details and r.get("failed", 0) + r.get("flaky", 0) > 0:
+    print("  (no per-test details recorded for this run)")
+for d in hard:
+    print(f"  ✘ [{d['cause']}] [{d['project']}] {d['title']}")
+    if d.get("error"):
+        print(f"      {d['error']}")
+    if d.get("error_id"):
+        print(f"      API error_id {d['error_id']}")
+print(f"flaky: {len(flaky)}")
+for d in flaky:
+    print(f"  ~ [{d['cause']}] [{d['project']}] {d['title']}")
+if "new_failures" in r:
+    print(f"\nvs the run before: {len(r['new_failures'])} new, {len(r['fixed'])} fixed")
+    for k in r["new_failures"]:
+        print(f"  + {k}")
+    for k in r["fixed"]:
+        print(f"  - {k}")
+PY
+}
+
+if [[ "${1:-}" == "--status" ]]; then
+  show_status
+  exit 0
+fi
 
 if [[ "${1:-}" == "--worker" ]]; then
   shift
@@ -182,8 +293,10 @@ if [[ "${1:-}" == "--worker" ]]; then
     exit 2
   fi
 
-  mkdir -p test-results
+  mkdir -p test-results "$(dirname "$failures")"
   : > "$failures"
+  export E2E_FAILURES_FILE="$failures"
+  E2E_RUN_ARTIFACTS="${E2E_RUN_ARTIFACTS:-$runs/manual-$(date +%Y%m%d-%H%M%S)}"
 
   if [[ $smoke -eq 1 ]]; then
     # Every spec with a @smoke test, plus the public-pages sweep (run in full).
@@ -248,7 +361,10 @@ print("\n".join(files))
       before=$(infra_count)
       # shellcheck disable=SC2046
       npx playwright test "$f" --workers=1 $(file_opts "$f") "${opts[@]}" && rc=0 || rc=$?
-      if [[ $rc -ne 0 ]]; then round_rc=$rc; fi
+      if [[ $rc -ne 0 ]]; then
+        round_rc=$rc
+        keep_artifacts "$f" "$round"
+      fi
 
       # Three files in a row that failed on infrastructure mean the instance is
       # not usable: stop the round rather than run the rest into the same wall.
@@ -284,6 +400,8 @@ LOG="${LOG:-$runs/$stamp.log}"
 ln -sfn "$LOG" "$root/e2e/full-run.log"
 
 export E2E_RUN_LOG="$LOG"
+export E2E_FAILURES_FILE="${LOG%.log}.failures.jsonl"
+export E2E_RUN_ARTIFACTS="${LOG%.log}"
 export E2E_RUN_ARGS="$*"
 export E2E_RUN_STARTED="$(date --iso-8601=seconds)"
 

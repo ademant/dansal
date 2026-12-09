@@ -82,26 +82,38 @@ function print(label: string, f: Failure): void {
   console.log(lines.join("\n"));
 }
 
+// The sidecar the runner reads: $E2E_FAILURES_FILE when set (the runner uses
+// e2e/runs/<stamp>.failures.jsonl, outside test-results/, which Playwright
+// empties at the start of every `playwright test` call), else
+// test-results/failures.jsonl.
+function sidecarPath(): string {
+  return process.env.E2E_FAILURES_FILE || path.resolve(__dirname, "..", "test-results", "failures.jsonl");
+}
+
 export default class FailureReporter implements Reporter {
+  // The first failed attempt of every test that failed at least once. Whether
+  // it is a failure or a flake is only known after its last attempt, so the
+  // classification happens in onEnd from test.outcome().
+  private firstFailure = new Map<TestCase, Failure>();
   private failed: Failure[] = [];
   private flaky: Failure[] = [];
 
   onTestEnd(test: TestCase, result: TestResult) {
-    const outcome = test.outcome();
     if (result.status === "passed" || result.status === "skipped") return;
-    if (outcome === "flaky") {
-      // Each failed attempt is printed; the final pass is reported at the end.
-      const f = describe(test, result);
-      this.flaky.push(f);
-      print("flaky attempt", f);
-      return;
-    }
     const f = describe(test, result);
-    this.failed.push(f);
-    print(result.status === "timedOut" ? "TIMEOUT" : "FAILED", f);
+    if (!this.firstFailure.has(test)) this.firstFailure.set(test, f);
+    // Printed as it happens; a retry may still pass, which the summary shows.
+    const retrying = result.retry < test.retries;
+    const label = retrying ? "failed attempt (retrying)" : result.status === "timedOut" ? "TIMEOUT" : "FAILED";
+    print(label, f);
   }
 
   onEnd(result: FullResult) {
+    for (const [test, f] of this.firstFailure) {
+      const outcome = test.outcome();
+      if (outcome === "flaky") this.flaky.push(f);
+      else if (outcome === "unexpected") this.failed.push(f);
+    }
     const bar = "─".repeat(72);
     console.log(`\n${bar}\nFAILURE SUMMARY (${result.status})`);
     if (this.failed.length === 0) console.log("no failed tests");
@@ -109,31 +121,38 @@ export default class FailureReporter implements Reporter {
       console.log(`✘ [${f.cause}] [${f.project}] ${f.title}\n  ${f.message.split("\n")[0]}\n  at ${f.location}`);
     }
     if (this.flaky.length > 0) {
-      console.log(`\nflaky (failed, then passed on retry): ${this.flaky.length} attempt(s)`);
+      console.log(`\nflaky (failed, then passed on retry): ${this.flaky.length}`);
       for (const f of this.flaky) {
-        console.log(`~ [${f.project}] ${f.title}\n  ${f.message.split("\n")[0]}`);
+        console.log(`~ [${f.cause}] [${f.project}] ${f.title}\n  ${f.message.split("\n")[0]}`);
       }
     }
     console.log(bar);
     this.writeSidecar();
   }
 
-  // Appends one line per failed test to test-results/failures.jsonl. The runner
-  // calls Playwright once per spec file, so each call appends; the runner
-  // empties the file at the start of a run. It reads causes and error ids from
-  // here rather than parsing the console output.
+  // Appends one line per failed or flaky test. The runner calls Playwright
+  // once per spec file, so each call appends; the runner starts each run
+  // with a new file. Key order matters: the runner greps for
+  // "outcome":"failed","cause":"infrastructure".
   private writeSidecar() {
-    if (this.failed.length === 0) return;
-    const dir = path.resolve(__dirname, "..", "test-results");
-    fs.mkdirSync(dir, { recursive: true });
-    const lines = this.failed.map((f) =>
+    const rows = [
+      ...this.failed.map((f) => ["failed", f] as const),
+      ...this.flaky.map((f) => ["flaky", f] as const),
+    ];
+    if (rows.length === 0) return;
+    const file = sidecarPath();
+    fs.mkdirSync(path.dirname(file), { recursive: true });
+    const lines = rows.map(([outcome, f]) =>
       JSON.stringify({
         title: f.title,
         project: f.project,
+        outcome,
         cause: f.cause,
         error_id: f.error_id ?? null,
+        error: f.message.split("\n")[0],
+        location: f.location,
       }),
     );
-    fs.appendFileSync(path.join(dir, "failures.jsonl"), lines.join("\n") + "\n");
+    fs.appendFileSync(file, lines.join("\n") + "\n");
   }
 }

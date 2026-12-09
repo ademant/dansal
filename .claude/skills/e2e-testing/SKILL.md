@@ -36,7 +36,7 @@ L=e2e/full-run.log
 grep -n 'at globalSetup' $L | while IFS=: read n _; do awk -v n=$n 'NR<=n && /^== tests/{s=$0} NR==n{print s}' $L; done   # specs that never ran
 grep -nE '^\s+(Error|Test timeout)|^\s+> [0-9]+ \|' $L       # error + failing source line, if more detail needed
 ```
-- Recurring patterns (Dec 2026, causes unconfirmed): timeouts with no assertion (API poll / `waitForURL` after save / `loadAllRows`) → suspect dev slowness first; `L is not defined` / `L.markerClusterGroup is not a function` / `initDateRangePicker is not defined` on public pages → suspected script load-order race; `index-discovery:71` "far marker never visible" (event in week list, marker not on map) fails repeatedly on both projects.
+- Recurring patterns (Dec 2026, causes unconfirmed): timeouts with no assertion (API poll / `waitForURL` after save / `loadAllRows`) → suspect dev slowness first; `L is not defined` / `L.markerClusterGroup is not a function` / `initDateRangePicker is not defined` on public pages → suspected script load-order race. Map fixtures: the home map shows today's already-ended events (date-based); the API default (`end_time >= now`) does not → fixture queries need `include_past=true` (#2072).
 
 SCRATCH INSTANCE (code not deployed to dev)
 ```bash

@@ -209,11 +209,18 @@ async function createFixtureEvent(
 }
 
 async function fetchWeekEvents(page: Page, weekDates: string[]): Promise<any[]> {
-  // No server-side date-range filter is used here (there is one —
-  // end_time_after/end_time_before — but filtering the same broad fetch
-  // seedEvents()'s safeMaxDaysOut() already does client-side is simpler and
-  // keeps this helper consistent with that existing pattern).
-  const resp = await page.request.fetch(`${API_BASE}/api/v1/events?limit=1000`);
+  // #2072: include_past=true + end_time_after (a day before Monday, to cover
+  // the zone offset), not the API default. The default drops every event
+  // whose end_time has passed, but the home page still shows today's ended
+  // events (isPastRow in index.html compares dates, not times) — on the map
+  // too. Missing them made this fixture create a second far event each run
+  // after the far event of today had ended, and two far events at the same
+  // spot always cluster. The week filter stays client-side, like
+  // seedEvents()'s safeMaxDaysOut().
+  const after = Math.floor(Date.parse(`${weekDates[0]}T00:00:00Z`) / 1000) - 86400;
+  const resp = await page.request.fetch(
+    `${API_BASE}/api/v1/events?include_past=true&end_time_after=${after}&limit=1000`
+  );
   const all = await resp.json();
   if (!Array.isArray(all)) return [];
   return all.filter((e: any) => weekDates.includes((e.start_time || "").slice(0, 10)));
@@ -227,7 +234,9 @@ async function fetchWeekEvents(page: Page, weekDates: string[]): Promise<any[]> 
 //      rank) — Friday when it is still ahead, else the last visible day
 //      after today
 //   3. >=2 events share NEARBY_LOCATION (map: should cluster)
-//      and >=1 event sits at FAR_LOCATION (map: should not cluster)
+//      and >=1 event sits at FAR_LOCATION on a visible day (map: its own
+//      pin or cluster, far from everything else; several far events share
+//      one spot and cluster together, which the far-marker test handles)
 //   4. every home-group filter button has >=1 representative event
 //
 // "Visible" matters because the public index only ever shows *future*
@@ -306,7 +315,10 @@ export async function ensureIndexWeekFixture(
     // doesn't care whether that existing event is publicly visible.
     if (e.location_id) slots.seed(d, e.location_id);
     if (e.location_id === nearbyLocationId) nearbyCount++;
-    if (e.location_id === farLocationId) {
+    // #2072: only far events on a visible day are on the map (the page
+    // hides earlier days' rows from it), so only those count and only
+    // their title is one the test can find there.
+    if (e.location_id === farLocationId && visibleDateSet.has(d)) {
       farCount++;
       if (!farEventTitle) farEventTitle = e.title;
     }

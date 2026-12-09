@@ -7,13 +7,15 @@ description: Write/run/debug dansal Playwright e2e specs (e2e/tests/journeys/*.s
 
 RUN AGAINST dev (code under test must already be deployed to dev)
 ```bash
-cd e2e; export NVM_DIR="$HOME/.config/nvm"; . "$NVM_DIR/nvm.sh"; nvm use default
+cd e2e; . bin/node-env.sh   # node >= e2e/.nvmrc from PATH, else nvm ($NVM_DIR, $XDG_CONFIG_HOME/nvm, ~/.config/nvm, ~/.nvm); fails with what it checked
+export BASE_URL=https://dev.balfolk.jetzt API_URL=http://127.0.0.1:8000
 export ADMIN_CLI=/usr/lib/dansal/dev/dansal_admin ADMIN_SOCKET=/var/lib/dansal/dev/dansal.sock
 export DANSAL_MAIL_FILE=/var/lib/dansal-e2e-mail/dansal-e2e-mail.mbox   # NOT the helper default (/tmp; unit has PrivateTmp)
 npx playwright test tests/journeys/<f>.spec.ts --project=desktop --reporter=line --workers=1   # retries: config default 1; never --retries=0
 ```
 - Always run BOTH `--project=desktop` and `--project=mobile` (Pixel 7). One-project pass = not done.
 - Runs take 15–60 s → `run_in_background`. Stderr `error: email already exists` = noise.
+- Admin session: global setup reuses `.auth/admin.json` while `GET /api/v1/me` accepts its token and >3 h remain; else magic-link login, 3 attempts (`[global-setup] …` lines). Force a fresh login: delete `.auth/admin.json`.
 
 FULL SUITE (background, dev)
 ```bash
@@ -23,19 +25,15 @@ scripts/e2e-dev-background.sh --shuffle=SEED <spec…>   # replay an order / rer
 scripts/e2e-dev-background.sh --status             # active run (spec N/M) + last finished run
 kill "$(cat e2e/full-run.pid)"                     # stop
 ```
-- Per run `<stamp>` in `e2e/runs/`: `<stamp>.log` (`e2e/full-run.log` → latest), `<stamp>.failures.jsonl` (1 line/test: project, title, `outcome` failed|flaky, `cause`, `error`, `error_id`), `<stamp>/<spec>/` = test-results copy (trace/screenshot/video) of each spec file whose playwright call exited ≠ 0 (hard failure or setup failure; flaky-only specs get none). A dir holding only `analysis.json`/`results.json` = global setup failed.
-- `runs/index.jsonl`: 1 line per finished run — counts, `failed_tests` (hard only), `flaky_tests`, `causes`, `failures`, `new_failures`/`fixed` vs previous run, `artifacts` dir.
+- Per run `<stamp>` in `e2e/runs/`: `<stamp>.log` (`e2e/full-run.log` → latest), `<stamp>.failures.jsonl` (1 line/test: project, title, `outcome` failed|flaky, `cause`, `error`, `error_id`; global-setup failure = project `setup`, `spec`, cause infrastructure), `<stamp>/<spec>/` = test-results copy (trace/screenshot/video) of each spec file whose playwright call exited ≠ 0 (hard failure or setup failure; flaky-only specs get none).
+- `runs/index.jsonl`: 1 line per finished run — counts, `failed_tests` (hard only, incl. setup failures), `flaky_tests`, `setup_failed` (spec files where global setup failed → 0 tests ran; not in the passed/failed counts), `causes`, `failures`, `new_failures`/`fixed` vs previous run, `artifacts` dir.
 
 CHECK LAST RUN
 - Start with `--status`; it reads the same index.jsonl line. Hard failure = still failing after the retry; flaky = failed, then passed.
 - `e2e/test-results/` (`.last-run.json`, `analysis.json`) = LAST SPEC FILE only → can say "passed" despite exit 1. Ignore for full runs; use `runs/<stamp>/<spec>/`.
 - Trace: `npx playwright show-trace e2e/runs/<stamp>/<spec>/<test-dir>/trace.zip`.
-- GAP — global-setup failures are NOT recorded: the admin magic-link login (`global-setup.ts:42`, `openEmailedLink`) can time out → that spec runs 0 tests, counts as nothing, exit ≠ 0 with fewer passed than usual (~390–450). Always check:
-```bash
-L=e2e/full-run.log
-grep -n 'at globalSetup' $L | while IFS=: read n _; do awk -v n=$n 'NR<=n && /^== tests/{s=$0} NR==n{print s}' $L; done   # specs that never ran
-grep -nE '^\s+(Error|Test timeout)|^\s+> [0-9]+ \|' $L       # error + failing source line, if more detail needed
-```
+- Global-setup failure (admin login timed out after 3 attempts) → listed under "global setup failed" in `--status` / `setup_failed`; counts toward the 3-infrastructure-failures abort. Fewer passed than usual (~390–450) without it → check the log.
+- More error detail: `grep -nE '^\s+(Error|Test timeout)|^\s+> [0-9]+ \|' e2e/full-run.log`
 - Recurring patterns (Dec 2026, causes unconfirmed): timeouts with no assertion (API poll / `waitForURL` after save / `loadAllRows`) → suspect dev slowness first; `L is not defined` / `L.markerClusterGroup is not a function` / `initDateRangePicker is not defined` on public pages → suspected script load-order race. Map fixtures: the home map shows today's already-ended events (date-based); the API default (`end_time >= now`) does not → fixture queries need `include_past=true` (#2072).
 
 SCRATCH INSTANCE (code not deployed to dev)

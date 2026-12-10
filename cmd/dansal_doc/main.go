@@ -2,6 +2,7 @@ package main
 
 import (
 	"bytes"
+	"encoding/xml"
 	"flag"
 	"fmt"
 	"github.com/ademant/dansal/internal/logging"
@@ -33,6 +34,7 @@ type Config struct {
 	ContentDir            string `yaml:"content_dir"`
 	IndexPage             string `yaml:"index_page"`
 	SiteName              string `yaml:"site_name"`
+	Lang                  string `yaml:"lang"` // language of the wiki content, <html lang> (#2111); default en
 	ReadHeaderTimeoutSecs int    `yaml:"read_header_timeout_secs"`
 	ReadTimeoutSecs       int    `yaml:"read_timeout_secs"`
 	WriteTimeoutSecs      int    `yaml:"write_timeout_secs"`
@@ -40,11 +42,13 @@ type Config struct {
 }
 
 type Page struct {
-	Slug     string
-	Title    string
-	Path     string
-	NavOrder int
-	HasOrder bool
+	Slug        string
+	Title       string
+	Path        string
+	NavOrder    int
+	HasOrder    bool
+	Description string    // meta description (#2111): front matter, else the first paragraph
+	ModTime     time.Time // file mtime, the sitemap's lastmod
 }
 
 // Section is one chapter (level 2) or subchapter (level 3) heading of a page.
@@ -93,8 +97,60 @@ func sections(md goldmark.Markdown, body []byte) []Section {
 // GitHub's wiki viewer doesn't understand this block, so pages using it
 // still need a wiki/_Sidebar.md for correct ordering there.
 type frontMatter struct {
-	NavOrder int    `yaml:"nav_order"`
-	Title    string `yaml:"title"`
+	NavOrder    int    `yaml:"nav_order"`
+	Title       string `yaml:"title"`
+	Description string `yaml:"description"` // meta description (#2111)
+}
+
+// maxDescription is the length a meta description is cut to (#2111).
+const maxDescription = 160
+
+// firstParagraph returns the first paragraph of the page that has text, as
+// plain text: inline markup dropped, link texts kept, images skipped (an
+// image-only paragraph doesn't count).
+func firstParagraph(md goldmark.Markdown, body []byte) string {
+	doc := md.Parser().Parse(text.NewReader(body))
+	for n := doc.FirstChild(); n != nil; n = n.NextSibling() {
+		if _, ok := n.(*ast.Paragraph); !ok {
+			continue
+		}
+		var b strings.Builder
+		_ = ast.Walk(n, func(c ast.Node, entering bool) (ast.WalkStatus, error) {
+			if !entering {
+				return ast.WalkContinue, nil
+			}
+			switch t := c.(type) {
+			case *ast.Image:
+				return ast.WalkSkipChildren, nil
+			case *ast.Text:
+				b.Write(t.Segment.Value(body))
+				if t.SoftLineBreak() || t.HardLineBreak() {
+					b.WriteByte(' ')
+				}
+			case *ast.String:
+				b.Write(t.Value)
+			}
+			return ast.WalkContinue, nil
+		})
+		if s := strings.Join(strings.Fields(b.String()), " "); s != "" {
+			return s
+		}
+	}
+	return ""
+}
+
+// truncateWords cuts s to at most max runes on a word boundary, adding "…".
+func truncateWords(s string, max int) string {
+	s = strings.Join(strings.Fields(s), " ")
+	r := []rune(s)
+	if len(r) <= max {
+		return s
+	}
+	cut := string(r[:max-1])
+	if i := strings.LastIndexByte(cut, ' '); i > max/2 {
+		cut = cut[:i]
+	}
+	return strings.TrimRight(cut, " .,;:-–") + "…"
 }
 
 // splitFrontMatter parses a leading "---\n...\n---\n" YAML block, returning
@@ -146,6 +202,8 @@ func main() {
 	mux := http.NewServeMux()
 	mux.HandleFunc("/", app.handlePage)
 	mux.HandleFunc("/images/", app.handleImage)
+	mux.HandleFunc("/robots.txt", app.handleRobots)
+	mux.HandleFunc("/sitemap.xml", app.handleSitemap)
 	mux.HandleFunc("/healthz", func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "text/plain; charset=utf-8")
 		w.WriteHeader(http.StatusOK)
@@ -211,6 +269,7 @@ func loadConfig() Config {
 	if cfg.SiteName == "" {
 		cfg.SiteName = "Dansal Documentation"
 	}
+	cfg.BaseURL = strings.TrimRight(strings.TrimSpace(cfg.BaseURL), "/")
 	cfg.IndexPage = strings.TrimSuffix(strings.TrimSpace(cfg.IndexPage), ".md")
 	if cfg.IndexPage == "" {
 		cfg.IndexPage = "README"
@@ -219,6 +278,14 @@ func loadConfig() Config {
 }
 
 func newApp(cfg Config) (*App, error) {
+	if cfg.Lang = strings.TrimSpace(cfg.Lang); cfg.Lang == "" {
+		cfg.Lang = "en"
+	}
+	markdown := goldmark.New(
+		goldmark.WithExtensions(extension.Table),
+		goldmark.WithParserOptions(parser.WithAutoHeadingID()),
+	)
+
 	entries, err := os.ReadDir(cfg.ContentDir)
 	if err != nil {
 		return nil, err
@@ -243,7 +310,16 @@ func newApp(cfg Config) (*App, error) {
 		if title == "" {
 			title = firstHeading(body, slug)
 		}
-		page := Page{Slug: slug, Title: title, Path: path, NavOrder: fm.NavOrder, HasOrder: fm.NavOrder != 0}
+		desc := strings.TrimSpace(fm.Description)
+		if desc == "" {
+			desc = firstParagraph(markdown, body)
+		}
+		var mod time.Time
+		if info, err := entry.Info(); err == nil {
+			mod = info.ModTime()
+		}
+		page := Page{Slug: slug, Title: title, Path: path, NavOrder: fm.NavOrder, HasOrder: fm.NavOrder != 0,
+			Description: truncateWords(desc, maxDescription), ModTime: mod}
 		pages[slug] = page
 	}
 
@@ -272,12 +348,61 @@ func newApp(cfg Config) (*App, error) {
 		return nil, err
 	}
 
-	markdown := goldmark.New(
-		goldmark.WithExtensions(extension.Table),
-		goldmark.WithParserOptions(parser.WithAutoHeadingID()),
-	)
-
 	return &App{cfg: cfg, pages: pages, nav: nav, imagesRoot: imagesRoot, markdown: markdown}, nil
+}
+
+// baseURL is the site's absolute origin without a trailing slash: base_url,
+// else https://<domain> (loadConfig requires one of the two).
+func (app *App) baseURL() string {
+	if app.cfg.BaseURL != "" {
+		return strings.TrimRight(app.cfg.BaseURL, "/")
+	}
+	return "https://" + app.cfg.Domain
+}
+
+// pageURL is a page's canonical absolute URL; the index page is the root.
+func (app *App) pageURL(slug string) string {
+	if slug == app.cfg.IndexPage {
+		return app.baseURL() + "/"
+	}
+	return app.baseURL() + "/" + slug
+}
+
+// handleRobots allows everything and points to the sitemap (#2111).
+func (app *App) handleRobots(w http.ResponseWriter, r *http.Request) {
+	w.Header().Set("Content-Type", "text/plain; charset=utf-8")
+	fmt.Fprintf(w, "User-agent: *\nAllow: /\n\nSitemap: %s/sitemap.xml\n", app.baseURL())
+}
+
+type sitemapURL struct {
+	Loc     string `xml:"loc"`
+	LastMod string `xml:"lastmod,omitempty"`
+}
+
+type sitemapURLSet struct {
+	XMLName xml.Name     `xml:"urlset"`
+	Xmlns   string       `xml:"xmlns,attr"`
+	URLs    []sitemapURL `xml:"url"`
+}
+
+// handleSitemap lists every page of the sidebar (#2111), lastmod from the
+// file's mtime.
+func (app *App) handleSitemap(w http.ResponseWriter, r *http.Request) {
+	set := sitemapURLSet{Xmlns: "http://www.sitemaps.org/schemas/sitemap/0.9"}
+	for _, p := range app.nav {
+		u := sitemapURL{Loc: app.pageURL(p.Slug)}
+		if !p.ModTime.IsZero() {
+			u.LastMod = p.ModTime.UTC().Format("2006-01-02")
+		}
+		set.URLs = append(set.URLs, u)
+	}
+	w.Header().Set("Content-Type", "application/xml; charset=utf-8")
+	_, _ = w.Write([]byte(xml.Header))
+	enc := xml.NewEncoder(w)
+	enc.Indent("", "  ")
+	if err := enc.Encode(set); err != nil {
+		logging.Errorf("sitemap: %v", err)
+	}
 }
 
 // handleImage serves screenshots referenced from wiki markdown (e.g.
@@ -342,21 +467,23 @@ func (app *App) handlePage(w http.ResponseWriter, r *http.Request) {
 	}
 
 	model := struct {
-		Config   Config
-		Nav      []Page
-		Page     Page
-		Sections []Section
-		HTML     template.HTML
-		Year     int
-		Version  string
+		Config    Config
+		Nav       []Page
+		Page      Page
+		Sections  []Section
+		HTML      template.HTML
+		Year      int
+		Version   string
+		Canonical string
 	}{
-		Config:   app.cfg,
-		Nav:      app.nav,
-		Page:     page,
-		Sections: sections(app.markdown, data),
-		HTML:     template.HTML(rewriteMarkdownLinks(rendered.String())),
-		Year:     time.Now().Year(),
-		Version:  Version,
+		Canonical: app.pageURL(page.Slug),
+		Config:    app.cfg,
+		Nav:       app.nav,
+		Page:      page,
+		Sections:  sections(app.markdown, data),
+		HTML:      template.HTML(rewriteMarkdownLinks(rendered.String())),
+		Year:      time.Now().Year(),
+		Version:   Version,
 	}
 
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
@@ -404,11 +531,13 @@ func securityHeaders(next http.Handler) http.Handler {
 }
 
 var pageTemplate = template.Must(template.New("page").Parse(`<!doctype html>
-<html lang="en">
+<html lang="{{.Config.Lang}}">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>{{.Page.Title}} - {{.Config.SiteName}}</title>
+  {{if .Page.Description}}<meta name="description" content="{{.Page.Description}}">
+  {{end}}<link rel="canonical" href="{{.Canonical}}">
   <style>
     :root { color-scheme: light dark; --bg:#f7f8fa; --panel:#fff; --text:#1d242d; --muted:#667085; --line:#d9dee7; --accent:#2f6f6d; --code:#eef3f2; }
     @media (prefers-color-scheme: dark) { :root { --bg:#111417; --panel:#191d22; --text:#edf1f5; --muted:#a8b0bb; --line:#303842; --accent:#7cc2bb; --code:#232b2d; } }

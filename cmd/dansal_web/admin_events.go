@@ -3559,13 +3559,19 @@ func adminOrgDashboardHandler(cfg *Config, tmpls *Templates, db *sql.DB, client 
 			return
 		}
 
+		locs, _ := client.GetLocations(r.Context())
+
 		params := url.Values{}
 		for k, v := range baseParams {
 			params[k] = v
 		}
 		if len(filterLocationIDs) > 0 {
-			ids := make([]string, len(filterLocationIDs))
-			for i, id := range filterLocationIDs {
+			// #2091: filtering by a building also lists the events in its
+			// rooms. Only the API request is widened; the filter chips and
+			// FilterLocationIDSet keep showing what the user selected.
+			expanded := withDescendantLocations(filterLocationIDs, locs)
+			ids := make([]string, len(expanded))
+			for i, id := range expanded {
 				ids[i] = strconv.Itoa(id)
 			}
 			params.Set("location_id", strings.Join(ids, ","))
@@ -3614,17 +3620,12 @@ func adminOrgDashboardHandler(cfg *Config, tmpls *Templates, db *sql.DB, client 
 			events = filtered
 		}
 
-		locs, _ := client.GetLocations(r.Context())
 		dances, _ := client.GetDances(r.Context())
 		allTags, _ := client.GetTags(r.Context())
 		series, _ := client.GetSeriesList(r.Context(), token)
 
-		locEventCounts := make(map[int]int, len(locs))
-		for _, ev := range allOrgEvents {
-			if ev.LocationID != nil {
-				locEventCounts[*ev.LocationID]++
-			}
-		}
+		// #2091: a building's count includes the events in its rooms.
+		locEventCounts := countEventsWithAncestors(allOrgEvents, locs)
 		var orgLocations []Location
 		for _, l := range locs {
 			for _, oid := range l.OrganizationIDs {

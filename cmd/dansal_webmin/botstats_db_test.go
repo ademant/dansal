@@ -2,7 +2,10 @@ package main
 
 import (
 	"database/sql"
+	"net/http"
+	"net/http/httptest"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 
@@ -234,5 +237,71 @@ func TestLoadFediLiveMissingTables(t *testing.T) {
 	}
 	if snap.TotalFollowers != 0 || len(snap.FollowersByOrg) != 0 || len(snap.TopInstances) != 0 {
 		t.Fatalf("expected zero-value snapshot, got %+v", snap)
+	}
+}
+
+// #2110: AI assistant referrals — ai_count per day (0 on DBs from before
+// the column), the per-assistant totals and the first day counted.
+func TestLoadBotStatsDBAIAssistants(t *testing.T) {
+	path := writeBotStatsDB(t,
+		`CREATE TABLE bot_stats_meta(date TEXT, total_requests INTEGER, human_count INTEGER, bot_count INTEGER, inbox_failures INTEGER)`,
+		`CREATE TABLE bot_stats_daily(date TEXT, category TEXT, count INTEGER)`,
+		`CREATE TABLE user_stats_meta(date TEXT, total_requests INTEGER, direct_count INTEGER, search_count INTEGER, external_count INTEGER, internal_count INTEGER, clicks_per_entry REAL, scanner_slipthrough INTEGER, ai_count INTEGER NOT NULL DEFAULT 0)`,
+		`CREATE TABLE user_stats_referrers(date TEXT, source TEXT, count INTEGER, PRIMARY KEY(date,source))`,
+		`INSERT INTO user_stats_meta VALUES('2026-12-08', 50, 10, 20, 10, 5, 1, 0, 0)`,
+		`INSERT INTO user_stats_meta VALUES('2026-12-09', 90, 30, 20, 10, 5, 2.5, 1, 7)`,
+		`INSERT INTO user_stats_referrers VALUES('2026-12-09','ai:ChatGPT',5)`,
+		`INSERT INTO user_stats_referrers VALUES('2026-12-10','ai:ChatGPT',1)`,
+		`INSERT INTO user_stats_referrers VALUES('2026-12-09','ai:Perplexity',2)`,
+		`INSERT INTO user_stats_referrers VALUES('2026-12-09','search:Google',20)`,
+	)
+	_, userDays, engines, err := loadBotStatsDB(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(userDays) != 2 || userDays[1].AICount != 7 || userDays[0].AICount != 0 {
+		t.Fatalf("user days %+v", userDays)
+	}
+	if len(engines) != 1 || engines[0].Engine != "Google" {
+		t.Fatalf("search engines %+v (ai: must not be counted there)", engines)
+	}
+	ai, since := loadAIAssistants(path)
+	if len(ai) != 2 || ai[0].Engine != "ChatGPT" || ai[0].Count != 6 || ai[1].Engine != "Perplexity" || since != "2026-12-09" {
+		t.Fatalf("ai %+v since %q", ai, since)
+	}
+
+	// A DB from before #2110: no ai_count column, no AI rows.
+	old := writeBotStatsDB(t,
+		`CREATE TABLE bot_stats_meta(date TEXT, total_requests INTEGER, human_count INTEGER, bot_count INTEGER, inbox_failures INTEGER)`,
+		`CREATE TABLE bot_stats_daily(date TEXT, category TEXT, count INTEGER)`,
+		`CREATE TABLE user_stats_meta(date TEXT, total_requests INTEGER, direct_count INTEGER, search_count INTEGER, external_count INTEGER, internal_count INTEGER, clicks_per_entry REAL, scanner_slipthrough INTEGER)`,
+		`INSERT INTO user_stats_meta VALUES('2026-08-01', 90, 30, 20, 10, 5, 2.5, 1)`,
+	)
+	if _, userDays, _, err := loadBotStatsDB(old); err != nil || len(userDays) != 1 || userDays[0].DirectCount != 30 {
+		t.Fatalf("old DB: %v %+v", err, userDays)
+	}
+	if ai, since := loadAIAssistants(old); ai != nil || since != "" {
+		t.Fatalf("old DB ai %+v %q", ai, since)
+	}
+}
+
+// #2110: /botstats renders the AI assistant card from the stats DB.
+func TestBotStatsPageAIAssistants(t *testing.T) {
+	path := writeBotStatsDB(t,
+		`CREATE TABLE bot_stats_meta(date TEXT, total_requests INTEGER, human_count INTEGER, bot_count INTEGER, inbox_failures INTEGER)`,
+		`CREATE TABLE bot_stats_daily(date TEXT, category TEXT, count INTEGER)`,
+		`CREATE TABLE user_stats_meta(date TEXT, total_requests INTEGER, direct_count INTEGER, search_count INTEGER, external_count INTEGER, internal_count INTEGER, clicks_per_entry REAL, scanner_slipthrough INTEGER, ai_count INTEGER NOT NULL DEFAULT 0)`,
+		`CREATE TABLE user_stats_referrers(date TEXT, source TEXT, count INTEGER, PRIMARY KEY(date,source))`,
+		`INSERT INTO bot_stats_meta VALUES('2026-12-09', 100, 60, 40, 0)`,
+		`INSERT INTO user_stats_meta VALUES('2026-12-09', 90, 30, 20, 10, 5, 2.5, 1, 7)`,
+		`INSERT INTO user_stats_referrers VALUES('2026-12-09','ai:Perplexity',7)`,
+	)
+	rec := httptest.NewRecorder()
+	botStatsPageHandler(&Config{BotStatsDBPath: path}, loadTemplates())(rec, httptest.NewRequest(http.MethodGet, "/botstats", nil))
+	body := rec.Body.String()
+	for _, want := range []string{"AI assistant referrals (all time)", ">Perplexity<", "Counted since 2026-12-09", "AI assistants"} {
+		if !strings.Contains(body, want) {
+			t.Errorf("page lacks %s", want)
+		}
 	}
 }

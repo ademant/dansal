@@ -32,6 +32,7 @@ var botCategoryList = []botCat{
 var userRefList = []botCat{
 	{"internal", "Within-site nav", "#4caf50"},
 	{"search", "Search engines", "#1e88e5"},
+	{"ai", "AI assistants", "#9c27b0"}, // #2110
 	{"external", "External sites", "#ff9800"},
 	{"direct", "Direct/bookmark", "#90a4ae"},
 }
@@ -54,6 +55,7 @@ type userStatDay struct {
 	InternalCount  int
 	ClicksPerEntry float64
 	ScannerSlip    int
+	AICount        int // #2110; 0 for days before the column existed
 }
 
 // searchEngineTotal holds the aggregated referral count for one search engine.
@@ -145,6 +147,11 @@ type BotStatsPageData struct {
 	// Search engine referral breakdown (all-time sum from user_stats_referrers).
 	SearchEngines    []searchEngineTotal
 	TotalSearchCount int
+	// AI assistant referrals (#2110, user_stats_referrers source "ai:…"),
+	// counted since AISince (older days aren't reclassified).
+	AIAssistants []searchEngineTotal
+	TotalAICount int
+	AISince      string
 
 	// Fediverse
 	FediDays []fediStatDay
@@ -205,8 +212,16 @@ func loadBotStatsDB(dbPath string) ([]botStatDay, []userStatDay, []searchEngineT
 	}
 
 	// --- user meta ---
+	// ai_count came with #2110: older DBs don't have it until user-stats.py
+	// next stores a day.
+	aiCol := "0"
+	var hasAI int
+	db.QueryRow(`SELECT COUNT(*) FROM pragma_table_info('user_stats_meta') WHERE name='ai_count'`).Scan(&hasAI)
+	if hasAI > 0 {
+		aiCol = "ai_count"
+	}
 	urows, err := db.Query(`SELECT date, total_requests, direct_count, search_count,
-		external_count, internal_count, clicks_per_entry, scanner_slipthrough
+		external_count, internal_count, clicks_per_entry, scanner_slipthrough, ` + aiCol + `
 		FROM user_stats_meta ORDER BY date`)
 	if err != nil {
 		return nil, nil, nil, err
@@ -217,33 +232,54 @@ func loadBotStatsDB(dbPath string) ([]botStatDay, []userStatDay, []searchEngineT
 	for urows.Next() {
 		var d userStatDay
 		urows.Scan(&d.Date, &d.TotalRequests, &d.DirectCount, &d.SearchCount,
-			&d.ExternalCount, &d.InternalCount, &d.ClicksPerEntry, &d.ScannerSlip)
+			&d.ExternalCount, &d.InternalCount, &d.ClicksPerEntry, &d.ScannerSlip, &d.AICount)
 		userDays = append(userDays, d)
 	}
 
 	// --- search engine breakdown (all-time sum; table may not exist yet) ---
-	var engines []searchEngineTotal
-	erows, eErr := db.Query(`
-		SELECT REPLACE(source, 'search:', '') AS engine, SUM(count) AS total
-		FROM user_stats_referrers
-		WHERE source LIKE 'search:%'
-		GROUP BY source
-		ORDER BY total DESC`)
-	if eErr == nil {
-		defer erows.Close()
-		for erows.Next() {
-			var e searchEngineTotal
-			erows.Scan(&e.Engine, &e.Count)
-			engines = append(engines, e)
-		}
-	}
-	// Silently ignore error if user_stats_referrers doesn't exist yet.
+	engines := referrerTotals(db, "search:")
 
 	result := make([]botStatDay, len(botDays))
 	for i, d := range botDays {
 		result[i] = *d
 	}
 	return result, userDays, engines, nil
+}
+
+// referrerTotals sums user_stats_referrers over all days for the sources
+// with prefix ("search:", "ai:"), largest first, prefix stripped. nil when
+// the table doesn't exist yet.
+func referrerTotals(db *sql.DB, prefix string) []searchEngineTotal {
+	rows, err := db.Query(`
+		SELECT SUBSTR(source, ?) AS name, SUM(count) AS total
+		FROM user_stats_referrers
+		WHERE source LIKE ? || '%'
+		GROUP BY source
+		ORDER BY total DESC`, len(prefix)+1, prefix)
+	if err != nil {
+		return nil
+	}
+	defer rows.Close()
+	var out []searchEngineTotal
+	for rows.Next() {
+		var e searchEngineTotal
+		rows.Scan(&e.Engine, &e.Count)
+		out = append(out, e)
+	}
+	return out
+}
+
+// loadAIAssistants is the AI assistant breakdown (#2110) and the first day
+// with any AI assistant referral.
+func loadAIAssistants(dbPath string) ([]searchEngineTotal, string) {
+	db, err := openReadonlyDB(dbPath)
+	if err != nil {
+		return nil, ""
+	}
+	defer db.Close()
+	var since sql.NullString
+	db.QueryRow(`SELECT MIN(date) FROM user_stats_referrers WHERE source LIKE 'ai:%'`).Scan(&since)
+	return referrerTotals(db, "ai:"), since.String
 }
 
 // loadFediStatsDB reads fediverse daily stats and per-instance request counts
@@ -560,6 +596,7 @@ func buildUserChartJSON(days []userStatDay) string {
 	series := map[string][]int{
 		"direct":   make([]int, len(days)),
 		"search":   make([]int, len(days)),
+		"ai":       make([]int, len(days)),
 		"external": make([]int, len(days)),
 		"internal": make([]int, len(days)),
 	}
@@ -567,6 +604,7 @@ func buildUserChartJSON(days []userStatDay) string {
 		dates[i] = d.Date
 		series["direct"][i] = d.DirectCount
 		series["search"][i] = d.SearchCount
+		series["ai"][i] = d.AICount
 		series["external"][i] = d.ExternalCount
 		series["internal"][i] = d.InternalCount
 	}
@@ -606,6 +644,10 @@ func botStatsPageHandler(cfg *Config, tmpls *Templates) http.HandlerFunc {
 				data.SearchEngines = engines
 				for _, e := range engines {
 					data.TotalSearchCount += e.Count
+				}
+				data.AIAssistants, data.AISince = loadAIAssistants(cfg.BotStatsDBPath)
+				for _, e := range data.AIAssistants {
+					data.TotalAICount += e.Count
 				}
 
 				// Fediverse historical data from the same bot-stats DB.

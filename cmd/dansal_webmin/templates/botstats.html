@@ -95,6 +95,42 @@
 </div>
 {{end}}
 
+{{/* ── AI assistant referrals (#2110) ── */}}
+<div class="card" style="margin-bottom:1rem">
+  <div class="card-title">AI assistant referrals (all time)</div>
+  {{if .AIAssistants}}
+  <table style="width:100%;border-collapse:collapse">
+    <thead>
+      <tr>
+        <th style="text-align:left;padding:6px 8px;font-size:.85rem">Assistant</th>
+        <th style="text-align:right;padding:6px 8px;font-size:.85rem">Visits</th>
+        <th style="padding:6px 8px;font-size:.85rem;width:45%">Share</th>
+      </tr>
+    </thead>
+    <tbody>
+    {{$total := .TotalAICount}}
+    {{range .AIAssistants}}
+    <tr>
+      <td style="padding:5px 8px">{{.Engine}}</td>
+      <td style="text-align:right;padding:5px 8px;font-variant-numeric:tabular-nums">{{.Count}}</td>
+      <td style="padding:5px 8px">
+        <div style="display:flex;align-items:center;gap:6px">
+          <div style="flex:1;background:var(--border,#dde1e7);border-radius:3px;height:8px;min-width:60px">
+            <div style="background:#9c27b0;height:8px;border-radius:3px;width:{{pct .Count $total}}%"></div>
+          </div>
+          <span style="font-size:.8rem;color:var(--fg-dim);min-width:3em;text-align:right">{{pct .Count $total}}%</span>
+        </div>
+      </td>
+    </tr>
+    {{end}}
+    </tbody>
+  </table>
+  {{else}}
+  <p style="color:var(--fg-dim);font-size:.85rem;margin:.3rem 0">No visits from AI assistants recorded yet.</p>
+  {{end}}
+  <div class="hint">Visits from links in AI answers (ChatGPT, Perplexity, Gemini, Copilot, Claude, Mistral, You.com, Phind): by referrer, or by the <code>utm_source</code> the assistant adds when the browser sends no referrer.{{if .AISince}} Counted since {{.AISince}};{{else}} Counted from the next stats run on;{{end}} earlier days are not reclassified, so they still show these visits as external sites (and Gemini as Google).</div>
+</div>
+
 {{/* ── Daily summary table (newest first, 10 rows tall, scrollable) ── */}}
 <div class="card">
   <div class="card-title">Daily summary</div>

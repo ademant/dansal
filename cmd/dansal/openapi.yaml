@@ -1721,6 +1721,12 @@ paths:
         schema:
           type: string
       - in: query
+        name: with_instructors
+        description: "true attaches each event's instructors (id and name) in one batch query (#2105)."
+        required: false
+        schema:
+          type: string
+      - in: query
         name: lat
         required: false
         schema:
@@ -8325,11 +8331,15 @@ paths:
     get:
       operationId: getOrgSocialImage
       summary: Social-media image of an organization's next events
-      description: Ready-to-post image (#2036) with the org logo and name, then the next published events that haven't
-        ended (date, title, town), the site domain and a QR code to the org page.
+      description: Ready-to-post image (#2036) with the org banner (else logo and name), then the next published
+        events that haven't ended (date, title, time and place, musicians and instructors), the site domain and a QR
+        code to the org page. A token is optional; an admin's or org member's token unlocks qr_url and more_text
+        (#2101).
       tags:
       - organizations
-      security: []
+      security:
+      - {}
+      - bearerAuth: []
       parameters:
       - $ref: '#/components/parameters/path_id'
       - in: path
@@ -8355,6 +8365,37 @@ paths:
           minimum: 1
           maximum: 8
         description: Number of events; capped at 5 for post and 8 for story.
+      - in: query
+        name: theme
+        schema:
+          type: string
+          enum:
+          - dark
+          - light
+          default: dark
+        description: light is white with dark text, for printing (#2101).
+      - in: query
+        name: qr
+        schema:
+          type: string
+          enum:
+          - website
+        description: website points the QR code and the footer line at the org's stored website instead of its
+          page here (#2101).
+      - in: query
+        name: qr_url
+        schema:
+          type: string
+          format: uri
+        description: Authorised callers only (admin or org member); ignored without a token. The QR code encodes exactly
+          this absolute http(s) URL; the footer shows its host and path unless more_text is given. 400 when it is not
+          an absolute http(s) URL.
+      - in: query
+        name: more_text
+        schema:
+          type: string
+          maxLength: 80
+        description: Authorised callers only; the footer line in place of the site domain, e.g. "balfolk-koeln.de/termine".
       responses:
         '200':
           content:

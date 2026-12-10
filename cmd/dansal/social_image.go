@@ -38,9 +38,32 @@ const (
 	socialPad         = 64
 	// socialRenderVersion is part of every cache hash: bump it when the
 	// layout changes so cached files are redrawn.
-	socialRenderVersion = "2"
+	socialRenderVersion = "3"
 	socialOrgDefault    = 5
 )
+
+// socialTheme is a poster's colours (#2101): dark for screens and phones,
+// light for printing. The event image is always dark.
+type socialTheme struct {
+	name                         string
+	bg, footer, fg, muted, alert color.RGBA
+}
+
+var (
+	socialDark  = socialTheme{"dark", socialPanel, color.RGBA{0x0e, 0x10, 0x14, 0xff}, color.RGBA{0xff, 0xff, 0xff, 0xff}, socialMuted, color.RGBA{0xff, 0x8a, 0x80, 0xff}}
+	socialLight = socialTheme{"light", color.RGBA{0xff, 0xff, 0xff, 0xff}, color.RGBA{0xee, 0xf0, 0xf4, 0xff}, color.RGBA{0x15, 0x17, 0x1c, 0xff}, color.RGBA{0x4a, 0x4f, 0x5c, 0xff}, socialCancelRed}
+)
+
+// accent is the brand colour as text on the theme's background.
+func (t socialTheme) accent(brand color.RGBA) color.RGBA {
+	if t.name == "light" {
+		if 299*int(brand.R)+587*int(brand.G)+114*int(brand.B) > 150_000 {
+			return t.fg
+		}
+		return brand
+	}
+	return socialLighten(brand)
+}
 
 var (
 	socialPanel     = color.RGBA{0x16, 0x18, 0x1d, 0xff}
@@ -228,6 +251,64 @@ func socialVenue(e Event) string {
 	return strings.Join(parts, ", ")
 }
 
+// socialNames joins up to two names and summarises the rest ("+ 2 more"),
+// the rule the screen display uses too (#2106).
+func socialNames(lang string, names []string) string {
+	var out []string
+	for _, n := range names {
+		if n = strings.TrimSpace(n); n != "" {
+			out = append(out, n)
+		}
+	}
+	if len(out) <= 2 {
+		return strings.Join(out, ", ")
+	}
+	return strings.Join(out[:2], ", ") + " " + fmt.Sprintf(emailText(lang, "social_names_more"), len(out)-2)
+}
+
+// socialPeople is the event's musicians and instructors as name lines.
+func socialPeople(lang string, e Event) (musicians, instructors string) {
+	var names []string
+	for _, m := range e.Musicians {
+		names = append(names, m.Bandname)
+	}
+	musicians = socialNames(lang, names)
+	names = nil
+	for _, in := range e.Instructors {
+		names = append(names, in.Name)
+	}
+	return musicians, socialNames(lang, names)
+}
+
+// socialPeopleLine labels the name lines: "Musik: A, B · Workshop: C". The
+// bundled fonts have no emoji, hence words.
+func socialPeopleLine(lang, musicians, instructors string) []string {
+	var out []string
+	if musicians != "" {
+		out = append(out, emailText(lang, "social_music")+" "+musicians)
+	}
+	if instructors != "" {
+		out = append(out, emailText(lang, "social_teaching")+" "+instructors)
+	}
+	return out
+}
+
+// socialRowTime is a list row's time: "19:00–23:00", the start alone
+// without an end, "19:00 – So 06.12." over several days (#2101).
+func socialRowTime(lang string, start, end int64) string {
+	s := time.Unix(start, 0).In(instanceLoc())
+	out := s.Format("15:04")
+	if end <= start {
+		return out
+	}
+	e := time.Unix(end, 0).In(instanceLoc())
+	if e.Sub(s) > 24*time.Hour {
+		wd, date := socialShortDate(lang, end)
+		return out + " – " + strings.TrimSpace(wd+" "+date)
+	}
+	return out + "–" + e.Format("15:04")
+}
+
 // socialShortDate is "Sa 05.12." for the org list rows.
 func socialShortDate(lang string, start int64) (string, string) {
 	t := time.Unix(start, 0).In(instanceLoc())
@@ -250,6 +331,7 @@ type socialEventSpec struct {
 	title     string
 	when      string
 	venue     string
+	people    []string // "Musik: …", "Workshop: …" (#2106)
 	tags      []socialTag
 	brand     color.RGBA
 	cancelled bool
@@ -263,6 +345,7 @@ type socialEventSpec struct {
 
 func buildSocialEventSpec(e Event, format string, height int, lang string) socialEventSpec {
 	tags, brand := socialEventTags(socialTagVocab(), e.Tags)
+	mus, ins := socialPeople(lang, e)
 	s := socialEventSpec{
 		format: format, height: height, lang: lang,
 		title:     e.Title,
@@ -274,6 +357,7 @@ func buildSocialEventSpec(e Event, format string, height int, lang string) socia
 		qrURL:     tgEventURL(e.ID),
 		domain:    socialDomain(),
 	}
+	s.people = socialPeopleLine(lang, mus, ins)
 	s.img, s.hasImg = socialEventImage(e)
 	if e.OrganizationID != nil {
 		s.logo, s.hasLogo = socialOrgLogo(*e.OrganizationID, false)
@@ -289,6 +373,7 @@ func (s socialEventSpec) hash() string {
 	for _, t := range s.tags {
 		fmt.Fprintf(h, "|%s:%s:%v", t.slug, t.name, t.col)
 	}
+	fmt.Fprintf(h, "|people:%q", s.people)
 	return hex.EncodeToString(h.Sum(nil)[:8])
 }
 
@@ -317,7 +402,11 @@ func renderSocialEvent(s socialEventSpec) (*image.RGBA, error) {
 		venueLines = wrapText(venueFace, s.venue, textW, 2)
 	}
 	lineH := int(titleSize * 1.22)
-	textH := socialPad + 8 + len(titleLines)*lineH + 20 + 40 + len(venueLines)*54 + socialPad/2
+	var peopleLines []string
+	for _, p := range s.people {
+		peopleLines = append(peopleLines, fitRunes(venueFace, p, textW))
+	}
+	textH := socialPad + 8 + len(titleLines)*lineH + 20 + 40 + (len(venueLines)+len(peopleLines))*54 + socialPad/2
 	if len(s.tags) > 0 {
 		textH += 40 + 60
 	}
@@ -361,6 +450,10 @@ func renderSocialEvent(s socialEventSpec) (*image.RGBA, error) {
 		y += 54
 		drawTextAt(canvas, venueFace, line, socialPad, y, socialMuted)
 	}
+	for _, line := range peopleLines {
+		y += 54
+		drawTextAt(canvas, venueFace, line, socialPad, y, color.White)
+	}
 	if len(s.tags) > 0 {
 		y += 40
 		x := socialPad
@@ -378,7 +471,7 @@ func renderSocialEvent(s socialEventSpec) (*image.RGBA, error) {
 		}
 	}
 
-	socialFooter(canvas, s.lang, s.domain, s.qrURL, s.logo, s.hasLogo, s.format, socialVenueBlock{})
+	socialFooter(canvas, socialDark, s.lang, s.domain, s.qrURL, s.logo, s.hasLogo, s.format, socialVenueBlock{})
 	return canvas, nil
 }
 
@@ -388,7 +481,10 @@ type socialOrgRow struct {
 	// place is the row's second line (#2094): "" when all events share one
 	// room, the room when they share a building, else venue · town.
 	day, date, title, place string
-	cancelled               bool
+	// when is the time (#2101), people the musicians/instructors line
+	// (#2106).
+	when, people string
+	cancelled    bool
 }
 
 // socialVenueBlock is the footer's venue (#2094), shown instead of "more at
@@ -533,18 +629,24 @@ type socialOrgSpec struct {
 	brand   color.RGBA
 	logo    socialImageFile
 	hasLogo bool
-	qrURL   string
-	domain  string
-	venue   socialVenueBlock
+	// banner is the org image as a full-width header (#2101).
+	banner    socialImageFile
+	hasBanner bool
+	theme     socialTheme
+	qrURL     string
+	// domain is the footer's link text: the instance domain, or the
+	// caller's more_text / the website's host (#2101).
+	domain string
+	venue  socialVenueBlock
 }
 
 func (s socialOrgSpec) hash() string {
 	h := sha256.New()
 	fmt.Fprintf(h, "%s|%s|%d|%s|%s|%v|%v|%s|%d|%s|%s",
 		socialRenderVersion, s.format, s.height, s.lang, s.name, s.brand, s.hasLogo, s.logo.path, s.logo.mtime, s.qrURL, s.domain)
-	fmt.Fprintf(h, "|venue:%s/%s", s.venue.name, s.venue.address)
+	fmt.Fprintf(h, "|venue:%s/%s|theme:%s|banner:%v/%s/%d", s.venue.name, s.venue.address, s.theme.name, s.hasBanner, s.banner.path, s.banner.mtime)
 	for _, r := range s.rows {
-		fmt.Fprintf(h, "|%s/%s/%s/%s/%v", r.day, r.date, r.title, r.place, r.cancelled)
+		fmt.Fprintf(h, "|%q/%q/%q/%q/%q/%q/%v", r.day, r.date, r.title, r.place, r.when, r.people, r.cancelled)
 	}
 	return hex.EncodeToString(h.Sum(nil)[:8])
 }
@@ -567,13 +669,19 @@ func socialOrgUpcoming(orgID, count int) ([]Event, error) {
 		}
 		out = append(out, e)
 	}
-	return out, rows.Err()
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	attachMusiciansToEvents(out)
+	attachInstructorsToEvents(out)
+	return out, nil
 }
 
 func buildSocialOrgSpec(o Organization, events []Event, parents map[int]socialPlace, format string, height int, lang string) socialOrgSpec {
 	s := socialOrgSpec{
 		format: format, height: height, lang: lang, name: o.Name,
 		brand:  plainBannerBackground,
+		theme:  socialDark,
 		qrURL:  strings.TrimRight(publicBaseURL(), "/") + "/org/" + url.PathEscape(socialOrgSlug(o)),
 		domain: socialDomain(),
 	}
@@ -584,10 +692,20 @@ func buildSocialOrgSpec(o Organization, events []Event, parents map[int]socialPl
 		if i == 0 {
 			_, s.brand = socialEventTags(vocab, e.Tags)
 		}
-		day, date := socialShortDate(lang, socialUnix(e.StartTime))
-		s.rows = append(s.rows, socialOrgRow{day: day, date: date, title: e.Title, place: places[i], cancelled: e.IsCancelled})
+		start := socialUnix(e.StartTime)
+		day, date := socialShortDate(lang, start)
+		mus, ins := socialPeople(lang, e)
+		s.rows = append(s.rows, socialOrgRow{day: day, date: date, title: e.Title, place: places[i], cancelled: e.IsCancelled,
+			when: socialRowTime(lang, start, socialUnix(e.EndTime)), people: strings.Join(socialPeopleLine(lang, mus, ins), " · ")})
 	}
-	s.logo, s.hasLogo = socialOrgLogo(o.ID, o.ImageAIGenerated)
+	// The org image is a banner: a full-width header instead of logo +
+	// name (#2101); the logo is then only the avatar.
+	if hasOrgImage(o.ID) {
+		s.banner, s.hasBanner = socialStat(orgImagesDir, o.ID, o.ImageAIGenerated)
+	}
+	if !s.hasBanner {
+		s.logo, s.hasLogo = socialOrgLogo(o.ID, o.ImageAIGenerated)
+	}
 	return s
 }
 
@@ -603,42 +721,63 @@ func socialOrgSlug(o Organization) string {
 // one row per event (date block, title, place), then the footer.
 func renderSocialOrg(s socialOrgSpec) (*image.RGBA, error) {
 	W, H := socialWidth, s.height
+	th := s.theme
 	canvas := image.NewRGBA(image.Rect(0, 0, W, H))
-	fillRect(canvas, canvas.Bounds(), socialPanel)
+	fillRect(canvas, canvas.Bounds(), th.bg)
 	fillRect(canvas, image.Rect(0, 0, W, 16), s.brand)
 
-	y := 16 + socialPad
-	x := socialPad
-	if s.hasLogo {
-		if src, err := socialLoadImage(s.logo); err == nil {
-			r := drawContain(canvas, image.Rect(x, y, x+160, y+160), src)
-			x = r.Max.X + 32
+	y := 16
+	var banner image.Image
+	if s.hasBanner {
+		if src, err := socialLoadImage(s.banner); err == nil {
+			banner = src
+		} else {
+			logging.Warnf("social-image: decode %s: %v", s.banner.path, err)
 		}
 	}
-	nameFace := mustFace(bannerFontBold, 56)
-	lines := wrapText(nameFace, s.name, W-socialPad-x, 2)
-	ny := y + 160/2 - (len(lines)*66)/2 + 50
-	for _, l := range lines {
-		drawTextAt(canvas, nameFace, l, x, ny, color.White)
-		ny += 66
+	if banner != nil {
+		// Full width, as tall as the banner's shape asks, at most 360 px
+		// (cropped beyond that).
+		b := banner.Bounds()
+		bh := min(W*b.Dy()/max(b.Dx(), 1), 360)
+		drawCover(canvas, image.Rect(0, y, W, y+bh), banner)
+		y += bh + 56
+	} else {
+		y += socialPad
+		x := socialPad
+		if s.hasLogo {
+			if src, err := socialLoadImage(s.logo); err == nil {
+				r := drawContain(canvas, image.Rect(x, y, x+160, y+160), src)
+				x = r.Max.X + 32
+			}
+		}
+		nameFace := mustFace(bannerFontBold, 56)
+		lines := wrapText(nameFace, s.name, W-socialPad-x, 2)
+		ny := y + 160/2 - (len(lines)*66)/2 + 50
+		for _, l := range lines {
+			drawTextAt(canvas, nameFace, l, x, ny, th.fg)
+			ny += 66
+		}
+		y += 160 + 48
 	}
-	y += 160 + 48
 	subFace := mustFace(bannerFontBold, 40)
-	drawTextAt(canvas, subFace, fitRunes(subFace, emailText(s.lang, "social_upcoming"), W-2*socialPad), socialPad, y, socialLighten(s.brand))
+	drawTextAt(canvas, subFace, fitRunes(subFace, emailText(s.lang, "social_upcoming"), W-2*socialPad), socialPad, y, th.accent(s.brand))
 	y += 36
 
 	footerTop := H - socialFooterHeight(s.format)
 	if len(s.rows) == 0 {
 		face := mustFace(bannerFontRegular, 44)
-		drawCenteredLine(canvas, face, emailText(s.lang, "social_none"), (y+footerTop)/2, socialMuted)
+		drawCenteredLine(canvas, face, emailText(s.lang, "social_none"), (y+footerTop)/2, th.muted)
 	} else {
 		rowH := min((footerTop-y-24)/len(s.rows), 230)
 		titleSize := min(44.0, float64(rowH)*0.24)
 		titleFace := mustFace(bannerFontBold, titleSize)
-		townFace := mustFace(bannerFontRegular, titleSize*0.8)
+		subSize := titleSize * 0.78
+		lineFace := mustFace(bannerFontRegular, subSize)
 		dayFace := mustFace(bannerFontBold, titleSize*0.8)
 		dateFace := mustFace(bannerFontBold, titleSize)
 		blockW := int(titleSize * 3.6)
+		titleLH, subLH := int(titleSize*1.2), int(subSize*1.3)
 		for i, r := range s.rows {
 			top := y + 24 + i*rowH
 			block := image.Rect(socialPad, top, socialPad+blockW, top+rowH-24)
@@ -653,26 +792,50 @@ func renderSocialOrg(s socialOrgSpec) (*image.RGBA, error) {
 			if r.cancelled {
 				title = emailText(s.lang, "social_cancelled") + ": " + title
 			}
-			tl := wrapText(titleFace, title, tw, 2)
-			ty := top + int(titleSize) + 4
-			if len(tl) == 1 {
-				ty += int(titleSize * 0.4)
+			// Lines under the title: time · place, then the names. The
+			// title gets a second line only when the block has room.
+			var sub []string
+			if line := strings.Join(nonEmptyStrings(r.when, r.place), " · "); line != "" {
+				sub = append(sub, line)
 			}
+			if r.people != "" {
+				sub = append(sub, r.people)
+			}
+			maxTitle := 2
+			if 2*titleLH+len(sub)*subLH > block.Dy() {
+				maxTitle = 1
+			}
+			tl := wrapText(titleFace, title, tw, maxTitle)
+			h := len(tl)*titleLH + len(sub)*subLH
+			ty := block.Min.Y + max(0, (block.Dy()-h)/2) + int(titleSize)
 			for _, l := range tl {
-				col := color.Color(color.White)
+				col := th.fg
 				if r.cancelled {
-					col = color.RGBA{0xff, 0x8a, 0x80, 0xff}
+					col = th.alert
 				}
 				drawTextAt(canvas, titleFace, l, tx, ty, col)
-				ty += int(titleSize * 1.2)
+				ty += titleLH
 			}
-			if r.place != "" {
-				drawTextAt(canvas, townFace, fitRunes(townFace, r.place, tw), tx, ty+4, socialMuted)
+			ty += int(subSize) - int(titleSize) + 4
+			for _, l := range sub {
+				drawTextAt(canvas, lineFace, fitRunes(lineFace, l, tw), tx, ty, th.muted)
+				ty += subLH
 			}
 		}
 	}
-	socialFooter(canvas, s.lang, s.domain, s.qrURL, socialImageFile{}, false, s.format, s.venue)
+	socialFooter(canvas, th, s.lang, s.domain, s.qrURL, socialImageFile{}, false, s.format, s.venue)
 	return canvas, nil
+}
+
+// nonEmptyStrings drops the empty strings.
+func nonEmptyStrings(in ...string) []string {
+	var out []string
+	for _, v := range in {
+		if v != "" {
+			out = append(out, v)
+		}
+	}
+	return out
 }
 
 // ── shared parts ───────────────────────────────────────────────────────────
@@ -688,11 +851,11 @@ func socialFooterHeight(format string) int {
 // and the QR code (white quiet zone, so phones read it on the dark panel).
 // With a venue (#2094) the text is the venue name, its address and the
 // domain instead.
-func socialFooter(canvas *image.RGBA, lang, domain, qrURL string, logo socialImageFile, hasLogo bool, format string, venue socialVenueBlock) {
+func socialFooter(canvas *image.RGBA, th socialTheme, lang, domain, qrURL string, logo socialImageFile, hasLogo bool, format string, venue socialVenueBlock) {
 	W, H := canvas.Bounds().Dx(), canvas.Bounds().Dy()
 	fh := socialFooterHeight(format)
 	top := H - fh
-	fillRect(canvas, image.Rect(0, top, W, H), color.RGBA{0x0e, 0x10, 0x14, 0xff})
+	fillRect(canvas, image.Rect(0, top, W, H), th.footer)
 	qrSize := fh - 2*48
 	qrRect := image.Rect(W-socialPad-qrSize, top+48, W-socialPad, top+48+qrSize)
 	if err := drawQR(canvas, qrRect, qrURL); err != nil {
@@ -710,18 +873,18 @@ func socialFooter(canvas *image.RGBA, lang, domain, qrURL string, logo socialIma
 	if venue.name != "" {
 		nameFace := mustFace(bannerFontBold, 44)
 		small := mustFace(bannerFontRegular, 30)
-		drawTextAt(canvas, nameFace, fitRunes(nameFace, venue.name, maxW), x, top+fh/2-30, color.White)
+		drawTextAt(canvas, nameFace, fitRunes(nameFace, venue.name, maxW), x, top+fh/2-30, th.fg)
 		if venue.address != "" {
-			drawTextAt(canvas, small, fitRunes(small, venue.address, maxW), x, top+fh/2+16, socialMuted)
+			drawTextAt(canvas, small, fitRunes(small, venue.address, maxW), x, top+fh/2+16, th.muted)
 		}
-		drawTextAt(canvas, small, fitRunes(small, domain, maxW), x, top+fh/2+62, socialMuted)
+		drawTextAt(canvas, small, fitRunes(small, domain, maxW), x, top+fh/2+62, th.muted)
 		return
 	}
 	more := mustFace(bannerFontRegular, 32)
 	dom := mustFace(bannerFontBold, 44)
 	moreText := emailText(lang, "social_more_at")
-	drawTextAt(canvas, more, fitRunes(more, moreText, maxW), x, top+fh/2-8, socialMuted)
-	drawTextAt(canvas, dom, fitRunes(dom, domain, maxW), x, top+fh/2+48, color.White)
+	drawTextAt(canvas, more, fitRunes(more, moreText, maxW), x, top+fh/2-8, th.muted)
+	drawTextAt(canvas, dom, fitRunes(dom, domain, maxW), x, top+fh/2+48, th.fg)
 }
 
 // drawQR renders content as a QR code into r (square), with a white quiet
@@ -847,9 +1010,13 @@ func socialCached(prefix, hash string, render func() (*image.RGBA, error)) (stri
 	return path, nil
 }
 
-func serveSocialFile(w http.ResponseWriter, r *http.Request, path, hash, name string) {
+func serveSocialFile(w http.ResponseWriter, r *http.Request, path, hash, name string, private bool) {
 	w.Header().Set("Content-Type", "image/jpeg")
-	w.Header().Set("Cache-Control", "public, max-age=300")
+	if private {
+		w.Header().Set("Cache-Control", "private, max-age=300")
+	} else {
+		w.Header().Set("Cache-Control", "public, max-age=300")
+	}
 	w.Header().Set("ETag", `"`+hash+`"`)
 	w.Header().Set("Content-Disposition", `attachment; filename="`+name+`"`)
 	http.ServeFile(w, r, path)
@@ -885,6 +1052,12 @@ func getEventSocialImage(w http.ResponseWriter, r *http.Request) {
 		writeError(w, "Event not found", http.StatusNotFound)
 		return
 	}
+	if e.Musicians == nil {
+		e.Musicians, _ = fetchEventMusicians(id)
+	}
+	if e.Instructors == nil {
+		e.Instructors, _ = fetchEventInstructors(id)
+	}
 	lang := socialLang(r)
 	spec := buildSocialEventSpec(e, format, height, lang)
 	hash := spec.hash()
@@ -896,11 +1069,67 @@ func getEventSocialImage(w http.ResponseWriter, r *http.Request) {
 		writeError(w, "Image generation failed", http.StatusInternalServerError)
 		return
 	}
-	serveSocialFile(w, r, path, hash, socialFileName(e.Title, format))
+	serveSocialFile(w, r, path, hash, socialFileName(e.Title, format), false)
+}
+
+// socialLinkText is a URL as a footer line: host without "www." plus path.
+func socialLinkText(u *url.URL) string {
+	return strings.TrimPrefix(u.Host, "www.") + strings.TrimRight(u.EscapedPath(), "/")
+}
+
+// socialHTTPURL parses an absolute http(s) URL.
+func socialHTTPURL(raw string) (*url.URL, bool) {
+	u, err := url.Parse(strings.TrimSpace(raw))
+	if err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Host == "" || len(raw) > 1000 {
+		return nil, false
+	}
+	return u, true
+}
+
+// socialOrgLink applies the poster's link options (#2101) to spec:
+//   - qr=website: QR and footer text use the org's stored website (data
+//     the org's admins control, so no auth needed);
+//   - qr_url / more_text: only for an admin or a member of the org (Bearer
+//     token, e.g. wp-dansal); anonymous callers' values are ignored, so
+//     nobody renders this instance's poster pointing elsewhere.
+//
+// custom reports a caller-specific link (the response is then private);
+// errMsg is set for an invalid qr_url from an authorised caller.
+func socialOrgLink(r *http.Request, o Organization, spec *socialOrgSpec) (custom bool, errMsg string) {
+	q := r.URL.Query()
+	if q.Get("qr") == "website" {
+		if u, ok := socialHTTPURL(o.Website); ok {
+			spec.qrURL, spec.domain = u.String(), socialLinkText(u)
+		}
+	}
+	rawURL, moreText := strings.TrimSpace(q.Get("qr_url")), strings.TrimSpace(q.Get("more_text"))
+	if rawURL == "" && moreText == "" {
+		return false, ""
+	}
+	callerID, role := callerFromRequest(r)
+	if role != RoleAdmin && (callerID == 0 || !isOrgMember(callerID, o.ID)) {
+		return false, ""
+	}
+	if rawURL != "" {
+		u, ok := socialHTTPURL(rawURL)
+		if !ok {
+			return false, "qr_url must be an absolute http(s) URL"
+		}
+		spec.qrURL, spec.domain = u.String(), socialLinkText(u)
+	}
+	if moreText != "" {
+		if rs := []rune(moreText); len(rs) > 80 {
+			moreText = string(rs[:80])
+		}
+		spec.domain = moreText
+	}
+	return true, ""
 }
 
 // GET /api/v1/organizations/{id}/social/{file}?count=N — the org's next N
 // published events (default 5; at most 5 for post, 8 for story).
+// ?theme=light|dark, ?qr=website, and for authorised callers ?qr_url= and
+// ?more_text= (#2101).
 func getOrgSocialImage(w http.ResponseWriter, r *http.Request) {
 	idStr := r.PathValue("id")
 	if !validNumericPathID(w, idStr, "organization") {
@@ -930,8 +1159,24 @@ func getOrgSocialImage(w http.ResponseWriter, r *http.Request) {
 	}
 	lang := socialLang(r)
 	spec := buildSocialOrgSpec(o, events, socialParentPlaces(events), format, height, lang)
+	if r.URL.Query().Get("theme") == "light" {
+		spec.theme = socialLight
+	}
+	defaultQR, defaultText := spec.qrURL, spec.domain
+	custom, errMsg := socialOrgLink(r, o, &spec)
+	if errMsg != "" {
+		writeError(w, errMsg, http.StatusBadRequest)
+		return
+	}
 	hash := spec.hash()
-	path, err := socialCached(fmt.Sprintf("org-%d-%s-%s-%d-", id, format, lang, count), hash, func() (*image.RGBA, error) {
+	// One cached file per variant: the link variant is part of the prefix,
+	// so a custom poster doesn't evict the public one.
+	variant := "std"
+	if spec.qrURL != defaultQR || spec.domain != defaultText {
+		sum := sha256.Sum256([]byte(spec.qrURL + "|" + spec.domain))
+		variant = hex.EncodeToString(sum[:4])
+	}
+	path, err := socialCached(fmt.Sprintf("org-%d-%s-%s-%d-%s-%s-", id, format, lang, count, spec.theme.name, variant), hash, func() (*image.RGBA, error) {
 		return renderSocialOrg(spec)
 	})
 	if err != nil {
@@ -939,5 +1184,5 @@ func getOrgSocialImage(w http.ResponseWriter, r *http.Request) {
 		writeError(w, "Image generation failed", http.StatusInternalServerError)
 		return
 	}
-	serveSocialFile(w, r, path, hash, socialFileName(o.Name, "events-"+format))
+	serveSocialFile(w, r, path, hash, socialFileName(o.Name, "events-"+format), custom)
 }

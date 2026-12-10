@@ -1,0 +1,36 @@
+<!DOCTYPE html>
+<html lang="{{.Lang}}">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex, nofollow">
+<title>{{.Strings.T "evt_timetable"}} — {{.Title}}</title>
+{{/* #2104: every timetable day as an A4 SVG page, for the browser's print
+   dialog ("save as PDF"). The SVGs come from timetable_svg.go. */}}
+<style nonce="{{.Nonce}}">
+@page{size:A4 {{if .Portrait}}portrait{{else}}landscape{{end}};margin:0}
+*{box-sizing:border-box;margin:0;padding:0}
+body{font-family:system-ui,sans-serif;background:#888;color:#111}
+.tt-print-bar{position:sticky;top:0;display:flex;gap:1rem;align-items:center;padding:.6rem 1rem;background:#fff;border-bottom:1px solid #ccc;font-size:.9rem}
+.tt-print-bar button{font:inherit;padding:.35rem .9rem;cursor:pointer}
+.tt-page{display:block;margin:1rem auto;width:{{if .Portrait}}210mm{{else}}297mm{{end}};box-shadow:0 2px 12px rgba(0,0,0,.35)}
+.tt-page svg{display:block;width:100%;height:auto}
+@media print{
+  body{background:none}
+  .tt-print-bar{display:none}
+  .tt-page{margin:0;box-shadow:none;break-after:page;page-break-after:always}
+  .tt-page:last-child{break-after:auto;page-break-after:auto}
+  {{if .Dark}}.tt-page{print-color-adjust:exact;-webkit-print-color-adjust:exact}{{end}}
+}
+</style>
+</head>
+<body>
+<div class="tt-print-bar">
+  <button type="button" id="tt-print">🖨 {{.Strings.T "tt_print_button"}}</button>
+  <span>{{.Strings.T "tt_print_hint"}}</span>
+</div>
+{{range .Pages}}<div class="tt-page">{{.}}</div>
+{{end}}
+<script nonce="{{.Nonce}}">document.getElementById('tt-print').addEventListener('click', function () { window.print(); });</script>
+</body>
+</html>

@@ -40,6 +40,8 @@ GET /c/{slug}               # collection page (#2043): name, description, events
 GET /embed/collection/{slug} # the collection's events in the /embed/events widget (?mode=, ?limit=)
 GET /display                # full-screen rotating upcoming events for screens (#2035), see below
 GET /display/events.json    # the same filtered set as JSON, for the page's 10-minute refresh
+GET /events/{id}/timetable.svg    # one timetable day as an editable A4 SVG (#2104), see "Display for screens"
+GET /events/{id}/timetable/print  # every timetable day on its own A4 page, for printing / PDF (#2104)
 ```
 
 **Homepage tabs (phones).** Below 640px the homepage shows one of three panels: map, calendar (the week view) or list. Desktop ignores the tabs. The tab is chosen in this order: `?view=map|week|list` (an explicit tab, also written back to the URL when a visitor switches); `?week=` or `?day=` (opens the calendar); `?mode=all` (opens the list); the last tab the visitor chose, kept in the browser's `localStorage` under `dansal_home_tab`; and the phone default, the map.
@@ -324,19 +326,53 @@ parameters, so a screen just opens one bookmark:
 | `collection` | — | a collection slug (#2043); the other parameters narrow it further |
 | `days` | 30 | look-ahead window, max 365 |
 | `seconds` | 20 | per slide or page, 5–600 |
-| `mode` | `rotate` | `rotate`: one event per slide; `list`: 5 rows per page (8 in portrait) |
+| `mode` | `rotate` | `rotate`: one event per slide; `list`: 5 rows per page (8 in portrait); `timetable`: an event's timetable, needs `event` |
+| `event` | — | event id for `mode=timetable` (#2104); the other filters don't apply |
 | `theme` | site default | `light` / `dark` |
 | `lang` | site default | |
 
 Each slide shows the event image (event, series, else the generated
-banner), time, title, venue, tag badges, a one-line excerpt, a cancelled
-band and a QR code to the absolute event URL (`static/qrcode.min.js`). The
-footer has the site name, "more at <domain>" and a clock. `static/display.js`
+banner), time, title, venue, musicians and instructors (two names each,
+then "+ N more", #2105), tag badges, the plain-text description (paragraphs
+kept, up to 500 words, clamped by `display.js` to the whole lines that fit
+the slide), a cancelled band and a QR code to the absolute event URL
+(`static/qrcode.min.js`). List rows add a musicians/instructors line. The
+events come with `with_musicians=true&with_instructors=true`. In list mode
+(#2100) a header says whose events these are: with exactly one `org` its
+banner (org image), else its name; otherwise the collection name, the town
+or the single venue; none when nothing identifies the selection. From two
+pages on, a row of bars under the list shows the pages; the current one
+fills over `seconds`. The footer has the site name, "more at <domain>" and
+a clock. `static/display.js`
 refreshes the events from `/display/events.json` (same query) every 10
 minutes, reloads the page every 4 hours, and hides the cursor after 3 s
 without movement. The org dashboard and venue pages have a "Display for
 screens" form (the `display-builder` partial in `base.html`) that opens the
 URL with org/venue pre-filled.
+
+**Timetable on a screen and on paper (#2104).** `/display?event={id}&mode=timetable`
+shows the event's timetable, one day per screen: rooms as columns with time
+running down (the event page's `timetableGrid` layout), or a list for a single
+room, scrolled to the running slot. A red line marks now, finished slots are
+greyed, running ones outlined. Days whose last slot has ended drop out; several
+days take turns every `seconds`, with the page bars; the header is the event
+title and the day. `/display/events.json` with the same query returns
+`{title, days}` (built by `buildTTDays`, `timetable_view.go`). A 404 for an
+unknown or unpublished event.
+`GET /events/{id}/timetable.svg?day=YYYY-MM-DD&orientation=landscape|portrait&theme=light|dark&banner=1&lang=`
+draws one day (default the first) on an A4 page in plain Go
+(`timetable_svg.go`): text stays `<text>` in the system font so it can be
+edited in Inkscape or Illustrator, QR codes are SVG paths, and `banner=1` links
+the event picture (`?format=jpeg`) as the only raster. Only entries with a
+description get a QR code (when the slot is tall enough), pointing at
+`/events/{id}#tt-entry-{entry}`; on load the event page opens that entry's
+detail dialog for such a hash (on phones in the timetable tab). There is no
+event-level QR code. `GET /events/{id}/timetable/print?orientation=&theme=`
+puts every day (past ones too) on its own printed page (`@page` A4) for the
+browser's print dialog or "save as PDF". Both need a published event with a
+timetable. The event page (timetable section) and the admin timetable page
+(published events only) offer both forms: the `tt-screen-print` partial in
+`base.html`.
 
 **Home page cards (#2023).** Below the map, desktop visitors can switch the
 event list between ☰ table (default) and ▦ cards; the choice is kept in

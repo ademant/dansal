@@ -140,6 +140,10 @@
   <form method="get" action="/api/v1/organizations/{{.Org.ID}}/social/post.jpg" class="org-social-form">
     <input type="hidden" name="lang" value="{{$.LangCode}}">
     <label>{{$.Strings.T "social_org_count"}} <input type="number" name="count" value="5" min="1" max="8"></label>
+    <label>{{$.Strings.T "nav_theme"}}
+      <select name="theme"><option value="dark">{{$.Strings.T "display_theme_dark"}}</option><option value="light">{{$.Strings.T "display_theme_light"}}</option></select></label>
+    {{if .Org.Website}}<label>{{$.Strings.T "social_qr"}}
+      <select name="qr"><option value="">{{$.Strings.T "social_qr_page"}}</option><option value="website">{{$.Strings.T "social_qr_website"}}</option></select></label>{{end}}
     <button type="submit" class="btn-sm">{{$.Strings.T "social_post"}}</button>
     <button type="submit" class="btn-sm" formaction="/api/v1/organizations/{{.Org.ID}}/social/story.jpg">{{$.Strings.T "social_story"}}</button>
   </form>

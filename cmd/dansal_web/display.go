@@ -32,7 +32,12 @@ const (
 	displayDefaultSeconds = 20
 	displayDefaultRadius  = 30.0
 	displayMaxEvents      = 200
-	displayExcerptLen     = 140
+	// displayDescWords caps the slide's description (#2105); CSS cuts it
+	// to the space the screen has.
+	displayDescWords = 500
+	// displayMaxNames names per group (musicians, instructors) before
+	// "+ N more" (#2105).
+	displayMaxNames = 2
 )
 
 // displayParams is the parsed URL configuration.
@@ -46,8 +51,10 @@ type displayParams struct {
 	Locations []int
 	Days      int
 	Seconds   int
-	Mode      string // rotate | list
-	Theme     string // light | dark | "" (site default)
+	Mode      string // rotate | list | timetable
+	// Event is the event whose timetable mode=timetable shows (#2104).
+	Event int
+	Theme string // light | dark | "" (site default)
 	// Collection (#2043): a saved collection's slug; its filter is applied
 	// by the API, the other parameters narrow it further.
 	Collection string
@@ -83,8 +90,13 @@ func parseDisplayParams(q url.Values) displayParams {
 	if s, err := strconv.Atoi(q.Get("seconds")); err == nil && s > 0 {
 		p.Seconds = max(5, min(s, 600))
 	}
-	if q.Get("mode") == "list" {
+	switch q.Get("mode") {
+	case "list":
 		p.Mode = "list"
+	case "timetable":
+		if id, err := strconv.Atoi(q.Get("event")); err == nil && id > 0 {
+			p.Mode, p.Event = "timetable", id
+		}
 	}
 	switch q.Get("theme") {
 	case "light", "dark":
@@ -113,16 +125,59 @@ type displayTag struct {
 // displayItem is one event as the page shows it. URL is absolute: it is
 // the QR target, scanned by a phone that knows nothing of this page.
 type displayItem struct {
-	ID        int          `json:"id"`
-	URL       string       `json:"url"`
-	Title     string       `json:"title"`
-	Day       string       `json:"day"`  // "Fr 11.12."
-	Time      string       `json:"time"` // "20:00–23:30" or a date range
-	Venue     string       `json:"venue,omitempty"`
-	Excerpt   string       `json:"excerpt,omitempty"`
-	Image     string       `json:"image"`
-	Tags      []displayTag `json:"tags,omitempty"`
-	Cancelled bool         `json:"cancelled,omitempty"`
+	ID    int    `json:"id"`
+	URL   string `json:"url"`
+	Title string `json:"title"`
+	Day   string `json:"day"`  // "Fr 11.12."
+	Time  string `json:"time"` // "20:00–23:30" or a date range
+	Venue string `json:"venue,omitempty"`
+	// Musicians and Instructors are display lines ("A, B + 2 more"),
+	// Description the plain-text description, paragraphs kept (#2105).
+	Musicians   string       `json:"musicians,omitempty"`
+	Instructors string       `json:"instructors,omitempty"`
+	Description string       `json:"description,omitempty"`
+	Image       string       `json:"image"`
+	Tags        []displayTag `json:"tags,omitempty"`
+	Cancelled   bool         `json:"cancelled,omitempty"`
+}
+
+// displayNames joins up to displayMaxNames names and summarises the rest
+// with the "names_more" string ("+ %d more"), shared with the social images
+// (#2105, #2106).
+func displayNames(strs I18nStrings, names []string) string {
+	var out []string
+	for _, n := range names {
+		if n = strings.TrimSpace(n); n != "" {
+			out = append(out, n)
+		}
+	}
+	if len(out) <= displayMaxNames {
+		return strings.Join(out, ", ")
+	}
+	return strings.Join(out[:displayMaxNames], ", ") + " " + fmt.Sprintf(strs.T("names_more"), len(out)-displayMaxNames)
+}
+
+// displayDescription is the description as plain text with its paragraphs
+// kept, at most displayDescWords words (#2105).
+func displayDescription(md string) string {
+	var paras []string
+	words := 0
+	for _, para := range strings.Split(strings.ReplaceAll(md, "\r\n", "\n"), "\n\n") {
+		p := plainTextDesc(para)
+		if p == "" {
+			continue
+		}
+		f := strings.Fields(p)
+		if words+len(f) > displayDescWords {
+			if rest := displayDescWords - words; rest > 0 {
+				paras = append(paras, strings.Join(f[:rest], " ")+" …")
+			}
+			break
+		}
+		words += len(f)
+		paras = append(paras, p)
+	}
+	return strings.Join(paras, "\n\n")
 }
 
 // displayHaversineKm is the great-circle distance between two points.
@@ -204,6 +259,8 @@ func displayEvents(ctx context.Context, client *DansalClient, d displayDB, p dis
 	q.Set("end_time_after", strconv.FormatInt(now.Unix(), 10))
 	q.Set("start_time_before", strconv.FormatInt(now.Add(time.Duration(p.Days)*24*time.Hour).Unix(), 10))
 	q.Set("limit", strconv.Itoa(displayMaxEvents*2))
+	q.Set("with_musicians", "true")
+	q.Set("with_instructors", "true")
 	if len(p.Tags) == 1 {
 		q.Set("tag", p.Tags[0])
 	}
@@ -296,13 +353,23 @@ func displayItems(cfg *Config, strs I18nStrings, lang, timeFormat string, events
 	items := make([]displayItem, 0, len(events))
 	for _, e := range events {
 		it := displayItem{
-			ID:        e.ID,
-			URL:       "https://" + cfg.Domain + "/events/" + strconv.Itoa(e.ID),
-			Title:     e.Title,
-			Excerpt:   metaDesc(e.Description, displayExcerptLen),
-			Cancelled: e.IsCancelled,
-			Image:     "/api/v1/event-banner/" + strconv.Itoa(e.ID),
+			ID:          e.ID,
+			URL:         "https://" + cfg.Domain + "/events/" + strconv.Itoa(e.ID),
+			Title:       e.Title,
+			Description: displayDescription(e.Description),
+			Cancelled:   e.IsCancelled,
+			Image:       "/api/v1/event-banner/" + strconv.Itoa(e.ID),
 		}
+		var names []string
+		for _, m := range e.Musicians {
+			names = append(names, m.Bandname)
+		}
+		it.Musicians = displayNames(strs, names)
+		names = nil
+		for _, in := range e.Instructors {
+			names = append(names, in.Name)
+		}
+		it.Instructors = displayNames(strs, names)
 		switch {
 		case e.ImageURL != "":
 			it.Image = e.ImageURL
@@ -351,6 +418,11 @@ type DisplayPageData struct {
 	Strings                                    I18nStrings
 	Items                                      []displayItem
 	FeedURL                                    string // the JSON refresh URL
+	// Header above the list (#2100): HeaderImage is the org banner when
+	// exactly one org is shown, else HeaderText names the selection.
+	HeaderImage, HeaderText string
+	// Timetable is mode=timetable's data (#2104), in place of Items.
+	Timetable *ttView
 	// AppVersion busts the browser cache of display.js (#2096): screens
 	// that once got a 404 for it must not keep that cached.
 	AppVersion string
@@ -379,11 +451,97 @@ func displayLoad(r *http.Request, cfg *Config, d displayDB, client *DansalClient
 	return p, lang, displayItems(cfg, i18n.Strings(lang), lang, displayTimeFormat(cfg), events, tags), nil
 }
 
+// displayHeader says whose events the screen shows (#2100): one org →
+// its banner, else its name; otherwise the collection's name, the town or
+// the venue; "" when nothing identifies the selection.
+func displayHeader(ctx context.Context, client *DansalClient, p displayParams) (image, text string) {
+	if len(p.Orgs) > 0 {
+		if orgs, err := client.GetOrganizations(ctx); err == nil {
+			set := resolveOrgSlugs(orgs, p.Orgs)
+			var names []string
+			for _, o := range orgs {
+				if set[o.ID] {
+					if len(set) == 1 && o.ImageURL != "" {
+						return o.ImageURL, o.Name
+					}
+					names = append(names, o.Name)
+				}
+			}
+			if len(names) > 0 && len(names) <= 3 {
+				return "", strings.Join(names, " · ")
+			}
+		}
+	}
+	if p.Collection != "" {
+		if c, err := client.GetCollection(ctx, p.Collection); err == nil && c.Name != "" {
+			return "", c.Name
+		}
+	}
+	if p.Town != "" {
+		return "", p.Town
+	}
+	if len(p.Locations) == 1 {
+		if locs, err := client.GetLocations(ctx); err == nil {
+			var find func([]Location) string
+			find = func(ls []Location) string {
+				for _, l := range ls {
+					if l.ID == p.Locations[0] {
+						return l.Location
+					}
+					if n := find(l.Children); n != "" {
+						return n
+					}
+				}
+				return ""
+			}
+			return "", find(locs)
+		}
+	}
+	return "", ""
+}
+
+// displayTimetable loads mode=timetable's data: the event's timetable days
+// from today on (#2104). nil when the event isn't published or has no
+// timetable.
+func displayTimetable(r *http.Request, cfg *Config, client *DansalClient, i18n *I18n, p displayParams) (*ttView, error) {
+	e, err := client.GetEvent(r.Context(), p.Event)
+	if errors.Is(err, errNotFound) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	if !e.IsPublished {
+		return nil, nil
+	}
+	lang := embedLang(r, i18n)
+	v := &ttView{Title: e.Title, Days: buildTTDays(e, lang, cfg.Domain, i18n.Strings(lang).T("evt_timetable_other_room"), time.Now(), true)}
+	if v.Days == nil {
+		v.Days = []ttViewDay{}
+	}
+	return v, nil
+}
+
 // displayHandler serves GET /display.
 func displayHandler(cfg *Config, tmpls *Templates, d displayDB, client *DansalClient, i18n *I18n) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("X-Robots-Tag", "noindex, nofollow")
-		p, lang, items, err := displayLoad(r, cfg, d, client, i18n)
+		var (
+			p     = parseDisplayParams(r.URL.Query())
+			lang  = embedLang(r, i18n)
+			items []displayItem
+			tt    *ttView
+			err   error
+		)
+		if p.Mode == "timetable" {
+			tt, err = displayTimetable(r, cfg, client, i18n, p)
+			if err == nil && tt == nil {
+				http.NotFound(w, r)
+				return
+			}
+		} else {
+			p, lang, items, err = displayLoad(r, cfg, d, client, i18n)
+		}
 		if err != nil {
 			logHTTPError(w, r, err, "could not load events", http.StatusBadGateway)
 			return
@@ -392,20 +550,30 @@ func displayHandler(cfg *Config, tmpls *Templates, d displayDB, client *DansalCl
 		if theme == "" && cfg.DarkMode != "auto" {
 			theme = cfg.DarkMode
 		}
+		var hImg, hText string
+		switch p.Mode {
+		case "list":
+			hImg, hText = displayHeader(r.Context(), client, p)
+		case "timetable":
+			hText = tt.Title
+		}
 		feed := url.URL{Path: "/display/events.json", RawQuery: r.URL.RawQuery}
 		w.Header().Set("Cache-Control", "no-store")
 		renderEmbed(w, tmpls.display, DisplayPageData{
-			Lang:       lang,
-			Nonce:      nonceFromRequest(r),
-			SiteName:   embedSiteName(cfg),
-			Domain:     cfg.Domain,
-			Theme:      theme,
-			Mode:       p.Mode,
-			Seconds:    p.Seconds,
-			Strings:    i18n.Strings(lang),
-			Items:      items,
-			FeedURL:    feed.String(),
-			AppVersion: Version,
+			Lang:        lang,
+			Nonce:       nonceFromRequest(r),
+			SiteName:    embedSiteName(cfg),
+			Domain:      cfg.Domain,
+			Theme:       theme,
+			Mode:        p.Mode,
+			Seconds:     p.Seconds,
+			Strings:     i18n.Strings(lang),
+			Items:       items,
+			FeedURL:     feed.String(),
+			AppVersion:  Version,
+			HeaderImage: hImg,
+			HeaderText:  hText,
+			Timetable:   tt,
 		})
 	}
 }
@@ -415,13 +583,28 @@ func displayHandler(cfg *Config, tmpls *Templates, d displayDB, client *DansalCl
 func displayEventsHandler(cfg *Config, d displayDB, client *DansalClient, i18n *I18n) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("X-Robots-Tag", "noindex")
-		_, _, items, err := displayLoad(r, cfg, d, client, i18n)
-		if err != nil {
-			logHTTPError(w, r, err, "could not load events", http.StatusBadGateway)
-			return
+		var out any
+		if p := parseDisplayParams(r.URL.Query()); p.Mode == "timetable" {
+			tt, err := displayTimetable(r, cfg, client, i18n, p)
+			if err != nil {
+				logHTTPError(w, r, err, "could not load timetable", http.StatusBadGateway)
+				return
+			}
+			if tt == nil {
+				http.NotFound(w, r)
+				return
+			}
+			out = tt
+		} else {
+			_, _, items, err := displayLoad(r, cfg, d, client, i18n)
+			if err != nil {
+				logHTTPError(w, r, err, "could not load events", http.StatusBadGateway)
+				return
+			}
+			out = items
 		}
 		w.Header().Set("Content-Type", "application/json")
 		w.Header().Set("Cache-Control", "public, max-age=120")
-		json.NewEncoder(w).Encode(items)
+		json.NewEncoder(w).Encode(out)
 	}
 }

@@ -1883,6 +1883,41 @@ func attachMusiciansToEvents(events []Event) {
 	}
 }
 
+// attachInstructorsToEvents is attachMusiciansToEvents for instructors
+// (?with_instructors=true, #2105): one query for the whole list, and only id
+// and name, so a list never exposes contact details.
+func attachInstructorsToEvents(events []Event) {
+	if len(events) == 0 {
+		return
+	}
+	ids := make([]any, len(events))
+	idx := make(map[int]int, len(events))
+	for i, e := range events {
+		ids[i] = e.ID
+		idx[e.ID] = i
+	}
+	rows, err := db.Query(
+		`SELECT ei.event_id, i.id, i.name
+		 FROM instructors i JOIN event_instructors ei ON i.id = ei.instructor_id
+		 WHERE ei.event_id IN (`+sqlPlaceholders(len(ids))+`) ORDER BY ei.event_id, i.name`,
+		ids...,
+	)
+	if err != nil {
+		return
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var eventID int
+		var in Instructor
+		if err := rows.Scan(&eventID, &in.ID, &in.Name); err != nil {
+			continue
+		}
+		if i, ok := idx[eventID]; ok {
+			events[i].Instructors = append(events[i].Instructors, in)
+		}
+	}
+}
+
 // syncEventTypeTags reconciles has_ball / has_workshop / has_festival with the
 // tags slice so that either source of truth (explicit booleans from importers,
 // or tag slugs from the web UI) produces consistent DB state.
@@ -2240,6 +2275,9 @@ func getEvents(w http.ResponseWriter, r *http.Request) {
 	// O(1) extra query regardless of list length.
 	if r.URL.Query().Get("with_musicians") == "true" && len(events) > 0 {
 		attachMusiciansToEvents(events)
+	}
+	if r.URL.Query().Get("with_instructors") == "true" && len(events) > 0 {
+		attachInstructorsToEvents(events)
 	}
 
 	// Post-filter with haversine when a geo radius was requested.

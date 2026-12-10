@@ -42,4 +42,28 @@ test.describe("Timetable view", () => {
     const wsBadge = page.locator(".tt-title .tt-badge-ws");
     await expect(wsBadge).toBeVisible();
   });
+
+  // #2104: /events/{id}#tt-entry-N (the printed timetable's QR codes) opens
+  // that entry's details.
+  test("deep link to an entry opens its details", async ({ page }) => {
+    const href = `${EVENT_HREF_PREFIX}${seed.eventIds[0]}`;
+    await page.goto(href);
+    const row = page.locator(".tt-row", { hasText: "Accueil" }).first();
+    const entryId = await row.getAttribute("data-entry-id");
+    expect(entryId).toBeTruthy();
+    await page.goto(`${href}#tt-entry-${entryId}`);
+    const dialog = page.locator("#tt-detail-dialog");
+    await expect(dialog).toBeVisible();
+    await expect(dialog).toContainText("Accueil");
+  });
+
+  test("printable timetable SVG and print page", async ({ page }) => {
+    const id = seed.eventIds[0];
+    const svg = await page.request.get(`/events/${id}/timetable.svg?theme=dark&orientation=portrait`);
+    expect(svg.status()).toBe(200);
+    expect(svg.headers()["content-type"]).toContain("image/svg+xml");
+    expect(await svg.text()).toContain("Accueil &amp; musique");
+    await page.goto(`/events/${id}/timetable/print`);
+    await expect(page.locator(".tt-page svg")).toHaveCount(1);
+  });
 });

@@ -2,10 +2,12 @@ package main
 
 import (
 	"bytes"
+	"encoding/json"
 	"image"
 	"image/jpeg"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
 	"os"
 	"path/filepath"
 	"slices"
@@ -20,6 +22,9 @@ func socialTestServer(t *testing.T) *http.ServeMux {
 	old := orgAvatars
 	t.Cleanup(func() { orgAvatars = old })
 	orgAvatars = newAvatarSet(filepath.Join(config.Server.ImagesDir, "org-avatars"), "/api/v1/org-avatars/")
+	oldInst := instructorAvatars
+	t.Cleanup(func() { instructorAvatars = oldInst })
+	instructorAvatars = newAvatarSet(filepath.Join(config.Server.ImagesDir, "instructor-avatars"), "/api/v1/instructor-avatars/")
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /api/v1/events/{id}/social/{file}", getEventSocialImage)
 	mux.HandleFunc("GET /api/v1/organizations/{id}/social/{file}", getOrgSocialImage)
@@ -302,5 +307,165 @@ func TestSocialOrgImageVenue(t *testing.T) {
 	other.venue.address = "Nebenstr. 2, 04109 Leipzig"
 	if other.hash() == spec.hash() {
 		t.Error("venue address is not part of the cache hash")
+	}
+}
+
+// #2101, #2106: theme, row times, banner, names and the link options.
+func TestSocialOrgPosterOptions(t *testing.T) {
+	setupDedupTestDB(t)
+	setupEventBannerTestDirs(t)
+	seedDefaultTags(db, "")
+	mux := socialTestServer(t)
+	if _, err := db.Exec("INSERT INTO organizations (id, name, website) VALUES (7, 'Bannergruppe', 'https://www.balfolk-koeln.de/termine/'), (8, 'Ohne Bild', '')"); err != nil {
+		t.Fatal(err)
+	}
+	db.Exec("INSERT INTO users (id, email, display_name, role) VALUES (21, 'member@example.test', 'M', 'user'), (22, 'other@example.test', 'O', 'user')")
+	db.Exec("INSERT INTO organization_members (user_id, organization_id) VALUES (21, 7)")
+	db.Exec("INSERT INTO musicians (id, bandname) VALUES (1, 'Trio A'), (2, 'Duo B'), (3, 'Solo C')")
+	db.Exec("INSERT INTO instructors (id, name) VALUES (1, 'Anna')")
+	writeTestBannerSource(t, orgImagesDir, 7)
+	orgImgCache.add(7, "image/jpeg")
+	org7, org8 := 7, 8
+	loc := time.Now().In(instanceLoc())
+	start := time.Date(loc.Year(), loc.Month(), loc.Day()+2, 19, 0, 0, 0, instanceLoc()).Unix()
+	ball := socialInsertEvent(t, EventInput{Title: "Ball", StartTime: start, EndTime: start + 4*3600, IsPublished: true, OrganizationID: &org7}, "bal-folk")
+	socialInsertEvent(t, EventInput{Title: "Festival", StartTime: start + 86400, EndTime: start + 3*86400, IsPublished: true, OrganizationID: &org7})
+	socialInsertEvent(t, EventInput{Title: "Offenes Ende", StartTime: start + 5*86400, IsPublished: true, OrganizationID: &org8})
+	db.Exec("INSERT INTO event_musicians (event_id, musician_id) VALUES (?, 1), (?, 2), (?, 3)", ball, ball, ball)
+	db.Exec("INSERT INTO event_instructors (event_id, instructor_id) VALUES (?, 1)", ball)
+
+	events, err := socialOrgUpcoming(7, 5)
+	if err != nil || len(events) != 2 || len(events[0].Musicians) != 3 || len(events[0].Instructors) != 1 {
+		t.Fatalf("upcoming with names: %d events, %v", len(events), err)
+	}
+	o7, _ := getOrganizationByID(db, 7)
+	spec := buildSocialOrgSpec(o7, events, nil, "post", socialPostHeight, "de")
+	if !spec.hasBanner || spec.hasLogo {
+		t.Errorf("org image should be the banner: banner %v logo %v", spec.hasBanner, spec.hasLogo)
+	}
+	if r := spec.rows[0]; r.when != "19:00–23:00" || r.people != "Musik: Duo B, Solo C + 1 weitere · Workshop: Anna" {
+		t.Errorf("row 0: when %q people %q", r.when, r.people)
+	}
+	if r := spec.rows[1]; !strings.HasPrefix(r.when, "19:00 – ") || r.people != "" {
+		t.Errorf("row 1 (several days): when %q people %q", r.when, r.people)
+	}
+	o8, _ := getOrganizationByID(db, 8)
+	ev8, _ := socialOrgUpcoming(8, 5)
+	if s8 := buildSocialOrgSpec(o8, ev8, nil, "post", socialPostHeight, "de"); s8.hasBanner || s8.rows[0].when != "19:00" {
+		t.Errorf("org 8: banner %v when %q", s8.hasBanner, s8.rows[0].when)
+	}
+
+	// A musician added gives a new hash.
+	before := spec.hash()
+	db.Exec("INSERT INTO musicians (id, bandname) VALUES (4, 'Quartett D')")
+	db.Exec("INSERT INTO event_musicians (event_id, musician_id) VALUES (?, 4)", ball)
+	events, _ = socialOrgUpcoming(7, 5)
+	if buildSocialOrgSpec(o7, events, nil, "post", socialPostHeight, "de").hash() == before {
+		t.Error("hash unchanged after adding a musician")
+	}
+
+	// Light theme: white background at the top-left below the brand strip.
+	for _, file := range []string{"post.jpg", "story.jpg"} {
+		img := socialDecode(t, socialGet(t, mux, "/api/v1/organizations/8/social/"+file+"?theme=light"), socialWidth, map[string]int{"post.jpg": socialPostHeight, "story.jpg": socialStoryHeight}[file])
+		if r, g, b, _ := img.At(10, 40).RGBA(); r>>8 < 240 || g>>8 < 240 || b>>8 < 240 {
+			t.Errorf("%s light: background %d/%d/%d", file, r>>8, g>>8, b>>8)
+		}
+		img = socialDecode(t, socialGet(t, mux, "/api/v1/organizations/8/social/"+file), socialWidth, map[string]int{"post.jpg": socialPostHeight, "story.jpg": socialStoryHeight}[file])
+		if r, _, _, _ := img.At(10, 40).RGBA(); r>>8 > 60 {
+			t.Errorf("%s default should stay dark: %d", file, r>>8)
+		}
+	}
+	socialDecode(t, socialGet(t, mux, "/api/v1/organizations/7/social/story.jpg?theme=light"), socialWidth, socialStoryHeight)
+
+	// Link options.
+	link := func(query string, user int, role string) (socialOrgSpec, bool, string) {
+		r := httptest.NewRequest("GET", "/api/v1/organizations/7/social/post.jpg?"+query, nil)
+		if user > 0 {
+			r.Header.Set("X-User-ID", strconv.Itoa(user))
+			r.Header.Set("X-User-Role", role)
+		}
+		s := buildSocialOrgSpec(o7, nil, nil, "post", socialPostHeight, "de")
+		custom, msg := socialOrgLink(r, o7, &s)
+		return s, custom, msg
+	}
+	std, _, _ := link("", 0, "")
+	q := "qr_url=" + url.QueryEscape("https://balfolk-koeln.de/termine?x=1") + "&more_text=" + url.QueryEscape("Alle Termine")
+	if s, custom, _ := link(q, 0, ""); custom || s.qrURL != std.qrURL || s.domain != std.domain {
+		t.Errorf("anonymous qr_url honoured: %q %q", s.qrURL, s.domain)
+	}
+	if s, custom, _ := link(q, 22, "user"); custom || s.qrURL != std.qrURL {
+		t.Errorf("non-member qr_url honoured: %q", s.qrURL)
+	}
+	if s, custom, _ := link(q, 21, "user"); !custom || s.qrURL != "https://balfolk-koeln.de/termine?x=1" || s.domain != "Alle Termine" {
+		t.Errorf("member: custom %v qr %q text %q", custom, s.qrURL, s.domain)
+	}
+	if s, _, _ := link("qr_url="+url.QueryEscape("https://www.balfolk-koeln.de/termine/"), 1, "admin"); s.domain != "balfolk-koeln.de/termine" {
+		t.Errorf("admin default more text %q", s.domain)
+	}
+	if _, _, msg := link("qr_url=javascript:alert(1)", 21, "user"); msg == "" {
+		t.Error("invalid qr_url accepted")
+	}
+	if s, custom, _ := link("qr=website", 0, ""); custom || s.qrURL != "https://www.balfolk-koeln.de/termine/" || s.domain != "balfolk-koeln.de/termine" {
+		t.Errorf("qr=website: %v %q %q", custom, s.qrURL, s.domain)
+	}
+
+	// Through the handler: an authorised custom poster is private, a bad
+	// qr_url is a 400, an anonymous one the public poster.
+	req := httptest.NewRequest("GET", "/api/v1/organizations/7/social/post.jpg?"+q, nil)
+	req.Header.Set("X-User-ID", "21")
+	req.Header.Set("X-User-Role", "user")
+	rec := httptest.NewRecorder()
+	mux.ServeHTTP(rec, req)
+	socialDecode(t, rec, socialWidth, socialPostHeight)
+	if cc := rec.Header().Get("Cache-Control"); !strings.HasPrefix(cc, "private") {
+		t.Errorf("custom poster cache-control %q", cc)
+	}
+	pub := socialGet(t, mux, "/api/v1/organizations/7/social/post.jpg?"+q)
+	socialDecode(t, pub, socialWidth, socialPostHeight)
+	if pub.Header().Get("ETag") == rec.Header().Get("ETag") || !strings.HasPrefix(pub.Header().Get("Cache-Control"), "public") {
+		t.Error("anonymous request got the custom poster")
+	}
+	req = httptest.NewRequest("GET", "/api/v1/organizations/7/social/post.jpg?qr_url=ftp://x", nil)
+	req.Header.Set("X-User-ID", "21")
+	req.Header.Set("X-User-Role", "user")
+	rec = httptest.NewRecorder()
+	if mux.ServeHTTP(rec, req); rec.Code != 400 {
+		t.Errorf("bad qr_url: %d", rec.Code)
+	}
+
+	// Event image: names lines.
+	e, _ := getEventByID(db, ball)
+	e.Musicians, _ = fetchEventMusicians(ball)
+	e.Instructors, _ = fetchEventInstructors(ball)
+	es := buildSocialEventSpec(e, "post", socialPostHeight, "en")
+	if len(es.people) != 2 || es.people[0] != "Music: Duo B, Quartett D + 2 more" || es.people[1] != "Workshop: Anna" {
+		t.Errorf("event people %q", es.people)
+	}
+	socialDecode(t, socialGet(t, mux, "/api/v1/events/"+strconv.Itoa(ball)+"/social/post.jpg"), socialWidth, socialPostHeight)
+}
+
+// #2105: ?with_instructors=true attaches id and name only.
+func TestEventsWithInstructors(t *testing.T) {
+	setupDedupTestDB(t)
+	st := time.Now().Add(24 * time.Hour).Unix()
+	id := socialInsertEvent(t, EventInput{Title: "Kurs", StartTime: st, EndTime: st + 3600, IsPublished: true})
+	db.Exec("INSERT INTO instructors (id, name, email) VALUES (1, 'Bea', 'bea@example.test'), (2, 'Al', '')")
+	db.Exec("INSERT INTO event_instructors (event_id, instructor_id) VALUES (?, 1), (?, 2)", id, id)
+	for _, c := range []struct {
+		q    string
+		want int
+	}{{"?include_past=true", 0}, {"?include_past=true&with_instructors=true", 2}} {
+		rec := httptest.NewRecorder()
+		getEvents(rec, httptest.NewRequest("GET", "/api/v1/events"+c.q, nil))
+		var got []Event
+		if err := json.Unmarshal(rec.Body.Bytes(), &got); err != nil || len(got) != 1 {
+			t.Fatalf("%q: %v %s", c.q, err, rec.Body.String())
+		}
+		if len(got[0].Instructors) != c.want {
+			t.Errorf("%q: %d instructors", c.q, len(got[0].Instructors))
+		}
+		if c.want > 0 && (got[0].Instructors[0].Name != "Al" || got[0].Instructors[1].Email != "") {
+			t.Errorf("instructors %+v", got[0].Instructors)
+		}
 	}
 }

@@ -90,7 +90,7 @@ export function randomFutureDate(minDays: number, maxDays: number): Date {
   return d;
 }
 
-function isoDateTime(d: Date, hour: number, minute = 0): string {
+export function isoDateTime(d: Date, hour: number, minute = 0): string {
   const dd = new Date(d);
   dd.setHours(hour, minute, 0, 0);
   return dd.toISOString().replace(".000Z", "");

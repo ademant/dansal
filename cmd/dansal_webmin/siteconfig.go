@@ -361,11 +361,13 @@ type siteConfigData struct {
 	TimezoneOptions []string
 	TimezoneError   string
 	SameAs          string // one external profile URL per line (#1296)
-	SecurityContact string // #1477: security.txt Contact (mailto: or https:)
-	SecurityPolicy  string // #1477: security.txt Policy URL (optional)
-	SecurityExpires string // #1477: security.txt Expires (RFC3339, stable)
-	NoDB            bool
-	NoImagesDir     bool
+	// #2109: who runs the instance, for the WebSite JSON-LD's publisher.
+	PublisherName, PublisherType, PublisherURL string
+	SecurityContact                            string // #1477: security.txt Contact (mailto: or https:)
+	SecurityPolicy                             string // #1477: security.txt Policy URL (optional)
+	SecurityExpires                            string // #1477: security.txt Expires (RFC3339, stable)
+	NoDB                                       bool
+	NoImagesDir                                bool
 }
 
 // buildMultiLangFields assembles the 7 fields the generalized multi-language
@@ -475,6 +477,9 @@ func siteConfigPageHandler(cfg *Config, tmpls *Templates, db *sql.DB) http.Handl
 		data.DateFormat = getSiteSetting(db, "date_format")
 		data.TimeFormatSite = getSiteSetting(db, "time_format")
 		data.SameAs = getSiteSetting(db, "same_as")
+		data.PublisherName = getSiteSetting(db, "publisher_name")
+		data.PublisherType = getSiteSetting(db, "publisher_type")
+		data.PublisherURL = getSiteSetting(db, "publisher_url")
 		data.SecurityContact = getSiteSetting(db, "security_contact")
 		data.SecurityPolicy = getSiteSetting(db, "security_policy")
 		data.SecurityExpires = getSiteSetting(db, "security_expires")
@@ -549,6 +554,21 @@ func siteConfigSaveHandler(cfg *Config, db *sql.DB) http.HandlerFunc {
 		// (siteSettingsCache.SameAs) in dansal_web.
 		setSiteSetting(db, "same_as", strings.TrimSpace(r.FormValue("same_as")))
 
+		// #2109: the instance's operator for the WebSite JSON-LD publisher.
+		// Empty name = no publisher. dansal_web drops a URL that isn't
+		// absolute http(s); here only Organization/Person are kept as type.
+		pubName := strings.TrimSpace(r.FormValue("publisher_name"))
+		if rs := []rune(pubName); len(rs) > 200 {
+			pubName = string(rs[:200])
+		}
+		setSiteSetting(db, "publisher_name", pubName)
+		pubType := "Organization"
+		if r.FormValue("publisher_type") == "Person" {
+			pubType = "Person"
+		}
+		setSiteSetting(db, "publisher_type", pubType)
+		setSiteSetting(db, "publisher_url", strings.TrimSpace(r.FormValue("publisher_url")))
+
 		// #1477: security.txt contact/policy/expires — configurable without restart.
 		// A bare email address is stored with a mailto: prefix automatically.
 		// Expires defaults to now+1y when a contact is set but no explicit
@@ -609,7 +629,7 @@ func siteConfigSaveHandler(cfg *Config, db *sql.DB) http.HandlerFunc {
 		if len(uploadedAssets) > 0 {
 			logging.Infof("audit: site_settings assets=[%s] updated by user=%d", strings.Join(uploadedAssets, ","), callerID)
 		}
-		logging.Infof("audit: site_settings keys=[site_name,contact,holiday_country,default_dance_ids,indexnow_key,rescheduled_badge_days,watchlist_retention_months,logo_ai_generated,banner_ai_generated,date_format,time_format,same_as,security_contact,security_policy,security_expires] updated by user=%d", callerID)
+		logging.Infof("audit: site_settings keys=[site_name,contact,holiday_country,default_dance_ids,indexnow_key,rescheduled_badge_days,watchlist_retention_months,logo_ai_generated,banner_ai_generated,date_format,time_format,same_as,publisher_name,publisher_type,publisher_url,security_contact,security_policy,security_expires] updated by user=%d", callerID)
 
 		flash := "Settings saved"
 		if secContactErr != nil {

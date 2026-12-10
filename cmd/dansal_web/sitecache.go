@@ -4,6 +4,7 @@ import (
 	"database/sql"
 	"encoding/json"
 	"github.com/ademant/dansal/internal/logging"
+	"net/url"
 	"strconv"
 	"strings"
 	"sync"
@@ -45,6 +46,33 @@ type siteSettingsCache struct {
 	securityContact      string            // #1477: security.txt Contact field (mailto: or https:)
 	securityPolicy       string            // #1477: security.txt Policy field (optional URL)
 	securityExpires      string            // #1477: security.txt Expires field (RFC3339, stable)
+	publisher            *SitePublisher    // #2109: who runs the instance, nil when not set
+}
+
+// SitePublisher is the operator named as the WebSite JSON-LD's publisher
+// (#2109), from webmin's publisher_* site settings.
+type SitePublisher struct {
+	Type string // "Organization" or "Person"
+	Name string
+	URL  string // optional
+}
+
+// parsePublisher builds the publisher from the stored settings; nil
+// without a name. An unknown type counts as Organization, a URL that isn't
+// absolute http(s) is dropped.
+func parsePublisher(name, typ, rawURL string) *SitePublisher {
+	name = strings.TrimSpace(name)
+	if name == "" {
+		return nil
+	}
+	p := &SitePublisher{Type: "Organization", Name: name}
+	if typ == "Person" {
+		p.Type = "Person"
+	}
+	if u, err := url.Parse(strings.TrimSpace(rawURL)); err == nil && (u.Scheme == "http" || u.Scheme == "https") && u.Host != "" {
+		p.URL = u.String()
+	}
+	return p
 }
 
 func newSiteSettingsCache(db *sql.DB) *siteSettingsCache {
@@ -99,7 +127,9 @@ func (c *siteSettingsCache) load() {
 	securityContact := getSiteSetting(c.db, "security_contact")
 	securityPolicy := getSiteSetting(c.db, "security_policy")
 	securityExpires := getSiteSetting(c.db, "security_expires")
+	publisher := parsePublisher(getSiteSetting(c.db, "publisher_name"), getSiteSetting(c.db, "publisher_type"), getSiteSetting(c.db, "publisher_url"))
 	c.mu.Lock()
+	c.publisher = publisher
 	c.contact, c.siteName, c.impressum, c.legalPages, c.indexNowKey, c.holidayCountry, c.rescheduledBadgeDays,
 		c.defaultDanceIDs, c.bannerAIGenerated, c.logoAIGenerated,
 		c.dateFormat, c.timeFormatSite, c.tileToken, c.sameAs, c.homeIntro,
@@ -215,6 +245,15 @@ func (c *siteSettingsCache) TileToken() string {
 	c.mu.RLock()
 	defer c.mu.RUnlock()
 	return c.tileToken
+}
+
+// Publisher returns the site's operator for the WebSite JSON-LD (#2109),
+// nil when none is configured.
+func (c *siteSettingsCache) Publisher() *SitePublisher {
+	c.ensure()
+	c.mu.RLock()
+	defer c.mu.RUnlock()
+	return c.publisher
 }
 
 // SameAs returns the webmin-configured external profile URLs (#1296) for

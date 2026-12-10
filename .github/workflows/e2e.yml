@@ -145,6 +145,22 @@ jobs:
           # reaches /dashboard and just times out after 30s (#1530).
           sudo sed -i 's|dansal_url: "http://127.0.0.1:8000"|dansal_url: "http://127.0.0.1:18000"|' /etc/dansal/e2e/web.yaml
           grep -q 'dansal_url: "http://127.0.0.1:18000"' /etc/dansal/e2e/web.yaml
+          # #2079: dansal_web's admin CSRF check (adminRateLimit) compares the
+          # browser's Origin host with web.yaml's domain. The suite browses
+          # localhost, so with packaging's events.example.com every admin form
+          # save was answered 403 and the tests timed out waiting for the
+          # redirect.
+          sudo sed -i 's/^domain: "events.example.com"$/domain: "localhost"/' /etc/dansal/e2e/web.yaml
+          grep -q '^domain: "localhost"$' /etc/dansal/e2e/web.yaml
+          # #2079: mail goes through e2e/bin/fake-sendmail into the mbox the
+          # mail helpers read (/tmp/dansal-e2e-mail.mbox: the services and
+          # Playwright run as the same user, so both use that default).
+          sudo sed -i "s|^  sendmail: \"\"$|  sendmail: \"$GITHUB_WORKSPACE/e2e/bin/fake-sendmail\"|" /etc/dansal/e2e/config.yaml
+          grep -q "^  sendmail: \"$GITHUB_WORKSPACE/e2e/bin/fake-sendmail\"$" /etc/dansal/e2e/config.yaml
+          sudo sed -i 's|^  from: ""$|  from: "noreply@example.com"|' /etc/dansal/e2e/config.yaml
+          grep -q '^  from: "noreply@example.com"$' /etc/dansal/e2e/config.yaml
+          sudo sed -i "s|^# smtp_sendmail: \"\"$|smtp_sendmail: \"$GITHUB_WORKSPACE/e2e/bin/fake-sendmail\"|" /etc/dansal/e2e/web.yaml
+          grep -q "^smtp_sendmail: " /etc/dansal/e2e/web.yaml
           # Same dansal_url fix as web.yaml above, for webmin's own calls to
           # the API (admin-session revalidation, GET /api/v1/me) — #1537's
           # webmin CSRF e2e coverage needs dansal_webmin actually reachable.
@@ -171,7 +187,14 @@ jobs:
       - name: Run journey tests
         run: |
           cd e2e
-          npx playwright test --project=${{ matrix.project }} ${{ matrix.grep && format('--grep {0}', matrix.grep) || '' }} tests/journeys/
+          # #2082: the Firefox job was killed by a runner shutdown signal in
+          # every run, at varying points and without a failing test before
+          # it — most likely the runner running out of memory with two
+          # Firefox workers. Firefox runs with one worker, and the memory
+          # line below is printed every 30 s so the log shows the trend even
+          # when the runner is killed (no later step runs then).
+          ( while sleep 30; do echo "[mem] $(date +%T) $(free -m | awk 'NR==2{print "used " $3 " MiB, available " $7 " MiB"}')"; done ) &
+          npx playwright test --project=${{ matrix.project }} ${{ matrix.project == 'firefox' && '--workers=1' || '' }} ${{ matrix.grep && format('--grep {0}', matrix.grep) || '' }} tests/journeys/
         env:
           BASE_URL: http://localhost:18080
           API_URL: http://localhost:18000
@@ -190,6 +213,14 @@ jobs:
           echo "=== dansal.log ==="; cat /tmp/dansal.log || true
           echo "=== dansal_web.log ==="; cat /tmp/dansal_web.log || true
           echo "=== dansal_webmin.log ==="; cat /tmp/dansal_webmin.log || true
+          # The services log to syslog/journald under their instance tag
+          # (internal/logging; "e2e" from the config path), not to stdout:
+          # the /tmp/*.log files only hold output from before logging.Setup.
+          # #2079: dump the journal, where CSRF_BLOCK and handler errors are.
+          for t in dansal@e2e dansal-web@e2e dansal-webmin@e2e; do
+            echo "=== journal: $t ==="
+            sudo journalctl -t "$t" --no-pager -o short-precise | tail -n 1500 || true
+          done
 
       - name: Upload test results
         if: always()
@@ -288,6 +319,22 @@ jobs:
           # reaches /dashboard and just times out after 30s (#1530).
           sudo sed -i 's|dansal_url: "http://127.0.0.1:8000"|dansal_url: "http://127.0.0.1:18000"|' /etc/dansal/e2e/web.yaml
           grep -q 'dansal_url: "http://127.0.0.1:18000"' /etc/dansal/e2e/web.yaml
+          # #2079: dansal_web's admin CSRF check (adminRateLimit) compares the
+          # browser's Origin host with web.yaml's domain. The suite browses
+          # localhost, so with packaging's events.example.com every admin form
+          # save was answered 403 and the tests timed out waiting for the
+          # redirect.
+          sudo sed -i 's/^domain: "events.example.com"$/domain: "localhost"/' /etc/dansal/e2e/web.yaml
+          grep -q '^domain: "localhost"$' /etc/dansal/e2e/web.yaml
+          # #2079: mail goes through e2e/bin/fake-sendmail into the mbox the
+          # mail helpers read (/tmp/dansal-e2e-mail.mbox: the services and
+          # Playwright run as the same user, so both use that default).
+          sudo sed -i "s|^  sendmail: \"\"$|  sendmail: \"$GITHUB_WORKSPACE/e2e/bin/fake-sendmail\"|" /etc/dansal/e2e/config.yaml
+          grep -q "^  sendmail: \"$GITHUB_WORKSPACE/e2e/bin/fake-sendmail\"$" /etc/dansal/e2e/config.yaml
+          sudo sed -i 's|^  from: ""$|  from: "noreply@example.com"|' /etc/dansal/e2e/config.yaml
+          grep -q '^  from: "noreply@example.com"$' /etc/dansal/e2e/config.yaml
+          sudo sed -i "s|^# smtp_sendmail: \"\"$|smtp_sendmail: \"$GITHUB_WORKSPACE/e2e/bin/fake-sendmail\"|" /etc/dansal/e2e/web.yaml
+          grep -q "^smtp_sendmail: " /etc/dansal/e2e/web.yaml
           # Redirected (rather than left on the step's own stdout) because a
           # background `&` process's output isn't captured once this step's
           # synchronous commands finish — a startup failure here otherwise
@@ -317,6 +364,14 @@ jobs:
         run: |
           echo "=== dansal.log ==="; cat /tmp/dansal.log || true
           echo "=== dansal_web.log ==="; cat /tmp/dansal_web.log || true
+          # The services log to syslog/journald under their instance tag
+          # (internal/logging; "e2e" from the config path), not to stdout:
+          # the /tmp/*.log files only hold output from before logging.Setup.
+          # #2079: dump the journal, where CSRF_BLOCK and handler errors are.
+          for t in dansal@e2e dansal-web@e2e dansal-webmin@e2e; do
+            echo "=== journal: $t ==="
+            sudo journalctl -t "$t" --no-pager -o short-precise | tail -n 1500 || true
+          done
 
       - name: Upload test results
         if: always()

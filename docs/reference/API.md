@@ -2,7 +2,7 @@
 
 REST API served by the `dansal` binary. All endpoints are under the base URL configured as `server.base_url` in `config.yaml`.
 
-**Endpoint reference: [`cmd/dansal/openapi.yaml`](cmd/dansal/openapi.yaml)** (OpenAPI 3.1, also served by every instance at `GET /api/v1/openapi.yaml`). It lists every route with its parameters, request/response schemas, auth requirement and status codes, and a test (`TestOpenAPICoversEveryRoute`) fails the build when a route is added or removed without updating it (#1970). Load it into any OpenAPI tool (Swagger UI, Redoc, client generators). This document explains the concepts — authentication flows, roles, pagination, caching, deduplication, webhooks — and its route lists are overviews; where they disagree with the spec, the spec wins.
+**Endpoint reference: [`cmd/dansal/openapi.yaml`](../../cmd/dansal/openapi.yaml)** (OpenAPI 3.1, also served by every instance at `GET /api/v1/openapi.yaml`). It lists every route with its parameters, request/response schemas, auth requirement and status codes, and a test (`TestOpenAPICoversEveryRoute`) fails the build when a route is added or removed without updating it (#1970). Load it into any OpenAPI tool (Swagger UI, Redoc, client generators). This document explains the concepts — authentication flows, roles, pagination, caching, deduplication, webhooks — and its route lists are overviews; where they disagree with the spec, the spec wins.
 
 For the `dansal_web` frontend's own routes (public pages, feeds, `/embed/*` widgets, **OSM tile proxy**), see [WEB.md](WEB.md).
 
@@ -1484,7 +1484,7 @@ All request bodies are capped at `server.max_body_bytes` (default 1MB). Exceedin
 
 For bulk-create endpoints that accept a JSON array (`POST /api/v1/events`, `/locations`, `/musicians` — see their sections below), this 1MB cap is the practical constraint on batch size, not server processing time: a benchmark of event insertion against the production schema showed ~800 events/sec, so the 1MB body limit is reached (roughly 1,000–2,000 events for typical payloads, more for minimal ones) well before any request-processing timeout would be. **Recommended safe batch size: up to ~1,000 items per request** for typical payloads; split larger imports into multiple requests rather than relying on a single very large array.
 
-**Load testing.** The ~800 events/sec figure above is an in-process benchmark (`make bench`). It doesn't include HTTP or concurrent writers. The k6 scripts in [`stress/`](stress/README.md) (`make stress`) measure the read path and concurrent `POST /api/v1/events` against a scratch instance. No measured HTTP throughput or safe concurrency limit is recorded here yet; add it from a baseline run on the target hardware.
+**Load testing.** The ~800 events/sec figure above is an in-process benchmark (`make bench`). It doesn't include HTTP or concurrent writers. The k6 scripts in [`stress/`](../../stress/README.md) (`make stress`) measure the read path and concurrent `POST /api/v1/events` against a scratch instance. No measured HTTP throughput or safe concurrency limit is recorded here yet; add it from a baseline run on the target hardware.
 
 ## Usage Examples
 

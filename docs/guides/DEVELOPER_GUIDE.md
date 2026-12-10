@@ -109,11 +109,11 @@ There is no `make test` target. Use `go test` directly. Tests that require a run
 
 ## API Overview
 
-Full endpoint reference: **[API.md](API.md)**
+Full endpoint reference: **[API.md](../reference/API.md)**
 
 The REST API is served by the `dansal` binary at `http://127.0.0.1:8000` by default (behind nginx in production).
 
-dansal-web's own routes (public pages, feeds, embeds) are documented separately: **[WEB.md](WEB.md)**.
+dansal-web's own routes (public pages, feeds, embeds) are documented separately: **[WEB.md](../reference/WEB.md)**.
 
 **Authentication:** Bearer token in `Authorization: Bearer <token>` header. Tokens are issued by `POST /api/v1/login`, magic link, or WebAuthn login. API keys (prefix `ak_`) are also accepted and have no expiration unless explicitly set.
 

@@ -6,26 +6,35 @@ Complete documentation for the dansal dance event management system.
 
 ```
 📁 dansal/
-├── README.md                    # Main entry point - quick overview
-├── VISITOR_GUIDE.md             # For dance enthusiasts finding events
-├── USER_GUIDE.md                # For event organizers and users
-├── ADMIN_GUIDE.md               # For system administrators
-├── DEVELOPER_GUIDE.md           # For developers and contributors
-├── API.md                      # Comprehensive API reference
-├── CONTRIBUTING.md             # Contribution guidelines
-├── CODE_OF_CONDUCT.md          # Community behavior standards
-├── COMPLIANCE_AUDIT.md         # GDPR / ePrivacy / DSA compliance audit & gap register
-└── dansal_admin.md             # CLI administration tool reference
+├── README.md                     # Main entry point - quick overview
+├── FEDERATION.md                 # ActivityPub behaviour (FEP-67ff)
+├── CONTRIBUTING.md               # Contribution guidelines
+├── CODE_OF_CONDUCT.md            # Community behavior standards
+└── 📁 docs/
+    ├── README.md                 # This index
+    ├── 📁 guides/
+    │   ├── VISITOR_GUIDE.md      # For dance enthusiasts finding events
+    │   ├── USER_GUIDE.md         # For event organizers and users
+    │   ├── ADMIN_GUIDE.md        # For system administrators
+    │   ├── DEVELOPER_GUIDE.md    # For developers and contributors
+    │   └── BENUTZERREGISTRIERUNG.md  # User registration (German)
+    ├── 📁 reference/
+    │   ├── API.md                # Comprehensive API reference
+    │   ├── WEB.md                # Web frontend routes and behaviour
+    │   └── dansal_admin.md       # CLI administration tool reference
+    └── 📁 audits/
+        ├── COMPLIANCE_AUDIT.md   # GDPR / ePrivacy / DSA compliance audit & gap register
+        └── OWASP_SECURITY_AUDIT.md  # OWASP security audit
 ```
 
 ## 🎯 Quick Start Guide
 
 ### 1. **Choose Your Role**
 
-- **🎭 Visitor**: Just want to find dance events? → **[Visitor Guide](VISITOR_GUIDE.md)**
-- **👥 Organizer**: Need to create/manage events? → **[User Guide](USER_GUIDE.md)**
-- **🛠️ Admin**: Setting up/maintaining a dansal instance? → **[Admin Guide](ADMIN_GUIDE.md)**
-- **👨‍💻 Developer**: Building integrations or contributing? → **[Developer Guide](DEVELOPER_GUIDE.md)**
+- **🎭 Visitor**: Just want to find dance events? → **[Visitor Guide](guides/VISITOR_GUIDE.md)**
+- **👥 Organizer**: Need to create/manage events? → **[User Guide](guides/USER_GUIDE.md)**
+- **🛠️ Admin**: Setting up/maintaining a dansal instance? → **[Admin Guide](guides/ADMIN_GUIDE.md)**
+- **👨‍💻 Developer**: Building integrations or contributing? → **[Developer Guide](guides/DEVELOPER_GUIDE.md)**
 
 ### 2. **Get Running Quickly**
 
@@ -49,7 +58,7 @@ Then open `http://localhost:8000` in your browser.
 
 ### For Visitors & Dance Enthusiasts
 
-**[VISITOR_GUIDE.md](VISITOR_GUIDE.md)** covers:
+**[VISITOR_GUIDE.md](guides/VISITOR_GUIDE.md)** covers:
 - Browsing events on the interactive map
 - Understanding event details and status
 - Using the community bulletin board
@@ -59,7 +68,7 @@ Then open `http://localhost:8000` in your browser.
 
 ### For Event Organizers & Users
 
-**[USER_GUIDE.md](USER_GUIDE.md)** covers:
+**[USER_GUIDE.md](guides/USER_GUIDE.md)** covers:
 - Account management and roles
 - Creating and managing events
 - Venue and organization management
@@ -69,7 +78,7 @@ Then open `http://localhost:8000` in your browser.
 
 ### For System Administrators
 
-**[ADMIN_GUIDE.md](ADMIN_GUIDE.md)** covers:
+**[ADMIN_GUIDE.md](guides/ADMIN_GUIDE.md)** covers:
 - System requirements and installation
 - Configuration and environment variables
 - Deployment options (binary, .deb package, systemd)
@@ -80,7 +89,7 @@ Then open `http://localhost:8000` in your browser.
 
 ### For Developers
 
-**[DEVELOPER_GUIDE.md](DEVELOPER_GUIDE.md)** covers:
+**[DEVELOPER_GUIDE.md](guides/DEVELOPER_GUIDE.md)** covers:
 - Project structure and architecture
 - API reference and authentication
 - Data models and database schema
@@ -90,7 +99,7 @@ Then open `http://localhost:8000` in your browser.
 - Building, packaging, and releasing
 - Contribution process
 
-**[API.md](API.md)** provides:
+**[API.md](reference/API.md)** provides:
 - Complete REST API endpoint reference
 - Authentication methods
 - Request/response examples
@@ -99,14 +108,14 @@ Then open `http://localhost:8000` in your browser.
 
 ### Contribution & Community
 
-**[CONTRIBUTING.md](CONTRIBUTING.md)** explains:
+**[CONTRIBUTING.md](../CONTRIBUTING.md)** explains:
 - How to contribute (code, docs, translations, etc.)
 - Development workflow
 - Pull request process
 - Community guidelines
 - Recognition and benefits
 
-**[CODE_OF_CONDUCT.md](CODE_OF_CONDUCT.md)** outlines:
+**[CODE_OF_CONDUCT.md](../CODE_OF_CONDUCT.md)** outlines:
 - Expected behavior standards
 - Unacceptable behavior
 - Reporting procedures
@@ -116,7 +125,7 @@ Then open `http://localhost:8000` in your browser.
 
 ### CLI Administration
 
-**[dansal_admin.md](dansal_admin.md)** documents:
+**[dansal_admin.md](reference/dansal_admin.md)** documents:
 - Command-line administration tool
 - User management commands
 - Database operations
@@ -126,18 +135,18 @@ Then open `http://localhost:8000` in your browser.
 ## 📈 Learning Path
 
 ### New Users
-1. Start with **[README.md](README.md)** for overview
-2. Read **[VISITOR_GUIDE.md](VISITOR_GUIDE.md)** to find events
-3. Explore **[USER_GUIDE.md](USER_GUIDE.md)** if you want to organize events
+1. Start with **[README.md](../README.md)** for overview
+2. Read **[VISITOR_GUIDE.md](guides/VISITOR_GUIDE.md)** to find events
+3. Explore **[USER_GUIDE.md](guides/USER_GUIDE.md)** if you want to organize events
 
 ### System Administrators
-1. **[ADMIN_GUIDE.md](ADMIN_GUIDE.md)** for installation and setup
-2. **[dansal_admin.md](dansal_admin.md)** for CLI administration
+1. **[ADMIN_GUIDE.md](guides/ADMIN_GUIDE.md)** for installation and setup
+2. **[dansal_admin.md](reference/dansal_admin.md)** for CLI administration
 
 ### Developers
-1. **[DEVELOPER_GUIDE.md](DEVELOPER_GUIDE.md)** for architecture and setup
-2. **[API.md](API.md)** for API integration
-3. **[CONTRIBUTING.md](CONTRIBUTING.md)** to start contributing
+1. **[DEVELOPER_GUIDE.md](guides/DEVELOPER_GUIDE.md)** for architecture and setup
+2. **[API.md](reference/API.md)** for API integration
+3. **[CONTRIBUTING.md](../CONTRIBUTING.md)** to start contributing
 
 ## 🤝 Getting Help
 
@@ -175,7 +184,7 @@ Documents link to each other where relevant:
 
 ## 🌍 Translations
 
-Help wanted! We welcome translations of our documentation. See **[CONTRIBUTING.md](CONTRIBUTING.md)** for how to contribute translations.
+Help wanted! We welcome translations of our documentation. See **[CONTRIBUTING.md](../CONTRIBUTING.md)** for how to contribute translations.
 
 ## 📝 Documentation Roadmap
 
@@ -195,10 +204,10 @@ Help wanted! We welcome translations of our documentation. See **[CONTRIBUTING.m
 - Create tutorials
 - Translate to other languages
 
-See **[CONTRIBUTING.md](CONTRIBUTING.md)** for contribution guidelines.
+See **[CONTRIBUTING.md](../CONTRIBUTING.md)** for contribution guidelines.
 
 ---
 
 **Found a documentation issue?** [Open an issue](https://github.com/ademant/dansal/issues) or [suggest an improvement](https://github.com/ademant/dansal/discussions)!
 
-**Want to contribute?** Check out **[CONTRIBUTING.md](CONTRIBUTING.md)** - we'd love your help! 🎉
+**Want to contribute?** Check out **[CONTRIBUTING.md](../CONTRIBUTING.md)** - we'd love your help! 🎉

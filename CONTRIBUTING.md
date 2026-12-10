@@ -134,7 +134,7 @@ git checkout -b fix/bug-description
 
 ### 3. Make Changes
 
-- Follow our [coding guidelines](DEVELOPER_GUIDE.md#coding-guidelines)
+- Follow our [coding guidelines](docs/guides/DEVELOPER_GUIDE.md#coding-guidelines)
 - Write tests for new functionality
 - Update documentation if needed
 - Keep changes focused and minimal
@@ -291,10 +291,10 @@ Ask in discussions if you'd like a mentor!
 
 ## 📚 Additional Resources
 
-- **[Developer Guide](DEVELOPER_GUIDE.md)** - Technical details
-- **[API Documentation](API.md)** - API reference
-- **[Architecture](DEVELOPER_GUIDE.md#architecture)** - System design
-- **[Coding Guidelines](DEVELOPER_GUIDE.md#coding-guidelines)** - Style rules
+- **[Developer Guide](docs/guides/DEVELOPER_GUIDE.md)** - Technical details
+- **[API Documentation](docs/reference/API.md)** - API reference
+- **[Architecture](docs/guides/DEVELOPER_GUIDE.md#architecture)** - System design
+- **[Coding Guidelines](docs/guides/DEVELOPER_GUIDE.md#coding-guidelines)** - Style rules
 
 ## 🤔 Still Have Questions?
 

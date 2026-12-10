@@ -10,7 +10,7 @@ info:
   title: dansal API
   version: '1'
   description: |
-    REST API of a dansal instance (dance-event calendar). Conceptual material — authentication flows, pagination, deduplication, webhooks — lives in API.md; this document is the endpoint reference.
+    REST API of a dansal instance (dance-event calendar). Conceptual material — authentication flows, pagination, deduplication, webhooks — lives in docs/reference/API.md; this document is the endpoint reference.
 
     **Authentication.** `Authorization: Bearer <token>` with a session token or a publisher API key. Operations with `security: []` are public; operations listing both `{}` and `bearerAuth` accept anonymous callers and return more (e.g. unpublished events of the caller's organizations) when a token is sent.
 

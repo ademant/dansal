@@ -173,7 +173,7 @@ func tileRequestAuthorized(r *http.Request, client *DansalClient) bool {
 // a raw OSM fetch. This isn't a secret being exposed — the same token is
 // already embedded in plain page HTML on every dansal_web page (see
 // tileRequestAuthorized); this just gives a non-browser caller a way to fetch
-// it too, closing the gap WEB.md's tile-proxy section documents.
+// it too, closing the gap docs/reference/WEB.md's tile-proxy section documents.
 func tileTokenHandler(w http.ResponseWriter, r *http.Request) {
 	writeJSONResponse(w, http.StatusOK, map[string]string{"token": siteCfg.TileToken()})
 }

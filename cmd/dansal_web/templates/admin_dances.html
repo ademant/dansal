@@ -19,7 +19,7 @@
   <tr>
     <td>{{.Name}}</td>
     <td class="col-dance-desc">
-      <form method="post" action="/admin/dances/{{.ID}}/edit" class="dance-desc-form">
+      <form method="post" action="/admin/dances/{{.ID}}/edit" class="dance-desc-form" data-save-gate>
         <input type="hidden" name="name" value="{{.Name}}">
         <textarea name="description" rows="2" placeholder="{{$.Strings.T "admin_dance_description_placeholder"}}">{{.Description}}</textarea>
         <button type="submit" class="btn-sm-secondary">{{$.Strings.T "admin_save"}}</button>

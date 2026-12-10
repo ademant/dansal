@@ -758,10 +758,21 @@ func adminEventBulkSetAttributesHandler(cfg *Config, client *DansalClient) http.
 			}
 			payload["drink"] = s
 		}
-		for _, attr := range []string{"wheelchair", "bar", "kitchen"} {
-			if v := r.FormValue("attr_" + attr); v == "1" || v == "0" {
-				payload[attr] = v == "1"
+		// #2103: every venue attribute, yes / no / clear; no radio picked
+		// leaves it alone. Sent as the API's merging `attributes` map.
+		attrs := map[string]*bool{}
+		for _, attr := range locAttrKeys {
+			switch r.FormValue("attr_" + attr) {
+			case "1":
+				attrs[attr] = new(true)
+			case "0":
+				attrs[attr] = new(false)
+			case radioUnset:
+				attrs[attr] = nil
 			}
+		}
+		if len(attrs) > 0 {
+			payload["attributes"] = attrs
 		}
 		if v := r.FormValue("pricing_type"); v != "" && v != "__skip__" {
 			payload["pricing_type"] = v

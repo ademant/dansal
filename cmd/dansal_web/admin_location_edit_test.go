@@ -95,4 +95,25 @@ func TestSmokeRenderAdminLocationEdit(t *testing.T) {
 			"bar":        false,
 		}},
 	})
+
+	// #2103: the rooms table's quick-edit buttons are tri-state and cover
+	// smoke_free, quiet_room and toilet too.
+	t.Run("room-quick-edit-tristate", func(t *testing.T) {
+		rec := httptest.NewRecorder()
+		renderTemplate(rec, tmpls.adminLocationEdit, tmplData(req, cfg, i18n, "test", AdminLocationEditData{
+			Location: Location{ID: 3, Location: "Hall", Children: []Location{{ID: 55, Location: "Room A",
+				Attributes: map[string]bool{"smoke_free": true, "toilet": false}}}},
+		}))
+		body := rec.Body.String()
+		for _, want := range []string{
+			`data-attr="smoke_free" data-state="1"`,
+			`data-attr="toilet" data-state="0"`,
+			`data-attr="quiet_room" data-state=""`,
+			`data-attr="wheelchair" data-state=""`,
+		} {
+			if !strings.Contains(body, want) {
+				t.Errorf("missing %s", want)
+			}
+		}
+	})
 }

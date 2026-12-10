@@ -8,10 +8,10 @@
 {{if .ErrorKey}}<p class="form-error" role="alert">{{$.Strings.T .ErrorKey}}{{template "save-error-extra" (dict "D" .ErrorDetail "R" .ErrorRef "S" $.Strings)}}</p>{{end}}
 <div class="instructor-action-bar">
   <button type="button" id="back-btn" class="btn-secondary" data-fn="safeGoBack" data-args="[]" title="{{$.Strings.T "btn_go_back"}}" aria-label="{{$.Strings.T "btn_go_back"}}">←</button>
-  <button type="submit" form="instructor-edit-form" class="btn-primary">{{$.Strings.T "admin_save"}}</button>
+  <button type="submit" id="save-btn" data-save-btn form="instructor-edit-form" class="btn-primary">{{$.Strings.T "admin_save"}}</button>
 </div>
 
-<form method="post" enctype="multipart/form-data" class="edit-form" id="instructor-edit-form">
+<form method="post" enctype="multipart/form-data" class="edit-form" id="instructor-edit-form" data-save-gate>
   <input type="hidden" name="from" value="{{.From}}">
 
   <div class="sec-head"><h3>{{$.Strings.T "instructor_name"}}</h3><button type="button" class="btn-sec-edit" data-fn="toggleSec" data-args='["@this"]'>✎</button></div>
@@ -139,28 +139,12 @@ document.addEventListener('DOMContentLoaded', function(){
     });
   }
 })();
-var _formDirty=false;
-function _markDirty(){
-  if(_formDirty) return;
-  _formDirty=true;
-  window.addEventListener('beforeunload',function(e){
-    if(!_formDirty) return;
-    e.preventDefault();
-    e.returnValue='';
-  });
-}
+// _formDirty / _markDirty / the beforeunload guard live in base.js (#2102).
 function safeGoBack(){
   if(_formDirty&&!confirm('{{$.Strings.T "admin_unsaved_confirm"}}')){return;}
   _formDirty=false;
   if(window.history.length>1){history.back();}
   else{location.href='{{if .Data.From}}{{.Data.From}}{{else}}/admin/instructors{{end}}';}
 }
-(function(){
-  var form=document.getElementById('instructor-edit-form');
-  if(!form) return;
-  form.addEventListener('input',_markDirty);
-  form.addEventListener('change',_markDirty);
-  form.addEventListener('submit',function(){_formDirty=false;});
-})();
 </script>
 {{end}}

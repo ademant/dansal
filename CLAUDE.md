@@ -268,12 +268,14 @@ Event and venue pages offer a "🧭 Navigate with…" `<details>` choice (#2033)
 
 ## Unsaved-changes guard pattern
 
-Admin forms use `_formDirty` / `_markDirty()` / `safeGoBack()` to warn before navigating away with unsaved changes:
+Every Save button that edits stored data goes through the save gate in `static/base.js` (#2102): Save is enabled only while the state differs from the loaded/last-saved one **and** all `[required]` fields are filled; undoing a change disables it again.
 
-- `_formDirty = false` at page load; `_markDirty()` sets it to `true` and attaches a `beforeunload` listener.
-- `safeGoBack()` checks `_formDirty` and calls `history.back()` — used by the `←` back button.
-- On form submit, `_formDirty = false` is set immediately so the `beforeunload` listener does not fire.
-- Room edit links inside a form check `_formDirty` before navigating away.
+- Plain forms: `<form data-save-gate>` (or `="create"` for a new record: required fields only). The gated button is `[data-save-btn]` (may sit outside the form via `form=""`), else the first submit button without `name`/`formaction`.
+- Scripted: `dansalSaveGate(form, btn, {create, extraCheck, state})` — `state()` for JS editors without named fields (timetable, description); `gate.commit(sent)` after an in-page save. The event form uses it for clone mode's `extraCheck`.
+- `_formDirty`, `_markDirty()` and the `beforeunload` guard are defined **only** in base.js — never redeclare them in a template. `_markDirty()` re-checks all gates; call it after a programmatic value change that fires no `input`/`change` event (chips adding/removing inputs and non-bubbling `change` events are already caught).
+- A page re-rendered with a visible `.form-error[role=alert]` counts as unsaved.
+- `safeGoBack()` stays per page (page-specific fallback URL) and reads `_formDirty`. Room edit links check `_formDirty` too.
+- Webmin has its own compact copy for `<form data-save-gate>` in its `base.html`.
 
 ## Parent-child locations (rooms / buildings)
 

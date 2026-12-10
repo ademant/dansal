@@ -41,7 +41,7 @@
 
 <div class="desc-action-bar">
   <button type="button" class="btn-secondary" id="back-btn" data-fn="safeGoBack" data-args="[]" title="{{$.Strings.T "btn_go_back"}}">←</button>
-  <button type="button" class="btn-primary" id="save-btn" data-fn="saveDescription" data-args="[]">{{$.Strings.T "admin_save"}}</button>
+  <button type="button" class="btn-primary" id="save-btn" data-fn="saveDescription" data-args="[]" disabled>{{$.Strings.T "admin_save"}}</button>
   <span class="save-status" id="save-status" hidden></span>
 </div>
 
@@ -128,16 +128,13 @@ var _prev=document.getElementById('desc-preview');
 function renderDescPreview(){_prev.innerHTML=_mdToHtml(_ta.value)||'<span class="md-preview-empty">Preview</span>';}
 renderDescPreview();
 
-var _formDirty=false;
-function _markDirty(){
-  if(_formDirty) return;
-  _formDirty=true;
-  window.addEventListener('beforeunload',function(e){
-    if(!_formDirty) return;
-    e.preventDefault();
-    e.returnValue='';
-  });
-}
+// Save gate (#2102, base.js): the text area is the whole state; Save is
+// enabled only while it differs from the last saved text. _markDirty()
+// (formatting buttons, typing) re-checks it.
+var _descGate=null;
+document.addEventListener('DOMContentLoaded',function(){
+  _descGate=dansalSaveGate(null,document.getElementById('save-btn'),{state:function(){return _ta.value;}});
+});
 _ta.addEventListener('input',function(){renderDescPreview();_markDirty();});
 
 // ── formatting toolbar: insert markdown syntax at the cursor ───────────────
@@ -198,11 +195,12 @@ document.addEventListener('click',function(e){
 
 function saveDescription(){
   var btn=document.getElementById('save-btn');btn.disabled=true;
+  var sent=_ta.value;
   var status=document.getElementById('save-status');status.hidden=false;status.textContent='Saving…';
   fetch('/admin/events/'+EVT_ID+'/description',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({description:_ta.value})})
     .then(function(r){return r.ok?r.json():Promise.reject(r.statusText);})
-    .then(function(){_formDirty=false;btn.disabled=false;status.textContent='Saved';setTimeout(function(){status.hidden=true;},2000);})
-    .catch(function(err){btn.disabled=false;status.textContent='Error: '+err;});
+    .then(function(){_descGate.commit(sent);status.textContent='Saved';setTimeout(function(){status.hidden=true;},2000);})
+    .catch(function(err){_descGate.check();status.textContent='Error: '+err;});
 }
 function safeGoBack(){
   if(_formDirty&&!confirm('{{$.Strings.T "admin_unsaved_confirm"}}')){return;}

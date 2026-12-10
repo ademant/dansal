@@ -31,7 +31,7 @@
 {{if .Saved}}<p class="ce-ok" role="status">{{$.Strings.T "admin_coll_saved"}} <a href="/c/{{.Collection.Slug}}">/c/{{.Collection.Slug}}</a></p>{{end}}
 
 <div class="ce-wrap">
-<form method="post" action="/admin/collections{{if not .IsNew}}/{{.Collection.ID}}{{end}}" class="ce-form" id="ce-form">
+<form method="post" action="/admin/collections{{if not .IsNew}}/{{.Collection.ID}}{{end}}" class="ce-form" id="ce-form" data-save-gate="{{if .IsNew}}create{{else}}edit{{end}}">
   <fieldset>
     <legend>{{$.Strings.T "admin_coll_general"}}</legend>
     <label for="ce-name">{{$.Strings.T "col_name"}}</label>
@@ -159,10 +159,7 @@
   function schedule(){ clearTimeout(timer); timer = setTimeout(preview, 400); }
   form.addEventListener('input', schedule);
   form.addEventListener('change', schedule);
-  var _dirty = false;
-  form.addEventListener('input', function(){ if(!_dirty){ _dirty = true; window.addEventListener('beforeunload', guard); } });
-  function guard(e){ e.preventDefault(); e.returnValue = ''; }
-  form.addEventListener('submit', function(){ window.removeEventListener('beforeunload', guard); });
+  // Unsaved-changes guard + Save gate: data-save-gate on the form (#2102, base.js).
   document.getElementById('ce-geocode').addEventListener('click', function(){
     var town = document.getElementById('ce-town').value.trim();
     var msg = document.getElementById('ce-geo-msg');
@@ -175,6 +172,7 @@
       var rad = document.getElementById('ce-radius');
       if(!rad.value) rad.value = 30;
       msg.textContent = data[0].display_name || '';
+      _markDirty();
       schedule();
     });
   });

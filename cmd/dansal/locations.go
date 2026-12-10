@@ -364,34 +364,38 @@ func similarLocations(name, street, town string) []Location {
 // a field that is itself optional at the domain level isn't distinguishable
 // from omitting it through a single pointer — send a full PUT for that case.
 type LocationMergePatchRequest struct {
-	Location          *string          `json:"location,omitempty"`
-	ShortName         *string          `json:"short_name,omitempty"`
-	Address           *string          `json:"address,omitempty"`
-	Zipcode           *string          `json:"zipcode,omitempty"`
-	Town              *string          `json:"town,omitempty"`
-	Country           *string          `json:"country,omitempty"`
-	CountryCode       *string          `json:"country_code,omitempty"`
-	Region            *string          `json:"region,omitempty"`
-	Latitude          *float64         `json:"latitude,omitempty"`
-	Longitude         *float64         `json:"longitude,omitempty"`
-	Internetsite      *string          `json:"internetsite,omitempty"`
-	OsmID             *int64           `json:"osm_id,omitempty"`
-	OsmType           *string          `json:"osm_type,omitempty"`
-	WikidataID        *string          `json:"wikidata_id,omitempty"`
-	MBPlaceID         *string          `json:"mb_place_id,omitempty"`
-	OrganizationIDs   *[]int           `json:"organization_ids,omitempty"`
-	NotesMd           *string          `json:"notes_md,omitempty"`
-	Attributes        *map[string]bool `json:"attributes,omitempty"`
-	Parking           *string          `json:"parking,omitempty" enum:"none,free,paid"`
-	FloorCondition    *string          `json:"floor_condition,omitempty" enum:"parquet,stone,tiles,grass,sand,pavement,carpet"`
-	NoStreetShoes     *bool            `json:"no_street_shoes,omitempty"`
-	AccessibilityNote *string          `json:"accessibility_note,omitempty"`
-	Aliases           *[]string        `json:"aliases,omitempty"`
-	ParentID          *int             `json:"parent_id,omitempty"`
-	Capacity          *int             `json:"capacity,omitempty"`
-	SizeSqm           *int             `json:"size_sqm,omitempty"`
-	PlanX             *float64         `json:"plan_x,omitempty"`
-	PlanY             *float64         `json:"plan_y,omitempty"`
+	Location        *string  `json:"location,omitempty"`
+	ShortName       *string  `json:"short_name,omitempty"`
+	Address         *string  `json:"address,omitempty"`
+	Zipcode         *string  `json:"zipcode,omitempty"`
+	Town            *string  `json:"town,omitempty"`
+	Country         *string  `json:"country,omitempty"`
+	CountryCode     *string  `json:"country_code,omitempty"`
+	Region          *string  `json:"region,omitempty"`
+	Latitude        *float64 `json:"latitude,omitempty"`
+	Longitude       *float64 `json:"longitude,omitempty"`
+	Internetsite    *string  `json:"internetsite,omitempty"`
+	OsmID           *int64   `json:"osm_id,omitempty"`
+	OsmType         *string  `json:"osm_type,omitempty"`
+	WikidataID      *string  `json:"wikidata_id,omitempty"`
+	MBPlaceID       *string  `json:"mb_place_id,omitempty"`
+	OrganizationIDs *[]int   `json:"organization_ids,omitempty"`
+	NotesMd         *string  `json:"notes_md,omitempty"`
+	// Attributes is merged key by key (RFC 7396, #2103): a key set to
+	// true/false overwrites that attribute, null removes it ("not
+	// specified"), and keys left out keep their stored value. PUT still
+	// replaces the whole map.
+	Attributes        *map[string]*bool `json:"attributes,omitempty"`
+	Parking           *string           `json:"parking,omitempty" enum:"none,free,paid"`
+	FloorCondition    *string           `json:"floor_condition,omitempty" enum:"parquet,stone,tiles,grass,sand,pavement,carpet"`
+	NoStreetShoes     *bool             `json:"no_street_shoes,omitempty"`
+	AccessibilityNote *string           `json:"accessibility_note,omitempty"`
+	Aliases           *[]string         `json:"aliases,omitempty"`
+	ParentID          *int              `json:"parent_id,omitempty"`
+	Capacity          *int              `json:"capacity,omitempty"`
+	SizeSqm           *int              `json:"size_sqm,omitempty"`
+	PlanX             *float64          `json:"plan_x,omitempty"`
+	PlanY             *float64          `json:"plan_y,omitempty"`
 	// Media replaces the external link list when present (#1361).
 	Media *[]MediaLink `json:"media,omitempty"`
 }
@@ -1234,7 +1238,7 @@ func patchLocation(w http.ResponseWriter, r *http.Request) {
 		loc.NotesMd = *req.NotesMd
 	}
 	if req.Attributes != nil {
-		loc.Attributes = *req.Attributes
+		loc.Attributes = mergeAttributes(loc.Attributes, *req.Attributes)
 	}
 	if req.Parking != nil {
 		loc.Parking = *req.Parking
@@ -1972,4 +1976,22 @@ func parseCSVIDs(s string) []int {
 	}
 	slices.Sort(ids)
 	return ids
+}
+
+// mergeAttributes applies a merge-patch attributes object (#2103) to
+// the stored map: true/false set a key, nil (JSON null) deletes it. The
+// stored map is copied, never modified in place.
+func mergeAttributes(stored map[string]bool, patch map[string]*bool) map[string]bool {
+	out := make(map[string]bool, len(stored)+len(patch))
+	for k, v := range stored {
+		out[k] = v
+	}
+	for k, v := range patch {
+		if v == nil {
+			delete(out, k)
+		} else {
+			out[k] = *v
+		}
+	}
+	return out
 }

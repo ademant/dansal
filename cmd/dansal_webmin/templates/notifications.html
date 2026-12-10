@@ -455,7 +455,7 @@ document.getElementById('smtp-wizard-overlay').addEventListener('click', functio
   <details>
     <summary>Configure</summary>
     <p class="tg-group-hint">The bot announces every newly published event in this group and edits the message on changes and cancellations. Events published before the group is enabled are not posted. Add the bot to the group first (in a channel: as administrator allowed to post); saving checks that it can post there.</p>
-    <form method="post" action="/notifications/telegram-group" class="tg-group-form">
+    <form method="post" action="/notifications/telegram-group" class="tg-group-form" data-save-gate>
       <label for="tgg-chat">Chat ID (numeric, e.g. -1001234567890, or @channelname)</label>
       <input type="text" id="tgg-chat" name="chat_id" autocomplete="off" value="{{with $ch}}{{.ChatID}}{{end}}">
       <label for="tgg-lang">Message language</label>
@@ -785,7 +785,7 @@ document.getElementById('mx-wizard-overlay').addEventListener('click',function(e
   <details{{if index .Errors "heartbeat"}} open{{end}}>
     <summary class="btn btn-secondary" style="font-size:.85rem;cursor:pointer;list-style:none">Configure</summary>
     {{if index .Errors "heartbeat"}}<div class="alert alert-danger" style="margin:.75rem 0 .5rem">{{index .Errors "heartbeat"}}</div>{{end}}
-    <form method="POST" action="/notifications/heartbeat" style="margin-top:.75rem">
+    <form method="POST" action="/notifications/heartbeat" style="margin-top:.75rem" data-save-gate>
       <div class="form-group">
         <label>Interval (minutes, 0 = disabled)</label>
         <input type="number" name="interval_mins" value="{{if .Heartbeat}}{{.Heartbeat.IntervalMins}}{{end}}" min="0" style="width:120px">

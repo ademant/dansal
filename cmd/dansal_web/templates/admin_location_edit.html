@@ -50,7 +50,7 @@
 
 <div class="loc-action-bar">
   <button type="button" id="back-btn" class="btn-secondary" data-fn="safeGoBack" data-args="[]" title="{{$.Strings.T "btn_go_back"}}" aria-label="{{$.Strings.T "btn_go_back"}}">←</button>
-  {{if not .ReadOnly}}<button type="submit" id="save-btn" class="btn-primary" form="loc-edit-form">{{$.Strings.T "admin_save"}}</button>{{end}}
+  {{if not .ReadOnly}}<button type="submit" id="save-btn" data-save-btn class="btn-primary" form="loc-edit-form">{{$.Strings.T "admin_save"}}</button>{{end}}
   {{if .Location.ID}}
   <form method="post" action="/admin/locations/{{.Location.ID}}/delete" style="margin:0" data-on="submit" data-confirm="Delete this location?">
     <input type="hidden" name="return" value="{{.ReturnURL}}">
@@ -80,7 +80,7 @@
 </div>
 {{end}}
 
-<form method="post" class="edit-form" id="loc-edit-form">
+<form method="post" class="edit-form" id="loc-edit-form" data-save-gate="{{if not .Location.ID}}create{{else}}edit{{end}}">
   <input type="hidden" name="return" value="{{.ReturnURL}}">
   <input type="hidden" name="from" value="{{.From}}">
 
@@ -445,7 +445,7 @@
   <p class="field-hint">{{$.Strings.T "loc_room_hint"}}</p>
   {{if .Location.Children}}
   <div style="overflow-x:auto">
-  <table class="members-table room-qedit-table">
+  <table class="members-table room-qedit-table" data-l-unset="{{$.Strings.T "attr_unspecified"}}" data-l-yes="{{$.Strings.T "attr_yes"}}" data-l-no="{{$.Strings.T "attr_no"}}">
     <thead>
       <tr>
         <th style="text-align:left;font-size:.8rem;color:var(--fg-muted);font-weight:600;padding:.2rem .4rem">{{$.Strings.T "tt_room"}}</th>
@@ -476,11 +476,13 @@
         <input type="number" class="room-qe room-qe-size" min="0" step="1" value="{{derefInt .SizeSqm}}" placeholder="—" title="{{$.Strings.T "loc_size_sqm"}}" style="width:3.8rem;font-size:.82rem;padding:.15rem .25rem;border:1px solid var(--border-mid);border-radius:3px;text-align:right">
       </td>
       <td style="white-space:nowrap">
-        <button class="room-attr-btn{{if index .Attributes "wheelchair"}} is-on{{end}}" data-attr="wheelchair" type="button" title="{{$.Strings.T "access_wheelchair"}}">♿</button>
-        <button class="room-attr-btn{{if index .Attributes "hearing_loop"}} is-on{{end}}" data-attr="hearing_loop" type="button" title="{{$.Strings.T "access_hearing_loop"}}">🦻</button>
-        <button class="room-attr-btn{{if index .Attributes "visual_support"}} is-on{{end}}" data-attr="visual_support" type="button" title="{{$.Strings.T "access_visual_support"}}">👁</button>
-        <button class="room-attr-btn{{if index .Attributes "kitchen"}} is-on{{end}}" data-attr="kitchen" type="button" title="{{$.Strings.T "attr_kitchen"}}">🍳</button>
-        <button class="room-attr-btn{{if index .Attributes "bar"}} is-on{{end}}" data-attr="bar" type="button" title="{{$.Strings.T "attr_bar"}}">🍺</button>
+        {{- /* #2103: tri-state (not specified / yes / no); a click cycles and saves only that key. */}}
+        {{- $room := .}}
+        {{- range (list (list "wheelchair" "access_wheelchair" "♿") (list "hearing_loop" "access_hearing_loop" "🦻") (list "visual_support" "access_visual_support" "👁") (list "smoke_free" "access_smoke_free" "🚭") (list "quiet_room" "access_quiet_room" "🤫") (list "toilet" "attr_toilet" "🚻") (list "kitchen" "attr_kitchen" "🍳") (list "bar" "attr_bar" "🍺"))}}
+        {{- $key := index . 0}}{{$name := $.Strings.T (index . 1)}}{{$st := attrState $room.Attributes $key}}
+        {{- $stl := $.Strings.T "attr_unspecified"}}{{if eq $st "1"}}{{$stl = $.Strings.T "attr_yes"}}{{else if eq $st "0"}}{{$stl = $.Strings.T "attr_no"}}{{end}}
+        <button class="room-attr-btn room-attr-tri" data-attr="{{$key}}" data-state="{{$st}}" data-name="{{$name}}" type="button" title="{{$name}}: {{$stl}}" aria-label="{{$name}}: {{$stl}}">{{index . 2}}</button>
+        {{- end}}
         <button class="room-attr-btn room-attr-nss{{if not .NoStreetShoes}} is-on{{end}}" data-attr="no_street_shoes" type="button" title="{{$.Strings.T "no_street_shoes_label"}}">👟</button>
         <span class="room-save-ind" aria-live="polite"></span>
       </td>
@@ -646,6 +648,10 @@
 .room-add-input{flex:1;padding:.35rem .5rem;border:1px solid var(--border-mid);border-radius:4px;font-size:.88rem}
 .room-attr-btn{background:none;border:none;cursor:pointer;font-size:1.1rem;padding:.1rem .15rem;border-radius:3px;opacity:.2;transition:opacity .15s}
 .room-attr-btn.is-on{opacity:1}
+/* #2103: tri-state buttons -- faded = not specified, full = yes,
+   full with a red diagonal = no. */
+.room-attr-tri[data-state="1"]{opacity:1}
+.room-attr-tri[data-state="0"]{opacity:1;background:linear-gradient(to top right,transparent calc(50% - 1.5px),#c62828 calc(50% - 1.5px),#c62828 calc(50% + 1.5px),transparent calc(50% + 1.5px))}
 .room-attr-btn:hover{opacity:.7}
 .room-attr-btn.is-on:hover{opacity:.85}
 .room-attr-nss{position:relative}
@@ -1159,16 +1165,7 @@ document.addEventListener('DOMContentLoaded', function(){
   _bindMdPaste('notes_md','md-paste-hint');
   _bindMdAutosize('notes_md');
 });
-var _formDirty=false;
-function _markDirty(){
-  if(_formDirty) return;
-  _formDirty=true;
-  window.addEventListener('beforeunload',function(e){
-    if(!_formDirty) return;
-    e.preventDefault();
-    e.returnValue='';
-  });
-}
+// _formDirty / _markDirty / the beforeunload guard live in base.js (#2102).
 function safeGoBack(){
   if(_formDirty&&!confirm('{{$.Strings.T "admin_unsaved_confirm"}}')){return;}
   _formDirty=false;
@@ -1176,38 +1173,17 @@ function safeGoBack(){
   else{location.href='{{if .Data.From}}{{.Data.From}}{{else if .Data.ReturnURL}}{{.Data.ReturnURL}}{{else}}/admin/locations{{end}}';}
 }
 (function(){
-  var form=document.getElementById('loc-edit-form');
-  if(!form) return;
-  form.addEventListener('input',_markDirty);
-  form.addEventListener('change',_markDirty);
-  form.addEventListener('submit',function(){_formDirty=false;});
-})();
-(function(){
   // Room fast-edit: auto-saves floor/capacity/size/attrs on change.
   var rows = document.querySelectorAll('.room-qedit-row');
   if (!rows.length) return;
 
-  function saveRow(row) {
-    var roomID = row.dataset.roomId;
-    var buildingID = row.dataset.buildingId;
-    var attrs = {};
-    row.querySelectorAll('.room-attr-btn:not(.room-attr-nss)').forEach(function(btn){
-      attrs[btn.dataset.attr] = btn.classList.contains('is-on');
-    });
-    var nssBtn = row.querySelector('.room-attr-nss');
-    var payload = {
-      floor_condition: row.querySelector('.room-qe-floor').value,
-      no_street_shoes: nssBtn ? !nssBtn.classList.contains('is-on') : false,
-      attributes: attrs
-    };
-    var cap = parseInt(row.querySelector('.room-qe-cap').value, 10);
-    var size = parseInt(row.querySelector('.room-qe-size').value, 10);
-    if (!isNaN(cap) && cap > 0) payload.capacity = cap;
-    if (!isNaN(size) && size > 0) payload.size_sqm = size;
-
+  // post sends one merge patch for the room (#2103: only the fields that
+  // changed -- the API merges attributes key by key, so a click on one
+  // button never touches the others).
+  function post(row, payload) {
     var ind = row.querySelector('.room-save-ind');
     ind.textContent = '…';
-    fetch('/admin/locations/' + buildingID + '/rooms/' + roomID + '/quick-edit', {
+    return fetch('/admin/locations/' + row.dataset.buildingId + '/rooms/' + row.dataset.roomId + '/quick-edit', {
       method: 'POST',
       headers: {'Content-Type': 'application/json'},
       body: JSON.stringify(payload)
@@ -1215,20 +1191,48 @@ function safeGoBack(){
       if (!r.ok) throw new Error('fail');
       ind.textContent = '✓';
       setTimeout(function(){ ind.textContent = ''; }, 2000);
+      return true;
     }).catch(function(){
       ind.textContent = '⚠';
+      return false;
     });
+  }
+  function saveFields(row) {
+    var payload = { floor_condition: row.querySelector('.room-qe-floor').value };
+    var cap = parseInt(row.querySelector('.room-qe-cap').value, 10);
+    var size = parseInt(row.querySelector('.room-qe-size').value, 10);
+    if (!isNaN(cap) && cap > 0) payload.capacity = cap;
+    if (!isNaN(size) && size > 0) payload.size_sqm = size;
+    post(row, payload);
+  }
+  var table = document.querySelector('.room-qedit-table');
+  var stateLabel = { '': table.dataset.lUnset, '1': table.dataset.lYes, '0': table.dataset.lNo };
+  var nextState = { '': '1', '1': '0', '0': '' };
+  function setTri(btn, st) {
+    btn.dataset.state = st;
+    var label = btn.dataset.name + ': ' + stateLabel[st];
+    btn.title = label;
+    btn.setAttribute('aria-label', label);
   }
 
   rows.forEach(function(row){
     row.querySelectorAll('.room-qe-floor, .room-qe-cap, .room-qe-size').forEach(function(el){
-      el.addEventListener('change', function(){ saveRow(row); });
+      el.addEventListener('change', function(){ saveFields(row); });
     });
-    row.querySelectorAll('.room-attr-btn').forEach(function(btn){
+    row.querySelectorAll('.room-attr-tri').forEach(function(btn){
       btn.addEventListener('click', function(){
-        btn.classList.toggle('is-on');
-        saveRow(row);
+        var prev = btn.dataset.state || '';
+        var st = nextState[prev];
+        setTri(btn, st);
+        var attrs = {};
+        attrs[btn.dataset.attr] = st === '' ? null : st === '1';
+        post(row, { attributes: attrs }).then(function(ok){ if (!ok) setTri(btn, prev); });
       });
+    });
+    var nss = row.querySelector('.room-attr-nss');
+    if (nss) nss.addEventListener('click', function(){
+      nss.classList.toggle('is-on');
+      post(row, { no_street_shoes: !nss.classList.contains('is-on') });
     });
     // Guard: warn if building form is dirty before navigating into a room.
     var link = row.querySelector('.room-edit-link');

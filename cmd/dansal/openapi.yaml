@@ -2065,6 +2065,16 @@ paths:
                   items:
                     type: string
                   type: array
+                attributes:
+                  description: 'Venue attributes merged into each event (#2103): true/false sets a
+                    key, null clears it ("not specified"), keys left out are untouched. Allowed keys:
+                    wheelchair, hearing_loop, visual_support, smoke_free, quiet_room, bar, kitchen,
+                    toilet; any other key is a 400. Overrides wheelchair/bar/kitchen for the same key.'
+                  additionalProperties:
+                    type:
+                    - boolean
+                    - 'null'
+                  type: object
                 bar:
                   description: nil = skip
                   type:
@@ -5990,7 +6000,10 @@ paths:
       operationId: patchLocation
       summary: Partial merge (RFC 7396 JSON Merge Patch)
       description: 'Partial merge (RFC 7396 JSON Merge Patch). Only fields present in the body are changed;
-        omitted fields keep their current value. Requires Content-Type: application/merge-patch+json.'
+        omitted fields keep their current value. Requires Content-Type: application/merge-patch+json.
+        `attributes` is merged key by key (#2103): a key set to true/false overwrites that attribute,
+        a key set to null removes it ("not specified"), and keys not in the body keep their value
+        — e.g. `{"attributes":{"smoke_free":true}}` changes only smoke_free. PUT replaces the whole map.'
       tags:
       - locations
       security:

@@ -251,21 +251,7 @@
     <div class="ba-group">
       <label class="ba-group-toggle"><input type="checkbox" id="ba-access-enable"> {{$.Strings.T "evt_bulk_attrs_access"}}</label>
       <div class="ba-group-body" id="ba-access-body" hidden>
-        <div class="ba-tristate-row">
-          <span class="ba-ts-label">{{$.Strings.T "access_wheelchair"}}</span>
-          <label class="ba-radio"><input type="radio" name="attr_wheelchair" value="1"> {{$.Strings.T "attr_yes"}}</label>
-          <label class="ba-radio"><input type="radio" name="attr_wheelchair" value="0"> {{$.Strings.T "attr_no"}}</label>
-        </div>
-        <div class="ba-tristate-row">
-          <span class="ba-ts-label">{{$.Strings.T "attr_bar"}}</span>
-          <label class="ba-radio"><input type="radio" name="attr_bar" value="1"> {{$.Strings.T "attr_yes"}}</label>
-          <label class="ba-radio"><input type="radio" name="attr_bar" value="0"> {{$.Strings.T "attr_no"}}</label>
-        </div>
-        <div class="ba-tristate-row">
-          <span class="ba-ts-label">{{$.Strings.T "attr_kitchen"}}</span>
-          <label class="ba-radio"><input type="radio" name="attr_kitchen" value="1"> {{$.Strings.T "attr_yes"}}</label>
-          <label class="ba-radio"><input type="radio" name="attr_kitchen" value="0"> {{$.Strings.T "attr_no"}}</label>
-        </div>
+        {{template "bulk-attr-rows" $.Strings}}
       </div>
     </div>
 

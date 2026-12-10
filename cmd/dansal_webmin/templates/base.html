@@ -174,6 +174,41 @@ document.addEventListener('click',function(e){
     if(btn)btn.setAttribute('aria-expanded','false');
   }
 });
+// --- Save gate (#2102) ---
+// Same rule as dansal-web's dansalSaveGate (cmd/dansal_web/static/base.js,
+// duplicated since each cmd/ package is independent): a <form data-save-gate>
+// enables its Save button (the first submit button without name/formaction)
+// only when a field differs from the loaded state and all [required]
+// fields are filled; leaving with such changes asks first.
+(function(){
+  var gates=[];
+  function snap(form){
+    return Array.prototype.map.call(form.elements,function(el){
+      if(!el.name||el.disabled||/^(submit|button|reset|image)$/.test(el.type)) return '';
+      if(el.type==='checkbox'||el.type==='radio') return el.name+'='+el.value+':'+el.checked;
+      if(el.type==='file') return el.name+'=file:'+Array.prototype.map.call(el.files||[],function(f){return f.name+'/'+f.size;}).join(',');
+      return el.name+'='+el.value;
+    }).join('\n');
+  }
+  document.addEventListener('DOMContentLoaded',function(){
+    document.querySelectorAll('form[data-save-gate]').forEach(function(form){
+      var btn=Array.prototype.filter.call(form.querySelectorAll('button[type="submit"]'),function(b){return !b.name&&!b.hasAttribute('formaction');})[0];
+      var g={form:form,base:snap(form),dirty:false,leaving:false};
+      function check(){
+        g.dirty=snap(form)!==g.base;
+        var req=Array.prototype.every.call(form.elements,function(el){return !el.required||el.disabled||String(el.value).trim()!=='';});
+        if(btn) btn.disabled=!(g.dirty&&req);
+      }
+      form.addEventListener('input',check);
+      form.addEventListener('change',check);
+      form.addEventListener('submit',function(){g.leaving=true;});
+      gates.push(g); check();
+    });
+  });
+  window.addEventListener('beforeunload',function(e){
+    if(gates.some(function(g){return g.dirty&&!g.leaving;})){ e.preventDefault(); e.returnValue=''; }
+  });
+})();
 </script>
 </body>
 </html>

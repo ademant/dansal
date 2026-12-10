@@ -24,7 +24,7 @@
 
   <h1>{{$.Strings.T "board_manage_title"}}</h1>
 
-  <form class="manage-form" method="post" action="/contact-posts/manage/{{.Token}}">
+  <form class="manage-form" data-save-gate method="post" action="/contact-posts/manage/{{.Token}}">
     <input type="hidden" name="_form_token" value="{{.FormToken}}">
     <input type="hidden" name="post_id" value="{{.Post.ID}}">
 

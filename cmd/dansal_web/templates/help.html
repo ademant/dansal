@@ -15,6 +15,7 @@
   </nav>
 
   <div class="help-body">
+    <h1 class="help-title">{{.Strings.T "nav_help"}}</h1>
     {{if $.GuideURL}}<p class="help-guide-link">{{.Strings.T "help_guide_link"}} <a href="{{$.GuideURL}}">{{.Strings.T "nav_guide"}} →</a></p>{{end}}
     {{range .Data.PublicTopics}}
     <section id="{{.ID}}" class="help-section">
@@ -45,9 +46,10 @@
 .help-guide-link{margin:0 0 1rem;padding:.6rem .8rem;border-left:3px solid var(--link);background:var(--bg-subtle)}
 .help-section{margin-bottom:2.5rem;padding-bottom:2rem;border-bottom:1px solid var(--border-lite)}
 .help-section:last-child{border-bottom:none}
-.help-section h1{font-size:1.35rem;margin:0 0 1rem;color:var(--fg)}
-.help-section h2{font-size:1.05rem;margin:1.25rem 0 .5rem;color:var(--fg-2)}
-.help-section h3{font-size:.95rem;margin:1rem 0 .35rem;color:var(--fg-dim)}
+.help-title{font-size:1.6rem;margin:0 0 1.25rem}
+.help-section h2{font-size:1.35rem;margin:0 0 1rem;color:var(--fg)}
+.help-section h3{font-size:1.05rem;margin:1.25rem 0 .5rem;color:var(--fg-2)}
+.help-section h4{font-size:.95rem;margin:1rem 0 .35rem;color:var(--fg-dim)}
 .help-section p{margin:.4rem 0 .75rem;line-height:1.6;color:var(--fg)}
 .help-section ul,.help-section ol{margin:.4rem 0 .75rem;padding-left:1.5rem;line-height:1.6;color:var(--fg)}
 .help-section li{margin-bottom:.25rem}

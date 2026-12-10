@@ -14,7 +14,6 @@ Complete documentation for the dansal dance event management system.
 ├── API.md                      # Comprehensive API reference
 ├── CONTRIBUTING.md             # Contribution guidelines
 ├── CODE_OF_CONDUCT.md          # Community behavior standards
-├── DOCKER.md                   # Docker deployment guide
 ├── COMPLIANCE_AUDIT.md         # GDPR / ePrivacy / DSA compliance audit & gap register
 └── dansal_admin.md             # CLI administration tool reference
 ```
@@ -73,7 +72,7 @@ Then open `http://localhost:8000` in your browser.
 **[ADMIN_GUIDE.md](ADMIN_GUIDE.md)** covers:
 - System requirements and installation
 - Configuration and environment variables
-- Deployment options (binary, Docker, systemd)
+- Deployment options (binary, .deb package, systemd)
 - User management and security
 - System maintenance and monitoring
 - Backup, recovery, and troubleshooting
@@ -124,15 +123,6 @@ Then open `http://localhost:8000` in your browser.
 - Configuration management
 - Backup and restore procedures
 
-### Docker Deployment
-
-**[DOCKER.md](DOCKER.md)** provides:
-- Containerized deployment instructions
-- Docker Compose configuration
-- Environment variables
-- Volume and network setup
-- Production considerations
-
 ## 📈 Learning Path
 
 ### New Users
@@ -142,8 +132,7 @@ Then open `http://localhost:8000` in your browser.
 
 ### System Administrators
 1. **[ADMIN_GUIDE.md](ADMIN_GUIDE.md)** for installation and setup
-2. **[DOCKER.md](DOCKER.md)** for container deployment
-3. **[dansal_admin.md](dansal_admin.md)** for CLI administration
+2. **[dansal_admin.md](dansal_admin.md)** for CLI administration
 
 ### Developers
 1. **[DEVELOPER_GUIDE.md](DEVELOPER_GUIDE.md)** for architecture and setup

@@ -59,4 +59,4 @@ Four binaries under `cmd/`:
 | DB migrations | `cmd/dansal/main.go` (`runMigrations`, `createTables`) |
 | Translations | `cmd/dansal_web/i18n.yaml` |
 | Runtime config | `cmd/dansal_web/sitecache.go`, `cmd/dansal_webmin/siteconfig.go` |
-| CI/CD | `.github/workflows/release.yml`, `docker.yml` |
+| CI/CD | `.github/workflows/release.yml`, `e2e.yml`, `security.yml` |

@@ -148,4 +148,4 @@ When touching any `has_*` field, switch the code path to tags.
 | Translations | `cmd/dansal_web/i18n.yaml` |
 | Runtime config | `cmd/dansal_web/sitecache.go`, `cmd/dansal_webmin/siteconfig.go` |
 | Location parent/child | `cmd/dansal/locations.go` (`inheritLocationFields`) |
-| CI/CD | `.github/workflows/release.yml`, `docker.yml` |
+| CI/CD | `.github/workflows/release.yml`, `e2e.yml`, `security.yml` |

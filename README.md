@@ -72,7 +72,7 @@ dansal helps dance communities organize, publish, and discover events — from b
 - Five binaries: API server, web frontend, admin CLI, web admin UI, docs server
 - Multi-instance support (dev/test/prod) from one install
 - Runtime config without restarts (IndexNow key, site name, banner, board settings, …)
-- Automated SQLite backups; optional Docker deployment
+- Automated SQLite backups
 
 ## 🏆 Why dansal?
 
@@ -130,7 +130,6 @@ dansal helps dance communities organize, publish, and discover events — from b
 | Developers | [Developer Guide](DEVELOPER_GUIDE.md) |
 | REST API reference | [API.md](API.md) |
 | Fediverse developers & federating instances | [FEDERATION.md](FEDERATION.md) |
-| Docker deployment | [Docker Guide](DOCKER.md) |
 
 ## 🔧 Quick Start
 

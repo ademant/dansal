@@ -278,19 +278,16 @@ func webfingerHandler(cfg *Config, db *sql.DB, client *DansalClient) http.Handle
 				writeJSONError(w, r, http.StatusNotFound, "user not found")
 				return
 			}
-			orgs, err := client.GetOrganizations(r.Context())
+			org, found, err := client.OrgBySlug(r.Context(), slug)
 			if err != nil {
 				writeJSONError(w, r, http.StatusInternalServerError, "upstream error")
 				return
 			}
-			for _, org := range orgs {
-				if effectiveSlug(org) == slug {
-					actor, err = ensureActor(db, org.ID, slug)
-					if err != nil {
-						writeJSONError(w, r, http.StatusInternalServerError, "actor init error")
-						return
-					}
-					break
+			if found {
+				actor, err = ensureActor(db, org.ID, slug)
+				if err != nil {
+					writeJSONError(w, r, http.StatusInternalServerError, "actor init error")
+					return
 				}
 			}
 			if actor == nil {

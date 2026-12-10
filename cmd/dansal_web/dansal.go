@@ -84,15 +84,18 @@ type DansalClient struct {
 	// test) behaves exactly as before.
 	FetchRunTimeout time.Duration
 
-	mu             sync.Mutex
-	orgsCache      cacheEntry[[]Organization]
-	dancesCache    cacheEntry[[]Dance]
-	tagsCache      cacheEntry[[]Tag]
-	musiciansCache cacheEntry[[]Musician]
-	locationsCache cacheEntry[[]Location]
-	eventsCache    cacheEntry[[]Event]
-	eventsTotal    int // total future published events server-side, from X-Total-Count; see EventsTotal
-	infoCache      cacheEntry[DansalInfo]
+	mu        sync.Mutex
+	orgsCache cacheEntry[[]Organization]
+	// orgsMissRefresh is when OrgBySlug last bypassed the org list cache
+	// for an unknown slug (#2080); limits that to once per orgsMissMinGap.
+	orgsMissRefresh time.Time
+	dancesCache     cacheEntry[[]Dance]
+	tagsCache       cacheEntry[[]Tag]
+	musiciansCache  cacheEntry[[]Musician]
+	locationsCache  cacheEntry[[]Location]
+	eventsCache     cacheEntry[[]Event]
+	eventsTotal     int // total future published events server-side, from X-Total-Count; see EventsTotal
+	infoCache       cacheEntry[DansalInfo]
 }
 
 // setInternalHeader marks req as an internal backend call so dansal's rate
@@ -142,6 +145,45 @@ func (c *DansalClient) invalidateOrgs() {
 	c.mu.Lock()
 	c.orgsCache.fetchedAt = time.Time{}
 	c.mu.Unlock()
+}
+
+// orgsMissMinGap is the shortest interval between two cache-bypassing
+// org list fetches caused by an unknown slug (#2080), so probes for random
+// slugs can't turn every miss into a full list fetch.
+const orgsMissMinGap = 5 * time.Second
+
+// OrgBySlug returns the organization whose effective slug is slug, and
+// whether one exists. A miss in the cached list (orgsTTL) refetches the
+// list once, bypassing the cache, before reporting "not found": an org
+// created through the API or admin CLI after the cache was filled must be
+// reachable at once, not 404 until the cache expires (#2080).
+func (c *DansalClient) OrgBySlug(ctx context.Context, slug string) (Organization, bool, error) {
+	find := func() (Organization, bool, error) {
+		orgs, err := c.GetOrganizations(ctx)
+		if err != nil {
+			return Organization{}, false, err
+		}
+		for _, o := range orgs {
+			if effectiveSlug(o) == slug {
+				return o, true, nil
+			}
+		}
+		return Organization{}, false, nil
+	}
+	if o, ok, err := find(); ok || err != nil {
+		return o, ok, err
+	}
+	c.mu.Lock()
+	refresh := time.Since(c.orgsMissRefresh) >= orgsMissMinGap
+	if refresh {
+		c.orgsMissRefresh = time.Now()
+		c.orgsCache.fetchedAt = time.Time{}
+	}
+	c.mu.Unlock()
+	if !refresh {
+		return Organization{}, false, nil
+	}
+	return find()
 }
 
 func (c *DansalClient) invalidateMusicians() {

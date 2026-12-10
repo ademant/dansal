@@ -277,6 +277,26 @@
   </div>
 </div>
 
+<div class="card">
+  <div class="card-title">Publisher (who runs this instance)</div>
+  <div class="form-group">
+    <label for="publisher_name">Name</label>
+    <input type="text" id="publisher_name" name="publisher_name" maxlength="200" value="{{.PublisherName}}">
+  </div>
+  <div class="form-group">
+    <label for="publisher_type">Type</label>
+    <select id="publisher_type" name="publisher_type">
+      <option value="Organization"{{if ne .PublisherType "Person"}} selected{{end}}>Organization (club, association, company)</option>
+      <option value="Person"{{if eq .PublisherType "Person"}} selected{{end}}>Person (privately run)</option>
+    </select>
+  </div>
+  <div class="form-group">
+    <label for="publisher_url">Website (optional)</label>
+    <input type="url" id="publisher_url" name="publisher_url" placeholder="https://…" value="{{.PublisherURL}}">
+  </div>
+  <div class="hint">Named as <code>publisher</code> in the site-wide <code>WebSite</code> structured data, with the sameAs links above; an Organization also gets the site icon as its logo. Search engines and AI systems use it to see who operates the site. Leave the name blank to omit.</div>
+</div>
+
 <div class="hint" style="max-width:680px">
   Homepage introduction, default event descriptions, Impressum, Privacy notice, and Terms of use all moved below the Save button — each is its own multi-language editor with a language dropdown, saved independently of this form.
 </div>

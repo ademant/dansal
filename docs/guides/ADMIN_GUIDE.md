@@ -221,6 +221,8 @@ Per-user sharing settings (as in Mastodon 5) don't apply: organizations, not use
 | `site_name` | Display name in the webmin navigation header |
 | `webmin_domain` | Public subdomain for `deploy-nginx-webmin` |
 
+**Identity in structured data.** Webmin's site-config page has two cards that feed the site-wide `WebSite` JSON-LD in every page, without a restart: *External profile links (sameAs)*, one URL per line (Mastodon, GitHub, Wikidata …), and *Publisher* (#2109): the name of whoever runs the instance, its type (`Organization` for a club or company, `Person` for a privately run instance) and an optional website. With a name set, the `WebSite` node gets `"publisher": {"@type", "name", "url", "logo", "sameAs"}`; `logo` is the site icon (`/apple-touch-icon.png`) and only for an Organization, `sameAs` repeats the profile links. Without a name nothing is emitted. Search engines and AI search systems use this to see who operates the site.
+
 ## Updating an Existing Instance
 
 Always rebuild all four binaries together and deploy as a unit:

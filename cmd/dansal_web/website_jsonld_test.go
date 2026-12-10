@@ -102,3 +102,63 @@ func TestSiteWideWebsiteJSONLDSameAs(t *testing.T) {
 		}
 	})
 }
+
+// #2109: the WebSite node names its publisher when webmin's publisher_*
+// settings are set; logo only for an Organization; values JSON-escaped.
+func TestSiteWideWebsiteJSONLDPublisher(t *testing.T) {
+	db, err := sql.Open("sqlite3", ":memory:")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	db.Exec(`CREATE TABLE site_settings (key TEXT PRIMARY KEY, value TEXT)`)
+	old := siteCfg
+	t.Cleanup(func() { siteCfg = old })
+	tmpls, i18n, cfg := loadTemplates(), loadI18n(""), &Config{Domain: "example.test"}
+	render := func(settings map[string]string) map[string]any {
+		t.Helper()
+		db.Exec(`DELETE FROM site_settings`)
+		for k, v := range settings {
+			setSiteSetting(db, k, v)
+		}
+		siteCfg = newSiteSettingsCache(db)
+		rec := httptest.NewRecorder()
+		renderTemplate(rec, tmpls.index, tmplData(httptest.NewRequest(http.MethodGet, "/", nil), cfg, i18n, "Events", IndexData{}))
+		body, _ := io.ReadAll(rec.Body)
+		m := reWebsiteJSONLD.FindStringSubmatch(string(body))
+		if m == nil {
+			t.Fatal("WebSite JSON-LD block not found")
+		}
+		var v map[string]any
+		if err := json.Unmarshal([]byte(m[1]), &v); err != nil {
+			t.Fatalf("invalid JSON: %v\n%s", err, m[1])
+		}
+		return v
+	}
+
+	if v := render(nil); v["publisher"] != nil {
+		t.Errorf("publisher without settings: %v", v["publisher"])
+	}
+	if v := render(map[string]string{"publisher_type": "Person"}); v["publisher"] != nil {
+		t.Errorf("publisher without a name: %v", v["publisher"])
+	}
+
+	v := render(map[string]string{"publisher_name": `Balfolk "Leipzig" e. V. </script>`, "publisher_url": "https://verein.example", "same_as": "https://mas.to/@verein"})
+	p, ok := v["publisher"].(map[string]any)
+	if !ok {
+		t.Fatalf("no publisher: %v", v)
+	}
+	if p["@type"] != "Organization" || p["name"] != `Balfolk "Leipzig" e. V. </script>` || p["url"] != "https://verein.example" ||
+		p["logo"] != "https://example.test/apple-touch-icon.png" {
+		t.Errorf("organization publisher %v", p)
+	}
+	if sa, _ := p["sameAs"].([]any); len(sa) != 1 || sa[0] != "https://mas.to/@verein" {
+		t.Errorf("publisher sameAs %v", p["sameAs"])
+	}
+
+	v = render(map[string]string{"publisher_name": "Erika Muster", "publisher_type": "Person", "publisher_url": "javascript:alert(1)"})
+	p, _ = v["publisher"].(map[string]any)
+	if p["@type"] != "Person" || p["name"] != "Erika Muster" || p["logo"] != nil || p["url"] != nil || p["sameAs"] != nil {
+		t.Errorf("person publisher %v", p)
+	}
+}

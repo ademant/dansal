@@ -746,14 +746,14 @@ func adminEventBulkSetAttributesHandler(cfg *Config, client *DansalClient) http.
 		}
 		if v := r.FormValue("food"); v != "" && v != "__skip__" {
 			s := v
-			if s == "__unset__" {
+			if s == radioUnset {
 				s = ""
 			}
 			payload["food"] = s
 		}
 		if v := r.FormValue("drink"); v != "" && v != "__skip__" {
 			s := v
-			if s == "__unset__" {
+			if s == radioUnset {
 				s = ""
 			}
 			payload["drink"] = s
@@ -2057,8 +2057,8 @@ func parseTemplateForm(r *http.Request, client *DansalClient, bundle RefBundle) 
 		LocID:              locID,
 		Tags:               tags,
 		DanceIDs:           danceIDs,
-		Food:               r.FormValue("food"),
-		Drink:              r.FormValue("drink"),
+		Food:               formRadio(r, "food"),
+		Drink:              formRadio(r, "drink"),
 		FloorCondition:     r.FormValue("floor_condition"),
 		Attributes:         eventAttrsFromForm(r),
 		ContactName:        strings.TrimSpace(r.FormValue("contact_name")),
@@ -2708,8 +2708,8 @@ func adminEventCreateHandler(cfg *Config, tmpls *Templates, db *sql.DB, client *
 			HasWorkshop:      slices.Contains(tags, "dance-workshop") || slices.Contains(tags, "musician-workshop"),
 			HasFestival:      slices.Contains(tags, "festival"),
 			BookingURL:       strings.TrimSpace(r.FormValue("booking_url")),
-			Food:             r.FormValue("food"),
-			Drink:            r.FormValue("drink"),
+			Food:             formRadio(r, "food"),
+			Drink:            formRadio(r, "drink"),
 			FloorCondition:   r.FormValue("floor_condition"),
 			Attributes:       eventAttrsFromForm(r),
 			ContactName:      strings.TrimSpace(r.FormValue("contact_name")),
@@ -3218,8 +3218,8 @@ func adminEventSaveHandler(cfg *Config, tmpls *Templates, db *sql.DB, client *Da
 			HasWorkshop:          slices.Contains(tags, "dance-workshop") || slices.Contains(tags, "musician-workshop"),
 			HasFestival:          slices.Contains(tags, "festival"),
 			BookingURL:           strings.TrimSpace(r.FormValue("booking_url")),
-			Food:                 r.FormValue("food"),
-			Drink:                r.FormValue("drink"),
+			Food:                 formRadio(r, "food"),
+			Drink:                formRadio(r, "drink"),
 			FloorCondition:       r.FormValue("floor_condition"),
 			Attributes:           eventAttrsFromForm(r),
 			ContactName:          strings.TrimSpace(r.FormValue("contact_name")),

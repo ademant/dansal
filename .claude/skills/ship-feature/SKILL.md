@@ -43,7 +43,7 @@ IMPLEMENT
 
 COMMIT
 ```bash
-git add <files by name>   # never -A: tree has untracked WIP (gancio_move/, scripts/__pycache__/, .claude/skills/log-analysis/ — never commit the latter)
+git add <files by name>   # never -A: tree has untracked WIP (scripts/__pycache__/, .claude/skills/log-analysis/ — never commit the latter)
 git commit -m "$(cat <<'EOF'
 <type>: <summary>
 

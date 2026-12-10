@@ -181,6 +181,21 @@ func locationAttrsFromForm(r *http.Request) map[string]bool {
 	return eventAttrsFromForm(r)
 }
 
+// radioUnset is the value of the "not specified" option of a radio group
+// (#2093). An empty value="" does not work: Ladybird treats it as missing
+// and submits the default "on" instead, which the API rejects for food and
+// drink. The bulk-edit forms use the same sentinel for "clear the field".
+const radioUnset = "__unset__"
+
+// formRadio reads a radio group whose "not specified" option carries
+// radioUnset, returning "" for that option (and for no selection).
+func formRadio(r *http.Request, name string) string {
+	if v := r.FormValue(name); v != radioUnset {
+		return v
+	}
+	return ""
+}
+
 func eventAttrsFromForm(r *http.Request) map[string]bool {
 	attrs := map[string]bool{}
 	for _, k := range locAttrKeys {

@@ -230,14 +230,14 @@
   <section class="form-section">
     <label>{{$.Strings.T "food_label"}}</label>
     <div class="check-row">
-      <label class="check-label"><input type="radio" name="food" value=""{{if eq .TplDefaults.Food ""}} checked{{end}}> {{$.Strings.T "food_unset"}}</label>
+      <label class="check-label"><input type="radio" name="food" value="__unset__"{{if eq .TplDefaults.Food ""}} checked{{end}}> {{$.Strings.T "food_unset"}}</label>
       <label class="check-label"><input type="radio" name="food" value="sold"{{if eq .TplDefaults.Food "sold"}} checked{{end}}> {{$.Strings.T "food_sold"}}</label>
       <label class="check-label"><input type="radio" name="food" value="potluck"{{if eq .TplDefaults.Food "potluck"}} checked{{end}}> {{$.Strings.T "food_potluck"}}</label>
       <label class="check-label"><input type="radio" name="food" value="none"{{if eq .TplDefaults.Food "none"}} checked{{end}}> {{$.Strings.T "food_none"}}</label>
     </div>
     <label style="margin-top:.5rem">{{$.Strings.T "drink_label"}}</label>
     <div class="check-row">
-      <label class="check-label"><input type="radio" name="drink" value=""{{if eq .TplDefaults.Drink ""}} checked{{end}}> {{$.Strings.T "drink_unset"}}</label>
+      <label class="check-label"><input type="radio" name="drink" value="__unset__"{{if eq .TplDefaults.Drink ""}} checked{{end}}> {{$.Strings.T "drink_unset"}}</label>
       <label class="check-label"><input type="radio" name="drink" value="alcohol"{{if eq .TplDefaults.Drink "alcohol"}} checked{{end}}> {{$.Strings.T "drink_alcohol"}}</label>
       <label class="check-label"><input type="radio" name="drink" value="soft"{{if eq .TplDefaults.Drink "soft"}} checked{{end}}> {{$.Strings.T "drink_soft"}}</label>
       <label class="check-label"><input type="radio" name="drink" value="none"{{if eq .TplDefaults.Drink "none"}} checked{{end}}> {{$.Strings.T "drink_none"}}</label>

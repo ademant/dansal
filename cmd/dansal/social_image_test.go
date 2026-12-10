@@ -8,6 +8,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 	"testing"
@@ -218,5 +219,88 @@ func TestDrawQRDecodable(t *testing.T) {
 	}
 	if dark < 1000 {
 		t.Errorf("only %d dark samples", dark)
+	}
+}
+
+// #2094: what the org poster says about where its events are.
+func TestSocialOrgPlaces(t *testing.T) {
+	ip := func(n int) *int { return &n }
+	ev := func(locID int, parent *int, name, short, town string) Event {
+		return Event{LocationID: ip(locID), Location: &Location{ID: locID, Location: name, ShortName: short, Town: town,
+			Address: "Hauptstr. 1", Zipcode: "04109", ParentID: parent}}
+	}
+	parents := map[int]socialPlace{10: {name: "Kulturhaus Mitte", short: "KHM"}}
+	for _, c := range []struct {
+		name      string
+		events    []Event
+		venue     socialVenueBlock
+		wantPlace []string
+	}{
+		{"one venue, no rooms",
+			[]Event{ev(10, nil, "Kulturhaus Mitte", "KHM", "Leipzig"), ev(10, nil, "Kulturhaus Mitte", "KHM", "Leipzig")},
+			socialVenueBlock{"Kulturhaus Mitte", "Hauptstr. 1, 04109 Leipzig"}, []string{"", ""}},
+		{"one venue, same room",
+			[]Event{ev(11, ip(10), "Großer Saal", "Saal", "Leipzig"), ev(11, ip(10), "Großer Saal", "Saal", "Leipzig")},
+			socialVenueBlock{"Kulturhaus Mitte", "Hauptstr. 1, 04109 Leipzig"}, []string{"", ""}},
+		{"one venue, different rooms",
+			[]Event{ev(11, ip(10), "Großer Saal", "Saal", "Leipzig"), ev(12, ip(10), "Studio", "", "Leipzig"), ev(10, nil, "Kulturhaus Mitte", "KHM", "Leipzig")},
+			socialVenueBlock{"Kulturhaus Mitte", "Hauptstr. 1, 04109 Leipzig"}, []string{"Saal", "Studio", "KHM"}},
+		{"different venues",
+			[]Event{ev(11, ip(10), "Großer Saal", "Saal", "Leipzig"), ev(20, nil, "Tanzhaus Halle", "", "Halle"), ev(25, nil, "Alte Mühle", "", "Halle"), ev(30, nil, "Leipzig Arena", "", "Leipzig")},
+			socialVenueBlock{}, []string{"KHM · Leipzig", "Tanzhaus Halle", "Alte Mühle · Halle", "Leipzig Arena"}},
+		{"an event without venue",
+			[]Event{ev(10, nil, "Kulturhaus Mitte", "KHM", "Leipzig"), {}},
+			socialVenueBlock{}, []string{"KHM · Leipzig", ""}},
+		{"unknown parent falls back to the room",
+			[]Event{ev(41, ip(40), "Kleiner Saal", "", "Leipzig")},
+			socialVenueBlock{"Kleiner Saal", "Hauptstr. 1, 04109 Leipzig"}, []string{""}},
+	} {
+		venue, places := socialOrgPlaces(c.events, parents)
+		if venue != c.venue || !slices.Equal(places, c.wantPlace) {
+			t.Errorf("%s: venue %+v places %q, want %+v %q", c.name, venue, places, c.venue, c.wantPlace)
+		}
+	}
+}
+
+// #2094: the poster endpoint resolves the building of rooms and draws the
+// venue footer; a changed venue gives a new cache hash.
+func TestSocialOrgImageVenue(t *testing.T) {
+	setupDedupTestDB(t)
+	setupEventBannerTestDirs(t)
+	seedDefaultTags(db, "")
+	mux := socialTestServer(t)
+	if _, err := db.Exec("INSERT INTO organizations (id, name) VALUES (5, 'Hausband')"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := db.Exec(`INSERT INTO locations (id, location, short_name, address, zipcode, town) VALUES (50, 'Kulturhaus Mitte', 'KHM', 'Hauptstr. 1', '04109', 'Leipzig')`); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := db.Exec(`INSERT INTO locations (id, location, short_name, parent_id) VALUES (51, 'Großer Saal', 'Saal', 50), (52, 'Studio', '', 50)`); err != nil {
+		t.Fatal(err)
+	}
+	org := 5
+	start := time.Now().Add(24 * time.Hour).Unix()
+	socialInsertEvent(t, EventInput{Title: "Ball im Saal", StartTime: start, EndTime: start + 3600, IsPublished: true, OrganizationID: &org, LocationID: 51}, "bal-folk")
+	socialInsertEvent(t, EventInput{Title: "Workshop im Studio", StartTime: start + 86400, EndTime: start + 90000, IsPublished: true, OrganizationID: &org, LocationID: 52}, "workshop")
+
+	events, err := socialOrgUpcoming(5, 5)
+	if err != nil || len(events) != 2 {
+		t.Fatalf("upcoming: %d events, %v", len(events), err)
+	}
+	parents := socialParentPlaces(events)
+	if parents[50].name != "Kulturhaus Mitte" {
+		t.Fatalf("parent places = %+v", parents)
+	}
+	spec := buildSocialOrgSpec(Organization{ID: 5, Name: "Hausband"}, events, parents, "post", socialPostHeight, "de")
+	if spec.venue.name != "Kulturhaus Mitte" || spec.venue.address != "Hauptstr. 1, 04109 Leipzig" || spec.rows[0].place != "Saal" || spec.rows[1].place != "Studio" {
+		t.Errorf("spec venue %+v rows %+v", spec.venue, spec.rows)
+	}
+	for file, h := range map[string]int{"post.jpg": socialPostHeight, "story.jpg": socialStoryHeight} {
+		socialDecode(t, socialGet(t, mux, "/api/v1/organizations/5/social/"+file), socialWidth, h)
+	}
+	other := spec
+	other.venue.address = "Nebenstr. 2, 04109 Leipzig"
+	if other.hash() == spec.hash() {
+		t.Error("venue address is not part of the cache hash")
 	}
 }

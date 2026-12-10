@@ -38,7 +38,7 @@ const (
 	socialPad         = 64
 	// socialRenderVersion is part of every cache hash: bump it when the
 	// layout changes so cached files are redrawn.
-	socialRenderVersion = "1"
+	socialRenderVersion = "2"
 	socialOrgDefault    = 5
 )
 
@@ -378,15 +378,150 @@ func renderSocialEvent(s socialEventSpec) (*image.RGBA, error) {
 		}
 	}
 
-	socialFooter(canvas, s.lang, s.domain, s.qrURL, s.logo, s.hasLogo, s.format)
+	socialFooter(canvas, s.lang, s.domain, s.qrURL, s.logo, s.hasLogo, s.format, socialVenueBlock{})
 	return canvas, nil
 }
 
 // ── org list image ─────────────────────────────────────────────────────────
 
 type socialOrgRow struct {
-	day, date, title, town string
-	cancelled              bool
+	// place is the row's second line (#2094): "" when all events share one
+	// room, the room when they share a building, else venue · town.
+	day, date, title, place string
+	cancelled               bool
+}
+
+// socialVenueBlock is the footer's venue (#2094), shown instead of "more at
+// <domain>" when all events take place in one building.
+type socialVenueBlock struct {
+	name, address string
+}
+
+// socialPlace is a location's name and short name.
+type socialPlace struct {
+	name, short string
+}
+
+// socialPlaceLabel is the short name, else the name.
+func socialPlaceLabel(p socialPlace) string {
+	if p.short != "" {
+		return p.short
+	}
+	return p.name
+}
+
+// socialOrgPlaces decides what the org poster says about where the events
+// are (#2094), grouping by building: a room counts as its parent.
+//   - one building, one room (or no rooms): the venue goes into the footer,
+//     the rows get no location line;
+//   - one building, several rooms: the venue in the footer, each row names
+//     its room (short name, else name);
+//   - several buildings (or an event without venue): each row gets the
+//     building's short name (else name) · town, the footer stays generic.
+//
+// parents maps a room's parent_id to the building's names; the event rows
+// only carry the parent's id (its address is already inherited).
+func socialOrgPlaces(events []Event, parents map[int]socialPlace) (socialVenueBlock, []string) {
+	places := make([]string, len(events))
+	if len(events) == 0 {
+		return socialVenueBlock{}, places
+	}
+	type bld struct {
+		id    int
+		place socialPlace
+	}
+	building := func(e Event) (bld, bool) {
+		if e.Location == nil || e.LocationID == nil {
+			return bld{}, false
+		}
+		if pid := e.Location.ParentID; pid != nil {
+			p := parents[*pid]
+			if p.name == "" && p.short == "" {
+				p = socialPlace{name: e.Location.Location, short: e.Location.ShortName}
+			}
+			return bld{*pid, p}, true
+		}
+		return bld{*e.LocationID, socialPlace{e.Location.Location, e.Location.ShortName}}, true
+	}
+	first, ok := building(events[0])
+	oneBuilding, oneRoom := ok, ok
+	for _, e := range events[1:] {
+		b, ok := building(e)
+		if !ok || b.id != first.id {
+			oneBuilding = false
+		}
+		if !ok || *e.LocationID != *events[0].LocationID {
+			oneRoom = false
+		}
+	}
+	if oneBuilding {
+		loc := events[0].Location
+		name := first.place.name
+		if name == "" {
+			name = first.place.short
+		}
+		var addr []string
+		if loc.Address != "" {
+			addr = append(addr, loc.Address)
+		}
+		if zt := strings.TrimSpace(loc.Zipcode + " " + loc.Town); zt != "" {
+			addr = append(addr, zt)
+		}
+		venue := socialVenueBlock{name: name, address: strings.Join(addr, ", ")}
+		if !oneRoom {
+			for i, e := range events {
+				places[i] = socialPlaceLabel(socialPlace{e.Location.Location, e.Location.ShortName})
+			}
+		}
+		return venue, places
+	}
+	for i, e := range events {
+		b, ok := building(e)
+		if !ok {
+			continue
+		}
+		label := socialPlaceLabel(b.place)
+		if t := e.Location.Town; t != "" && !strings.Contains(label, t) {
+			if label != "" {
+				label += " · "
+			}
+			label += t
+		}
+		places[i] = label
+	}
+	return socialVenueBlock{}, places
+}
+
+// socialParentPlaces loads the names of the buildings the events' rooms
+// belong to.
+func socialParentPlaces(events []Event) map[int]socialPlace {
+	out := map[int]socialPlace{}
+	var ids []any
+	for _, e := range events {
+		if e.Location != nil && e.Location.ParentID != nil {
+			if _, seen := out[*e.Location.ParentID]; !seen {
+				out[*e.Location.ParentID] = socialPlace{}
+				ids = append(ids, *e.Location.ParentID)
+			}
+		}
+	}
+	if len(ids) == 0 {
+		return out
+	}
+	rows, err := db.Query("SELECT id, COALESCE(location,''), COALESCE(short_name,'') FROM locations WHERE id IN ("+sqlPlaceholders(len(ids))+")", ids...)
+	if err != nil {
+		logging.Warnf("social-image: parent locations: %v", err)
+		return out
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var id int
+		var p socialPlace
+		if rows.Scan(&id, &p.name, &p.short) == nil {
+			out[id] = p
+		}
+	}
+	return out
 }
 
 type socialOrgSpec struct {
@@ -400,14 +535,16 @@ type socialOrgSpec struct {
 	hasLogo bool
 	qrURL   string
 	domain  string
+	venue   socialVenueBlock
 }
 
 func (s socialOrgSpec) hash() string {
 	h := sha256.New()
 	fmt.Fprintf(h, "%s|%s|%d|%s|%s|%v|%v|%s|%d|%s|%s",
 		socialRenderVersion, s.format, s.height, s.lang, s.name, s.brand, s.hasLogo, s.logo.path, s.logo.mtime, s.qrURL, s.domain)
+	fmt.Fprintf(h, "|venue:%s/%s", s.venue.name, s.venue.address)
 	for _, r := range s.rows {
-		fmt.Fprintf(h, "|%s/%s/%s/%s/%v", r.day, r.date, r.title, r.town, r.cancelled)
+		fmt.Fprintf(h, "|%s/%s/%s/%s/%v", r.day, r.date, r.title, r.place, r.cancelled)
 	}
 	return hex.EncodeToString(h.Sum(nil)[:8])
 }
@@ -433,7 +570,7 @@ func socialOrgUpcoming(orgID, count int) ([]Event, error) {
 	return out, rows.Err()
 }
 
-func buildSocialOrgSpec(o Organization, events []Event, format string, height int, lang string) socialOrgSpec {
+func buildSocialOrgSpec(o Organization, events []Event, parents map[int]socialPlace, format string, height int, lang string) socialOrgSpec {
 	s := socialOrgSpec{
 		format: format, height: height, lang: lang, name: o.Name,
 		brand:  plainBannerBackground,
@@ -441,19 +578,14 @@ func buildSocialOrgSpec(o Organization, events []Event, format string, height in
 		domain: socialDomain(),
 	}
 	vocab := socialTagVocab()
+	var places []string
+	s.venue, places = socialOrgPlaces(events, parents)
 	for i, e := range events {
 		if i == 0 {
 			_, s.brand = socialEventTags(vocab, e.Tags)
 		}
 		day, date := socialShortDate(lang, socialUnix(e.StartTime))
-		town := ""
-		if e.Location != nil {
-			town = e.Location.Town
-			if town == "" {
-				town = e.Location.Location
-			}
-		}
-		s.rows = append(s.rows, socialOrgRow{day: day, date: date, title: e.Title, town: town, cancelled: e.IsCancelled})
+		s.rows = append(s.rows, socialOrgRow{day: day, date: date, title: e.Title, place: places[i], cancelled: e.IsCancelled})
 	}
 	s.logo, s.hasLogo = socialOrgLogo(o.ID, o.ImageAIGenerated)
 	return s
@@ -468,7 +600,7 @@ func socialOrgSlug(o Organization) string {
 }
 
 // renderSocialOrg draws the "upcoming events" list: org logo and name, then
-// one row per event (date block, title, town), then the footer.
+// one row per event (date block, title, place), then the footer.
 func renderSocialOrg(s socialOrgSpec) (*image.RGBA, error) {
 	W, H := socialWidth, s.height
 	canvas := image.NewRGBA(image.Rect(0, 0, W, H))
@@ -534,12 +666,12 @@ func renderSocialOrg(s socialOrgSpec) (*image.RGBA, error) {
 				drawTextAt(canvas, titleFace, l, tx, ty, col)
 				ty += int(titleSize * 1.2)
 			}
-			if r.town != "" {
-				drawTextAt(canvas, townFace, fitRunes(townFace, r.town, tw), tx, ty+4, socialMuted)
+			if r.place != "" {
+				drawTextAt(canvas, townFace, fitRunes(townFace, r.place, tw), tx, ty+4, socialMuted)
 			}
 		}
 	}
-	socialFooter(canvas, s.lang, s.domain, s.qrURL, socialImageFile{}, false, s.format)
+	socialFooter(canvas, s.lang, s.domain, s.qrURL, socialImageFile{}, false, s.format, s.venue)
 	return canvas, nil
 }
 
@@ -554,7 +686,9 @@ func socialFooterHeight(format string) int {
 
 // socialFooter draws the bottom band: optional org logo, "more at <domain>"
 // and the QR code (white quiet zone, so phones read it on the dark panel).
-func socialFooter(canvas *image.RGBA, lang, domain, qrURL string, logo socialImageFile, hasLogo bool, format string) {
+// With a venue (#2094) the text is the venue name, its address and the
+// domain instead.
+func socialFooter(canvas *image.RGBA, lang, domain, qrURL string, logo socialImageFile, hasLogo bool, format string, venue socialVenueBlock) {
 	W, H := canvas.Bounds().Dx(), canvas.Bounds().Dy()
 	fh := socialFooterHeight(format)
 	top := H - fh
@@ -573,6 +707,16 @@ func socialFooter(canvas *image.RGBA, lang, domain, qrURL string, logo socialIma
 		}
 	}
 	maxW := qrRect.Min.X - 32 - x
+	if venue.name != "" {
+		nameFace := mustFace(bannerFontBold, 44)
+		small := mustFace(bannerFontRegular, 30)
+		drawTextAt(canvas, nameFace, fitRunes(nameFace, venue.name, maxW), x, top+fh/2-30, color.White)
+		if venue.address != "" {
+			drawTextAt(canvas, small, fitRunes(small, venue.address, maxW), x, top+fh/2+16, socialMuted)
+		}
+		drawTextAt(canvas, small, fitRunes(small, domain, maxW), x, top+fh/2+62, socialMuted)
+		return
+	}
 	more := mustFace(bannerFontRegular, 32)
 	dom := mustFace(bannerFontBold, 44)
 	moreText := emailText(lang, "social_more_at")
@@ -785,7 +929,7 @@ func getOrgSocialImage(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	lang := socialLang(r)
-	spec := buildSocialOrgSpec(o, events, format, height, lang)
+	spec := buildSocialOrgSpec(o, events, socialParentPlaces(events), format, height, lang)
 	hash := spec.hash()
 	path, err := socialCached(fmt.Sprintf("org-%d-%s-%s-%d-", id, format, lang, count), hash, func() (*image.RGBA, error) {
 		return renderSocialOrg(spec)

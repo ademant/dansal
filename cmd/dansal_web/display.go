@@ -351,6 +351,9 @@ type DisplayPageData struct {
 	Strings                                    I18nStrings
 	Items                                      []displayItem
 	FeedURL                                    string // the JSON refresh URL
+	// AppVersion busts the browser cache of display.js (#2096): screens
+	// that once got a 404 for it must not keep that cached.
+	AppVersion string
 }
 
 func displayTimeFormat(cfg *Config) string {
@@ -392,16 +395,17 @@ func displayHandler(cfg *Config, tmpls *Templates, d displayDB, client *DansalCl
 		feed := url.URL{Path: "/display/events.json", RawQuery: r.URL.RawQuery}
 		w.Header().Set("Cache-Control", "no-store")
 		renderEmbed(w, tmpls.display, DisplayPageData{
-			Lang:     lang,
-			Nonce:    nonceFromRequest(r),
-			SiteName: embedSiteName(cfg),
-			Domain:   cfg.Domain,
-			Theme:    theme,
-			Mode:     p.Mode,
-			Seconds:  p.Seconds,
-			Strings:  i18n.Strings(lang),
-			Items:    items,
-			FeedURL:  feed.String(),
+			Lang:       lang,
+			Nonce:      nonceFromRequest(r),
+			SiteName:   embedSiteName(cfg),
+			Domain:     cfg.Domain,
+			Theme:      theme,
+			Mode:       p.Mode,
+			Seconds:    p.Seconds,
+			Strings:    i18n.Strings(lang),
+			Items:      items,
+			FeedURL:    feed.String(),
+			AppVersion: Version,
 		})
 	}
 }

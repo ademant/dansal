@@ -62,6 +62,6 @@ footer .d-clock{margin-left:auto;font-variant-numeric:tabular-nums;font-weight:7
 </footer>
 <script type="application/json" id="display-data" nonce="{{.Nonce}}">{{.Items}}</script>
 <script nonce="{{.Nonce}}" defer src="/static/qrcode.min.js"></script>
-<script nonce="{{.Nonce}}" defer src="/static/display.js"></script>
+<script nonce="{{.Nonce}}" defer src="/static/display.js?v={{.AppVersion}}"></script>
 </body>
 </html>

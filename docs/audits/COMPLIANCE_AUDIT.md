@@ -273,7 +273,7 @@ suggestions + the contact board, an **online platform**.
 | Feed-source attribution shown publicly | ✅ Closed by #1485 | New public block in `event.html` (separate from the admin-only edit-link block) + `creditText`/`isBasedOn` in JSON-LD |
 | Third-party HTML sanitisation | ✅ Closed by #1447 | `bluemonday.StrictPolicy()` (`cmd/dansal/text_plain.go`), applied in `insertEvent` (every event-creation path) and the anonymous suggest handler, before storage |
 | OSM map attribution | ✅ | `static/base.js:212-224` (project rule: `attachTileLayer`, see AGENTS.md) |
-| Rate/politeness on fetches | ✅ (basic) | Hourly timer + backoff/Retry-After (`fetchurl.go:162`, `systemd/dansal-fetch.timer`) |
+| Rate/politeness on fetches | ✅ (basic) | Hourly timer + backoff/Retry-After (`fetchurl.go:162`, `deploy/systemd/dansal-fetch.timer`) |
 
 ## 8. Security baseline (GDPR Art. 32)
 

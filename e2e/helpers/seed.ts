@@ -13,6 +13,9 @@ import {
   EVENT_DATE_MAX_DAYS,
   seedEvents,
   seedTimetable,
+  randomFutureDate,
+  isoDateTime,
+  titleWithDate,
 } from "../fixtures/data";
 
 // The index page renders only the soonest ~100 published future events
@@ -408,6 +411,33 @@ export async function seedEventsAndTimetable(
     );
   }
   return events;
+}
+
+// seedFestival creates one published, festival-tagged event at the seeded
+// location (which has coordinates), so /festivals has a map to build on a
+// fresh database (#2081). Returns the event id and the year it falls in:
+// /festivals shows the current year by default, and a date a few weeks out
+// can already be next year.
+export async function seedFestival(
+  page: Page,
+  token: string,
+  orgId: number,
+  locationId: number
+): Promise<{ id: number; year: number }> {
+  const date = randomFutureDate(EVENT_DATE_MIN_DAYS, EVENT_DATE_MAX_DAYS);
+  const nonce = Math.random().toString(36).slice(2, 6);
+  const data = await apiPost(page, "/api/v1/events", token, {
+    title: titleWithDate("Festival de Testville", date) + ` [${nonce}]`,
+    description: "Un festival test sur deux jours.",
+    start_time: isoDateTime(date, 10, 0),
+    end_time: isoDateTime(date, 23, 0),
+    tags: ["festival"],
+    organization_id: orgId,
+    location_id: locationId,
+  });
+  const created = Array.isArray(data) ? data[0] : data;
+  recordCreated("event", created?.id);
+  return { id: created?.id, year: date.getFullYear() };
 }
 
 export async function seedMusician(

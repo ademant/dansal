@@ -1,5 +1,5 @@
 import { test, expect, Browser, Page } from "@playwright/test";
-import { fullSeed, SeedResult } from "../../helpers/seed";
+import { fullSeed, getTokenFromCookie, seedFestival, SeedResult } from "../../helpers/seed";
 import { AUTH_FILE } from "../../helpers/auth";
 import { EVENT_HREF_PREFIX } from "../../fixtures/data";
 
@@ -21,6 +21,7 @@ import { EVENT_HREF_PREFIX } from "../../fixtures/data";
 const TAG = { tag: "@public-smoke" };
 
 let seed: SeedResult;
+let festivalYear: number;
 
 async function anonPage(browser: Browser): Promise<{ page: Page; errors: string[]; close: () => Promise<void> }> {
   const context = await browser.newContext({ storageState: { cookies: [], origins: [] } });
@@ -57,6 +58,10 @@ test.describe("Public smoke: anonymous visitor (#1906)", () => {
     const context = await browser.newContext({ storageState: AUTH_FILE });
     const setupPage = await context.newPage();
     seed = await fullSeed(setupPage);
+    // #2081: the non-Chromium projects run on a fresh database with no
+    // festival of their own; without one /festivals hides its map.
+    const festival = await seedFestival(setupPage, await getTokenFromCookie(setupPage), seed.orgId, seed.locationId);
+    festivalYear = festival.year;
     await context.close();
   });
 
@@ -97,7 +102,7 @@ test.describe("Public smoke: anonymous visitor (#1906)", () => {
 
   test("festivals map builds without page errors", TAG, async ({ browser }) => {
     const { page, errors, close } = await anonPage(browser);
-    await page.goto("/festivals", { waitUntil: "load" });
+    await page.goto(`/festivals?year=${festivalYear}`, { waitUntil: "load" });
     await expect(page.locator("#map-container.leaflet-container, #map-container .leaflet-container")).toBeAttached({
       timeout: 15_000,
     });

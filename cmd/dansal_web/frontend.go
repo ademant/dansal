@@ -1426,16 +1426,13 @@ func orgFrontendHandler(cfg *Config, tmpls *Templates, db *sql.DB, client *Dansa
 
 		actor, err := getActorBySlug(db, slug)
 		if err == sql.ErrNoRows {
-			orgs, oErr := client.GetOrganizations(r.Context())
+			o, found, oErr := client.OrgBySlug(r.Context(), slug)
 			if oErr != nil {
 				logHTTPError(w, r, oErr, "upstream error", http.StatusBadGateway)
 				return
 			}
-			for _, o := range orgs {
-				if effectiveSlug(o) == slug {
-					actor, err = ensureActor(db, o.ID, slug)
-					break
-				}
+			if found {
+				actor, err = ensureActor(db, o.ID, slug)
 			}
 			if actor == nil {
 				// #1462: no live org claims this slug — it may be a renamed
@@ -1755,19 +1752,16 @@ func apActorHandler(cfg *Config, db *sql.DB, client *DansalClient) http.HandlerF
 				writeJSONError(w, r, http.StatusNotFound, "actor not found")
 				return
 			}
-			orgs, err := client.GetOrganizations(r.Context())
+			org, found, err := client.OrgBySlug(r.Context(), slug)
 			if err != nil {
 				writeJSONError(w, r, http.StatusInternalServerError, "upstream error")
 				return
 			}
-			for _, org := range orgs {
-				if effectiveSlug(org) == slug {
-					actor, err = ensureActor(db, org.ID, slug)
-					if err != nil {
-						writeJSONError(w, r, http.StatusInternalServerError, "actor init error")
-						return
-					}
-					break
+			if found {
+				actor, err = ensureActor(db, org.ID, slug)
+				if err != nil {
+					writeJSONError(w, r, http.StatusInternalServerError, "actor init error")
+					return
 				}
 			}
 			if actor == nil {

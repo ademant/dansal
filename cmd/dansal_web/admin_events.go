@@ -3480,20 +3480,10 @@ func adminOrgDashboardHandler(cfg *Config, tmpls *Templates, db *sql.DB, client 
 		}
 		slug := r.PathValue("slug")
 
-		orgs, err := client.GetOrganizations(r.Context())
+		org, found, err := client.OrgBySlug(r.Context(), slug)
 		if err != nil {
 			http.Error(w, "could not load organizations", http.StatusBadGateway)
 			return
-		}
-
-		var org Organization
-		var found bool
-		for _, o := range orgs {
-			if effectiveSlug(o) == slug {
-				org = o
-				found = true
-				break
-			}
 		}
 		if !found {
 			http.NotFound(w, r)
@@ -3502,6 +3492,12 @@ func adminOrgDashboardHandler(cfg *Config, tmpls *Templates, db *sql.DB, client 
 
 		token := getSessionToken(r)
 
+		// Cached (and, after OrgBySlug's miss refresh, current) list.
+		orgs, err := client.GetOrganizations(r.Context())
+		if err != nil {
+			http.Error(w, "could not load organizations", http.StatusBadGateway)
+			return
+		}
 		orgMap := make(map[int]string, len(orgs))
 		for _, o := range orgs {
 			orgMap[o.ID] = o.Name

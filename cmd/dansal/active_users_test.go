@@ -59,3 +59,15 @@ func TestLastSeenBumpsUserActivity(t *testing.T) {
 		time.Sleep(20 * time.Millisecond)
 	}
 }
+
+// #2083: a test that resets db right after a request must not crash the
+// still-running last-seen write.
+func TestLastSeenSurvivesDBReset(t *testing.T) {
+	setupDedupTestDB(t)
+	saved := db
+	updateLastSeen("tok-2083")
+	db = nil
+	updateLastSeen("tok-2083-nil-db") // db nil: returns without a goroutine
+	time.Sleep(100 * time.Millisecond)
+	db = saved
+}

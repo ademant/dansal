@@ -48,14 +48,22 @@ func updateLastSeen(token string) {
 	}
 	lastSeenCache[token] = now
 	lastSeenMu.Unlock()
+	// #2083: the handle is taken now, not read from the global inside the
+	// goroutine: a test that swaps or resets db after its request returned
+	// made the late write dereference a nil *sql.DB. A closed handle only
+	// yields a logged error.
+	d := db
+	if d == nil {
+		return
+	}
 	go func() {
-		if _, err := db.Exec("UPDATE tokens SET last_seen_at=? WHERE token=?", now.Unix(), sha256Hex(token)); err != nil {
+		if _, err := d.Exec("UPDATE tokens SET last_seen_at=? WHERE token=?", now.Unix(), sha256Hex(token)); err != nil {
 			logging.Errorf("warn: update last_seen_at: %v", err)
 		}
 		// #2017: users.last_active_at outlives idle-token cleanup and feeds
 		// NodeInfo's activeMonth/activeHalfyear; an hour's precision is
 		// plenty, so the row is written at most hourly.
-		if _, err := db.Exec(`UPDATE users SET last_active_at=? WHERE id=(SELECT user_id FROM tokens WHERE token=?)
+		if _, err := d.Exec(`UPDATE users SET last_active_at=? WHERE id=(SELECT user_id FROM tokens WHERE token=?)
 			AND (last_active_at IS NULL OR last_active_at < ?)`, now.Unix(), sha256Hex(token), now.Add(-time.Hour).Unix()); err != nil {
 			logging.Errorf("warn: update last_active_at: %v", err)
 		}

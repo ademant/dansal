@@ -547,6 +547,9 @@ var aiBadgeDefault []byte
 //go:embed static/qrcode.min.js
 var qrcodeJS []byte
 
+//go:embed static/display.js
+var displayJS []byte
+
 //go:embed static/base.js
 var baseJS []byte
 

@@ -83,6 +83,10 @@ var (
 	baseJSMinBrotli []byte
 	qrcodeJSGzip    []byte
 	qrcodeJSBrotli  []byte
+	// display.js (#2035, served since #2096): minified like base.js.
+	displayJSMin       []byte
+	displayJSMinGzip   []byte
+	displayJSMinBrotli []byte
 
 	// Vendored Leaflet/markercluster (#1329) get the same minify+precompute
 	// treatment as base.js -- these are the exact same bytes unpkg.com used
@@ -138,6 +142,9 @@ func init() {
 	baseJSMinBrotli = mustBrotli(baseJSMin)
 	qrcodeJSGzip = mustGzip(qrcodeJS)
 	qrcodeJSBrotli = mustBrotli(qrcodeJS)
+	displayJSMin = minifyBytes("application/javascript", "display.js", displayJS)
+	displayJSMinGzip = mustGzip(displayJSMin)
+	displayJSMinBrotli = mustBrotli(displayJSMin)
 
 	leafletJSMin = minifyBytes("application/javascript", "leaflet.js", leafletJS)
 	leafletJSMinGzip = mustGzip(leafletJSMin)
@@ -185,4 +192,87 @@ func mustBrotli(b []byte) []byte {
 	bw.Write(b)
 	bw.Close()
 	return buf.Bytes()
+}
+
+// registerStaticAssets serves the embedded, precompressed /static/* assets.
+// Every /static/ URL a template or base.js references must be routed here:
+// TestStaticAssetsReferencedAreServed checks that (#2096: display.js was
+// embedded in no var and routed nowhere, so /display stayed empty).
+func registerStaticAssets(mux *http.ServeMux) {
+	mux.HandleFunc("GET /static/qrcode.min.js", func(w http.ResponseWriter, r *http.Request) {
+		// Respect Save-Data: return a tiny stub to reduce traffic.
+		if saveDataOn(r) {
+			w.Header().Set("Content-Type", "application/javascript")
+			w.Write([]byte("/* Save-Data: on - script omitted */"))
+			return
+		}
+		serveNegotiatedStatic(w, r, "application/javascript", qrcodeJS, qrcodeJSGzip, qrcodeJSBrotli)
+	})
+	mux.HandleFunc("GET /static/base.js", func(w http.ResponseWriter, r *http.Request) {
+		// No Save-Data stub here (unlike qrcode.min.js): this file carries
+		// the data-fn dispatcher, nav/menu toggles, and map-init helpers
+		// every page depends on for basic interactivity — a stub would
+		// break the page rather than just skip an optional feature.
+		serveNegotiatedStatic(w, r, "application/javascript", baseJSMin, baseJSMinGzip, baseJSMinBrotli)
+	})
+	mux.HandleFunc("GET /static/base.css", func(w http.ResponseWriter, r *http.Request) {
+		serveNegotiatedStatic(w, r, "text/css; charset=utf-8", baseCSSMin, baseCSSMinGzip, baseCSSMinBrotli)
+	})
+	mux.HandleFunc("GET /static/event.css", func(w http.ResponseWriter, r *http.Request) {
+		serveNegotiatedStatic(w, r, "text/css; charset=utf-8", eventCSSMin, eventCSSMinGzip, eventCSSMinBrotli)
+	})
+	// Vendored Leaflet/markercluster (#1329) -- see frontend.go's embed
+	// comment for why these are the exact same bytes unpkg.com served.
+	mux.HandleFunc("GET /static/leaflet/leaflet.js", func(w http.ResponseWriter, r *http.Request) {
+		serveNegotiatedStatic(w, r, "application/javascript", leafletJSMin, leafletJSMinGzip, leafletJSMinBrotli)
+	})
+	mux.HandleFunc("GET /static/leaflet/leaflet.css", func(w http.ResponseWriter, r *http.Request) {
+		serveNegotiatedStatic(w, r, "text/css", leafletCSSMin, leafletCSSMinGzip, leafletCSSMinBrotli)
+	})
+	mux.HandleFunc("GET /static/leaflet.markercluster/leaflet.markercluster.js", func(w http.ResponseWriter, r *http.Request) {
+		serveNegotiatedStatic(w, r, "application/javascript", markerclusterJSMin, markerclusterJSGzip, markerclusterJSBrotli)
+	})
+	mux.HandleFunc("GET /static/leaflet.markercluster/MarkerCluster.Default.css", func(w http.ResponseWriter, r *http.Request) {
+		serveNegotiatedStatic(w, r, "text/css", markerclusterCSSMin, markerclusterCSSGzip, markerclusterCSSBrotli)
+	})
+	// Vendored flatpickr (#1448) -- see frontend.go's embed comment.
+	mux.HandleFunc("GET /static/flatpickr/flatpickr.js", func(w http.ResponseWriter, r *http.Request) {
+		serveNegotiatedStatic(w, r, "application/javascript", flatpickrJSMin, flatpickrJSGzip, flatpickrJSBrotli)
+	})
+	mux.HandleFunc("GET /static/flatpickr/flatpickr.css", func(w http.ResponseWriter, r *http.Request) {
+		serveNegotiatedStatic(w, r, "text/css", flatpickrCSSMin, flatpickrCSSGzip, flatpickrCSSBrotli)
+	})
+	mux.HandleFunc("GET /static/flatpickr/l10n/{locale}", func(w http.ResponseWriter, r *http.Request) {
+		// net/http's ServeMux wildcard must span the whole path segment
+		// ("{locale}.js" panics at startup: "bad wildcard segment") — so
+		// the ".js" suffix is stripped in the handler instead of the pattern.
+		locale := strings.TrimSuffix(r.PathValue("locale"), ".js")
+		asset, ok := flatpickrLocales[locale]
+		if !ok {
+			http.NotFound(w, r)
+			return
+		}
+		serveNegotiatedStatic(w, r, "application/javascript", asset.plain, asset.gzip, asset.brotli)
+	})
+	// leaflet.css references these by relative path (url(images/...)) --
+	// served at the same relative layout as upstream's dist/ so the CSS
+	// needs no rewriting. Small, already-compressed PNGs: no minify/br/gzip
+	// negotiation, just a long cache lifetime.
+	for path, data := range map[string][]byte{
+		"/static/leaflet/images/marker-icon.png":    leafletMarkerIcon,
+		"/static/leaflet/images/marker-icon-2x.png": leafletMarkerIcon2x,
+		"/static/leaflet/images/marker-shadow.png":  leafletMarkerShadow,
+		"/static/leaflet/images/layers.png":         leafletLayersIcon,
+		"/static/leaflet/images/layers-2x.png":      leafletLayersIcon2x,
+	} {
+		path, data := path, data
+		mux.HandleFunc("GET "+path, func(w http.ResponseWriter, r *http.Request) {
+			w.Header().Set("Content-Type", "image/png")
+			w.Header().Set("Cache-Control", "public, max-age=604800")
+			w.Write(data)
+		})
+	}
+	mux.HandleFunc("GET /static/display.js", func(w http.ResponseWriter, r *http.Request) {
+		serveNegotiatedStatic(w, r, "application/javascript", displayJSMin, displayJSMinGzip, displayJSMinBrotli)
+	})
 }

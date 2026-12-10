@@ -11,6 +11,9 @@ Usage:
 Reads:
     /var/log/nginx/balfolk.jetzt.access.log (override: DANSAL_NGINX_LOG; and .1) — human requests only (bots filtered).
 
+Sources: direct, internal, search:<engine>, ai:<assistant> (visits from AI
+answers, by referrer or utm_source; #2110) and external:<host>.
+
 Note: nginx log_format omits $remote_addr, so per-visitor session tracking is
 impossible. Referrer-based attribution is the best available signal.
 """
@@ -23,7 +26,7 @@ import sqlite3
 import sys
 from collections import defaultdict
 from datetime import date, timedelta
-from urllib.parse import urlparse
+from urllib.parse import parse_qs, urlparse
 
 # ---------------------------------------------------------------------------
 # Bot detection — same logic as bot-stats.py; keep in sync.
@@ -76,6 +79,48 @@ SEARCH_ENGINES = {
     "lilo.org":      "Lilo",
 }
 
+# AI assistants (#2110): visits from links in AI answers. Checked before
+# SEARCH_ENGINES, which would count gemini.google.com as Google. A host
+# matches itself and its subdomains.
+AI_ASSISTANTS = {
+    "chatgpt.com":           "ChatGPT",
+    "chat.openai.com":       "ChatGPT",
+    "perplexity.ai":         "Perplexity",
+    "gemini.google.com":     "Gemini",
+    "bard.google.com":       "Gemini",
+    "copilot.microsoft.com": "Copilot",
+    "claude.ai":             "Claude",
+    "chat.mistral.ai":       "Mistral",
+    "you.com":               "You.com",
+    "phind.com":             "Phind",
+}
+
+# utm_source values the assistants add to cited links; counted when the
+# browser sent no referrer (or an unrelated one).
+AI_UTM_SOURCES = {
+    "chatgpt.com": "ChatGPT", "chatgpt": "ChatGPT", "openai": "ChatGPT",
+    "perplexity": "Perplexity", "perplexity.ai": "Perplexity",
+    "gemini": "Gemini", "copilot.microsoft.com": "Copilot", "copilot": "Copilot",
+    "claude.ai": "Claude", "claude": "Claude", "mistral": "Mistral",
+    "you.com": "You.com", "phind": "Phind", "phind.com": "Phind",
+}
+
+
+def ai_assistant_for_host(host: str) -> str | None:
+    for h, name in AI_ASSISTANTS.items():
+        if host == h or host.endswith("." + h):
+            return name
+    return None
+
+
+def ai_assistant_for_query(query: str) -> str | None:
+    """The assistant named by the request's utm_source, if any."""
+    for v in parse_qs(query).get("utm_source", []):
+        name = AI_UTM_SOURCES.get(v.strip().lower())
+        if name:
+            return name
+    return None
+
 # ---------------------------------------------------------------------------
 # Nginx log parser
 # ---------------------------------------------------------------------------
@@ -111,21 +156,26 @@ def is_bot(ua: str) -> bool:
     return bool(BOT_UA_RE.search(ua))
 
 
-def classify_referrer(ref: str) -> str:
-    """Return a short source key for the given Referer header value."""
+def classify_referrer(ref: str, query: str = "") -> str:
+    """Return a short source key for the given Referer header value and the
+    request's query string (utm_source of AI assistants, #2110)."""
+    utm_ai = ai_assistant_for_query(query) if query else None
     if not ref or ref == "-":
-        return "direct"
+        return f"ai:{utm_ai}" if utm_ai else "direct"
     try:
-        host = urlparse(ref).netloc.lower().removeprefix("www.")
+        host = urlparse(ref).netloc.lower().removeprefix("www.").split(":")[0]
     except Exception:
         return "other"
     if SITE_HOST in host:
         return "internal"
+    ai = ai_assistant_for_host(host)
+    if ai:
+        return f"ai:{ai}"
     for pattern, name in SEARCH_ENGINES.items():
         if pattern in host:
             return f"search:{name}"
-    # Strip port for cleanliness
-    host = host.split(":")[0]
+    if utm_ai:
+        return f"ai:{utm_ai}"
     return f"external:{host}"
 
 
@@ -188,7 +238,7 @@ def analyse(target: date) -> dict:
                 parts = request.split(" ")
                 if len(parts) < 2:
                     continue
-                path = parts[1].split("?")[0]
+                path, _, query = parts[1].partition("?")
 
                 # Separate scanner traffic that slipped through UA filtering
                 if SCANNER_PATH_RE.search(path):
@@ -196,7 +246,7 @@ def analyse(target: date) -> dict:
                     continue
 
                 ref = m.group("referer")
-                source = classify_referrer(ref)
+                source = classify_referrer(ref, query)
 
                 total_human += 1
                 referrer_counts[source] += 1
@@ -219,7 +269,8 @@ def analyse(target: date) -> dict:
     internal = referrer_counts.get("internal", 0)
     search = sum(v for k, v in referrer_counts.items() if k.startswith("search:"))
     external = sum(v for k, v in referrer_counts.items() if k.startswith("external:"))
-    entries = direct + search + external
+    ai = sum(v for k, v in referrer_counts.items() if k.startswith("ai:"))
+    entries = direct + search + external + ai
     clicks_per_entry = round(internal / entries, 3) if entries > 0 else 0.0
 
     def top(d: dict, n: int = 20) -> list[dict]:
@@ -234,10 +285,14 @@ def analyse(target: date) -> dict:
             "direct": direct,
             "search": search,
             "external": external,
+            "ai": ai,
             "internal": internal,
             "clicks_per_entry": clicks_per_entry,
         },
-        "referrer_sources": top(referrer_counts),
+        # Every AI assistant, even below the top 20 (#2110).
+        "referrer_sources": top(referrer_counts) + [
+            {"value": k, "count": v} for k, v in sorted(referrer_counts.items(), key=lambda x: -x[1])[20:]
+            if k.startswith("ai:")],
         "top_external_referrers": top(external_referrer_hosts),
         "top_entry_pages": top(entry_pages),
         "top_internal_nav_pages": top(internal_pages),
@@ -261,7 +316,8 @@ def store_to_sqlite(db_path: str, report: dict) -> None:
             external_count       INTEGER NOT NULL DEFAULT 0,
             internal_count       INTEGER NOT NULL DEFAULT 0,
             clicks_per_entry     REAL    NOT NULL DEFAULT 0,
-            scanner_slipthrough  INTEGER NOT NULL DEFAULT 0
+            scanner_slipthrough  INTEGER NOT NULL DEFAULT 0,
+            ai_count             INTEGER NOT NULL DEFAULT 0
         );
         CREATE TABLE IF NOT EXISTS user_stats_referrers (
             date    TEXT NOT NULL,
@@ -289,6 +345,11 @@ def store_to_sqlite(db_path: str, report: dict) -> None:
         );
     """)
 
+    # ai_count came with #2110; older DBs get the column (0 for past days).
+    cols = {r[1] for r in con.execute("PRAGMA table_info(user_stats_meta)")}
+    if "ai_count" not in cols:
+        con.execute("ALTER TABLE user_stats_meta ADD COLUMN ai_count INTEGER NOT NULL DEFAULT 0")
+
     d = report["date"]
     rs = report["referrer_summary"]
 
@@ -296,11 +357,11 @@ def store_to_sqlite(db_path: str, report: dict) -> None:
         con.execute(
             """INSERT OR REPLACE INTO user_stats_meta
                (date, total_requests, direct_count, search_count, external_count,
-                internal_count, clicks_per_entry, scanner_slipthrough)
-               VALUES (?,?,?,?,?,?,?,?)""",
+                internal_count, clicks_per_entry, scanner_slipthrough, ai_count)
+               VALUES (?,?,?,?,?,?,?,?,?)""",
             (d, report["total_human_requests"], rs["direct"], rs["search"],
              rs["external"], rs["internal"], rs["clicks_per_entry"],
-             report["scanner_slipthrough"]),
+             report["scanner_slipthrough"], rs["ai"]),
         )
         for row in report["referrer_sources"]:
             con.execute(

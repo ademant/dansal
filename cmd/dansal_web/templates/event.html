@@ -356,6 +356,7 @@
       <div class="evt-musician-tiles">
         {{range .Musicians}}
         <a href="/musicians/{{.ID}}" class="evt-musician-tile">
+          {{/* alt="" on purpose (#2108): the band name follows in the same link, so the picture is decorative. */}}
           {{if .ImageURL}}<img src="{{.ImageURL}}" class="evt-musician-img" alt="">{{end}}
           <span class="evt-musician-name">{{.Bandname}}</span>
           {{with .ShortName}}<span class="evt-musician-short">({{.}})</span>{{end}}
@@ -979,7 +980,9 @@
       {{if .Message}}<p class="board-message">{{.Message}}</p>{{end}}
       {{if and .ImageURLs (or (eq .Type "lost_item") (eq .Type "found_item"))}}
       <div class="board-item-imgs">
-        {{range .ImageURLs}}<a href="{{.}}" target="_blank" rel="noopener"><img src="{{.}}" class="board-item-img" loading="lazy"></a>{{end}}
+        {{/* #2108: alt from the post's text, else a generic description. */}}
+        {{$alt := or (metaDesc .Message 80) ($.Strings.T "board_image_alt")}}
+        {{range .ImageURLs}}<a href="{{.}}" target="_blank" rel="noopener"><img src="{{.}}" class="board-item-img" loading="lazy" alt="{{$alt}}"></a>{{end}}
       </div>
       {{end}}
       <div class="board-actions">

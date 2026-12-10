@@ -9,6 +9,8 @@ import (
 	"path/filepath"
 
 	"github.com/yuin/goldmark"
+	"github.com/yuin/goldmark/ast"
+	"github.com/yuin/goldmark/text"
 )
 
 //go:embed help
@@ -100,9 +102,20 @@ func (h *HelpSystem) renderEmbedded(path string) template.HTML {
 	return renderHelpMarkdown(data)
 }
 
+// renderHelpMarkdown renders a topic with every heading one level down:
+// the help page has its own <h1> (#2107), so a topic's "# Title" becomes
+// an <h2> and the outline stays h1 → h2 → h3.
 func renderHelpMarkdown(src []byte) template.HTML {
+	md := goldmark.New()
+	doc := md.Parser().Parse(text.NewReader(src))
+	ast.Walk(doc, func(n ast.Node, entering bool) (ast.WalkStatus, error) {
+		if h, ok := n.(*ast.Heading); ok && entering {
+			h.Level = min(h.Level+1, 6)
+		}
+		return ast.WalkContinue, nil
+	})
 	var buf bytes.Buffer
-	if err := goldmark.Convert(src, &buf); err != nil {
+	if err := md.Renderer().Render(&buf, src, doc); err != nil {
 		return template.HTML(template.HTMLEscapeString(string(src)))
 	}
 	return template.HTML(sanitizeMarkdownHTML(buf.String()))

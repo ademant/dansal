@@ -73,9 +73,10 @@
     {{if .ImageUploadError}}<p class="manage-inline-error" role="alert">{{$.Strings.T .ImageUploadError}}</p>{{end}}
     {{if .Post.Images}}
     <div class="manage-img-grid">
+      {{$alt := or (metaDesc .Post.Message 80) ($.Strings.T "board_image_alt")}}
       {{range .Post.Images}}
       <div class="manage-img-item">
-        <a href="{{.URL}}" target="_blank" rel="noopener"><img src="{{.URL}}" class="manage-img-thumb" loading="lazy"></a>
+        <a href="{{.URL}}" target="_blank" rel="noopener"><img src="{{.URL}}" class="manage-img-thumb" loading="lazy" alt="{{$alt}}"></a>
         <form method="post" action="/contact-posts/manage/{{$.Data.Token}}/images/{{.ID}}/delete" class="manage-img-del-form">
           <button type="submit" class="manage-img-del-btn" aria-label="Delete photo" title="Delete photo">×</button>
         </form>

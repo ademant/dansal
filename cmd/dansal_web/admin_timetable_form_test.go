@@ -5,6 +5,7 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
 )
 
@@ -40,6 +41,12 @@ func TestSmokeRenderAdminTimetable(t *testing.T) {
 			if len(body) == 0 {
 				t.Fatal("empty body")
 			}
+			// #2104: the screen/print forms only for a published event with
+			// a saved timetable.
+			want := data.Event.IsPublished && len(data.Timetable) > 0
+			if got := strings.Contains(string(body), `action="/events/1/timetable/print"`); got != want {
+				t.Fatalf("print form shown = %v, want %v", got, want)
+			}
 		})
 	}
 
@@ -54,6 +61,15 @@ func TestSmokeRenderAdminTimetable(t *testing.T) {
 			}
 			return e
 		}(),
+	})
+
+	render("published-with-timetable", TimetablePageData{
+		Event: func() Event {
+			e := baseEvent
+			e.IsPublished = true
+			return e
+		}(),
+		Timetable: []TimetableEntry{{ID: 3, StartTime: "18:00", EndTime: "19:00", Title: "Bal"}},
 	})
 
 	render("custom-palette", TimetablePageData{

@@ -26,16 +26,50 @@ body.hide-cursor,body.hide-cursor *{cursor:none}
 .d-when{font-size:4.2vmin;font-weight:700;color:var(--accent)}
 .d-title{font-size:6.4vmin;line-height:1.1;display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}
 .d-venue{font-size:3.4vmin;color:var(--dim)}
-.d-excerpt{font-size:2.8vmin;color:var(--dim);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.d-people{font-size:3vmin;color:var(--fg)}
+.d-desc{flex:1 1 0;min-height:0;font-size:2.8vmin;line-height:1.35;color:var(--dim);white-space:pre-line;overflow:hidden;display:-webkit-box;-webkit-box-orient:vertical}
+.d-head{flex:none;height:14vmin;padding:3vmin 3vmin 0;display:flex;align-items:center}
+.d-head img{max-width:100%;height:100%;object-fit:contain;object-position:left center;display:block}
+.d-head h1{font-size:6vmin;line-height:1.1;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.d-head h1 .d-head-day{color:var(--accent)}
+.d-tt{height:100%;display:flex;flex-direction:column;gap:1vmin}
+.d-tt-heads{display:flex;gap:.6vmin;margin-left:9vmin}
+.d-tt-head{flex:1;min-width:0;font-weight:700;font-size:2.8vmin;text-align:center;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.d-tt-body{flex:1;min-height:0;display:flex}
+.d-tt-axis{flex:none;width:9vmin;position:relative}
+.d-tt-mark{position:absolute;left:0;font-size:2vmin;color:var(--dim);transform:translateY(-50%);font-variant-numeric:tabular-nums}
+.d-tt-cols{flex:1;min-width:0;display:flex;gap:.6vmin;position:relative}
+.d-tt-col{flex:1;min-width:0;position:relative;background:var(--card);border-radius:1vmin}
+.d-tt-line{position:absolute;left:0;right:0;border-top:1px solid color-mix(in srgb,var(--dim) 25%,transparent)}
+.d-tt-e{--k:var(--accent);position:absolute;overflow:hidden;border-radius:.8vmin;background:color-mix(in srgb,var(--k) 18%,var(--card));border-left:.6vmin solid var(--k);padding:.4vmin .8vmin;font-size:2.1vmin;line-height:1.2}
+.d-tt-e b{display:block;font-size:2.5vmin}
+.d-tt-e .t,.d-tt-e .w{display:block;color:var(--dim)}
+.k-workshop{--k:#d9822b}.k-break{--k:var(--dim)}
+.is-past{opacity:.38}
+.d-tt-e.is-now{outline:.4vmin solid var(--k);background:color-mix(in srgb,var(--k) 38%,var(--card))}
+.d-tt-now{position:absolute;left:0;right:0;border-top:.5vmin solid var(--cancel);z-index:2;pointer-events:none}
+.d-tt-list{height:100%;overflow:hidden;display:flex;flex-direction:column;gap:1vmin}
+.d-tt-row{--k:var(--accent);flex:none;display:grid;grid-template-columns:24vmin 1fr;gap:2vmin;align-items:center;background:var(--card);border-left:.8vmin solid var(--k);border-radius:1vmin;padding:1.2vmin 2vmin}
+.d-tt-row .t{font-size:3.4vmin;font-weight:700;font-variant-numeric:tabular-nums}
+.d-tt-row b{display:block;font-size:3.6vmin}
+.d-tt-row .w{font-size:2.6vmin;color:var(--dim)}
+.d-tt-row.is-now{outline:.5vmin solid var(--k)}
+.d-pages{display:flex;gap:1vmin;padding:1.6vmin 3vmin 0}
+.d-pages[hidden]{display:none}
+.d-bar{flex:1;height:.8vmin;border-radius:.4vmin;background:var(--dim);opacity:.35;overflow:hidden}
+.d-bar.is-current{opacity:1;background:color-mix(in srgb,var(--dim) 35%,transparent)}
+.d-bar.is-current i{display:block;height:100%;background:var(--accent);animation:d-fill var(--d-secs,20s) linear forwards}
+@keyframes d-fill{from{width:0}to{width:100%}}
 .d-tags{display:flex;flex-wrap:wrap;gap:1vmin}
 .d-tag{--tag:var(--dim);font-size:2.4vmin;font-weight:600;padding:.4vmin 1.4vmin;border-radius:.8vmin;border:.3vmin solid var(--tag);color:var(--fg)}
-.d-qr{margin-top:auto;align-self:flex-end;background:#fff;padding:1.2vmin;border-radius:1vmin;width:24vmin;height:24vmin}
+.d-qr{flex:none;margin-top:auto;align-self:flex-end;background:#fff;padding:1.2vmin;border-radius:1vmin;width:24vmin;height:24vmin}
 .d-qr img,.d-qr canvas{width:100%!important;height:100%!important;display:block}
 .d-list{height:100%;display:flex;flex-direction:column;gap:1.6vmin}
 .d-row{flex:1;min-height:0;display:grid;grid-template-columns:16vmin 1fr auto;gap:2.4vmin;align-items:center;background:var(--card);border-radius:1.2vmin;padding:1.4vmin 2vmin}
 .d-date{background:var(--accent);color:#fff;border-radius:1vmin;text-align:center;font-weight:700;font-size:3vmin;padding:1vmin .5vmin;line-height:1.25}
 .d-row .d-title{font-size:4vmin;-webkit-line-clamp:2}
 .d-row .d-venue{font-size:2.6vmin}
+.d-row .d-people{font-size:2.4vmin;color:var(--dim);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .d-row .d-qr{width:13vmin;height:13vmin;margin:0;padding:.8vmin;align-self:center}
 .d-row.is-cancelled .d-date{background:var(--cancel)}
 .d-empty{height:100%;display:flex;align-items:center;justify-content:center;font-size:6vmin;color:var(--dim);text-align:center}
@@ -50,17 +84,19 @@ footer .d-clock{margin-left:auto;font-variant-numeric:tabular-nums;font-weight:7
 </style>
 </head>
 <body>
+{{if or .HeaderImage .HeaderText}}<header class="d-head">{{if .HeaderImage}}<img src="{{.HeaderImage}}" alt="{{.HeaderText}}">{{else}}<h1>{{.HeaderText}}{{if .Timetable}} <span class="d-head-day" id="d-head-day"></span>{{end}}</h1>{{end}}</header>{{end}}
 <main id="display-stage" aria-live="polite"
       data-mode="{{.Mode}}" data-seconds="{{.Seconds}}" data-feed="{{.FeedURL}}"
       data-msg-cancelled="{{.Strings.T "badge_cancelled"}}" data-msg-none="{{.Strings.T "cities_no_upcoming"}}">
-  {{if not .Items}}<p class="d-empty">{{.Strings.T "cities_no_upcoming"}}</p>{{end}}
+  {{if and (not .Items) (not .Timetable)}}<p class="d-empty">{{.Strings.T "cities_no_upcoming"}}</p>{{end}}
 </main>
+<div class="d-pages" id="d-pages" hidden></div>
 <footer>
   <span class="d-site">{{.SiteName}}</span>
   <span>{{.Strings.T "display_more_at"}} {{.Domain}}</span>
   <span class="d-clock" id="d-clock"></span>
 </footer>
-<script type="application/json" id="display-data" nonce="{{.Nonce}}">{{.Items}}</script>
+<script type="application/json" id="display-data" nonce="{{.Nonce}}">{{if .Timetable}}{{.Timetable}}{{else}}{{.Items}}{{end}}</script>
 <script nonce="{{.Nonce}}" defer src="/static/qrcode.min.js"></script>
 <script nonce="{{.Nonce}}" defer src="/static/display.js?v={{.AppVersion}}"></script>
 </body>

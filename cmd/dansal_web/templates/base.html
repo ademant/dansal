@@ -565,6 +565,39 @@ function growSDTable(inp){
   </form>
 </details>
 {{end}}
+{{/* #2104: a timetable on a screen, and printed / as SVG. Args: S, ID (event),
+   Lang, Days ([]TimetableDay), DateFormat. */}}
+{{define "tt-screen-print"}}
+<details class="display-builder">
+  <summary>📺 {{.S.T "tt_display_title"}}</summary>
+  <form method="get" action="/display" target="_blank" class="display-builder-form">
+    <p class="display-builder-hint">{{.S.T "tt_display_hint"}}</p>
+    <input type="hidden" name="event" value="{{.ID}}">
+    <input type="hidden" name="mode" value="timetable">
+    <input type="hidden" name="lang" value="{{.Lang}}">
+    <label>{{.S.T "tt_display_seconds"}} <input type="number" name="seconds" value="20" min="5" max="600"></label>
+    <label>{{.S.T "nav_theme"}}
+      <select name="theme"><option value="">{{.S.T "display_theme_auto"}}</option><option value="light">{{.S.T "display_theme_light"}}</option><option value="dark">{{.S.T "display_theme_dark"}}</option></select></label>
+    <button type="submit" class="btn-sm">{{.S.T "display_open"}}</button>
+  </form>
+</details>
+<details class="display-builder">
+  <summary>🖨 {{.S.T "tt_print_title"}}</summary>
+  <form method="get" action="/events/{{.ID}}/timetable/print" target="_blank" class="display-builder-form">
+    <p class="display-builder-hint">{{.S.T "tt_print_hint"}}</p>
+    <input type="hidden" name="lang" value="{{.Lang}}">
+    <label>{{.S.T "tt_orientation"}}
+      <select name="orientation"><option value="landscape">{{.S.T "tt_landscape"}}</option><option value="portrait">{{.S.T "tt_portrait"}}</option></select></label>
+    <label>{{.S.T "nav_theme"}}
+      <select name="theme"><option value="light">{{.S.T "display_theme_light"}}</option><option value="dark">{{.S.T "display_theme_dark"}}</option></select></label>
+    <label>{{.S.T "tt_svg_day"}}
+      <select name="day">{{range .Days}}{{if .Entries}}<option value="{{.Date}}">{{formatDate $.Lang $.DateFormat .Date}}</option>{{end}}{{end}}</select></label>
+    <label class="tt-print-banner"><span><input type="checkbox" name="banner" value="1"> {{.S.T "tt_print_banner"}}</span></label>
+    <button type="submit" class="btn-sm">{{.S.T "tt_print_open"}}</button>
+    <button type="submit" class="btn-sm" formaction="/events/{{.ID}}/timetable.svg">{{.S.T "tt_svg_download"}}</button>
+  </form>
+</details>
+{{end}}
 {{define "mobile-board-link"}}<a class="mtab-link" href="/board"{{if .Current}} aria-current="page"{{end}}><span class="mtab-ico" aria-hidden="true">📌</span><span class="mtab-label">{{.Strings.T "nav_board"}}</span></a>{{end}}
 {{define "month-calendar"}}
 {{$calEvents := festivalCalendarJSON .Events}}

@@ -643,8 +643,10 @@ func main() {
 		r.HandleFunc("GET /admin/events/{id}/share-text", adminEventShareTextHandler(client, i18n))
 
 		r.HandleFunc("GET /embed/events", embedEventsHandler(cfg, tmpls, client, i18n))
-		r.HandleFunc("GET /display", displayHandler(cfg, tmpls, displayDB{db}, client, i18n))            // #2035
-		r.HandleFunc("GET /display/events.json", displayEventsHandler(cfg, displayDB{db}, client, i18n)) // #2035
+		r.HandleFunc("GET /display", displayHandler(cfg, tmpls, displayDB{db}, client, i18n))             // #2035
+		r.HandleFunc("GET /display/events.json", displayEventsHandler(cfg, displayDB{db}, client, i18n))  // #2035
+		r.HandleFunc("GET /events/{id}/timetable.svg", timetableSVGHandler(cfg, client, i18n))            // #2104
+		r.HandleFunc("GET /events/{id}/timetable/print", timetablePrintHandler(cfg, tmpls, client, i18n)) // #2104
 		r.HandleFunc("GET /embed/event/{id}", embedEventHandler(cfg, tmpls, client, i18n))
 		r.HandleFunc("GET /embed/timetable/{id}", embedTimetableHandler(cfg, tmpls, client, i18n))
 		r.HandleFunc("GET /embed/org/{slug}", embedOrgHandler(cfg, tmpls, client, i18n))

@@ -919,6 +919,7 @@ type Templates struct {
 	seriesToken               *template.Template
 	embedEvents               *template.Template
 	display                   *template.Template // #2035
+	timetablePrint            *template.Template // #2104
 	embedEvent                *template.Template
 	embedTimetable            *template.Template
 	embedOrg                  *template.Template
@@ -1037,6 +1038,7 @@ func loadTemplates() *Templates {
 		seriesToken:               load("series_token"),
 		embedEvents:               loadEmbed("embed_events"),
 		display:                   loadEmbed("display"),
+		timetablePrint:            loadEmbed("timetable_print"),
 		embedEvent:                loadEmbed("embed_event"),
 		embedTimetable:            loadEmbed("embed_timetable"),
 		embedOrg:                  loadEmbed("embed_org"),

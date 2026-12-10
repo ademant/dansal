@@ -163,6 +163,9 @@
   <button type="button" class="btn-del" data-fn="deleteTimetable" data-args="[]">Delete timetable</button>
   <span class="save-status" id="save-status" hidden></span>
 </div>
+{{if and .Timetable .Event.IsPublished}}{{/* #2104: saved timetable on a screen / printed */}}
+{{template "tt-screen-print" (dict "S" $.Strings "ID" .Event.ID "Lang" $.LangCode "Days" (timetableDays .Timetable .Event.StartTime .Event.EndTime) "DateFormat" $.DateFormat)}}
+{{end}}
 
 <div id="tt-room-bar" class="tt-room-bar">
   <span style="font-size:.82rem;color:var(--fg-dim)">Rooms:</span>

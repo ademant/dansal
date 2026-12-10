@@ -24,7 +24,8 @@ func displayTestAPI(t *testing.T) (*DansalClient, *url.Values) {
 	room := &Location{ID: 11, Location: "Saal 2", Town: "Leipzig", Latitude: f(51.34), Longitude: f(12.37), ParentID: i(10)}
 	berlin := &Location{ID: 20, Location: "Tanzhalle", Town: "Berlin", Latitude: f(52.52), Longitude: f(13.40)}
 	events := []Event{
-		{ID: 1, Title: "Ball in Leipzig", Description: "**Live** music with a band that plays all night long. " + strings.Repeat("More text. ", 30), StartTime: ts(24 * time.Hour), EndTime: ts(28 * time.Hour), IsPublished: true, OrganizationID: i(1), LocationID: i(10), Location: leipzig, Tags: []string{"bal-folk"}, ImageURL: "/api/v1/images/1"},
+		{ID: 1, Title: "Ball in Leipzig", Description: "**Live** music with a band that plays all night long. " + strings.Repeat("More text. ", 30), StartTime: ts(24 * time.Hour), EndTime: ts(28 * time.Hour), IsPublished: true, OrganizationID: i(1), LocationID: i(10), Location: leipzig, Tags: []string{"bal-folk"}, ImageURL: "/api/v1/images/1",
+			Musicians: []Musician{{Bandname: "Trio Lindenblüte"}, {Bandname: "Duo Dos"}, {Bandname: "Solo"}}, Instructors: []Instructor{{Name: "Anna"}}},
 		{ID: 2, Title: "Concert in room 2", StartTime: ts(48 * time.Hour), EndTime: ts(50 * time.Hour), IsPublished: true, IsCancelled: true, OrganizationID: i(2), LocationID: i(11), Location: room, Tags: []string{"concert"}},
 		{ID: 3, Title: "Festival in Berlin", StartTime: ts(40 * 24 * time.Hour), EndTime: ts(42 * 24 * time.Hour), IsPublished: true, OrganizationID: i(1), LocationID: i(20), Location: berlin, Tags: []string{"festival"}, SeriesImageURL: "/api/v1/series-images/7"},
 		{ID: 4, Title: "Over", StartTime: ts(-30 * time.Hour), EndTime: ts(-26 * time.Hour), IsPublished: true, OrganizationID: i(1), LocationID: i(10), Location: leipzig},
@@ -37,7 +38,7 @@ func displayTestAPI(t *testing.T) (*DansalClient, *url.Values) {
 			last = r.URL.Query()
 			json.NewEncoder(w).Encode(events)
 		case r.URL.Path == "/api/v1/organizations":
-			json.NewEncoder(w).Encode([]Organization{{ID: 1, Name: "Org One"}, {ID: 2, Name: "Zweite Gruppe", ActorName: "zwei"}})
+			json.NewEncoder(w).Encode([]Organization{{ID: 1, Name: "Org One"}, {ID: 2, Name: "Zweite Gruppe", ActorName: "zwei", ImageURL: "/api/v1/organizations/2/image"}})
 		case r.URL.Path == "/api/v1/locations":
 			l := *leipzig
 			l.Children = []Location{*room}
@@ -125,8 +126,14 @@ func TestDisplayFilters(t *testing.T) {
 	if items[0].Image != "/api/v1/images/1" || items[1].Image != "/api/v1/event-banner/2" || items[2].Image != "/api/v1/series-images/7" {
 		t.Errorf("images: %q %q %q", items[0].Image, items[1].Image, items[2].Image)
 	}
-	if ex := items[0].Excerpt; strings.Contains(ex, "**") || len([]rune(ex)) > displayExcerptLen+1 || !strings.HasPrefix(ex, "Live music") {
-		t.Errorf("excerpt %q", ex)
+	if ex := items[0].Description; strings.Contains(ex, "**") || !strings.HasPrefix(ex, "Live music") {
+		t.Errorf("description %q", ex)
+	}
+	if items[0].Musicians != "Trio Lindenblüte, Duo Dos + 1 weitere" || items[0].Instructors != "Anna" || items[1].Musicians != "" {
+		t.Errorf("names %q / %q / %q", items[0].Musicians, items[0].Instructors, items[1].Musicians)
+	}
+	if last.Get("with_musicians") != "true" || last.Get("with_instructors") != "true" {
+		t.Errorf("api query without names: %v", *last)
 	}
 	if len(items[0].Tags) != 1 || items[0].Tags[0].Color != "#1a6eb5" || items[0].Tags[0].Emoji != "💃" {
 		t.Errorf("tags %+v", items[0].Tags)
@@ -181,8 +188,53 @@ func TestDisplayPage(t *testing.T) {
 		t.Error("list mode / dark theme not set")
 	}
 
+	// #2100: list mode names the selection; one org with a banner shows it.
+	_, body = get("mode=list&org=zwei&lang=en")
+	if !strings.Contains(body, `<header class="d-head"><img src="/api/v1/organizations/2/image" alt="Zweite Gruppe">`) || !strings.Contains(body, `id="d-pages"`) {
+		t.Error("list header: no org banner")
+	}
+	_, body = get("mode=list&org=org-one&org=zwei&lang=en")
+	if !strings.Contains(body, `<h1>Org One · Zweite Gruppe</h1>`) {
+		t.Error("list header: no org names")
+	}
+	_, body = get("mode=list&town=Leipzig&lang=en")
+	if !strings.Contains(body, `<h1>Leipzig</h1>`) {
+		t.Error("list header: no town")
+	}
+	if _, body = get("mode=list&lang=en"); strings.Contains(body, `class="d-head"`) {
+		t.Error("list header without a selection")
+	}
+	if _, body = get("org=zwei&lang=en"); strings.Contains(body, `class="d-head"`) {
+		t.Error("rotate mode got the list header")
+	}
+
 	_, body = get("org=nobody&lang=en")
 	if !strings.Contains(body, `<p class="d-empty">No upcoming events</p>`) {
 		t.Error("no empty state")
+	}
+}
+
+func TestDisplayNamesAndDescription(t *testing.T) {
+	strs := loadI18n("").Strings("de")
+	for _, c := range []struct {
+		in   []string
+		want string
+	}{
+		{nil, ""},
+		{[]string{"A"}, "A"},
+		{[]string{"A", " ", "B"}, "A, B"},
+		{[]string{"A", "B", "C", "D"}, "A, B + 2 weitere"},
+	} {
+		if got := displayNames(strs, c.in); got != c.want {
+			t.Errorf("%q: %q, want %q", c.in, got, c.want)
+		}
+	}
+	d := displayDescription("# Abend\n\n**Live** [Musik](https://x.org)\n\nZweiter Absatz.")
+	if d != "Abend\n\nLive Musik\n\nZweiter Absatz." {
+		t.Errorf("paragraphs: %q", d)
+	}
+	long := displayDescription(strings.Repeat("wort ", 400) + "\n\n" + strings.Repeat("satz ", 400))
+	if n := len(strings.Fields(long)); n != displayDescWords+1 || !strings.HasSuffix(long, " …") {
+		t.Errorf("cap: %d words, tail %q", n, long[len(long)-10:])
 	}
 }

@@ -179,6 +179,12 @@ func TestSmokeRenderEventPageStarredTimetable(t *testing.T) {
 			if !strings.Contains(string(body), `id="tt-nextup"`) {
 				t.Fatal("expected the Now/Next indicator container")
 			}
+			// #2104: screen display and print/SVG forms, and the deep link.
+			for _, want := range []string{`name="mode" value="timetable"`, `action="/events/5/timetable/print"`, `formaction="/events/5/timetable.svg"`, `<option value="2026-07-01">`, `ttOpenFromHash`} {
+				if !strings.Contains(string(body), want) {
+					t.Fatalf("timetable screen/print block lacks %s", want)
+				}
+			}
 		})
 	}
 

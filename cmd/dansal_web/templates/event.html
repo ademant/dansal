@@ -455,6 +455,7 @@
       {{end}}
       </div>
       {{end}}
+      {{template "tt-screen-print" (dict "S" $.Strings "ID" .ID "Lang" $.LangCode "Days" $days "DateFormat" $.DateFormat)}}
       <dialog id="tt-detail-dialog" class="tt-detail-dialog">
         <button type="button" class="tt-detail-close" data-fn="closeTTDetailDialog" data-args="[]" aria-label="Close">×</button>
         <div id="tt-detail-body"></div>
@@ -482,6 +483,21 @@
         // #1689: closing the popup returns focus to the entry that opened it.
         dlg.addEventListener('close',function(){ if(ttOpener && ttOpener.focus) ttOpener.focus(); });
       })();
+      // #2104: /events/{id}#tt-entry-N (the printed timetable's QR codes)
+      // opens that entry's details, on phones in the timetable tab.
+      function ttOpenFromHash(){
+        var m=/^#tt-entry-(\d+)$/.exec(location.hash);
+        if(!m)return;
+        var el=document.querySelector('.tt-panel[data-entry-id="'+m[1]+'"],.tt-row[data-entry-id="'+m[1]+'"]');
+        if(!el)return;
+        var tab=document.querySelector('.mtab[data-tab="timetable"]');
+        if(tab&&window.matchMedia('(max-width:680px)').matches)tab.click();
+        var dlg=document.getElementById('tt-detail-dialog');
+        if(dlg&&dlg.open)dlg.close();
+        openTTDetail(el,el.classList.contains('tt-row'));
+      }
+      ttOpenFromHash();
+      window.addEventListener('hashchange',ttOpenFromHash);
       // Each multi-room day gets its own independent room-pill switcher —
       // scoped per .tt-day so multiple festival days don't collide on ids.
       document.querySelectorAll('.tt-day').forEach(function(dayEl){

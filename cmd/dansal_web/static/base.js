@@ -1808,3 +1808,140 @@ window.addEventListener('storage',function(e){
     if(a && a.parentNode!==ul.firstElementChild) ul.insertBefore(a.parentNode, ul.firstElementChild);
   });
 })();
+
+// ── Save gate (#2102) ───────────────────────────────────────────────────────
+// One rule for every Save button that edits stored data: it is enabled only
+// when something differs from the state the page was loaded (or last saved)
+// with, and all [required] fields are filled. Undoing a change disables it
+// again. _formDirty -- read by each page's safeGoBack() and by the
+// beforeunload guard below -- follows the same state, so leaving a page
+// that was only clicked around in no longer asks.
+//
+//   var gate = dansalSaveGate(form, saveBtn, {
+//     create: true,        // new record: no snapshot, required fields only
+//                          // (also automatic after a failed save, see below)
+//     extraCheck: fn,      // e.g. clone mode's "date must differ"
+//     state: fn            // extra state outside named fields (JS editors);
+//   });                    // form may be null when state() is all there is
+//   gate.check();          // re-evaluate (also: _markDirty())
+//   gate.commit(sent);     // after an in-page save: that state = saved
+//
+// Programmatic changes (pickers, chips, image upload, drag-reorder) fire no
+// input/change event; code making them calls _markDirty(), which re-checks
+// every gate on the page.
+var _formDirty = false;
+var _saveGates = [];
+function _markDirty(){
+  if(!_saveGates.length){ _formDirty = true; return; }
+  _saveGates.forEach(function(g){ g.check(); });
+}
+window.addEventListener('beforeunload', function(e){
+  if(!_formDirty) return;
+  e.preventDefault();
+  e.returnValue = '';
+});
+function dansalSaveGate(form, btn, opts){
+  opts = opts || {};
+  function fields(){
+    // form.elements includes controls outside the <form> tied to it via the
+    // form="" attribute (the header Save buttons use that too).
+    return form ? Array.prototype.slice.call(form.elements) : [];
+  }
+  function serialize(stateValue){
+    var parts = [];
+    fields().forEach(function(el){
+      if(!el.name || el.disabled) return;
+      var t = el.type;
+      if(t === 'submit' || t === 'button' || t === 'reset' || t === 'image') return;
+      if(t === 'checkbox' || t === 'radio'){ parts.push(el.name + '=' + el.value + ':' + el.checked); return; }
+      if(t === 'file'){
+        parts.push(el.name + '=file:' + Array.prototype.map.call(el.files || [], function(f){ return f.name + '/' + f.size; }).join(','));
+        return;
+      }
+      if(t === 'select-multiple'){
+        parts.push(el.name + '=' + Array.prototype.filter.call(el.options, function(o){ return o.selected; }).map(function(o){ return o.value; }).join(','));
+        return;
+      }
+      parts.push(el.name + '=' + el.value);
+    });
+    if(opts.state) parts.push('#state=' + (stateValue !== undefined ? stateValue : opts.state()));
+    return parts.join('\n');
+  }
+  function requiredOk(){
+    return fields().every(function(el){
+      return !el.required || el.disabled || String(el.value).trim() !== '';
+    });
+  }
+  // A page re-rendered after a failed save shows the submitted values with
+  // an error -- they differ from what's stored, so they count as unsaved:
+  // treat it like a new record (required fields only), unsaved from the start.
+  var failedSave = !!document.querySelector('.form-error[role="alert"]:not([hidden])');
+  var initial = serialize();
+  var snapshot = (opts.create || failedSave) ? null : initial;
+  var gate = {
+    dirty: false,
+    check: function(){
+      gate.dirty = snapshot === null ? true : serialize() !== snapshot;
+      var ok = gate.dirty && requiredOk() && (!opts.extraCheck || opts.extraCheck());
+      if(btn) btn.disabled = !ok;
+      // A new record counts as unsaved once anything was entered.
+      _formDirty = _saveGates.some(function(g){ return g.unsaved(); });
+      return ok;
+    },
+    // A new record is unsaved once its fields differ from how the page
+    // came; after a failed save it is unsaved from the start.
+    unsaved: function(){
+      if(snapshot !== null) return gate.dirty;
+      return failedSave || serialize() !== initial;
+    },
+    // commit(state?): the saved state is now the current one -- or, for an
+    // in-page save, the state() value that was actually sent (edits made
+    // while the request ran stay unsaved).
+    commit: function(stateValue){
+      if(snapshot !== null || opts.state) snapshot = serialize(stateValue);
+      failedSave = false;
+      initial = serialize();
+      gate.check();
+    }
+  };
+  _saveGates.push(gate);
+  if(form){
+    // Capture phase on the document: pickers fire `new Event('change')`,
+    // which doesn't bubble, and controls tied in via form="" sit outside
+    // the <form> element.
+    var onEdit = function(e){
+      var t = e.target;
+      if(t !== form && t.form !== form && !form.contains(t)) return;
+      gate.check();
+    };
+    document.addEventListener('input', onEdit, true);
+    document.addEventListener('change', onEdit, true);
+    // Chips (musicians, dances, tags, rooms) add and remove hidden inputs
+    // without any event.
+    if(window.MutationObserver){
+      new MutationObserver(function(){ gate.check(); })
+        .observe(form, {childList: true, subtree: true});
+    }
+    // Submitting navigates away on purpose: don't ask.
+    form.addEventListener('submit', function(){ _formDirty = false; });
+  }
+  gate.check();
+  return gate;
+}
+// Declarative form of the save gate for plain forms (#2102):
+//   <form data-save-gate>            edit form (snapshot on load)
+//   <form data-save-gate="create">   new record: required fields only
+// The gated button is the one marked data-save-btn (inside the form or tied
+// to it by form=""), else the form's first submit button that has neither
+// name nor formaction (those are other actions: clone, delete, …).
+document.addEventListener('DOMContentLoaded', function(){
+  document.querySelectorAll('form[data-save-gate]').forEach(function(form){
+    var btn = null;
+    if(form.id) btn = document.querySelector('[data-save-btn][form="' + form.id + '"]');
+    if(!btn) btn = form.querySelector('[data-save-btn]');
+    if(!btn) btn = Array.prototype.filter.call(form.querySelectorAll('button[type="submit"], input[type="submit"]'), function(b){
+      return !b.name && !b.hasAttribute('formaction');
+    })[0] || null;
+    dansalSaveGate(form, btn, { create: form.dataset.saveGate === 'create' });
+  });
+});

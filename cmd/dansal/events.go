@@ -10,6 +10,7 @@ import (
 	"github.com/ademant/dansal/internal/httpcond"
 	"github.com/ademant/dansal/internal/logging"
 	"io"
+	"maps"
 	"math"
 	"mime"
 	"net/http"
@@ -4300,6 +4301,10 @@ func getTags(w http.ResponseWriter, r *http.Request) {
 // instructors, food/drink, accessibility attributes, and/or pricing type on
 // multiple events. Nil fields are skipped. Tags, dances, musicians and
 // instructors are additive (existing kept).
+// bulkAttrKeys are the venue/event attributes bulk-set-attributes accepts
+// (the same eight the event and location forms edit).
+var bulkAttrKeys = []string{"wheelchair", "hearing_loop", "visual_support", "smoke_free", "quiet_room", "bar", "kitchen", "toilet"}
+
 func bulkSetEventAttributes(w http.ResponseWriter, r *http.Request) {
 	callerID, role := callerFromRequest(r)
 	if role != RoleAdmin && role != RoleUser {
@@ -4320,10 +4325,14 @@ func bulkSetEventAttributes(w http.ResponseWriter, r *http.Request) {
 		Wheelchair     *bool    `json:"wheelchair"`      // nil = skip
 		Bar            *bool    `json:"bar"`             // nil = skip
 		Kitchen        *bool    `json:"kitchen"`         // nil = skip
-		PricingType    *string  `json:"pricing_type"`    // nil = skip; "free"/"donation"
-		NoLiveMusic    *bool    `json:"no_live_music"`   // nil = skip; sets the flag (#1612)
-		Conflict       string   `json:"conflict"`        // "skip" (default) or "overwrite" when the flag and musicians clash
-		DryRun         bool     `json:"dry_run"`         // report conflicting event IDs, write nothing
+		// Attributes (#2103): any venue attribute, merged per event --
+		// true/false set it, null clears it ("not specified"), keys left
+		// out are untouched. Wheelchair/Bar/Kitchen above remain as aliases.
+		Attributes  map[string]*bool `json:"attributes"`
+		PricingType *string          `json:"pricing_type"`  // nil = skip; "free"/"donation"
+		NoLiveMusic *bool            `json:"no_live_music"` // nil = skip; sets the flag (#1612)
+		Conflict    string           `json:"conflict"`      // "skip" (default) or "overwrite" when the flag and musicians clash
+		DryRun      bool             `json:"dry_run"`       // report conflicting event IDs, write nothing
 	}
 	if !decodeJSONBody(w, r, &req) {
 		return
@@ -4348,6 +4357,21 @@ func bulkSetEventAttributes(w http.ResponseWriter, r *http.Request) {
 		writeError(w, "invalid drink value", http.StatusBadRequest)
 		return
 	}
+	for k := range req.Attributes {
+		if !slices.Contains(bulkAttrKeys, k) {
+			writeError(w, "unknown attribute: "+k, http.StatusBadRequest)
+			return
+		}
+	}
+	// The legacy single fields are folded into the attributes patch; an
+	// explicit attributes entry for the same key wins.
+	attrPatch := map[string]*bool{}
+	for k, v := range map[string]*bool{"wheelchair": req.Wheelchair, "bar": req.Bar, "kitchen": req.Kitchen} {
+		if v != nil {
+			attrPatch[k] = v
+		}
+	}
+	maps.Copy(attrPatch, req.Attributes)
 	// Non-admins may only reassign to an org they belong to, and may not unset the org.
 	if role != RoleAdmin && req.OrgID != nil {
 		if *req.OrgID == 0 || !isOrgMember(callerID, *req.OrgID) {
@@ -4441,21 +4465,12 @@ func bulkSetEventAttributes(w http.ResponseWriter, r *http.Request) {
 		if req.Drink != nil {
 			db.Exec("UPDATE events SET drink=? WHERE id=?", *req.Drink, id)
 		}
-		if req.Wheelchair != nil || req.Bar != nil || req.Kitchen != nil {
+		if len(attrPatch) > 0 {
 			var attrsRaw string
 			db.QueryRow("SELECT COALESCE(json(attributes),'{}') FROM events WHERE id=?", id).Scan(&attrsRaw)
 			attrs := make(map[string]bool)
 			json.Unmarshal([]byte(attrsRaw), &attrs)
-			if req.Wheelchair != nil {
-				attrs["wheelchair"] = *req.Wheelchair
-			}
-			if req.Bar != nil {
-				attrs["bar"] = *req.Bar
-			}
-			if req.Kitchen != nil {
-				attrs["kitchen"] = *req.Kitchen
-			}
-			db.Exec("UPDATE events SET attributes=? WHERE id=?", attrsJSON(attrs), id)
+			db.Exec("UPDATE events SET attributes=? WHERE id=?", attrsJSON(mergeAttributes(attrs, attrPatch)), id)
 		}
 		if req.PricingType != nil {
 			var pricingRaw string

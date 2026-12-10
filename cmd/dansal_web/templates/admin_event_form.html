@@ -94,6 +94,7 @@
 <div class="evt-main">
 
 <form id="evt-form" method="post" enctype="multipart/form-data" class="evt-form"
+  {{if or .IsNew (and .IsTemplateMode (not .TplID))}}data-gate-create="1"{{end}}
   action="{{if .IsTemplateMode}}{{if .TplID}}/admin/templates/{{.TplID}}/edit{{else}}/admin/templates/new{{end}}{{else if .IsNew}}/admin/events/new{{else}}/admin/events/{{.Event.ID}}/edit{{end}}"
   {{if .Prefill}}
   data-prefill-org="{{.Prefill.OrgID}}"
@@ -2448,16 +2449,7 @@ window.addEventListener('pageshow',function(e){
   if(e.persisted) location.reload();
 });
 
-var _formDirty=false;
-function _markDirty(){
-  if(_formDirty) return;
-  _formDirty=true;
-  window.addEventListener('beforeunload',function(e){
-    if(!_formDirty) return;
-    e.preventDefault();
-    e.returnValue='';
-  });
-}
+// _formDirty / _markDirty / the beforeunload guard live in base.js (#2102).
 function safeGoBack(){
   if(_formDirty&&!confirm('{{$.Strings.T "admin_unsaved_confirm"}}')){return;}
   _formDirty=false;
@@ -2561,13 +2553,6 @@ function _updateDateWarn(){
     },function(){ d.focus(); });
   },true);
 })();
-(function(){
-  var form=document.querySelector('.evt-form');
-  if(!form) return;
-  form.addEventListener('input',_markDirty);
-  form.addEventListener('change',_markDirty);
-  form.addEventListener('submit',function(){_formDirty=false;});
-})();
 
 // Apply prefill for org/loc/pricing on page load (clone mode).
 (function(){
@@ -2594,30 +2579,25 @@ function _updateDateWarn(){
   }
 })();
 
-// Required-field gate: enable save button only when all [required] inputs are non-empty.
-// In clone mode, also require the date to differ from the original.
-(function(){
+// Save gate (#2102, base.js): Save is enabled only with unsaved changes and
+// all [required] fields filled. A new event / new template / clone has no
+// saved state yet, so only the required fields count; clone mode also needs
+// a date different from the original's.
+document.addEventListener('DOMContentLoaded',function(){
   var form=document.querySelector('.evt-form');
   var btn=document.getElementById('save-btn');
   if(!form||!btn) return;
   var cloneMode=form.dataset.cloneMode==='1';
   var origDate=form.dataset.originalDate||'';
-  function check(){
-    var ok=true;
-    form.querySelectorAll('[required]').forEach(function(el){
-      if(!el.value.trim()) ok=false;
-    });
-    if(cloneMode){
+  var gate=dansalSaveGate(form,btn,{
+    create: form.dataset.gateCreate==='1',
+    extraCheck: cloneMode ? function(){
       var dateEl=document.getElementById('date');
-      if(!dateEl||!dateEl.value||dateEl.value===origDate) ok=false;
-    }
-    btn.disabled=!ok;
-  }
-  form.addEventListener('input',check);
-  form.addEventListener('change',check);
-  window._evtSaveGateCheck=check;
-  check();
-})();
+      return !!(dateEl&&dateEl.value&&dateEl.value!==origDate);
+    } : null
+  });
+  window._evtSaveGateCheck=gate.check;
+});
 
 // Sidebar section nav: accordion open/close + live "has data" indicator dots.
 (function(){

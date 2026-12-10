@@ -535,6 +535,19 @@ function growSDTable(inp){
 {{end}}{{end}}
 {{/* #2035: builds a /display URL (a GET form, opens in a new tab). Args:
    S strings, Field "org" or "location", Value its slug or id, Lang. */}}
+{{/* bulk-attr-rows (#2103): one yes / no / clear row per venue attribute
+   for the three bulk-edit forms (events list, org and location dashboards).
+   No radio picked = leave the attribute alone. Takes $.Strings. */}}
+{{define "bulk-attr-rows"}}
+{{- $s := .}}
+{{- range (list (list "wheelchair" "access_wheelchair") (list "hearing_loop" "access_hearing_loop") (list "visual_support" "access_visual_support") (list "smoke_free" "access_smoke_free") (list "quiet_room" "access_quiet_room") (list "toilet" "attr_toilet") (list "kitchen" "attr_kitchen") (list "bar" "attr_bar"))}}
+        <div class="ba-tristate-row"><span class="ba-ts-label">{{$s.T (index . 1)}}</span>
+          <label class="ba-radio"><input type="radio" name="attr_{{index . 0}}" value="1"> {{$s.T "attr_yes"}}</label>
+          <label class="ba-radio"><input type="radio" name="attr_{{index . 0}}" value="0"> {{$s.T "attr_no"}}</label>
+          <label class="ba-radio"><input type="radio" name="attr_{{index . 0}}" value="__unset__"> {{$s.T "attr_unspecified"}}</label>
+        </div>
+{{- end}}
+{{end}}
 {{define "display-builder"}}
 <details class="display-builder">
   <summary>📺 {{.S.T "display_builder"}}</summary>

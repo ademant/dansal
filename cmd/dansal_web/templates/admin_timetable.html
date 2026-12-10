@@ -373,7 +373,8 @@ var _rhRoomMap = new WeakMap();
 var _days = [];  // ["YYYY-MM-DD", ...]
 var _page = 0;   // current page index
 var _daysPerPage = 1; // recomputed by computeDaysPerPage()
-var _formDirty = false;
+// _formDirty / _markDirty / beforeunload: base.js save gate (#2102).
+var _ttGate = null;
 var _gridMin = 18*60;  // 18:00
 var _gridMax = 28*60;  // 04:00 next day
 var _popupEntry = null; // entry currently open in popup (or null for new)
@@ -388,7 +389,8 @@ function init(){
   recomputeTimeRange();
   recomputeRooms();
   renderAll();
-  initDirtyGuard();
+  // #2102: Save is enabled only while the entries differ from the saved ones.
+  _ttGate = dansalSaveGate(null, document.getElementById('save-btn'), {state: function(){ return JSON.stringify(ttPayload()); }});
 }
 
 // ─── days ─────────────────────────────────────────────────────────────────────
@@ -1730,12 +1732,17 @@ document.addEventListener('click',function(e){
 });
 
 // ─── save / delete ────────────────────────────────────────────────────────────
+// ttPayload is what PUT /timetable stores -- also the save gate's state.
+function ttPayload(){
+  return _entries.map(function(e){
+    return {start_time:e.start_time,end_time:e.end_time,title:e.title,description:e.description||'',room:e.room||'',entry_type:e.entry_type||'bal',entry_date:e.entry_date||'',location_id:e.location_id||null,musician_id:e.musician_id||null,instructor_id:e.instructor_id||null,difficulty:e.difficulty||''};
+  });
+}
 function saveTimetable(){
   var btn = document.getElementById('save-btn'); btn.disabled=true;
   var status = document.getElementById('save-status'); status.hidden=false; status.textContent='Saving…';
-  var payload = _entries.map(function(e){
-    return {start_time:e.start_time,end_time:e.end_time,title:e.title,description:e.description||'',room:e.room||'',entry_type:e.entry_type||'bal',entry_date:e.entry_date||'',location_id:e.location_id||null,musician_id:e.musician_id||null,instructor_id:e.instructor_id||null,difficulty:e.difficulty||''};
-  });
+  var payload = ttPayload();
+  var sent = JSON.stringify(payload);
   // #1759: a save that queues on the server must not sit at "Saving…" forever.
   // After 15 s the request is aborted and the admin is told to try again; the
   // button is re-enabled. The server may still have applied the save, so the
@@ -1746,11 +1753,11 @@ function saveTimetable(){
     .then(function(r){return r.ok?r.json():Promise.reject(r.statusText);})
     .then(function(){
       clearTimeout(timer);
-      _formDirty=false; btn.disabled=false; status.textContent='Saved'; setTimeout(function(){ status.hidden=true; },2000);
+      _ttGate.commit(sent); status.textContent='Saved'; setTimeout(function(){ status.hidden=true; },2000);
     })
     .catch(function(err){
       clearTimeout(timer);
-      btn.disabled=false;
+      _ttGate.check();
       if (err && err.name === 'AbortError') { status.textContent = {{$.Strings.T "timetable_save_timeout" | jsStr}}; return; }
       status.textContent='Error: '+err;
     });
@@ -1788,20 +1795,14 @@ function deleteTimetable(){
   if(!confirm('Delete entire timetable? This cannot be undone.')) return;
   fetch('/admin/events/'+EVT_ID+'/timetable',{method:'DELETE'})
     .then(function(r){
-      if(r.ok||r.status===204){ _entries=[]; _cidCounter=1; _rooms=[]; _formDirty=false; recomputeTimeRange(); renderAll(); }
+      if(r.ok||r.status===204){ _entries=[]; _cidCounter=1; _rooms=[]; recomputeTimeRange(); renderAll(); _ttGate.commit(); }
       else { alert('Delete failed: '+r.statusText); }
     })
     .catch(function(err){ alert('Error: '+err); });
 }
 
 // ─── dirty guard ─────────────────────────────────────────────────────────────
-function _markDirty(){
-  _formDirty=true;
-  document.getElementById('save-btn').disabled=false;
-}
-function initDirtyGuard(){
-  window.addEventListener('beforeunload',function(e){ if(!_formDirty) return; e.preventDefault(); e.returnValue=''; });
-}
+// _markDirty() (base.js) re-checks _ttGate after every edit below.
 
 function safeGoBack(){
   if(!_formDirty){ doGoBack(); return; }

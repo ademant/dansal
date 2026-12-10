@@ -2086,8 +2086,34 @@ func (c *DansalClient) CreateLocation(ctx context.Context, loc Location, token s
 	return results[0].Location, nil
 }
 
-func (c *DansalClient) UpdateLocation(ctx context.Context, id int, loc Location, token string) error {
+// locationPatchBody is UpdateLocation's merge-patch body. The API merges
+// `attributes` key by key since #2103, so a full write of a known attribute
+// map must send null for every known attribute it leaves out -- otherwise
+// clearing one back to "not specified" would be ignored. A nil map (caller
+// has no attribute information) is omitted and leaves the stored ones alone.
+func locationPatchBody(loc Location) []byte {
 	body, _ := json.Marshal(locationWrite{Location: loc, Media: mediaPtr(loc.Media)})
+	if loc.Attributes == nil {
+		return body
+	}
+	attrs := make(map[string]*bool, len(locAttrKeys)+len(loc.Attributes))
+	for _, k := range locAttrKeys {
+		attrs[k] = nil
+	}
+	for k, v := range loc.Attributes {
+		attrs[k] = &v
+	}
+	var m map[string]json.RawMessage
+	if json.Unmarshal(body, &m) != nil {
+		return body
+	}
+	m["attributes"], _ = json.Marshal(attrs)
+	out, _ := json.Marshal(m)
+	return out
+}
+
+func (c *DansalClient) UpdateLocation(ctx context.Context, id int, loc Location, token string) error {
+	body := locationPatchBody(loc)
 	req, err := http.NewRequestWithContext(ctx, http.MethodPatch, fmt.Sprintf("%s/api/v1/locations/%d", c.BaseURL, id), bytes.NewReader(body))
 	if err != nil {
 		return err

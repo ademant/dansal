@@ -8,7 +8,7 @@
 <div class="card legal-text-editor">
   <div class="card-title">{{.Title}}</div>
   <div class="hint legal-editor-hint">{{.Hint}}</div>
-  <form method="POST" action="/site-config/legal-text">
+  <form method="POST" action="/site-config/legal-text" data-save-gate>
     <input type="hidden" name="page" value="{{.Key}}">
     <div class="form-group">
       <label for="{{.Key}}-language">Language</label>
@@ -102,7 +102,7 @@
 <!-- Re-import button (#1429) lives inside the main form's "City search" card
      but submits this separate form (form= attribute; forms can't nest). -->
 <form id="places-import-form" method="POST" action="/site-config/places/import"></form>
-<form method="POST" action="/site-config" enctype="multipart/form-data">
+<form method="POST" action="/site-config" enctype="multipart/form-data" data-save-gate>
 <div style="display:flex;flex-direction:column;gap:1rem;max-width:680px">
 
 <div class="card">

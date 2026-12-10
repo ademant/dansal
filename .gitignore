@@ -49,3 +49,8 @@ e2e-selenium/__pycache__/
 
 # local analyses
 /gsc/
+
+# Local, never committed: Claude Code session restart helper, Google Search
+# Console exports.
+claude.restart
+gsc/

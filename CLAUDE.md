@@ -1,5 +1,8 @@
 # dansal — Claude Code project instructions
 
+This is the single source of the coding-agent instructions: `AGENTS.md` and
+`.github/copilot-instructions.md` only point here. Add or change rules in this file.
+
 ## Workflow
 
 Before implementing any non-trivial change:
@@ -97,6 +100,10 @@ Do **not** run `go build ./cmd/...` and install manually — always use `make bu
 | `cmd/dansal_webmin/` | Web admin UI (`/usr/lib/dansal/<instance>/dansal-webmin`) |
 | `cmd/dansal_web/templates/` | Go HTML templates |
 | `cmd/dansal_web/i18n.yaml` | Translations (12 languages: `br`, `ca`, `cs`, `de`, `en`, `es`, `fr`, `it`, `nl`, `pl`, `pt`, `uk`) |
+| `docs/` | Guides (`guides/`), API/web/CLI reference (`reference/`), audits (`audits/`); index `docs/README.md`. `FEDERATION.md` stays at the root (FEP-67ff) |
+| `deploy/` | systemd units, nginx, fail2ban, journald, logrotate, traefik |
+| `packaging/` | .deb control files and config templates |
+| `wiki/` | dansal-doc pages (visitor/user help) |
 
 ## Key facts
 
@@ -183,7 +190,7 @@ Tier 4 fires as a fallback when tiers 1–3 all miss. This catches: (a) feeds us
 
 ## ActivityPub relay policy (#2010)
 
-Outgoing: an org's events always go to its own followers; the relay `Announce` and the tag-follower `Create` are skipped when `organizations.relay_opt_out` is set (checked via `orgRelaySharing` in `cmd/dansal_web/relay_policy.go` — nothing is marked delivered, so opting back in catches up). Incoming event `Create`/`Announce`/`Update` go through `acceptsInboundEventsFrom`: dropped in `relay_mode: broadcast`, and in `bidirectional` only stored from accounts a local actor follows. Any new path that boosts or stores events must use these two helpers. Admin-facing description: ADMIN_GUIDE.md "ActivityPub relay".
+Outgoing: an org's events always go to its own followers; the relay `Announce` and the tag-follower `Create` are skipped when `organizations.relay_opt_out` is set (checked via `orgRelaySharing` in `cmd/dansal_web/relay_policy.go` — nothing is marked delivered, so opting back in catches up). Incoming event `Create`/`Announce`/`Update` go through `acceptsInboundEventsFrom`: dropped in `relay_mode: broadcast`, and in `bidirectional` only stored from accounts a local actor follows. Any new path that boosts or stores events must use these two helpers. Admin-facing description: docs/guides/ADMIN_GUIDE.md "ActivityPub relay".
 
 ## Fediverse server directory and blocks (#2031)
 

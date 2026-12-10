@@ -55,5 +55,5 @@ MISC
 - Button classes `.btn-primary/.btn-secondary/.btn-sm-secondary/.btn-danger` live in each template's `<style>` — copy them.
 - Status tokens `--badge-{warn,danger,ok}-{bg,fg}` light+dark; `--badge-info-*` dark only → `var(--badge-info-bg,#e0f0ff)`. Contrast ≥4.5:1; never fade with `opacity` (#1426).
 - Venue picker outside admin form: `GET /search/locations?q=`; quick room: `POST /admin/api/location/{id}/room/quick-create`.
-- Field names: template `name=` must match API/Go struct field names (see API.md).
+- Field names: template `name=` must match API/Go struct field names (see docs/reference/API.md).
 - Verify: go build/vet/test + e2e desktop+mobile for behaviour changes.

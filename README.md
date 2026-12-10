@@ -72,7 +72,7 @@ dansal helps dance communities organize, publish, and discover events — from b
 - Five binaries: API server, web frontend, admin CLI, web admin UI, docs server
 - Multi-instance support (dev/test/prod) from one install
 - Runtime config without restarts (IndexNow key, site name, banner, board settings, …)
-- Automated SQLite backups; optional Docker deployment
+- Automated SQLite backups
 
 ## 🏆 Why dansal?
 
@@ -124,13 +124,13 @@ dansal helps dance communities organize, publish, and discover events — from b
 
 | Audience | Guide |
 |---|---|
-| Visitors & dance enthusiasts | [Visitor Guide](VISITOR_GUIDE.md) |
-| Event organizers & users | [User Guide](USER_GUIDE.md) |
-| System administrators | [Admin Guide](ADMIN_GUIDE.md) |
-| Developers | [Developer Guide](DEVELOPER_GUIDE.md) |
-| REST API reference | [API.md](API.md) |
+| Visitors & dance enthusiasts | [Visitor Guide](docs/guides/VISITOR_GUIDE.md) |
+| Event organizers & users | [User Guide](docs/guides/USER_GUIDE.md) |
+| System administrators | [Admin Guide](docs/guides/ADMIN_GUIDE.md) |
+| Developers | [Developer Guide](docs/guides/DEVELOPER_GUIDE.md) |
+| REST API reference | [API.md](docs/reference/API.md) |
 | Fediverse developers & federating instances | [FEDERATION.md](FEDERATION.md) |
-| Docker deployment | [Docker Guide](DOCKER.md) |
+| All documentation, by audience | [docs/](docs/README.md) |
 
 ## 🔧 Quick Start
 
@@ -146,7 +146,7 @@ sudo scripts/install-instance
 sudo make deploy INSTANCE=dev
 ```
 
-See [Admin Guide](ADMIN_GUIDE.md) for full installation and configuration instructions.
+See [Admin Guide](docs/guides/ADMIN_GUIDE.md) for full installation and configuration instructions.
 
 ## 📐 Architecture
 
@@ -175,7 +175,7 @@ journalctl -u dansal@dev -p err        # errors only
 journalctl -u dansal@dev -p warning    # warnings and errors
 ```
 
-Set `log_level` (`debug`, `info` (default), `warning` or `error`) at the top of `config.yaml`, `web.yaml`, `webmin.yaml` or `doc.yaml` to choose the minimum level written. See the [Admin Guide](ADMIN_GUIDE.md) for details.
+Set `log_level` (`debug`, `info` (default), `warning` or `error`) at the top of `config.yaml`, `web.yaml`, `webmin.yaml` or `doc.yaml` to choose the minimum level written. See the [Admin Guide](docs/guides/ADMIN_GUIDE.md) for details.
 
 ## 📞 Support & Community
 

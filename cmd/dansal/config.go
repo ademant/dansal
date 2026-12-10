@@ -312,7 +312,7 @@ func publicRecipientLines(cfg *Config) ([]string, error) {
 	return lines, nil
 }
 
-// applyEnvOverrides lets Docker / container deployments inject secrets and
+// applyEnvOverrides lets a deployment (systemd Environment=, containers) inject secrets and
 // per-environment values without modifying the YAML config file.
 func applyEnvOverrides(cfg *Config) {
 	if v := os.Getenv("DANSAL_PORT"); v != "" {

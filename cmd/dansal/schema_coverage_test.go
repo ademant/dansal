@@ -15,7 +15,7 @@ import (
 
 // writeSchemaExemptions lists POST/PUT/PATCH route paths that deliberately have
 // no OPTIONS schema responder. The value is a short family tag; the comment
-// above each group carries the documented reason. API.md states these are
+// above each group carries the documented reason. docs/reference/API.md states these are
 // "account/credential-provisioning endpoints that stay admin-driven rather than
 // a self-service integration target"; this map makes that policy enforceable —
 // a new write route must either register an OPTIONS responder or appear here
@@ -149,7 +149,7 @@ var writeSchemaExemptions = map[string]string{
 	// PUT links a location to an org (#1380); no request body, the org id is in the path
 	"/api/v1/locations/{id}/organizations/{org_id}": "locations-admin",
 	"/api/v1/locations/{id}/site-plan":              "locations-admin",
-	// login: session auth; form body documented in API.md, not a JSON object
+	// login: session auth; form body documented in docs/reference/API.md, not a JSON object
 	"/api/v1/login":               "login",
 	"/api/v1/login/magic":         "login",
 	"/api/v1/login/magic/consume": "login", // single-field {"token"} body (#1968)

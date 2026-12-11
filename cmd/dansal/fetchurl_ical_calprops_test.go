@@ -1,7 +1,6 @@
 package main
 
 import (
-	"bytes"
 	"strings"
 	"testing"
 	"time"
@@ -10,7 +9,8 @@ import (
 )
 
 // calPropsFixture is shaped like the Spreefolk feed (#1926): calendar-level
-// RFC 7986 properties sit after VTIMEZONE, which golang-ical rejects.
+// RFC 7986 properties sit after VTIMEZONE, which golang-ical before v0.4.0
+// rejected (we stripped them until #2123).
 const calPropsFixture = "BEGIN:VCALENDAR\r\n" +
 	"VERSION:2.0\r\n" +
 	"PRODID:-//Test//EN\r\n" +
@@ -35,10 +35,11 @@ const calPropsFixture = "BEGIN:VCALENDAR\r\n" +
 	"END:VEVENT\r\n" +
 	"END:VCALENDAR\r\n"
 
-func TestCalendarLevelPropsBreakParserWithoutStrip(t *testing.T) {
-	// Documents the upstream behaviour the strip works around.
-	if _, err := ics.ParseCalendar(strings.NewReader(calPropsFixture)); err == nil {
-		t.Skip("golang-ical now accepts these properties; the strip can be dropped")
+// Guards the removal of our strip workaround (#2123): a golang-ical version
+// that rejects these again would fail whole feeds.
+func TestGolangICalAcceptsCalendarLevelProps(t *testing.T) {
+	if _, err := ics.ParseCalendar(strings.NewReader(calPropsFixture)); err != nil {
+		t.Fatalf("golang-ical rejects calendar-level properties after VTIMEZONE: %v", err)
 	}
 }
 
@@ -58,33 +59,21 @@ func TestParseICalBodyAcceptsCalendarLevelProps(t *testing.T) {
 	}
 }
 
-func TestStripCalendarLevelPropsKeepsComponentProps(t *testing.T) {
-	in := []byte("BEGIN:VCALENDAR\r\n" +
-		"REFRESH-INTERVAL;VALUE=DURATION:PT1H\r\n" +
-		"X-MS-OLK-WKHRSTART:09:00:00\r\n" +
-		" folded continuation\r\n" +
-		"X-WR-CALNAME:Keep me\r\n" +
-		"BEGIN:VEVENT\r\n" +
-		"X-MS-OLK-CONFTYPE:0\r\n" +
-		"REFRESH-INTERVAL:inside an event stays\r\n" +
-		"END:VEVENT\r\n" +
-		"END:VCALENDAR\r\n")
-	got := stripCalendarLevelProps(in)
-	want := "BEGIN:VCALENDAR\r\n" +
-		"X-WR-CALNAME:Keep me\r\n" +
-		"BEGIN:VEVENT\r\n" +
-		"X-MS-OLK-CONFTYPE:0\r\n" +
-		"REFRESH-INTERVAL:inside an event stays\r\n" +
-		"END:VEVENT\r\n" +
-		"END:VCALENDAR\r\n"
-	if string(got) != want {
-		t.Errorf("stripped body mismatch\n got: %q\nwant: %q", got, want)
+// golang-ical v0.4.0 leaves CATEGORIES escaped (#2123): \; and \\ are
+// unescaped, every comma separates (also an escaped one, as dansal before
+// #2123 wrote them), separate CATEGORIES lines and duplicates are merged.
+func TestParseICalCategoriesEscapes(t *testing.T) {
+	body := "BEGIN:VCALENDAR\r\nVERSION:2.0\r\nPRODID:x\r\nBEGIN:VEVENT\r\nUID:c1\r\nDTSTART:20991212T200000Z\r\nSUMMARY:Bal\r\n" +
+		`CATEGORIES:bal-folk\,festival\,workshop` + "\r\n" +
+		`CATEGORIES:Konzert\; Ball,C:\\x,bal-folk` + "\r\n" +
+		"END:VEVENT\r\nEND:VCALENDAR\r\n"
+	cal, err := ics.ParseCalendar(strings.NewReader(body))
+	if err != nil {
+		t.Fatal(err)
 	}
-}
-
-func TestStripCalendarLevelPropsNoopWithoutMatches(t *testing.T) {
-	in := []byte("BEGIN:VCALENDAR\r\nX-WR-CALNAME:x\r\nEND:VCALENDAR\r\n")
-	if got := stripCalendarLevelProps(in); !bytes.Equal(got, in) {
-		t.Errorf("body without matching properties must be unchanged, got %q", got)
+	got := parseICalCategories(cal.Events()[0])
+	want := []string{"bal-folk", "festival", "workshop", "Konzert; Ball", `C:\x`}
+	if strings.Join(got, "|") != strings.Join(want, "|") {
+		t.Errorf("categories %q, want %q", got, want)
 	}
 }

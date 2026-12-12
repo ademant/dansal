@@ -182,9 +182,9 @@
     </td>
     <td class="cell-actions" style="white-space:nowrap">
       {{if .Editable}}<a href="/admin/events/{{.ID}}/edit" class="btn-icon" title="{{$.Strings.T "admin_edit"}}" aria-label="{{$.Strings.T "admin_edit"}}">✏️</a>{{end}}
-      {{if $.Data.FilterImportReview}}{{if .ImportRejected}}<form method="post" action="/admin/events/{{.ID}}/unreject" class="inline-form"><button type="submit" class="btn-sm">{{$.Strings.T "admin_import_unreject"}}</button></form>{{else}}<form method="post" action="/admin/events/{{.ID}}/publish" class="inline-form"><button type="submit" class="btn-sm btn-pub">{{$.Strings.T "admin_event_publish"}}</button></form> <form method="post" action="/admin/events/{{.ID}}/reject" class="inline-form"><button type="submit" class="btn-sm btn-del">{{$.Strings.T "admin_import_reject"}}</button></form>{{end}}{{end}}
+      {{if $.Data.FilterImportReview}}{{if .ImportRejected}}<button type="submit" form="row-unreject-{{.ID}}" class="btn-sm">{{$.Strings.T "admin_import_unreject"}}</button>{{else}}<button type="submit" form="row-publish-{{.ID}}" class="btn-sm btn-pub">{{$.Strings.T "admin_event_publish"}}</button> <button type="submit" form="row-reject-{{.ID}}" class="btn-sm btn-del">{{$.Strings.T "admin_import_reject"}}</button>{{end}}{{end}}
       {{if .BookingEnabled}}<a href="/admin/events/{{.ID}}/bookings" class="btn-sm mobile-hide">{{$.Strings.T "admin_bookings_title"}}</a>{{end}}
-      {{if and .Cancelable (not .IsCancelled)}}<form method="post" action="/admin/events/{{.ID}}/cancel" style="display:inline" data-on="submit" data-confirm="{{$.Strings.T "admin_event_confirm_cancel"}}"><button type="submit" class="btn-icon" title="{{$.Strings.T "admin_event_cancel"}}" aria-label="{{$.Strings.T "admin_event_cancel"}}">🚫</button></form>{{end}}
+      {{if and .Cancelable (not .IsCancelled)}}<button type="submit" form="row-cancel-{{.ID}}" class="btn-icon" title="{{$.Strings.T "admin_event_cancel"}}" aria-label="{{$.Strings.T "admin_event_cancel"}}">🚫</button>{{end}}
       {{if .Deletable}}<button type="button" class="btn-icon btn-del mobile-hide" title="{{$.Strings.T "admin_delete"}}" aria-label="{{$.Strings.T "admin_delete"}}" data-confirm="{{if .FetchSourceID}}{{$.Strings.T "admin_event_confirm_delete_imported"}}{{else}}{{$.Strings.T "admin_event_confirm_delete"}}{{end}}" data-fn="delEvent" data-args="{{dargs .ID}}">🗑️</button>{{end}}
     </td>
   </tr>
@@ -201,6 +201,15 @@
 </div>
 </div>
 </form>
+{{/* #2138: the row actions' forms live outside #event-bulk-form — a <form>
+     nested in another is dropped by the HTML parser, and its </form> closed
+     the bulk form early. Row buttons reach them via form="row-…-ID". */}}
+<div hidden>
+{{range .Events}}
+  {{if and .Cancelable (not .IsCancelled)}}<form method="post" action="/admin/events/{{.ID}}/cancel" id="row-cancel-{{.ID}}" data-on="submit" data-confirm="{{$.Strings.T "admin_event_confirm_cancel"}}"></form>{{end}}
+  {{if $.Data.FilterImportReview}}{{if .ImportRejected}}<form method="post" action="/admin/events/{{.ID}}/unreject" id="row-unreject-{{.ID}}"></form>{{else}}<form method="post" action="/admin/events/{{.ID}}/publish" id="row-publish-{{.ID}}"></form><form method="post" action="/admin/events/{{.ID}}/reject" id="row-reject-{{.ID}}"></form>{{end}}{{end}}
+{{end}}
+</div>
 {{else}}
 <p>{{$.Strings.T "no_events_found"}}</p>
 {{end}}
@@ -315,7 +324,6 @@
 .btn-del{background:#b00020;color:#fff;border:none}
 .btn-del:hover{background:#800016}
 .btn-pub{background:#217a3c;color:#fff;border:none}
-.inline-form{display:inline}
 .btn-pub:hover{background:#155727}
 .btn-merge{background:#856404;color:#fff;border:none}
 .btn-assign{background:#1a6eb5;color:#fff;border:none}

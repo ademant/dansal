@@ -78,6 +78,15 @@ test.describe("Index page: discovery mechanics", () => {
     // which zooms Tokyo out of view. A same-spot cluster spreads its markers
     // out (spiderfy) once clicked at full zoom.
     const marker = page.locator(`.leaflet-marker-icon[title="${fixture.farEventTitle}"]`);
+    // #2138: on a phone the map is filled only once its tab opens (and after
+    // the events past the first 100 are fetched); wait for it, or the loop
+    // below finds no cluster and gives up at once.
+    await expect(page.locator(".leaflet-marker-icon, .marker-cluster").first()).toBeVisible({ timeout: 15_000 });
+    await expect
+      .poll(async () => (await marker.isVisible()) || (await page.locator(".marker-cluster").count()) > 0, {
+        timeout: 15_000,
+      })
+      .toBe(true);
     for (let i = 0; i < 10 && !(await marker.isVisible().catch(() => false)); i++) {
       const clusters = page.locator(".marker-cluster");
       const n = await clusters.count();
@@ -240,17 +249,27 @@ test.describe("Index page: discovery mechanics", () => {
     // reading a "before" count — otherwise a slow first paint reads as 0
     // and the later real count just looks like an unrelated change.
     await expect(page.locator(".leaflet-marker-icon, .marker-cluster").first()).toBeVisible();
-    const initialMarkers = await page.locator(".leaflet-marker-icon, .marker-cluster").count();
+    // #2138: compare which markers are shown, not how many — two weeks can
+    // show the same number of markers and clusters (3 and 3 on a Saturday).
+    // Titled markers by title, clusters by their child count.
+    const mapSignature = () =>
+      page.locator(".leaflet-marker-icon").evaluateAll((els) =>
+        els
+          .map((el) => el.getAttribute("title") || `cluster:${(el.textContent || "").trim()}`)
+          .sort()
+          .join("|")
+      );
+    await expect.poll(mapSignature).not.toBe("");
+    const initialSignature = await mapSignature();
 
     await page.click("#week-next");
-    await page.waitForTimeout(300);
-    expect(await weekLabel.textContent()).not.toBe(initialLabel);
-    // The following week's fixture has far fewer events at a different
-    // location than this week's nearby/far pair — the marker/cluster count
-    // on-screen should change, proving updateMapMarkers(true) actually ran
+    await expect(weekLabel).not.toHaveText(initialLabel || "");
+    // The following week's fixture events differ from this week's, so the
+    // markers on screen must change — proving updateMapMarkers(true) ran
     // rather than only the week table re-rendering.
-    const nextWeekMarkers = await page.locator(".leaflet-marker-icon, .marker-cluster").count();
-    expect(nextWeekMarkers).not.toBe(initialMarkers);
+    await expect
+      .poll(mapSignature, { message: "map markers must change with the week", timeout: 10_000 })
+      .not.toBe(initialSignature);
     // #2131: the refit after a week change keeps every marker and cluster of
     // the week inside the map (fractional zoom fills it without cutting any).
     await page.waitForTimeout(400); // fitBounds animation

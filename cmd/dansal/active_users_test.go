@@ -43,6 +43,15 @@ func TestInfoActiveUsers(t *testing.T) {
 
 func TestLastSeenBumpsUserActivity(t *testing.T) {
 	setupDedupTestDB(t)
+	// #2128: the shared-cache in-memory DB fails a write that collides with
+	// the polling read below at once ("table is locked", no busy wait); one
+	// connection makes updateLastSeen's goroutine and the SELECT queue up.
+	db.SetMaxOpenConns(1)
+	// updateLastSeen skips a token it saw within lastSeenUpdateInterval;
+	// forget it so the test also holds when repeated (-count).
+	lastSeenMu.Lock()
+	delete(lastSeenCache, "tok-2017")
+	lastSeenMu.Unlock()
 	db.Exec(`INSERT INTO users (id, email, role, email_verified) VALUES (7, 'a@example.org', 'user', 1)`)
 	db.Exec(`INSERT INTO tokens (user_id, token, expires_at) VALUES (7, ?, ?)`, sha256Hex("tok-2017"), time.Now().Add(time.Hour).Unix())
 	updateLastSeen("tok-2017")

@@ -155,10 +155,15 @@ test.describe("Organization and venue media links (#1361)", () => {
         ["image", "Photo"],
       ]);
 
-    // Saving the form without touching the section must keep the links.
+    // Saving the form without touching the media section must keep the links.
+    // The save gate (#2102) keeps Save disabled on an unchanged form, so change
+    // another field (website) to get a real save (#2138).
     await page.goto(`/admin/organizations/${id}/edit`);
+    await expect(page.locator("#save-btn")).toBeDisabled();
+    await openSection(page, "org-nav-item", "org-nav-toggle", "sec-contact");
+    await page.locator("#website").fill("https://example.org/keep-media");
     await page.locator("#save-btn").click();
-    await page.waitForLoadState("load");
+    await page.waitForURL("**/admin/organizations");
     expect(await getMedia(page, "organizations", id)).toHaveLength(3);
 
     // Remove every row -> the list is cleared.

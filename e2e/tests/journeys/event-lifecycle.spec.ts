@@ -181,11 +181,13 @@ test.describe("Admin: event lifecycle", () => {
     await page.goto(
       `/admin/events?date_from=${eventDateISO}&date_to=${eventDateISO}`
     );
-    const cancelForm = page.locator(
-      `tr[data-evt-id="${survivorId}"] form[action*="/cancel"]`
+    // #2138: the row's 🚫 button submits a form outside the bulk form (a
+    // nested <form> is dropped by the parser) — reached via form="".
+    const cancelBtn = page.locator(
+      `tr[data-evt-id="${survivorId}"] button[form="row-cancel-${survivorId}"]`
     );
     page.once("dialog", (d) => d.accept());
-    await cancelForm.locator("button").click();
+    await cancelBtn.click();
     await expect
       .poll(async () => (await (await authedGet(page, token, `/api/v1/events/${survivorId}`)).json()).is_cancelled, {
         message: "cancel must set is_cancelled on the survivor",

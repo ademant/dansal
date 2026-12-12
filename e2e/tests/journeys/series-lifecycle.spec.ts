@@ -210,9 +210,10 @@ test.describe("Admin: recurring event series lifecycle", () => {
 
     // -- Cancelling one instance doesn't affect the siblings. --
     await gotoAdminEventsFor(page, ev1.id);
-    const cancelForm = page.locator(`tr[data-evt-id="${ev1.id}"] form[action*="/cancel"]`);
+    // #2138: the row's 🚫 button submits a form outside the table via form="".
+    const cancelBtn = page.locator(`tr[data-evt-id="${ev1.id}"] button[form="row-cancel-${ev1.id}"]`);
     page.once("dialog", (d) => d.accept());
-    await cancelForm.locator("button").click();
+    await cancelBtn.click();
     await page.waitForTimeout(1500);
 
     await page.goto(`/events/${ev1.id}`);

@@ -645,6 +645,7 @@ func main() {
 		r.HandleFunc("GET /embed/events", embedEventsHandler(cfg, tmpls, client, i18n))
 		r.HandleFunc("GET /display", displayHandler(cfg, tmpls, displayDB{db}, client, i18n))             // #2035
 		r.HandleFunc("GET /display/events.json", displayEventsHandler(cfg, displayDB{db}, client, i18n))  // #2035
+		r.HandleFunc("GET /display/manifest.json", displayManifestHandler(cfg))                           // #2129
 		r.HandleFunc("GET /events/{id}/timetable.svg", timetableSVGHandler(cfg, client, i18n))            // #2104
 		r.HandleFunc("GET /events/{id}/timetable/print", timetablePrintHandler(cfg, tmpls, client, i18n)) // #2104
 		r.HandleFunc("GET /embed/event/{id}", embedEventHandler(cfg, tmpls, client, i18n))

@@ -80,7 +80,14 @@ Habt ihr einen Bildschirm im Foyer oder an der Bar, kann er eure nächsten Veran
 2. **Anzeige für Bildschirme** aufklappen
 3. Darstellung, Sekunden pro Veranstaltung, Tage im Voraus und Farben wählen
 4. Auf **Anzeige öffnen** klicken
-5. Die geöffnete Seite im Browser des Bildschirms als Lesezeichen speichern und im Vollbild (meist F11) anzeigen
+5. Die geöffnete Seite im Browser des Bildschirms als Lesezeichen speichern und ins Vollbild schalten (siehe unten)
+
+So kommt die Anzeige ins Vollbild:
+
+- **Vollbild-Knopf**: Maus bewegen oder auf den Bildschirm tippen, dann oben rechts auf **⛶** klicken. Ein Doppelklick oder doppeltes Tippen auf die Anzeige oder die Taste `f` schaltet ebenfalls um. Der Knopf verschwindet nach 3 Sekunden zusammen mit dem Mauszeiger. Auf dem iPhone gibt es für Webseiten kein Vollbild, dort fehlt der Knopf.
+- **Am Computer**: alternativ F11 (am Mac Ctrl+Cmd+F)
+- **Android-Tablet oder TV-Box**: die Anzeige in Chrome öffnen, im Menü **Zum Startbildschirm hinzufügen** bzw. **App installieren** wählen. Das neue Symbol öffnet genau diese Anzeige gleich im Vollbild, ganz ohne Tippen. Jede eingestellte Anzeige wird eine eigene App.
+- **Bildschirm ohne Bedienung** (z. B. ein Raspberry Pi): Browser schalten erst nach einem Klick ins Vollbild. Dafür den Browser im Kiosk-Modus mit der Adresse starten lassen, etwa `chromium --kiosk "https://…/display?…"`. Auf Android-Geräten erledigt das eine Kiosk-App wie Fully Kiosk Browser.
 
 Die Anzeige holt sich alle 10 Minuten den neuen Stand. Gibt es keine kommenden Veranstaltungen, steht dort „Keine kommenden Veranstaltungen“.
 

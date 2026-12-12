@@ -247,6 +247,43 @@
     cursorTimer = setTimeout(function () { document.body.classList.add('hide-cursor'); }, 3000);
   }
 
+  // #2129: full screen on a click/tap of the button, a double-click or
+  // double-tap on the stage, or the f key. Browsers only allow it after a
+  // user action; screens nobody touches use kiosk mode or the installed
+  // /display app (its manifest asks for full screen) instead.
+  var fsBtn = document.getElementById('d-fs');
+  var root = document.documentElement;
+  function fsActive() { return !!(document.fullscreenElement || document.webkitFullscreenElement); }
+  function toggleFullscreen() {
+    var p;
+    if (fsActive()) {
+      p = (document.exitFullscreen || document.webkitExitFullscreen).call(document);
+    } else {
+      var req = root.requestFullscreen || root.webkitRequestFullscreen;
+      if (!req) return;
+      p = req.call(root);
+    }
+    if (p && p.catch) p.catch(function () {});
+  }
+  function fsLabel() {
+    var on = fsActive();
+    var label = fsBtn.getAttribute(on ? 'data-label-exit' : 'data-label-enter');
+    fsBtn.textContent = on ? '\u2715' : '\u26F6';
+    fsBtn.setAttribute('aria-label', label);
+    fsBtn.title = label;
+  }
+  if (fsBtn && (document.fullscreenEnabled || document.webkitFullscreenEnabled)) {
+    fsBtn.hidden = false;
+    fsLabel();
+    fsBtn.addEventListener('click', function (ev) { ev.stopPropagation(); toggleFullscreen(); });
+    document.addEventListener('fullscreenchange', fsLabel);
+    document.addEventListener('webkitfullscreenchange', fsLabel);
+    stage.addEventListener('dblclick', toggleFullscreen);
+    document.addEventListener('keydown', function (ev) {
+      if ((ev.key === 'f' || ev.key === 'F') && !ev.ctrlKey && !ev.metaKey && !ev.altKey) toggleFullscreen();
+    });
+  }
+
   show();
   tick();
   wake();
@@ -255,5 +292,6 @@
   setInterval(refresh, 10 * 60 * 1000);
   setTimeout(function () { location.reload(); }, 4 * 60 * 60 * 1000);
   document.addEventListener('mousemove', wake);
+  document.addEventListener('pointerdown', wake); // #2129: a tap shows the button again
   window.addEventListener('resize', clampDesc);
 })();

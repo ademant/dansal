@@ -40,6 +40,7 @@ GET /c/{slug}               # collection page (#2043): name, description, events
 GET /embed/collection/{slug} # the collection's events in the /embed/events widget (?mode=, ?limit=)
 GET /display                # full-screen rotating upcoming events for screens (#2035), see below
 GET /display/events.json    # the same filtered set as JSON, for the page's 10-minute refresh
+GET /display/manifest.json  # the screen's own web app manifest, full screen (#2129)
 GET /events/{id}/timetable.svg    # one timetable day as an editable A4 SVG (#2104), see "Display for screens"
 GET /events/{id}/timetable/print  # every timetable day on its own A4 page, for printing / PDF (#2104)
 ```
@@ -346,7 +347,16 @@ fills over `seconds`. The footer has the site name, "more at <domain>" and
 a clock. `static/display.js`
 refreshes the events from `/display/events.json` (same query) every 10
 minutes, reloads the page every 4 hours, and hides the cursor after 3 s
-without movement. The org dashboard and venue pages have a "Display for
+without movement. **Full screen (#2129):** a ⛶ button (top right, only where
+`document.fullscreenEnabled`, so not on iPhones) calls the Fullscreen API and
+turns into an exit button; double-click/double-tap on the stage and the `f`
+key toggle it too. It hides with the cursor and comes back on mouse move or
+tap. Browsers only allow full screen after a user action. Unattended screens
+use kiosk mode, or install the page: it links `GET /display/manifest.json` with
+the same query, which has `display: fullscreen` (`display_override:
+[fullscreen, standalone]`), `scope: /display`, and `start_url` = `id` =
+`/display?<query>`, so each configured screen installs as its own app and
+opens full screen without a tap. The org dashboard and venue pages have a "Display for
 screens" form (the `display-builder` partial in `base.html`) that opens the
 URL with org/venue pre-filled.
 

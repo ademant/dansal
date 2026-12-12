@@ -125,6 +125,11 @@ jobs:
           # per account (#1423) — same value the dev e2e target uses.
           sudo sed -i 's/^  account_mutation_rate_limit: 0$/  account_mutation_rate_limit: 600/' /etc/dansal/e2e/config.yaml
           grep -q '^  account_mutation_rate_limit: 600$' /etc/dansal/e2e/config.yaml
+          # Every spec logs in via the API from loopback, so the full suite
+          # (tag runs) exceeds the packaging default of 5 logins/min per IP
+          # and fails with "Too many login attempts" (#2128).
+          sudo sed -i 's/^  login_rate_limit: 5$/  login_rate_limit: 600/' /etc/dansal/e2e/config.yaml
+          grep -q '^  login_rate_limit: 600$' /etc/dansal/e2e/config.yaml
           # packaging/web.yaml's actual format is `listen: "127.0.0.1:8080"`
           # (quoted, with a host) — the old bare `listen: :8080` pattern
           # never matched it, so this sed silently no-op'ed and dansal_web
@@ -299,6 +304,11 @@ jobs:
           # per account (#1423) — same value the dev e2e target uses.
           sudo sed -i 's/^  account_mutation_rate_limit: 0$/  account_mutation_rate_limit: 600/' /etc/dansal/e2e/config.yaml
           grep -q '^  account_mutation_rate_limit: 600$' /etc/dansal/e2e/config.yaml
+          # Every spec logs in via the API from loopback, so the full suite
+          # (tag runs) exceeds the packaging default of 5 logins/min per IP
+          # and fails with "Too many login attempts" (#2128).
+          sudo sed -i 's/^  login_rate_limit: 5$/  login_rate_limit: 600/' /etc/dansal/e2e/config.yaml
+          grep -q '^  login_rate_limit: 600$' /etc/dansal/e2e/config.yaml
           # packaging/web.yaml's actual format is `listen: "127.0.0.1:8080"`
           # (quoted, with a host) — the old bare `listen: :8080` pattern
           # never matched it, so this sed silently no-op'ed and dansal_web

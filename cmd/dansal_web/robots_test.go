@@ -29,6 +29,38 @@ func TestRobotsTxtDisallowsWastedCrawlerPaths(t *testing.T) {
 	}
 }
 
+// TestRobotsTxtLangVariants covers #2133: SEO tools and AI training crawlers
+// get a named group that repeats every base disallow plus the ?lang= rules;
+// the "*" group (search engines, AI search bots) keeps the language versions.
+func TestRobotsTxtLangVariants(t *testing.T) {
+	for _, noIndex := range []bool{false, true} {
+		rec := httptest.NewRecorder()
+		robotsTxtHandler(&Config{Domain: "example.org", NoIndex: noIndex})(rec, httptest.NewRequest(http.MethodGet, "/robots.txt", nil))
+		named, star, ok := strings.Cut(rec.Body.String(), "User-agent: *\n")
+		if !ok {
+			t.Fatalf("noindex=%v: no \"User-agent: *\" group:\n%s", noIndex, rec.Body.String())
+		}
+		for _, ua := range robotsLangBots {
+			if !strings.Contains(named, "User-agent: "+ua+"\n") {
+				t.Errorf("noindex=%v: named group missing %s", noIndex, ua)
+			}
+		}
+		for _, want := range append(strings.Split(strings.TrimSpace(robotsDisallowBlock), "\n"), "Disallow: /*?lang=", "Disallow: /*&lang=") {
+			if !strings.Contains(named, want+"\n") {
+				t.Errorf("noindex=%v: named group missing %q", noIndex, want)
+			}
+		}
+		for _, ua := range []string{"Googlebot", "bingbot", "OAI-SearchBot", "PerplexityBot", "Claude-SearchBot"} {
+			if strings.Contains(named, ua) {
+				t.Errorf("noindex=%v: %s must not be in the named group", noIndex, ua)
+			}
+		}
+		if strings.Contains(star, "lang=") {
+			t.Errorf("noindex=%v: \"*\" group must keep ?lang= crawlable:\n%s", noIndex, star)
+		}
+	}
+}
+
 // TestNoindexInstance covers web.yaml noindex (#1940): robots.txt stays
 // crawlable but drops the Sitemap line, every response carries the header,
 // sitemaps are empty, every page has the robots meta tag, and IndexNow is

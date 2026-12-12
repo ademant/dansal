@@ -36,6 +36,7 @@ DansalClient READS/WRITES
 - Event JSON-array fields: PUT (`EventWriteRequest`) overwrites only if `len>0`; PATCH (`EventMergePatchRequest`, `*[]T`) overwrites when non-nil (incl. `[]`).
 
 MAPS: always `attachTileLayer(map)` (static/base.js; dark/light switching). Never `L.tileLayer`.
+- Home map (`index.html`): every event marker through `eventMarker(e)` (`title` = accessible name, `keyboard:false` because the map is aria-hidden, popup) — also for events added later by load-more/past loading (#2132). `zoomSnap:0.25`/`zoomDelta:0.5` so `fitBounds` fills the wide map (#2131); other maps still whole levels.
 
 LAYOUT: CSS `@media` only. Never UA sniffing (server or JS).
 

@@ -34,7 +34,7 @@ Skip the discussion step only for obvious typos or single-line fixes, which may 
 
 ## Go version
 
-This project requires **Go 1.27+** (`go.mod` currently declares `go 1.27.1`; check it rather than trusting this line). Before running `make build`, verify:
+This project requires **Go 1.27+** (`go.mod` currently declares `go 1.27.5`; check it rather than trusting this line). Before running `make build`, verify:
 
 ```bash
 go version  # must print go1.27 or higher

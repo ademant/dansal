@@ -37,6 +37,7 @@ PREVIEW vs INSERT INVARIANTS
 FEED TYPES: `ical json folkdance-json gancio-json rss kufer jcal jsonld`.
 - New type MUST be added to `validFetchType` + `importFromSource` switch + `parseBodyToRequests` switch (#1377). parseBodyToRequests has no rss/kufer case: default = iCal parse (ok for kufer pages, wrong for real RSS).
 - jcal: converted with `jcalToICalText` then the iCal path (`importICalBody`); needs `Accept: application/calendar+json` from `fetchTypeHeaders` (static per-type map — never store credentials there).
+- golang-ical v0.4.0 (#2123): calendar-level properties after VTIMEZONE (REFRESH-INTERVAL, X-PUBLISHED-TTL, X-MS-OLK-*) parse natively (the #1926 strip is gone, `TestGolangICalAcceptsCalendarLevelProps` guards it). Text lists (CATEGORIES/RESOURCES) arrive still escaped → `parseICalCategories` unescapes first, then splits on EVERY comma: older dansal feeds escape the separators (`bal-folk\,festival`). Library upgrade → parse a real feed with main and the branch and diff the entries.
 - Content type lies (#1387): generic xml → check URL for ics/ical, then `bodyLooksLikeICal`, else rss; rss+xml/atom+xml → rss. `extractVCalendarBody` cuts the VCALENDAR out of HTML wrappers before `ics.ParseCalendar`. Misrouted body → `rssMismatchHint` names what it really is.
 - Suggest: `POST /api/v1/events/suggest-preview` (anonymous, own rate limit) parses an untyped HTML body as JSON-LD (`looksLikeHTML`, #1417). `GET /events/suggest/url-dates?url=` (dansal-web) returns distinct start dates for the wizard's advisory date warning.
 

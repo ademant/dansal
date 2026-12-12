@@ -426,6 +426,8 @@ type DisplayPageData struct {
 	// AppVersion busts the browser cache of display.js (#2096): screens
 	// that once got a 404 for it must not keep that cached.
 	AppVersion string
+	// ManifestURL is this screen's own manifest (#2129), same query.
+	ManifestURL string
 }
 
 func displayTimeFormat(cfg *Config) string {
@@ -574,7 +576,63 @@ func displayHandler(cfg *Config, tmpls *Templates, d displayDB, client *DansalCl
 			HeaderImage: hImg,
 			HeaderText:  hText,
 			Timetable:   tt,
+			ManifestURL: (&url.URL{Path: "/display/manifest.json", RawQuery: r.URL.RawQuery}).String(),
 		})
+	}
+}
+
+// displayManifest is the web app manifest of one configured screen (#2129).
+type displayManifest struct {
+	Name            string         `json:"name"`
+	ShortName       string         `json:"short_name"`
+	ID              string         `json:"id"`
+	StartURL        string         `json:"start_url"`
+	Scope           string         `json:"scope"`
+	Display         string         `json:"display"`
+	DisplayOverride []string       `json:"display_override"`
+	Orientation     string         `json:"orientation"`
+	ThemeColor      string         `json:"theme_color"`
+	BackgroundColor string         `json:"background_color"`
+	Icons           []manifestIcon `json:"icons"`
+}
+
+type manifestIcon struct {
+	Src   string `json:"src"`
+	Type  string `json:"type"`
+	Sizes string `json:"sizes"`
+}
+
+// displayManifestHandler serves GET /display/manifest.json (#2129): opening
+// the installed app goes straight to /display with the screen's own query,
+// full screen and without a tap, which Android browsers otherwise can't do.
+// The id is that start URL, so differently configured screens install as
+// separate apps. The query is kept as it came; start_url is always a
+// same-origin path under /display.
+func displayManifestHandler(cfg *Config) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		start := (&url.URL{Path: "/display", RawQuery: r.URL.RawQuery}).String()
+		name := effectiveSiteName(cfg)
+		m := displayManifest{
+			Name:            name + " – Display",
+			ShortName:       name,
+			ID:              start,
+			StartURL:        start,
+			Scope:           "/display",
+			Display:         "fullscreen",
+			DisplayOverride: []string{"fullscreen", "standalone"},
+			Orientation:     "any",
+			ThemeColor:      "#1a6eb5",
+			BackgroundColor: "#0e1014",
+			Icons: []manifestIcon{
+				{Src: "/favicon.svg", Type: "image/svg+xml", Sizes: "any"},
+				{Src: "/icon-192.png", Type: "image/png", Sizes: "192x192"},
+				{Src: "/icon-512.png", Type: "image/png", Sizes: "512x512"},
+			},
+		}
+		w.Header().Set("Content-Type", "application/manifest+json")
+		w.Header().Set("Cache-Control", "public, max-age=86400")
+		w.Header().Set("X-Robots-Tag", "noindex")
+		json.NewEncoder(w).Encode(m)
 	}
 }
 

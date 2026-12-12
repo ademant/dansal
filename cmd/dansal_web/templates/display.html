@@ -5,6 +5,7 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="robots" content="noindex, nofollow">
 <title>{{.Strings.T "events_title"}} — {{.SiteName}}</title>
+<link rel="manifest" href="{{.ManifestURL}}">
 {{/* #2035: standalone full-screen page for unattended screens — no
    navigation, no cookie notice. Sizes are in vmin so the same page reads
    from across a room on a 16:9 TV and on a portrait screen. */}}
@@ -16,6 +17,10 @@
 html,body{height:100%;overflow:hidden}
 body{font-family:system-ui,sans-serif;background:var(--bg);color:var(--fg);display:flex;flex-direction:column}
 body.hide-cursor,body.hide-cursor *{cursor:none}
+/* #2129: full-screen toggle; hides with the pointer, back on move or tap. */
+.d-fs{position:fixed;top:1.2vmin;right:1.2vmin;z-index:5;width:7vmin;height:7vmin;min-width:44px;min-height:44px;border:0;border-radius:1vmin;background:rgba(0,0,0,.45);color:#fff;font-size:4vmin;line-height:1;cursor:pointer;transition:opacity .3s}
+.d-fs[hidden]{display:none}
+body.hide-cursor .d-fs{opacity:0;pointer-events:none}
 #display-stage{flex:1;min-height:0;padding:3vmin 3vmin 0}
 .d-slide{height:100%;display:grid;grid-template-columns:55% 1fr;gap:3vmin;background:var(--card);border-radius:1.5vmin;overflow:hidden}
 .d-img{position:relative;min-height:0;background:var(--accent)}
@@ -91,6 +96,8 @@ footer .d-clock{margin-left:auto;font-variant-numeric:tabular-nums;font-weight:7
   {{if and (not .Items) (not .Timetable)}}<p class="d-empty">{{.Strings.T "cities_no_upcoming"}}</p>{{end}}
 </main>
 <div class="d-pages" id="d-pages" hidden></div>
+<button type="button" class="d-fs" id="d-fs" hidden
+        data-label-enter="{{.Strings.T "display_fullscreen"}}" data-label-exit="{{.Strings.T "display_fullscreen_exit"}}"></button>
 <footer>
   <span class="d-site">{{.SiteName}}</span>
   <span>{{.Strings.T "display_more_at"}} {{.Domain}}</span>

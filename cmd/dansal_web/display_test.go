@@ -171,6 +171,9 @@ func TestDisplayPage(t *testing.T) {
 		`data-feed="/display/events.json?org=org-one&amp;lang=en&amp;seconds=12"`,
 		`"url":"https://example.org/events/1"`, // the QR target, in the JSON blob
 		`/static/qrcode.min.js`, `/static/display.js`,
+		// #2129: the screen's own manifest and the full-screen toggle.
+		`<link rel="manifest" href="/display/manifest.json?org=org-one&amp;lang=en&amp;seconds=12">`,
+		`id="d-fs" hidden`, `data-label-enter="Full screen"`, `data-label-exit="Exit full screen"`,
 	} {
 		if !strings.Contains(body, want) {
 			t.Errorf("page lacks %s", want)

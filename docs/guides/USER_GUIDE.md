@@ -138,6 +138,15 @@ Room B:
 - **iCal Feeds**: Set up automatic event imports
 - **Members**: Add users who can create/manage events
 
+### Showing /display on a screen
+
+The org dashboard (or a venue page) has a **Display for screens** form that opens `/display` with your settings. To show it full screen:
+
+- **Full-screen button**: move the mouse or tap the screen, then use the ⛶ button in the top right corner. A double-click or double-tap on the page, or the `f` key, toggles full screen too. The button hides with the mouse pointer after 3 seconds. iPhones don't offer full screen for web pages, so the button doesn't appear there.
+- **Desktop**: F11 (macOS: Ctrl+Cmd+F) also works.
+- **Android tablets and TV boxes**: open the configured `/display` URL in Chrome and choose **Add to Home screen** / **Install app**. The icon opens exactly this display full screen, with no tap needed. Each configured display installs as its own app.
+- **Screens nobody touches** (e.g. a Raspberry Pi): browsers only go full screen after a user action, so start the browser in kiosk mode with the URL, for example `chromium --kiosk "https://example.org/display?org=…"` or `firefox --kiosk "…"` from the desktop session's autostart. On Android TV boxes and tablets, a kiosk app such as Fully Kiosk Browser does the same.
+
 ### iCal Feed Integration
 
 1. Go to organization edit page

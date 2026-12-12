@@ -1371,6 +1371,21 @@ td.heat-past-1,td.heat-past-2,td.heat-past-3,td.heat-past-4{color:#333!important
     return L.divIcon({html:html,className:'',iconSize:[32,44],iconAnchor:[16,44],popupAnchor:[0,-46]});
   }
 
+  // eventMarker builds an event's map marker with its popup. #2132: the one
+  // place markers are made, for the page's own events and for those loaded
+  // later alike. title gives the marker's <div role="button"> an accessible
+  // name (axe-core's aria-command-name rule) — Leaflet's divIcon marker is
+  // otherwise unlabelled for screen readers. #1299: keyboard:false since
+  // the whole map is aria-hidden — without it each marker still gets
+  // tabindex="0" (Leaflet's own keyboard-pan-to-marker feature), which
+  // would leave hundreds of focusable-but-invisible-to-AT stops in the Tab
+  // order despite the container being hidden from it.
+  function eventMarker(e){
+    var m = L.marker([e.lat, e.lng], {icon: eventIcon(e), title: e.t, keyboard: false});
+    m.bindPopup(buildPopup(e),{maxWidth:300});
+    return m;
+  }
+
   function initMap(){
     dansalLeafletCss(true);
     // #1299: zoomControl:false/keyboard:false — the map-container div is
@@ -1382,24 +1397,16 @@ td.heat-past-1,td.heat-past-2,td.heat-past-3,td.heat-past-4{color:#333!important
     // either option above covers.
     // #1435: start where the visitor left the map, if we remember it.
     var savedView=readMapView();
-    map = L.map('map-container',{zoomControl:false,keyboard:false,maxZoom:18})
+    // #2131: zoomSnap 0.25 lets fitBounds stop between whole levels, so the
+    // week's events fill the (wide) map instead of half of it; zoomDelta
+    // keeps wheel steps reasonable.
+    map = L.map('map-container',{zoomControl:false,keyboard:false,maxZoom:18,zoomSnap:0.25,zoomDelta:0.5})
       .setView(savedView?[savedView.lat,savedView.lng]:[50,10], savedView?savedView.z:5);
     if(savedView) mapFitted=true;
     map.on('moveend',function(){ writeMapView(map.getCenter(), map.getZoom()); });
     clusterGroup = L.markerClusterGroup({maxClusterRadius:40});
     map.addLayer(clusterGroup);
-    eventsGeo.forEach(function(e){
-      // title gives the marker's <div role="button"> an accessible name
-      // (axe-core's aria-command-name rule) — Leaflet's divIcon marker is
-      // otherwise unlabelled for screen readers. #1299: keyboard:false since
-      // the whole map is aria-hidden now — without it each marker still
-      // gets tabindex="0" (Leaflet's own keyboard-pan-to-marker feature),
-      // which would leave hundreds of focusable-but-invisible-to-AT stops
-      // in the Tab order despite the container being hidden from it.
-      var m = L.marker([e.lat, e.lng], {icon: eventIcon(e), title: e.t, keyboard: false});
-      m.bindPopup(buildPopup(e),{maxWidth:300});
-      allMarkers[e.id] = m;
-    });
+    eventsGeo.forEach(function(e){ allMarkers[e.id] = eventMarker(e); });
     // #1755: fit to the markers before the tile layer is attached, while the
     // map is on screen. Otherwise the tiles for the default zoom 5 are
     // requested and then the fit to the markers asks for another zoom level,
@@ -1469,7 +1476,8 @@ td.heat-past-1,td.heat-past-2,td.heat-past-3,td.heat-past-4{color:#333!important
     if(layers.length > 0){
       layers.forEach(function(m){ clusterGroup.addLayer(m); });
       if(refit || !mapFitted){
-        try{ map.fitBounds(clusterGroup.getBounds(),{padding:[30,30],maxZoom:9}); }catch(_){}
+        // #2131: less vertical padding; the map is wide and low.
+        try{ map.fitBounds(clusterGroup.getBounds(),{padding:[30,20],maxZoom:9}); }catch(_){}
         mapFitted=true;
       }
     }
@@ -1510,11 +1518,7 @@ td.heat-past-1,td.heat-past-2,td.heat-past-3,td.heat-past-4{color:#333!important
       // the marker here — eventsGeo already has the entry, so initMap()'s
       // own forEach over eventsGeo (once L is ready) creates it instead;
       // this just avoids a race that would otherwise throw.
-      if(!allMarkers[e.id] && map){
-        var m = L.marker([e.lat, e.lng], {icon: eventIcon(e), alt: e.t});
-        m.bindPopup(buildPopup(e),{maxWidth:300});
-        allMarkers[e.id] = m;
-      }
+      if(!allMarkers[e.id] && map) allMarkers[e.id] = eventMarker(e);
     });
     if(typeof data.total === 'number') total = data.total;
     if(data.done) allLoaded = true;
@@ -1614,11 +1618,7 @@ td.heat-past-1,td.heat-past-2,td.heat-past-3,td.heat-past-4{color:#333!important
             if(geoById[e.id]) return;
             geoById[e.id] = {lat:e.lat, lng:e.lng};
             eventsGeo.push(e);
-            if(!allMarkers[e.id] && map){
-              var m = L.marker([e.lat, e.lng], {icon: eventIcon(e), alt: e.t});
-              m.bindPopup(buildPopup(e),{maxWidth:300});
-              allMarkers[e.id] = m;
-            }
+            if(!allMarkers[e.id] && map) allMarkers[e.id] = eventMarker(e);
           });
           pastLoadedFromMs = targetMs;
           dayCountsCache = null;

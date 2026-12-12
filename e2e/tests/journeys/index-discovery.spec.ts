@@ -251,6 +251,21 @@ test.describe("Index page: discovery mechanics", () => {
     // rather than only the week table re-rendering.
     const nextWeekMarkers = await page.locator(".leaflet-marker-icon, .marker-cluster").count();
     expect(nextWeekMarkers).not.toBe(initialMarkers);
+    // #2131: the refit after a week change keeps every marker and cluster of
+    // the week inside the map (fractional zoom fills it without cutting any).
+    await page.waitForTimeout(400); // fitBounds animation
+    const mapBox = await page.locator("#map-container").boundingBox();
+    if (!mapBox) throw new Error("#map-container has no bounding box");
+    for (const icon of await page.locator(".leaflet-marker-icon").all()) {
+      const b = await icon.boundingBox();
+      if (!b) continue;
+      const cx = b.x + b.width / 2;
+      const cy = b.y + b.height / 2;
+      expect(
+        cx >= mapBox.x && cx <= mapBox.x + mapBox.width && cy >= mapBox.y && cy <= mapBox.y + mapBox.height,
+        `marker ${(await icon.getAttribute("title")) || "(cluster)"} at ${Math.round(cx)},${Math.round(cy)} outside the map`
+      ).toBe(true);
+    }
 
     await page.click("#week-prev");
     await page.waitForTimeout(300);

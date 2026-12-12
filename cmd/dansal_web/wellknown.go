@@ -3,6 +3,7 @@ package main
 import (
 	"fmt"
 	"net/http"
+	"strings"
 	"time"
 
 	"github.com/ademant/dansal/internal/logging"
@@ -144,6 +145,28 @@ const robotsDisallowBlock = "Disallow: /admin/\n" +
 	"Disallow: /events/*.ics$\n" +
 	"Disallow: /watchlist/feed/\n\n"
 
+// robotsLangBots are SEO tools and AI training crawlers kept off the ?lang=
+// language variants (#2133): each page links its 12 translations, which only
+// search engines (they index each language) benefit from. AI search bots
+// (OAI-SearchBot, PerplexityBot, Claude-SearchBot) are deliberately not listed.
+var robotsLangBots = []string{
+	"SemrushBot", "AhrefsBot", "MJ12bot", "DataForSeoBot", "DotBot",
+	"Amazonbot", "GPTBot", "CCBot", "Bytespider", "meta-externalagent",
+}
+
+// robotsLangBotsGroup is the named group for robotsLangBots. A crawler that
+// matches a named group ignores "User-agent: *" (RFC 9309), so it repeats
+// robotsDisallowBlock before the ?lang= rules.
+func robotsLangBotsGroup() string {
+	var b strings.Builder
+	for _, ua := range robotsLangBots {
+		b.WriteString("User-agent: " + ua + "\n")
+	}
+	b.WriteString(strings.TrimSuffix(robotsDisallowBlock, "\n"))
+	b.WriteString("Disallow: /*?lang=\nDisallow: /*&lang=\n\n")
+	return b.String()
+}
+
 // robotsTxtHandler serves /robots.txt.
 //
 // #1297: previously also emitted "Content-Signal: search=yes, ai-train=yes,
@@ -162,10 +185,10 @@ func robotsTxtHandler(cfg *Config) http.HandlerFunc {
 		w.Header().Set("Content-Type", "text/plain; charset=utf-8")
 		w.Header().Set("Cache-Control", "public, max-age=86400")
 		if cfg.NoIndex { // #1940: stay crawlable so noindex is seen, but announce nothing
-			fmt.Fprintf(w, "User-agent: *\n%s", robotsDisallowBlock)
+			fmt.Fprintf(w, "%sUser-agent: *\n%s", robotsLangBotsGroup(), robotsDisallowBlock)
 			return
 		}
-		fmt.Fprintf(w, "User-agent: *\n%sSitemap: %s/sitemap.xml\n", robotsDisallowBlock, base)
+		fmt.Fprintf(w, "%sUser-agent: *\n%sSitemap: %s/sitemap.xml\n", robotsLangBotsGroup(), robotsDisallowBlock, base)
 	}
 }
 

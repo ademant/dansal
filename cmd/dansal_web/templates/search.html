@@ -124,7 +124,7 @@
 
 <p id="sf-empty-state" class="empty-state" hidden>{{$.Strings.T "no_events_found"}}</p>
 
-<script type="application/json" id="sf-locations">{{.Locs}}</script>
+<script type="application/json" id="sf-towns">{{.Towns}}</script>
 {{end}}
 
 <style>
@@ -191,8 +191,7 @@
 <script nonce="{{$.Nonce}}">
 (function(){
   // I18N (event/events/showing/of/...) is defined globally in base.html.
-  var locs = JSON.parse(document.getElementById('sf-locations').textContent || '[]');
-  var allTowns = Array.from(new Set(locs.map(function(l){ return l.town; }).filter(Boolean))).sort();
+  var allTowns = JSON.parse(document.getElementById('sf-towns').textContent || '[]');
 
   // i18n strings needed at runtime to rebuild the region <select> header option.
   var SF_REGION_ALL = {{$.Strings.T "filter_all_states" | jsStr}};
@@ -235,48 +234,48 @@
   var visitorMoved = false;
 
   // ── Country → Region cascading filter ────────────────────────────────────
-  // Built client-side from the already-fetched locs array (same as allTowns).
-  // Values match data-country / data-region on event rows directly.
-  (function(){
+  // #2149: options come from the loaded event rows (data-country /
+  // data-region), with counts, and are rebuilt after every result load — so
+  // only places with events in the chosen date range are offered.
+  // rebuildPlaceOptions() keeps a selection that is still present, else
+  // clears it.
+  var rebuildPlaceOptions = (function(){
     var cSelect = document.getElementById('sf-country');
     var rField  = document.getElementById('sf-region-field');
     var rSelect = document.getElementById('sf-region');
+    var SF_COUNTRY_ALL = cSelect.options[0] ? cSelect.options[0].textContent : '';
 
-    // Unique country names from locs, sorted alphabetically.
-    var seen = {};
-    var countryNames = [];
-    locs.forEach(function(l){
-      if(l.country && !seen[l.country]){ seen[l.country] = true; countryNames.push(l.country); }
-    });
-    countryNames.sort();
-    countryNames.forEach(function(name){
-      var opt = document.createElement('option');
-      opt.value = name; opt.textContent = name;
-      cSelect.appendChild(opt);
-    });
-
-    function buildRegions(countryName){
-      rSelect.innerHTML = '<option value="">' + SF_REGION_ALL + '</option>';
-      var seenR = {}, regionNames = [];
-      locs.forEach(function(l){
-        if(l.country === countryName && l.region && !seenR[l.region]){
-          seenR[l.region] = true; regionNames.push(l.region);
-        }
+    function counts(key, country){
+      var c = {};
+      rows.forEach(function(r){
+        var v = r.dataset[key] || '';
+        if(!v || (country && (r.dataset.country || '') !== country)) return;
+        c[v] = (c[v] || 0) + 1;
       });
-      regionNames.sort();
-      if(!regionNames.length){ rField.hidden = true; return; }
-      regionNames.forEach(function(r){
+      return c;
+    }
+    function fill(sel, header, c){
+      sel.innerHTML = '';
+      var head = document.createElement('option');
+      head.value = ''; head.textContent = header;
+      sel.appendChild(head);
+      var names = Object.keys(c).sort(function(a, b){ return a.localeCompare(b); });
+      names.forEach(function(name){
         var opt = document.createElement('option');
-        opt.value = r; opt.textContent = r;
-        rSelect.appendChild(opt);
+        opt.value = name; opt.textContent = name + ' (' + c[name] + ')';
+        sel.appendChild(opt);
       });
-      rField.hidden = false;
+      return names;
+    }
+    function buildRegions(countryName){
+      var names = fill(rSelect, SF_REGION_ALL, counts('region', countryName));
+      rField.hidden = !names.length;
+      return names;
     }
 
     cSelect.addEventListener('change', function(){
       countryFilter = this.value;
       regionFilter = '';
-      rSelect.value = '';
       if(countryFilter){
         buildRegions(countryFilter);
         // Mutual exclusivity: selecting a country clears the town-text and
@@ -285,6 +284,7 @@
         document.getElementById('sf-town').value = '';
         document.getElementById('sf-search-area-btn').hidden = true;
       } else {
+        rSelect.value = '';
         rField.hidden = true;
       }
       render();
@@ -294,6 +294,16 @@
       regionFilter = this.value;
       render();
     });
+
+    return function(){
+      var countries = fill(cSelect, SF_COUNTRY_ALL, counts('country', ''));
+      if(countryFilter && countries.indexOf(countryFilter) < 0){ countryFilter = ''; regionFilter = ''; }
+      cSelect.value = countryFilter;
+      if(!countryFilter){ rSelect.value = ''; rField.hidden = true; return; }
+      var regions = buildRegions(countryFilter);
+      if(regionFilter && regions.indexOf(regionFilter) < 0) regionFilter = '';
+      rSelect.value = regionFilter;
+    };
   })();
 
   function escHtml(s){ return s.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;'); }
@@ -814,6 +824,7 @@
         document.getElementById('map-container').hidden = false;
         document.getElementById('sf-event-tbody').innerHTML = data.rows_html || '';
         rows = Array.from(document.querySelectorAll('#sf-event-tbody .event-row'));
+        rebuildPlaceOptions(); // #2149
         eventsGeo = data.geo || [];
         geoById = {};
         eventsGeo.forEach(function(e){ geoById[e.id] = {lat:e.lat, lng:e.lng}; });

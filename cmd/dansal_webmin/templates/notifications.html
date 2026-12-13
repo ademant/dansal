@@ -482,7 +482,7 @@ document.getElementById('smtp-wizard-overlay').addEventListener('click', functio
   {{/* #2136: per-event board rooms */}}
   <details>
     <summary>Board rooms per event{{with .Matrix}}{{if .EventRooms}} · on{{else}} · off{{end}}{{end}}</summary>
-    <p class="tg-group-hint">The bot creates a public, unencrypted room for an event when its board gets the first post, and mirrors every board post there (type, town, persons, message, link; never contact details). Rooms are locked this many days after the event ends; rooms nobody joined are removed instead. Needs the Matrix bot above.</p>
+    <p class="tg-group-hint">Every published event's board shows "Chat on Matrix"; the bot creates a public, unencrypted room on the first click on it or the first board post, and mirrors every board post there (type, town, persons, message, link; never contact details). Rooms are locked this many days after the event ends; rooms nobody joined are removed instead. Needs the Matrix bot above.</p>
     <form method="post" action="/notifications/matrix-rooms" class="tg-group-form" data-save-gate>
       <label class="tg-group-check"><input type="checkbox" name="event_rooms"{{with .Matrix}}{{if .EventRooms}} checked{{end}}{{end}}> Enabled</label>
       <label for="mxr-days">Lock after event end (days)</label>

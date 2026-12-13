@@ -317,6 +317,7 @@ func main() {
 		r.HandleFunc("GET /events/{id}/ap-event", requireAPSignature(cfg, apEventObjectHandler(cfg, client))) // #2022
 		r.HandleFunc("POST /events/{id}/assign-org", adminRateLimit(eventAssignOrgHandler(cfg, client)))
 		r.HandleFunc("POST /events/{id}/board", contactBoardPostHandler(cfg, db, client, i18n))
+		r.HandleFunc("POST /events/{id}/matrix", matrixRoomHandler(cfg)) // #2159
 		// The board form's action URL is POST-only; crawlers that GET it got the
 		// catch-all's 404 (#1354).
 		r.HandleFunc("GET /events/{id}/board", func(w http.ResponseWriter, r *http.Request) {

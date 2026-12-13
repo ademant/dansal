@@ -129,7 +129,7 @@ Key settings (all others have sensible defaults):
 | `server.telegram_channel_lang` | Language of the group messages (`br ca cs de en es fr it nl pl pt uk`; empty = site default) |
 | `server.telegram_channel_enabled` | Post to the group. Events published before it is enabled are not posted |
 | `server.matrix_homeserver` | Matrix bot for event notifications (optional) |
-| `server.matrix_event_rooms` | Per-event board rooms on Matrix (#2136, default off): the bot creates a public, unencrypted room when an event's board gets its first post and mirrors every post there (type, town, persons, message, link; never contact details); the board shows a "Chat on Matrix" link. Webmin notifications page → Matrix → Board rooms per event; no restart |
+| `server.matrix_event_rooms` | Per-event board rooms on Matrix (#2136, default off): the board of every published event shows "Chat on Matrix"; the bot creates a public, unencrypted room on the first click on it (#2159, at most 10 new rooms per visitor IP and hour) or when the board gets its first post, and mirrors every post there (type, town, persons, message, link; never contact details). Webmin notifications page → Matrix → Board rooms per event; no restart |
 | `server.matrix_room_lock_days` | Days after the event's end when its room is closed (default 30): a room someone joined gets a final message and becomes read-only and invite-only; a room nobody joined is removed (bot leaves and forgets it; a few KB stay on the homeserver) |
 | `server.matrix_room_lang` | Language of the room texts (`br ca cs de en es fr it nl pl pt uk`; empty = site default) |
 | `smtp.host` | Remote SMTP server hostname |

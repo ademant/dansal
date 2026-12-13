@@ -39,6 +39,7 @@ type apSocketRequest struct {
 	APIngest      *apIngestFrame      `json:"ap_ingest,omitempty"`
 	APResult      *apOutboxResult     `json:"ap_result,omitempty"`
 	RemoteImage   *apRemoteImageFrame `json:"remote_image,omitempty"` // #2034
+	EventID       int                 `json:"event_id,omitempty"`     // #2159 matrix-room
 }
 
 type apSocketResponse struct {

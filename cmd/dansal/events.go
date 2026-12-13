@@ -140,7 +140,10 @@ type Event struct {
 	BoardUpdatedAt string `json:"board_updated_at,omitempty"`
 	// MatrixRoomURL (#2136): matrix.to link to the event's open board room;
 	// single-event GET only.
-	MatrixRoomURL          string `json:"matrix_room_url,omitempty"`
+	MatrixRoomURL string `json:"matrix_room_url,omitempty"`
+	// MatrixChat (#2159): the board offers "Chat on Matrix" — open room, or
+	// none yet and a click creates it. Single-event GET only.
+	MatrixChat             bool   `json:"matrix_chat,omitempty"`
 	NeedsDuplicateReview   bool   `json:"needs_duplicate_review,omitempty"`
 	DuplicateOfID          *int   `json:"duplicate_of_id,omitempty"`
 	PreviousStartTime      string `json:"previous_start_time,omitempty"`
@@ -2736,7 +2739,7 @@ func getEvent(w http.ResponseWriter, r *http.Request) {
 	if boardUpdatedAt > 0 {
 		event.BoardUpdatedAt = epochToLocal(boardUpdatedAt)
 	}
-	event.MatrixRoomURL = matrixRoomURL(event.ID) // #2136
+	event.MatrixRoomURL, event.MatrixChat = matrixRoomLink(event.ID, time.Now().Unix()) // #2136, #2159
 
 	w.Header().Set("ETag", etagFromEpoch(event.ChangedAtEpoch))
 

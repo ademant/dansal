@@ -51,6 +51,14 @@ jobs:
   e2e:
     name: E2E (full)
     if: startsWith(github.ref, 'refs/tags/v')
+    # #2154: a called workflow may not request more than its caller grants —
+    # cover every permission any job in e2e.yml declares (nightly-report:
+    # actions read, issues write; it only runs on schedule), else the whole
+    # Release run ends in startup_failure.
+    permissions:
+      contents: read
+      actions: read
+      issues: write
     uses: ./.github/workflows/e2e.yml
     with:
       suite: full

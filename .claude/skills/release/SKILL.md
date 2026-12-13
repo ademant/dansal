@@ -14,6 +14,7 @@ WHAT SETS THE VERSION
 WHAT THE TAG RUN DOES (`.github/workflows/release.yml`)
 - Quality (gofmt, vet, govulncheck, `go test ./...`, build) + `E2E (full)` (calls `e2e.yml` with suite=full: every journey on desktop AND mobile, @public-smoke on firefox/webkit/webkit-iphone, WCAG sweep). `Package (.deb)` + "Create GitHub release" run only if both pass.
 - PRs and pushes to main run only the E2E smoke subset → full-suite problems first show on the tag run. The full suite also runs nightly (03:00 UTC) and on manual dispatch.
+- Quality (release.yml) runs on PRs and tags only (#2156); on a main push the Release run = all jobs skipped, `success`.
 - The tag run uses the workflow files AND code of the tagged commit. Re-running a failed tag run only helps for flaky failures; a CI/code fix needs a new tag.
 - release.yml also triggers on every push to main and on PRs to main (so a workflow fix is verifiable on its PR): its jobs are tag-gated (`if: startsWith(github.ref, 'refs/tags/v')`), so a healthy main run = `success` with jobs skipped. `startup_failure` there = release.yml (or a workflow it calls) does not load → the tag run WILL fail the same way. Never dismiss it as noise (v1.8.7 was lost that way).
 - Reusable workflows: release.yml calls `e2e.yml`; the caller's `permissions` must cover every permission any job in the called workflow declares (e.g. `nightly-report` needs `actions: read`, `issues: write`), even jobs skipped by `if:`. Missing → `startup_failure`, no job runs. Any new job/permission in e2e.yml → update the `e2e:` job permissions in release.yml in the same commit.
@@ -21,7 +22,8 @@ WHAT THE TAG RUN DOES (`.github/workflows/release.yml`)
 STEPS
 1. Pre-check the commit to tag — ALL must hold, else no tag:
    - `gh run list --branch main --limit 8 --json workflowName,status,conclusion,headSha` → every workflow on that sha completed `success` (or skipped). **Release with `startup_failure` = blocker** (see above): `gh run view <id>` says "workflow file issue"; fix release.yml/e2e.yml via PR first.
-   - Full E2E green on that sha: nightly (`gh run list --workflow e2e.yml --event schedule --limit 3`) or dispatch one: `gh workflow run e2e.yml --ref main -f suite=full` (≈15 min; `gh run watch <id> --exit-status` in background). Red → `scripts/ci-failures.sh <run-id>`.
+   - Full E2E: last nightly green (`gh run list --workflow e2e.yml --event schedule --limit 1 --json conclusion,headSha`) AND no code change since its sha (`git diff --stat <nightly-sha> <sha> -- . ':!.github' ':!.claude' ':!docs' ':!wiki' ':!*.md'` empty) → enough, no extra run (#2156: the tag run repeats the full suite anyway).
+     Nightly red, or code changed since → first look at its failures (`scripts/ci-failures.sh <run-id>`); dispatch one full run only if the fixes landed after it: `gh workflow run e2e.yml --ref main -f suite=full` (≈15 min; `gh run watch <id> --exit-status` in background).
    - Static check of the workflow pair: `grep -n "permissions" -A4 .github/workflows/e2e.yml` vs the `e2e:` job in release.yml (rule above).
 2. Next version: `git ls-remote --tags origin 'v*'` and `gh release list` (tags without a release exist: v1.8.0, v1.8.2, v1.8.3, v1.8.6 failed their runs; v1.8.7 startup_failure). Never reuse or move a pushed tag; a failed tag stays without a release and the fix ships as the next patch.
 3. Tag the exact commit the user approved, annotated: `git switch main && git pull --prune && git tag -a vX.Y.Z -m "vX.Y.Z" <sha> && git push origin vX.Y.Z`.

@@ -15,6 +15,10 @@ permissions:
 jobs:
   quality:
     name: Quality
+    # #2156: PRs and tags only. A push to main carries the code its PR
+    # already checked; the Release run there (all jobs skipped) still shows
+    # that this workflow file loads (#2154).
+    if: github.event_name == 'pull_request' || startsWith(github.ref, 'refs/tags/v')
     runs-on: ubuntu-latest
     permissions:
       contents: read

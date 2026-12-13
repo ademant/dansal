@@ -77,17 +77,99 @@ func matrixRoomLockDays() int {
 	return matrixRoomLockDefault
 }
 
-// matrixRoomURL is the public link to an event's open room, "" otherwise.
-func matrixRoomURL(eventID int) string {
+func matrixToURL(roomID string) string { return "https://matrix.to/#/" + url.PathEscape(roomID) }
+
+// matrixRoomLink (#2136, #2159): the matrix.to link of the event's open room
+// (url), and whether the board offers the chat at all (chat): feature on,
+// event published, and an open room or none yet before the lock date — a
+// click then creates it (ensureMatrixRoom).
+func matrixRoomLink(eventID int, now int64) (link string, chat bool) {
 	if !matrixEventRoomsOn() {
-		return ""
+		return "", false
 	}
-	var roomID string
-	db.QueryRow("SELECT room_id FROM event_matrix_rooms WHERE event_id=? AND state='open'", eventID).Scan(&roomID)
-	if roomID == "" {
-		return ""
+	var roomID, state string
+	db.QueryRow("SELECT room_id, state FROM event_matrix_rooms WHERE event_id=?", eventID).Scan(&roomID, &state)
+	switch state {
+	case "open":
+		return matrixToURL(roomID), true
+	case "":
+		var end int64
+		var pub bool
+		if db.QueryRow("SELECT CAST(end_time AS INTEGER), is_published FROM events WHERE id=?", eventID).Scan(&end, &pub) != nil || !pub {
+			return "", false
+		}
+		return "", now < mxLockAt(end, matrixRoomLockDays())
 	}
-	return "https://matrix.to/#/" + url.PathEscape(roomID)
+	return "", false
+}
+
+var (
+	errMatrixRoomsOff   = errors.New("matrix rooms off")
+	errMatrixRoomClosed = errors.New("matrix room closed")
+)
+
+// mxCreateMu serialises room creation between a click (ensureMatrixRoom)
+// and the loop, so an event never gets two rooms.
+var mxCreateMu sync.Mutex
+
+// createMatrixRoom creates p's event room unless one exists by now; returns
+// the room's state ("open", "locked", "removed") and id. Caller holds
+// mxCreateMu.
+func createMatrixRoom(mx *matrixAPI, p mxPost, now int64, lang string) (state, roomID string, err error) {
+	db.QueryRow("SELECT room_id, state FROM event_matrix_rooms WHERE event_id=?", p.EventID).Scan(&roomID, &state)
+	if state != "" {
+		return state, roomID, nil
+	}
+	bot, err := mx.botID()
+	if err != nil {
+		return "", "", err
+	}
+	roomID, err = mx.createEventRoom(p, lang, bot, matrixOrgModerators(p.OrgID, bot))
+	if err != nil {
+		return "", "", fmt.Errorf("create room for event %d: %w", p.EventID, err)
+	}
+	if _, err := db.Exec("INSERT INTO event_matrix_rooms (event_id, room_id, state, end_time, created_at) VALUES (?, ?, 'open', ?, ?)",
+		p.EventID, roomID, p.End, now); err != nil {
+		return "", "", fmt.Errorf("store room for event %d: %w", p.EventID, err)
+	}
+	logging.Infof("matrix rooms: created %s for event %d", roomID, p.EventID)
+	return "open", roomID, nil
+}
+
+// ensureMatrixRoom (#2159) returns the matrix.to link of the event's room,
+// creating it on the spot (synchronously: the visitor's click waits for the
+// redirect target). errMatrixRoomClosed when it is locked/removed, the event
+// is past its lock date or not published.
+func ensureMatrixRoom(eventID int, nowT time.Time) (string, error) {
+	if !matrixEventRoomsOn() {
+		return "", errMatrixRoomsOff
+	}
+	now := nowT.Unix()
+	var p mxPost
+	err := db.QueryRow(`SELECT e.id, e.title, CAST(e.start_time AS INTEGER), CAST(e.end_time AS INTEGER),
+		COALESCE(NULLIF(l.town,''), lp.town, ''), COALESCE(e.organization_id,0)
+		FROM events e LEFT JOIN locations l ON l.id = e.location_id LEFT JOIN locations lp ON lp.id = l.parent_id
+		WHERE e.id = ? AND e.is_published = 1`, eventID).Scan(&p.EventID, &p.Title, &p.Start, &p.End, &p.Town, &p.OrgID)
+	if err != nil {
+		return "", errMatrixRoomClosed
+	}
+	mxCreateMu.Lock()
+	defer mxCreateMu.Unlock()
+	var roomID, state string
+	db.QueryRow("SELECT room_id, state FROM event_matrix_rooms WHERE event_id=?", eventID).Scan(&roomID, &state)
+	if state == "" && now >= mxLockAt(p.End, matrixRoomLockDays()) {
+		return "", errMatrixRoomClosed
+	}
+	if state == "" {
+		state, roomID, err = createMatrixRoom(newMatrixAPI(), p, now, matrixRoomLang())
+		if err != nil {
+			return "", err
+		}
+	}
+	if state != "open" {
+		return "", errMatrixRoomClosed
+	}
+	return matrixToURL(roomID), nil
 }
 
 // ── Plan (pure) ──────────────────────────────────────────────────────────
@@ -364,18 +446,14 @@ func loadMatrixState() (map[int]mxRoom, map[int]mxMessage, error) {
 func applyMatrixAction(mx *matrixAPI, a mxAction, now int64, lang string, rooms map[int]mxRoom) error {
 	switch a.Kind {
 	case mxCreateRoom:
-		bot, err := mx.botID()
+		// A click may have created it since the plan was made.
+		mxCreateMu.Lock()
+		state, roomID, err := createMatrixRoom(mx, a.Post, now, lang)
+		mxCreateMu.Unlock()
 		if err != nil {
 			return err
 		}
-		roomID, err := mx.createEventRoom(a.Post, lang, bot, matrixOrgModerators(a.Post.OrgID, bot))
-		if err != nil {
-			return fmt.Errorf("create room for event %d: %w", a.Post.EventID, err)
-		}
-		db.Exec("INSERT OR REPLACE INTO event_matrix_rooms (event_id, room_id, state, end_time, created_at) VALUES (?, ?, 'open', ?, ?)",
-			a.Post.EventID, roomID, a.Post.End, now)
-		rooms[a.Post.EventID] = mxRoom{EventID: a.Post.EventID, RoomID: roomID, State: "open", End: a.Post.End}
-		logging.Infof("matrix rooms: created %s for event %d", roomID, a.Post.EventID)
+		rooms[a.Post.EventID] = mxRoom{EventID: a.Post.EventID, RoomID: roomID, State: state, End: a.Post.End}
 	case mxSend:
 		evID, err := mx.sendText(a.Room.RoomID, a.Text, nil)
 		if err != nil {

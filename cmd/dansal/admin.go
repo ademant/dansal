@@ -328,6 +328,8 @@ func dispatchAdminCmdInner(req adminRequest) adminResponse {
 		return adminAPSourceResult(req)
 	case "remote-image": // #2034
 		return adminRemoteImage(req)
+	case "matrix-room": // #2159
+		return adminMatrixRoom(req)
 	default:
 		return adminResponse{OK: false, Error: "unknown command: " + req.Cmd}
 	}

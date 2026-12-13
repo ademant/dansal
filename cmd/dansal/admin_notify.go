@@ -3,9 +3,13 @@ package main
 import (
 	"bytes"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"net/url"
 	"strings"
+	"time"
+
+	"github.com/ademant/dansal/internal/logging"
 )
 
 // telegramChannelSettings is the instance group block of telegram-get/-set
@@ -200,4 +204,18 @@ func adminHeartbeatSet(req adminRequest) adminResponse {
 		}
 	}
 	return adminResponse{OK: true}
+}
+
+// adminMatrixRoom (#2159): dansal-web asks for an event's board room on a
+// visitor's click; created here if needed. Data: {"url": matrix.to link}.
+func adminMatrixRoom(req adminRequest) adminResponse {
+	u, err := ensureMatrixRoom(req.EventID, time.Now())
+	switch {
+	case errors.Is(err, errMatrixRoomsOff), errors.Is(err, errMatrixRoomClosed):
+		return adminResponse{OK: false, Error: "unavailable"}
+	case err != nil:
+		logging.Errorf("matrix rooms: event %d on click: %v", req.EventID, err)
+		return adminResponse{OK: false, Error: "matrix error"}
+	}
+	return adminResponse{OK: true, Data: map[string]string{"url": u}}
 }

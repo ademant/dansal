@@ -2,6 +2,7 @@ package main
 
 import (
 	"encoding/json"
+	"errors"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -174,8 +175,8 @@ func TestMatrixRoomsLifecycle(t *testing.T) {
 			}
 		}
 	}
-	if u := matrixRoomURL(evID); u != "https://matrix.to/#/%21room:hs" {
-		t.Errorf("matrixRoomURL = %q", u)
+	if u, chat := matrixRoomLink(evID, now.Unix()); u != "https://matrix.to/#/%21room:hs" || !chat {
+		t.Errorf("matrixRoomLink = %q, %v", u, chat)
 	}
 
 	runMatrixRoomsOnce(now) // sends the post
@@ -226,7 +227,7 @@ func TestMatrixRoomsLifecycle(t *testing.T) {
 	if v, _ := fake.powerLvl["events_default"].(float64); v != 50 {
 		t.Errorf("power levels after lock = %v, want events_default 50", fake.powerLvl)
 	}
-	if matrixRoomURL(evID) != "" {
+	if u, chat := matrixRoomLink(evID, now.Unix()); u != "" || chat {
 		t.Error("locked room still linked")
 	}
 
@@ -245,5 +246,71 @@ func TestMatrixRoomsLifecycle(t *testing.T) {
 	runMatrixRoomsOnce(now)
 	if calls, _ = fake.reset(); len(calls) != 0 {
 		t.Errorf("feature off made calls: %v", calls)
+	}
+}
+
+// TestEnsureMatrixRoomOnClick (#2159): the chat is offered before any board
+// post; a click creates the room once, the loop then uses that room.
+func TestEnsureMatrixRoomOnClick(t *testing.T) {
+	setupDedupTestDB(t)
+	fake := &fakeHomeserver{}
+	hs := httptest.NewServer(fake)
+	defer hs.Close()
+	config = &Config{Server: ServerConfig{BaseURL: "https://cal.example", MatrixEventRooms: true,
+		MatrixHomeserver: hs.URL, MatrixAccessToken: "tok", MatrixRoomLang: "en"}}
+	mxState.Lock()
+	mxState.botID = ""
+	mxState.Unlock()
+	db.Exec(matrixEventRoomsDDL)
+
+	now := time.Now()
+	end := now.Unix() + 3600
+	evID, _, _, err := insertEvent(db, EventInput{Title: "Bal Folk", StartTime: end - 7200, EndTime: end, IsPublished: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if u, chat := matrixRoomLink(evID, now.Unix()); u != "" || !chat {
+		t.Fatalf("before any room: %q, %v; want chat offered without link", u, chat)
+	}
+	u, err := ensureMatrixRoom(evID, now)
+	if err != nil || u != "https://matrix.to/#/%21room:hs" {
+		t.Fatalf("ensureMatrixRoom = %q, %v", u, err)
+	}
+	if u2, err := ensureMatrixRoom(evID, now); err != nil || u2 != u {
+		t.Fatalf("second click = %q, %v", u2, err)
+	}
+	if calls, _ := fake.reset(); countPrefix(calls, "/createRoom") != 1 {
+		t.Fatalf("calls = %v, want exactly one createRoom", calls)
+	}
+	if link, chat := matrixRoomLink(evID, now.Unix()); link != u || !chat {
+		t.Errorf("after click: %q, %v", link, chat)
+	}
+
+	// The first board post goes into the clicked room, no second room.
+	db.Exec(`INSERT INTO contact_posts (event_id, type, city, persons, message, nickname, email, manage_token, email_verified, expires_at)
+		VALUES (?, 'ride_offer', 'Köln', 1, 'Seat', 'Anna', 'anna@example.org', 'tok1', 1, ?)`, evID, end+86400)
+	runMatrixRoomsOnce(now)
+	if calls, _ := fake.reset(); countPrefix(calls, "/createRoom") != 0 || countPrefix(calls, "/rooms/%21room:hs/send/") != 1 {
+		t.Errorf("loop after click: %v", calls)
+	}
+
+	// Past the lock date, unpublished, or feature off: no chat, no room.
+	old, _, _, _ := insertEvent(db, EventInput{Title: "Old Bal", StartTime: now.Unix() - 40*86400, EndTime: now.Unix() - 39*86400, IsPublished: true})
+	draft, _, _, _ := insertEvent(db, EventInput{Title: "Draft Bal", StartTime: end + 86400, EndTime: end + 90000})
+	db.Exec("UPDATE events SET is_published=0 WHERE id=?", draft)
+	for _, id := range []int{old, draft} {
+		if _, chat := matrixRoomLink(id, now.Unix()); chat {
+			t.Errorf("event %d: chat offered", id)
+		}
+		if _, err := ensureMatrixRoom(id, now); !errors.Is(err, errMatrixRoomClosed) {
+			t.Errorf("event %d: ensure err = %v", id, err)
+		}
+	}
+	config.Server.MatrixEventRooms = false
+	if _, err := ensureMatrixRoom(evID, now); !errors.Is(err, errMatrixRoomsOff) {
+		t.Errorf("feature off: %v", err)
+	}
+	if calls, _ := fake.reset(); countPrefix(calls, "/createRoom") != 0 {
+		t.Errorf("unexpected createRoom: %v", calls)
 	}
 }

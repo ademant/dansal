@@ -11544,6 +11544,12 @@ components:
           description: 'Single-event GET only (#2136): matrix.to link to the event''s open
             public board room on Matrix; absent when there is none.'
           type: string
+        matrix_chat:
+          description: 'Single-event GET only (#2159): the board offers the Matrix chat —
+            the room is open, or there is none yet and the web frontend has it created
+            on the first click. Absent (false) when the feature is off, the event is
+            unpublished or past its lock date, or the room is locked/removed.'
+          type: boolean
         source_url:
           description: 'Imported events (#2151): page where the data can be checked — the
             event''s original page, else the source''s terms URL or website.'

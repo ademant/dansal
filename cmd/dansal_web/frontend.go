@@ -936,7 +936,7 @@ type Templates struct {
 func loadTemplates() *Templates {
 	load := func(page string) *template.Template {
 		t, err := template.New("base").Funcs(tmplFuncMap).ParseFS(templateFS,
-			"templates/base.html", "templates/"+page+".html")
+			"templates/base.html", "templates/partials_admin_event_rows.html", "templates/"+page+".html")
 		if err != nil {
 			log.Fatalf("load template %s: %v", page, err)
 		}

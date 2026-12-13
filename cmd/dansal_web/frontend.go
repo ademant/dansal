@@ -1126,7 +1126,7 @@ func indexHandler(cfg *Config, tmpls *Templates, db *sql.DB, client *DansalClien
 		var tagMap map[string]Tag
 		var collections []Collection
 		err := fetchParallel(
-			func() error { var err error; events, err = client.GetEvents(r.Context(), ""); return err },
+			func() error { var err error; events, err = client.GetHomeEvents(r.Context()); return err }, // #2147
 			func() error { collections = homeCollections(r.Context(), client); return nil },
 			func() error {
 				var err error

@@ -98,7 +98,9 @@ type DansalClient struct {
 	musiciansCache  cacheEntry[[]Musician]
 	locationsCache  cacheEntry[[]Location]
 	eventsCache     cacheEntry[[]Event]
-	eventsTotal     int // total future published events server-side, from X-Total-Count; see EventsTotal
+	homeWeekCache   cacheEntry[[]Event] // #2147: rest of the current week, see GetHomeEvents
+	homeWeekPath    string              // request path homeWeekCache belongs to (changes weekly)
+	eventsTotal     int                 // total future published events server-side, from X-Total-Count; see EventsTotal
 	infoCache       cacheEntry[DansalInfo]
 }
 

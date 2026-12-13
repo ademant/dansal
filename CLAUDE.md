@@ -184,6 +184,15 @@ Tier 4 fires as a fallback when tiers 1–3 all miss. This catches: (a) feeds us
 - Enabling a chat checks with Telegram first (`verifyTelegramChat`: getChat + getChatMember) — a synchronous call in the handler/socket command by necessity, since the answer decides whether the setting is saved; the "connected" greeting goes in a goroutine.
 - Texts: `tg_*` keys in `cmd/dansal/email_i18n.yaml` (12 languages). Hashtags come from `internal/hashtags`, shared with the fediverse posts (#1942) — don't add a third hashtag rule.
 
+## Matrix board rooms (#2136)
+
+`cmd/dansal/matrix_rooms.go`: one API loop (`runMatrixRooms`, every minute) reconciles live board posts (verified, not expired, event published) against `matrix_board_messages`; rooms in `event_matrix_rooms` (`open`/`locked`/`removed`). Same model as the Telegram groups — the tables are the queue, so every board write path is covered; don't add per-handler hooks. `planMatrixRooms` is pure (extend `TestPlanMatrixRooms`); `TestMatrixRoomsLifecycle` drives a fake homeserver.
+
+- Room on the first live post (not after the lock date): `public_chat`, `world_readable`, no encryption, bot 100, org members' verified Matrix IDs 50. Post changed → `m.replace` edit; gone/expired/unverified → redaction.
+- Messages come from `mxPost`, which has no contact fields (email, Telegram, nickname) — keep it that way.
+- At event end + `matrix_room_lock_days`: someone other than the bot ever joined → final message, `events_default` 50, join rule `invite`, out of the directory; else out of the directory, leave, forget (`removed`).
+- Settings `matrix_event_rooms` / `matrix_room_lock_days` / `matrix_room_lang` live in config.yaml, set at runtime via the admin socket `matrix-set` (webmin notifications page) — not `site_settings`, which the API can't read. Texts: `mx_*` in `email_i18n.yaml`. `Event.MatrixRoomURL` only on the single-event GET, only for open rooms.
+
 ## FEDERATION.md (#2040)
 
 `FEDERATION.md` (FEP-67ff) documents dansal's ActivityPub behaviour for external implementers. Any change to federation behaviour (actors, activities sent or handled, object shapes, signatures, limits, FEPs) must update it in the same commit. Regenerate its example JSON with the real builders (`buildCreateActivity`, `buildCreateEventActivity`, `buildNodeInfo` in a throwaway test) rather than editing it by hand.

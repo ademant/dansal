@@ -202,6 +202,13 @@ server:
   # Matrix bot for event notifications. Leave blank to disable.
   matrix_homeserver: ""
   matrix_access_token: ""
+  # Per-event board rooms on Matrix (#2136): public, unencrypted room per
+  # event with board posts (no contact details), closed lock_days after the
+  # event. Also settable on the webmin notifications page.
+  matrix_event_rooms: false
+  matrix_room_lock_days: 30
+  # One of br ca cs de en es fr it nl pl pt uk; empty = site default.
+  matrix_room_lang: ""
 
 smtp:
   # Remote SMTP delivery — set host to use a network mail server.

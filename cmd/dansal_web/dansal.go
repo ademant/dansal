@@ -571,6 +571,8 @@ type Event struct {
 	// board posts/images, set only by the single-event GET. See
 	// eventHandler's conditional-GET check in frontend.go.
 	BoardUpdatedAt string `json:"board_updated_at,omitempty"`
+	// MatrixRoomURL (#2136): the event's public board room on Matrix.
+	MatrixRoomURL string `json:"matrix_room_url,omitempty"`
 	// BoardCounts (#1716) and BoardLatestAt (#1722) — see cmd/dansal's doc
 	// comments. BoardCounts is "0,0,0,0" when none (omitempty → absent in JSON).
 	BoardCounts            string `json:"board_counts,omitempty"`

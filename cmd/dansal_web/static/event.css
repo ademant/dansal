@@ -302,3 +302,5 @@
 .post-text-actions button:hover{background:var(--btn-bg-h)}
 .post-text-actions .post-text-main{background:var(--heading);border-color:var(--heading);color:var(--on-heading)}
 .evt-source-credit{font-size:.85rem;color:var(--fg-dim);margin-top:.4rem;line-height:1.45}
+.board-matrix{margin:.25rem 0 .75rem;font-size:.9rem}
+.board-matrix-hint{display:block;color:var(--fg-muted);font-size:.8rem}

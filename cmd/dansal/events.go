@@ -137,7 +137,10 @@ type Event struct {
 	// conditional-GET check (#1129) takes max(ChangedAt, BoardUpdatedAt) so a
 	// new board post/image busts an anonymous visitor's cached page even
 	// though it never touches the event row's own changed_at.
-	BoardUpdatedAt         string `json:"board_updated_at,omitempty"`
+	BoardUpdatedAt string `json:"board_updated_at,omitempty"`
+	// MatrixRoomURL (#2136): matrix.to link to the event's open board room;
+	// single-event GET only.
+	MatrixRoomURL          string `json:"matrix_room_url,omitempty"`
 	NeedsDuplicateReview   bool   `json:"needs_duplicate_review,omitempty"`
 	DuplicateOfID          *int   `json:"duplicate_of_id,omitempty"`
 	PreviousStartTime      string `json:"previous_start_time,omitempty"`
@@ -2733,6 +2736,7 @@ func getEvent(w http.ResponseWriter, r *http.Request) {
 	if boardUpdatedAt > 0 {
 		event.BoardUpdatedAt = epochToLocal(boardUpdatedAt)
 	}
+	event.MatrixRoomURL = matrixRoomURL(event.ID) // #2136
 
 	w.Header().Set("ETag", etagFromEpoch(event.ChangedAtEpoch))
 

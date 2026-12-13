@@ -29,13 +29,17 @@ type socketRequest struct {
 	TelegramBotToken string `json:"telegram_bot_token,omitempty"`
 	TelegramBotName  string `json:"telegram_bot_name,omitempty"`
 	// TelegramChannel replaces the instance group settings (#1944).
-	TelegramChannel       *telegramChannel `json:"telegram_channel,omitempty"`
-	MatrixHomeserver      string           `json:"matrix_homeserver,omitempty"`
-	MatrixAccessToken     string           `json:"matrix_access_token,omitempty"`
-	MatrixUsername        string           `json:"matrix_username,omitempty"`
-	MatrixPassword        string           `json:"matrix_password,omitempty"`
-	HeartbeatIntervalMins int              `json:"heartbeat_interval_mins,omitempty"`
-	Timezone              string           `json:"timezone,omitempty"`
+	TelegramChannel   *telegramChannel `json:"telegram_channel,omitempty"`
+	MatrixHomeserver  string           `json:"matrix_homeserver,omitempty"`
+	MatrixAccessToken string           `json:"matrix_access_token,omitempty"`
+	MatrixUsername    string           `json:"matrix_username,omitempty"`
+	MatrixPassword    string           `json:"matrix_password,omitempty"`
+	// #2136: per-event board rooms; nil = unchanged.
+	MatrixEventRooms      *bool   `json:"matrix_event_rooms,omitempty"`
+	MatrixRoomLockDays    *int    `json:"matrix_room_lock_days,omitempty"`
+	MatrixRoomLang        *string `json:"matrix_room_lang,omitempty"`
+	HeartbeatIntervalMins int     `json:"heartbeat_interval_mins,omitempty"`
+	Timezone              string  `json:"timezone,omitempty"`
 }
 
 type socketResponse struct {

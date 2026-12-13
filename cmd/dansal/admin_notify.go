@@ -95,8 +95,11 @@ func adminTelegramSet(req adminRequest) adminResponse {
 func adminMatrixGet() adminResponse {
 	tokenSet := config.Server.MatrixAccessToken != ""
 	return adminResponse{OK: true, Data: map[string]any{
-		"homeserver": config.Server.MatrixHomeserver,
-		"has_token":  tokenSet,
+		"homeserver":     config.Server.MatrixHomeserver,
+		"has_token":      tokenSet,
+		"event_rooms":    config.Server.MatrixEventRooms,
+		"room_lock_days": matrixRoomLockDays(),
+		"room_lang":      config.Server.MatrixRoomLang,
 	}}
 }
 
@@ -106,6 +109,22 @@ func adminMatrixSet(req adminRequest) adminResponse {
 	}
 	if req.MatrixAccessToken != "" {
 		config.Server.MatrixAccessToken = req.MatrixAccessToken
+	}
+	if req.MatrixEventRooms != nil {
+		config.Server.MatrixEventRooms = *req.MatrixEventRooms
+	}
+	if req.MatrixRoomLockDays != nil {
+		if d := *req.MatrixRoomLockDays; d < 1 || d > 365 {
+			return adminResponse{OK: false, Error: "matrix_room_lock_days must be 1–365"}
+		}
+		config.Server.MatrixRoomLockDays = *req.MatrixRoomLockDays
+	}
+	if req.MatrixRoomLang != nil {
+		l := *req.MatrixRoomLang
+		if _, ok := emailTexts[l]; l != "" && !ok {
+			return adminResponse{OK: false, Error: "unknown matrix_room_lang"}
+		}
+		config.Server.MatrixRoomLang = l
 	}
 	if configFilePath != "" {
 		if err := saveConfig(configFilePath); err != nil {

@@ -935,6 +935,8 @@
     {{- end}}
   {{- end}}
   <h2>{{$boardTitle}}</h2>
+  {{/* #2136: the board's public Matrix room, once the first post created it */}}
+  {{with .Event.MatrixRoomURL}}<p class="board-matrix"><a href="{{.}}" target="_blank" rel="noopener">💬 {{$.Strings.T "board_matrix_chat"}} ↗</a> <span class="board-matrix-hint">{{$.Strings.T "board_matrix_hint"}}</span></p>{{end}}
 
   {{if .BoardPosted}}
   {{if .BoardTelegramURL}}

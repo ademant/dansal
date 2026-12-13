@@ -1,3 +1,4 @@
+import { everySecond } from "../../helpers/wait";
 import { test, expect, gotoAndMeasure } from "../../helpers/fixtures";
 import { fullSeed, SeedResult } from "../../helpers/seed";
 import { AUTH_FILE } from "../../helpers/auth";
@@ -44,9 +45,7 @@ test.describe("Discover events on index", () => {
     const btn = page.locator("#load-more");
     if (await btn.isVisible()) {
       await btn.click();
-      await page.waitForTimeout(600);
-      const after = await getEventRowCount(page);
-      expect(after).toBeGreaterThanOrEqual(initial);
+      await expect.poll(() => getEventRowCount(page), everySecond(10_000)).toBeGreaterThanOrEqual(initial);
     }
   });
 

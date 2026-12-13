@@ -154,6 +154,9 @@ export async function loginAs(
   await page.goto("/login");
   await page.fill("#identifier", email);
   await page.fill("#password", password);
+  // Kept (#2144): the login token's minimum age is only 100 ms (auth.go
+  // loginMinAge), but this second-login path is fragile (e2e-testing skill);
+  // not shortened without a run proving it.
   await page.waitForTimeout(3500);
   await page.click("#btn-login");
   // A generous margin: under a heavily loaded dev instance (many

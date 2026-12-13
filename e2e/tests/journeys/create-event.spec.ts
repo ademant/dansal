@@ -63,10 +63,10 @@ test.describe("Admin: create event", () => {
     // Scoped to #save-btn: the generic type="submit" selector also matches
     // the page nav's own Logout button, a Playwright strict-mode violation.
     await page.locator("#save-btn").click();
-    await page.waitForTimeout(3000);
-    const url = page.url();
-    const isEditPage = url.includes("/admin/events/") && url.includes("/edit");
-    const isEventsList = url.includes("/admin/events");
-    expect(isEditPage || isEventsList).toBeTruthy();
+    // Saved → left /admin/events/new for the edit page or the events list.
+    await expect(page).toHaveURL(
+      (url) => url.pathname.startsWith("/admin/events") && !url.pathname.endsWith("/new"),
+      { timeout: 15_000 }
+    );
   });
 });

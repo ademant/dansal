@@ -1,3 +1,4 @@
+import { everySecond } from "../../helpers/wait";
 import { test, expect } from "../../helpers/fixtures";
 import { Page } from "@playwright/test";
 import {
@@ -168,7 +169,9 @@ test.describe("Admin: event org/location assignment", () => {
     await page.fill("#bq-org-input", org1);
     await page.press("#bq-org-input", "Enter");
     await page.locator("#bq-apply").click();
-    await page.waitForTimeout(1500);
+    await expect
+      .poll(async () => (await (await authedGet(page, token, `/api/v1/events/${eventId}`)).json()).organization_id, everySecond())
+      .toBe(org1Id);
 
     let ev = await (await authedGet(page, token, `/api/v1/events/${eventId}`)).json();
     expect(ev.organization_id).toBe(org1Id);
@@ -190,7 +193,9 @@ test.describe("Admin: event org/location assignment", () => {
     await page.fill("#bq-loc-input", loc1);
     await page.press("#bq-loc-input", "Enter");
     await page.locator("#bq-apply").click();
-    await page.waitForTimeout(1500);
+    await expect
+      .poll(async () => (await (await authedGet(page, token, `/api/v1/events/${eventId}`)).json()).location_id, everySecond())
+      .toBe(loc1Id);
 
     ev = await (await authedGet(page, token, `/api/v1/events/${eventId}`)).json();
     expect(ev.location_id).toBe(loc1Id);
@@ -339,7 +344,12 @@ test.describe("Org membership rules on create/assign (#1273, #1275)", () => {
       .locator('button[data-fn="assignOrg"]')
       .click();
     await viewerPage.locator("#save-btn").click();
-    await viewerPage.waitForTimeout(1500);
+    await expect
+      .poll(
+        async () => (await (await authedGet(viewerPage, adminToken, `/api/v1/events/${orglessId}`)).json()).organization_id,
+        everySecond()
+      )
+      .toBe(memberOrgId);
 
     const claimed = await (await authedGet(viewerPage, adminToken, `/api/v1/events/${orglessId}`)).json();
     expect(claimed.organization_id).toBe(memberOrgId);

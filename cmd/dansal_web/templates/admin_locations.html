@@ -74,16 +74,16 @@
       <span class="btn-icon btn-disabled" title="{{$.Strings.T "admin_edit"}}" aria-label="{{$.Strings.T "admin_edit"}}">✏️</span>
       {{end}}
       {{if and $.Data.UserOrgs (not (index $.Data.EditableIDs .ID))}}
-      <form method="post" action="/admin/locations/{{.ID}}/assign-org" class="mobile-hide" style="margin:0;display:inline-flex;gap:.25rem;align-items:center">
+      <span class="mobile-hide row-assign">
         {{if eq (len $.Data.UserOrgs) 1}}
-        <input type="hidden" name="org_id" value="{{(index $.Data.UserOrgs 0).ID}}">
+        <input type="hidden" name="org_id" form="row-assign-{{.ID}}" value="{{(index $.Data.UserOrgs 0).ID}}">
         {{else}}
-        <select name="org_id" class="btn-sm" style="padding:.15rem .3rem">
+        <select name="org_id" form="row-assign-{{.ID}}" class="btn-sm row-assign-select">
           {{range $.Data.UserOrgs}}<option value="{{.ID}}">{{.Name}}</option>{{end}}
         </select>
         {{end}}
-        <button type="submit" class="btn-sm btn-assign">{{$.Strings.T "loc_assign_btn"}}</button>
-      </form>
+        <button type="submit" form="row-assign-{{.ID}}" class="btn-sm btn-assign">{{$.Strings.T "loc_assign_btn"}}</button>
+      </span>
       {{end}}
       {{if $.Data.IsAdmin}}<button type="button" class="btn-icon btn-del mobile-hide" title="{{$.Strings.T "admin_delete"}}" aria-label="{{$.Strings.T "admin_delete"}}"
               data-confirm="{{$.Strings.T "loc_confirm_delete"}}" data-fn="delLocation" data-args="{{dargs .ID}}">🗑️</button>{{end}}
@@ -98,9 +98,14 @@
 </div>
 </form>
 {{end}}
+{{/* #2141: the assign-org forms live outside #bulk-form (a nested <form> is
+     dropped by the parser); the row controls reach them via form="row-assign-ID". */}}
+<div hidden>{{range .Locations}}{{if and $.Data.UserOrgs (not (index $.Data.EditableIDs .ID))}}<form method="post" action="/admin/locations/{{.ID}}/assign-org" id="row-assign-{{.ID}}"></form>{{end}}{{end}}</div>
 {{end}}
 
 <style>
+.row-assign{display:inline-flex;gap:.25rem;align-items:center}
+.row-assign-select{padding:.15rem .3rem}
 .page-header{display:flex;align-items:center;gap:1rem;margin-bottom:.5rem}
 .page-header h1{margin:0}
 .table-wrap{overflow-x:auto}

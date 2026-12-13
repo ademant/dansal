@@ -31,7 +31,7 @@ test.describe("Reloading public pages keeps scripts working (#1367)", () => {
     });
     await page.goto(path, { waitUntil: "domcontentloaded" });
     await settle(page, path, readySelector);
-    await page.waitForTimeout(1500);
+    await page.waitForTimeout(1500); // kept (#2144): waits for late CSP violations, i.e. for nothing to happen
     await page.reload({ waitUntil: "domcontentloaded" });
     await settle(page, path, readySelector);
     await page.waitForTimeout(1500);

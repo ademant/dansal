@@ -1,3 +1,4 @@
+import { everySecond } from "./wait";
 import { Page, expect } from "@playwright/test";
 
 const PAGE_SIZE = 25;
@@ -18,9 +19,15 @@ export async function loadAllRows(page: Page): Promise<void> {
     if (await btn.isDisabled().catch(() => false)) break;
     const prevCount = await visibleRows().count();
     await btn.click();
-    await page.waitForTimeout(1500);
-    const newCount = await visibleRows().count();
-    if (newCount <= prevCount) break;
+    // More rows, or none within 5 s → everything is loaded.
+    const grew = await expect
+      .poll(() => visibleRows().count(), everySecond(5_000))
+      .toBeGreaterThan(prevCount)
+      .then(
+        () => true,
+        () => false
+      );
+    if (!grew) break;
   }
 }
 
@@ -82,18 +89,6 @@ export async function expectEventListVisible(page: Page): Promise<void> {
   await expect(page.locator(target)).toBeVisible();
 }
 
-export async function searchFilter(
-  page: Page,
-  term: string
-): Promise<void> {
-  const input = page.locator(".filter-row input[type=search]");
-  if (await input.isVisible().catch(() => false)) {
-    await input.fill(term);
-    await input.press("Enter");
-    await page.waitForTimeout(400);
-  }
-}
-
 export async function goToAllView(page: Page): Promise<void> {
   // Desktop: switch the week/all toggle (#tmt-all) to "all".
   const btn = page.locator("#tmt-all");
@@ -103,7 +98,7 @@ export async function goToAllView(page: Page): Promise<void> {
     );
     if (!isActive) {
       await btn.click();
-      await page.waitForTimeout(300);
+      await expect(btn).toHaveClass(/tmt-active/);
     }
   }
   // Phones: the index opens on the map tab (data-mtab="map"); the event tiles
@@ -190,7 +185,7 @@ export async function openEmailedLink(
   await page.goto(url, { waitUntil: "domcontentloaded" });
   const btn = page.locator(".confirm-link-btn");
   await btn.waitFor({ state: "visible", timeout });
-  await page.waitForTimeout(1_200);
+  await page.waitForTimeout(1_200); // kept (#2144): the form token's 1 s minimum age
   await Promise.all([page.waitForEvent("load", { timeout }), btn.click()]);
   if (await page.locator(".confirm-link-retry").isVisible()) {
     await page.waitForTimeout(1_200);

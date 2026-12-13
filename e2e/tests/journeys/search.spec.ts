@@ -259,57 +259,73 @@ test("date range narrows results to the queried window", async ({ page }) => {
 test("country → region cascade narrows results; mutually exclusive with town filter [#1282]", async ({
   page,
 }) => {
+  test.setTimeout(120_000);
+  const balRow = page
+    .locator("#sf-event-tbody .event-row")
+    .filter({ hasText: seed.eventTitles[0] });
+  const bretonRow = page
+    .locator("#sf-event-tbody .event-row")
+    .filter({ hasText: bretonTitle });
+
+  // ── Region-independent checks first (#2140) ──
+  // They need only the France option, which the seed location already gives.
   await page.goto(`${WEB_BASE}/search`);
   await setSearchDates(page, addDays(0), addDays(45));
   await waitForResults(page);
 
-  // ── Select country ──
   await page.locator("#sf-country").selectOption("France");
-
   // Town input must be cleared (mutual exclusivity).
   await expect(page.locator("#sf-town")).toHaveValue("");
-
-  // French seeded events must be visible.
-  const balRow = page
-    .locator("#sf-event-tbody .event-row")
-    .filter({ hasText: seed.eventTitles[0] });
+  // French seeded events must be visible, the Breton one too (both France).
   await expect(balRow).toBeVisible();
-
-  // Breton event must also be visible at this level (both are France).
-  const bretonRow = page
-    .locator("#sf-event-tbody .event-row")
-    .filter({ hasText: bretonTitle });
   await expect(bretonRow).toBeVisible();
 
+  // Typing in town clears the country select and hides the region field.
+  await page.fill("#sf-town", "Testville");
+  await expect(page.locator("#sf-country")).toHaveValue("");
+  await expect(page.locator("#sf-region-field")).toBeHidden();
+
+  // Selecting a country clears town.
+  await page.locator("#sf-country").selectOption("France");
+  await expect(page.locator("#sf-town")).toHaveValue("");
+
+  // Reset clears both selects.
+  await page.click("#sf-reset-btn");
+  await expect(page.locator("#sf-country")).toHaveValue("");
+  await expect(page.locator("#sf-region-field")).toBeHidden();
+
   // ── Region dropdown appears ──
-  // The Breton location has region="Bretagne", so after selecting France the
-  // region select should become visible and include that option.
+  // The region options come from dansal-web's location list, cached for
+  // locationsTTL (30 s, cmd/dansal_web/dansal.go). beforeAll created the
+  // Bretagne location through the raw API, which doesn't invalidate that
+  // cache, so reload until it shows up (the checks above, and the earlier
+  // tests of this file, already used up part of the wait).
+  await expect
+    .poll(
+      async () => {
+        await page.goto(`${WEB_BASE}/search`);
+        await page.locator("#sf-country").selectOption("France");
+        return page.locator('#sf-region option[value="Bretagne"]').count();
+      },
+      {
+        intervals: [1_000],
+        timeout: 50_000,
+        message: "region Bretagne never offered (locations cache not refreshed?)",
+      }
+    )
+    .toBeGreaterThan(0);
   await expect(page.locator("#sf-region-field")).toBeVisible();
-  await expect(
-    page.locator('#sf-region option[value="Bretagne"]')
-  ).toBeAttached();
 
   // ── Select region → further narrows ──
+  await setSearchDates(page, addDays(0), addDays(45));
+  await waitForResults(page);
+  await page.locator("#sf-country").selectOption("France");
   await page.locator("#sf-region").selectOption("Bretagne");
 
   // Only the Breton event survives (it's the only one with region=Bretagne).
   await expect(bretonRow).toBeVisible();
   // Testville events have no region set → data-region="" → excluded.
   await expect(balRow).toBeHidden();
-
-  // ── Mutual exclusivity: typing in town clears country select ──
-  await page.fill("#sf-town", "Testville");
-  await expect(page.locator("#sf-country")).toHaveValue("");
-  await expect(page.locator("#sf-region-field")).toBeHidden();
-
-  // ── Mutual exclusivity: selecting country clears town ──
-  await page.locator("#sf-country").selectOption("France");
-  await expect(page.locator("#sf-town")).toHaveValue("");
-
-  // ── Reset clears both selects ──
-  await page.click("#sf-reset-btn");
-  await expect(page.locator("#sf-country")).toHaveValue("");
-  await expect(page.locator("#sf-region-field")).toBeHidden();
 });
 
 // ── E: capped result set degrades gracefully (#1373) ─────────────────────────

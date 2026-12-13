@@ -1,3 +1,4 @@
+import { everySecond } from "../../helpers/wait";
 import { test, expect } from "../../helpers/fixtures";
 import { fullSeed, SeedResult, getTokenFromCookie } from "../../helpers/seed";
 import { AUTH_FILE } from "../../helpers/auth";
@@ -101,7 +102,9 @@ test.describe("Index page: discovery mechanics", () => {
       }
       if (best < 0) break;
       await clusters.nth(best).click();
-      await page.waitForTimeout(600);
+      // Zoom animation: stop waiting as soon as the marker shows; otherwise
+      // the next round picks the right-most cluster again.
+      await marker.waitFor({ state: "visible", timeout: 2_000 }).catch(() => {});
     }
     if (!(await marker.isVisible().catch(() => false))) {
       // #1989: say whether the event reached the page at all (the home page
@@ -132,8 +135,7 @@ test.describe("Index page: discovery mechanics", () => {
     await cluster.click();
 
     // Leaflet.markercluster's default click behavior zooms/fits to the
-    // cluster's children — give the animation a moment to settle.
-    await page.waitForTimeout(500);
+    // cluster's children; the assertion below waits for the animation.
     const individualMarkers = page.locator(".leaflet-marker-icon[title]:not(.marker-cluster)");
     await expect(individualMarkers.first()).toBeVisible();
 
@@ -151,9 +153,8 @@ test.describe("Index page: discovery mechanics", () => {
     await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
     for (let i = 0; i < 6; i++) {
       await page.mouse.wheel(0, 240);
-      await page.waitForTimeout(150);
+      await page.waitForTimeout(150); // input pacing: Leaflet merges wheel events closer than its debounce
     }
-    await page.waitForTimeout(500);
     await expect(page.locator(".marker-cluster").first()).toBeVisible();
   });
 
@@ -272,23 +273,26 @@ test.describe("Index page: discovery mechanics", () => {
       .not.toBe(initialSignature);
     // #2131: the refit after a week change keeps every marker and cluster of
     // the week inside the map (fractional zoom fills it without cutting any).
-    await page.waitForTimeout(400); // fitBounds animation
-    const mapBox = await page.locator("#map-container").boundingBox();
-    if (!mapBox) throw new Error("#map-container has no bounding box");
-    for (const icon of await page.locator(".leaflet-marker-icon").all()) {
-      const b = await icon.boundingBox();
-      if (!b) continue;
-      const cx = b.x + b.width / 2;
-      const cy = b.y + b.height / 2;
-      expect(
-        cx >= mapBox.x && cx <= mapBox.x + mapBox.width && cy >= mapBox.y && cy <= mapBox.y + mapBox.height,
-        `marker ${(await icon.getAttribute("title")) || "(cluster)"} at ${Math.round(cx)},${Math.round(cy)} outside the map`
-      ).toBe(true);
-    }
+    // Polled: the fitBounds animation moves the markers for a moment.
+    const outsideMap = async () => {
+      const mapBox = await page.locator("#map-container").boundingBox();
+      if (!mapBox) return ["#map-container has no bounding box"];
+      const out: string[] = [];
+      for (const icon of await page.locator(".leaflet-marker-icon").all()) {
+        const b = await icon.boundingBox();
+        if (!b) continue;
+        const cx = b.x + b.width / 2;
+        const cy = b.y + b.height / 2;
+        if (!(cx >= mapBox.x && cx <= mapBox.x + mapBox.width && cy >= mapBox.y && cy <= mapBox.y + mapBox.height)) {
+          out.push(`${(await icon.getAttribute("title")) || "(cluster)"} at ${Math.round(cx)},${Math.round(cy)}`);
+        }
+      }
+      return out;
+    };
+    await expect.poll(outsideMap, everySecond(10_000, "markers outside the map")).toEqual([]);
 
     await page.click("#week-prev");
-    await page.waitForTimeout(300);
-    expect(await weekLabel.textContent()).toBe(initialLabel);
+    await expect(weekLabel).toHaveText(initialLabel ?? "");
 
     // Jumping via a mini-cal week-row should land on the same week and also
     // refresh the map.
@@ -296,8 +300,7 @@ test.describe("Index page: discovery mechanics", () => {
     // selected week is not always row 0 of the mini-calendar.
     const nextRow = page.locator("#week-mini-cal tr.mc-sel + tr.mc-week");
     await nextRow.click();
-    await page.waitForTimeout(300);
-    expect(await weekLabel.textContent()).not.toBe(initialLabel);
+    await expect(weekLabel).not.toHaveText(initialLabel ?? "");
   });
 
   test("month navigation updates the heatmap", async ({ page }) => {
@@ -309,8 +312,7 @@ test.describe("Index page: discovery mechanics", () => {
     const header = page.locator("#week-mini-cal .mc-header span");
     const before = await header.textContent();
     await mcNext.click();
-    await page.waitForTimeout(300);
-    expect(await header.textContent()).not.toBe(before);
+    await expect(header).not.toHaveText(before ?? "");
   });
 
   test("mobile: daily view replaces the weekly table; day switching leaves the map alone", async ({ page }) => {
@@ -337,14 +339,14 @@ test.describe("Index page: discovery mechanics", () => {
     const dayCodes = page.locator(".week-mobile-days .day-code");
     const otherDay = dayCodes.nth(2);
     await otherDay.click();
-    await page.waitForTimeout(200);
     await expect(otherDay).toHaveClass(/active/);
     // Day switching re-renders only the daily content, not the map.
     expect(await page.locator(".leaflet-marker-icon, .marker-cluster").count()).toBe(initialMarkers);
 
     // The mobile week arrows (same handlers as desktop's) do move the map.
     await page.click("#wm-next");
-    await page.waitForTimeout(300);
-    expect(await page.locator(".leaflet-marker-icon, .marker-cluster").count()).not.toBe(initialMarkers);
+    await expect
+      .poll(() => page.locator(".leaflet-marker-icon, .marker-cluster").count(), everySecond(10_000))
+      .not.toBe(initialMarkers);
   });
 });

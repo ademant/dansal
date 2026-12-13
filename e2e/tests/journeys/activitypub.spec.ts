@@ -1,3 +1,4 @@
+import { everySecond } from "../../helpers/wait";
 import { execSync } from "child_process";
 import { test, expect } from "../../helpers/fixtures";
 import { Page } from "@playwright/test";
@@ -164,8 +165,10 @@ test.describe("ActivityPub + IndexNow (web)", () => {
 
     const key = randomKey();
     setIndexNowKey(webDbPath, key);
-    // Give siteSettingsCache (TTL 10 s) a full window to pick up the seed.
-    await page.waitForTimeout(SITE_SETTINGS_TTL_MS);
+    // siteSettingsCache (TTL 10 s) picks up the seed within one window.
+    await expect
+      .poll(async () => (await page.request.fetch(`/${key}.txt`)).status(), everySecond(SITE_SETTINGS_TTL_MS + 5_000))
+      .toBe(200);
 
     const ok = await page.request.fetch(`/${key}.txt`);
     expect(ok.status()).toBe(200);

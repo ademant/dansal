@@ -1,3 +1,4 @@
+import { everySecond } from "../../helpers/wait";
 import { test, expect } from "../../helpers/fixtures";
 import { Page } from "@playwright/test";
 import { fullSeed, SeedResult, getTokenFromCookie, gotoAdminEventsFor } from "../../helpers/seed";
@@ -180,7 +181,9 @@ test.describe("Admin: recurring event series lifecycle", () => {
     await page.goto(`/admin/series/${seriesId}`);
     await page.fill('.add-date-form input[name="date"]', isoDate(date3));
     await page.locator(".add-date-form button").click();
-    await page.waitForTimeout(1000);
+    await expect
+      .poll(async () => (await authedJSON(page, token, `/api/v1/series/${seriesId}`)).events.length, everySecond())
+      .toBe(3);
 
     series = await authedJSON(page, token, `/api/v1/series/${seriesId}`);
     expect(series.events).toHaveLength(3);
@@ -214,7 +217,9 @@ test.describe("Admin: recurring event series lifecycle", () => {
     const cancelBtn = page.locator(`tr[data-evt-id="${ev1.id}"] button[form="row-cancel-${ev1.id}"]`);
     page.once("dialog", (d) => d.accept());
     await cancelBtn.click();
-    await page.waitForTimeout(1500);
+    await expect
+      .poll(async () => (await authedJSON(page, token, `/api/v1/events/${ev1.id}`)).is_cancelled, everySecond())
+      .toBe(true);
 
     await page.goto(`/events/${ev1.id}`);
     await expect(page.locator(".badge.cancelled")).toBeVisible();
@@ -267,7 +272,9 @@ test.describe("Admin: recurring event series lifecycle", () => {
       await page.locator("#sep-desc").fill(descFromSeriesPage);
       await page.locator("#sep-save-desc").click();
     }
-    await page.waitForTimeout(1000);
+    await expect
+      .poll(async () => (await authedJSON(page, token, `/api/v1/events/${ev2.id}`)).description, everySecond())
+      .toBe(descFromSeriesPage);
     const e2Desc = await authedJSON(page, token, `/api/v1/events/${ev2.id}`);
     expect(e2Desc.description).toBe(descFromSeriesPage);
 
@@ -282,8 +289,11 @@ test.describe("Admin: recurring event series lifecycle", () => {
       .filter({ has: page.locator(inviteRegenForm) })
       .locator("summary")
       .click();
+    const oldInvite = series.invite_token;
     await page.locator(`${inviteRegenForm} button`).click();
-    await page.waitForTimeout(1000);
+    await expect
+      .poll(async () => (await authedJSON(page, token, `/api/v1/series/${seriesId}`)).invite_token, everySecond())
+      .not.toBe(oldInvite);
 
     series = await authedJSON(page, token, `/api/v1/series/${seriesId}`);
     const inviteToken = series.invite_token;
@@ -297,7 +307,9 @@ test.describe("Admin: recurring event series lifecycle", () => {
     const descForm = anonPage.locator(`form[action*="/events/${ev3.id}/description"]`);
     await descForm.locator("textarea[name='description']").fill(descFromMagicLink);
     await descForm.locator("button").click();
-    await anonPage.waitForTimeout(1000);
+    await expect
+      .poll(async () => (await authedJSON(page, token, `/api/v1/events/${ev3.id}`)).description, everySecond())
+      .toBe(descFromMagicLink);
     const e3Desc = await authedJSON(page, token, `/api/v1/events/${ev3.id}`);
     expect(e3Desc.description).toBe(descFromMagicLink);
 

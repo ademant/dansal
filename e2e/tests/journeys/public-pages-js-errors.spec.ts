@@ -22,7 +22,7 @@ test.describe("Public pages load without JavaScript errors (#1385)", () => {
       const errors: string[] = [];
       page.on("pageerror", (e) => errors.push(e.message.slice(0, 160)));
       await page.goto(path, { waitUntil: "load" });
-      await page.waitForTimeout(800);
+      await page.waitForTimeout(800); // kept (#2144): waits for late errors, i.e. for nothing to happen
       expect(errors, errors.join("\n")).toEqual([]);
       await context.close();
     });
@@ -39,7 +39,7 @@ test.describe("Public pages load without JavaScript errors (#1385)", () => {
     const errors: string[] = [];
     page.on("pageerror", (e) => errors.push(e.message.slice(0, 160)));
     await page.goto(href!, { waitUntil: "load" });
-    await page.waitForTimeout(800);
+    await page.waitForTimeout(800); // kept (#2144): waits for late errors, i.e. for nothing to happen
     expect(errors, errors.join("\n")).toEqual([]);
     await context.close();
   });
@@ -50,7 +50,9 @@ test.describe("Public pages load without JavaScript errors (#1385)", () => {
     });
     const page = await context.newPage();
     await page.goto("/events/suggest", { waitUntil: "load" });
-    await page.waitForTimeout(800);
+    await page
+      .waitForFunction(() => typeof (window as any)._geoToken === "string", null, { timeout: 10_000 })
+      .catch(() => {}); // the assertion below reports it
     const len = await page.evaluate(() =>
       typeof (window as any)._geoToken === "string" ? (window as any)._geoToken.length : -1
     );

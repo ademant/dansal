@@ -36,7 +36,7 @@ async function expectNoPageErrors(browser: Browser, path: string): Promise<void>
   const { page, errors, close } = await anonPage(browser);
   const resp = await page.goto(path, { waitUntil: "load" });
   expect(resp?.status(), `${path} status`).toBeLessThan(400);
-  await page.waitForTimeout(800);
+  await page.waitForTimeout(800); // kept (#2144): waits for late errors, i.e. for nothing to happen
   expect(errors, errors.join("\n")).toEqual([]);
   await close();
 }
@@ -95,7 +95,7 @@ test.describe("Public smoke: anonymous visitor (#1906)", () => {
         (await page.locator("#sf-empty-state").isVisible())
       )
       .toBe(true);
-    await page.waitForTimeout(500);
+    await page.waitForTimeout(500); // kept (#2144): late errors
     expect(errors, errors.join("\n")).toEqual([]);
     await close();
   });
@@ -106,7 +106,7 @@ test.describe("Public smoke: anonymous visitor (#1906)", () => {
     await expect(page.locator("#map-container.leaflet-container, #map-container .leaflet-container")).toBeAttached({
       timeout: 15_000,
     });
-    await page.waitForTimeout(500);
+    await page.waitForTimeout(500); // kept (#2144): late errors
     expect(errors, errors.join("\n")).toEqual([]);
     await close();
   });

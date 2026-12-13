@@ -1,3 +1,4 @@
+import { everySecond } from "../../helpers/wait";
 import { execSync } from "child_process";
 import { test, expect } from "../../helpers/fixtures";
 
@@ -124,7 +125,9 @@ test.describe("Legal and help pages", () => {
           return;
         }
         setSiteSetting(webDbPath, key, `E2E test content for ${path}.`);
-        await page.waitForTimeout(SITE_SETTINGS_TTL_MS);
+        await expect
+          .poll(async () => (await page.request.fetch(path)).status(), everySecond(SITE_SETTINGS_TTL_MS + 5_000))
+          .toBe(200);
         resp = await page.goto(path);
       }
 
@@ -161,7 +164,12 @@ test.describe("Other informational endpoints", () => {
       const webDbPath = process.env.WEB_DB_PATH;
       if (webDbPath) {
         setSiteSetting(webDbPath, "security_contact", "mailto:security@e2e-1542.test");
-        await page.waitForTimeout(SITE_SETTINGS_TTL_MS);
+        await expect
+          .poll(
+            async () => (await page.request.fetch("/.well-known/security.txt")).status(),
+            everySecond(SITE_SETTINGS_TTL_MS + 5_000)
+          )
+          .toBe(200);
         securityTxt = await page.request.fetch("/.well-known/security.txt");
       }
     }

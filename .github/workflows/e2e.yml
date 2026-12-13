@@ -392,3 +392,56 @@ jobs:
             e2e/test-results/
             e2e/playwright-report/
           retention-days: 14
+
+  # #2143: the nightly full run used to fail unnoticed for days. Keep one open
+  # tracking issue (label nightly-e2e) while it is red: a comment per failed
+  # run with what failed, "green" + close on the next passing run. Subscribers
+  # get GitHub's normal issue notifications. Tag only with that issue closed.
+  nightly-report:
+    name: Nightly report
+    needs: [e2e-journeys, e2e-a11y]
+    if: always() && github.event_name == 'schedule'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      actions: read
+      issues: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      RESULTS: ${{ needs.e2e-journeys.result }} ${{ needs.e2e-a11y.result }}
+      RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Update tracking issue
+        run: |
+          set -euo pipefail
+          gh label create nightly-e2e --color B60205 \
+            --description "Nightly full E2E run is failing (#2143)" 2>/dev/null || true
+          issue=$(gh issue list --label nightly-e2e --state open --limit 1 --json number -q '.[0].number // empty')
+          day=$(date -u +%F)
+          case " $RESULTS " in
+            *" failure "*|*" cancelled "*)
+              {
+                echo "## $day: nightly full E2E failed"
+                echo
+                echo "Run: $RUN_URL"
+                echo
+                echo '```'
+                scripts/ci-failures.sh "${{ github.run_id }}" 2>&1 | head -c 60000 || true
+                echo '```'
+              } > report.md
+              if [ -n "$issue" ]; then
+                gh issue comment "$issue" --body-file report.md
+              else
+                gh issue create --label nightly-e2e \
+                  --title "Nightly full E2E failing (since $day)" --body-file report.md
+              fi
+              ;;
+            *)
+              if [ -n "$issue" ]; then
+                gh issue comment "$issue" --body "$day: nightly full E2E green — $RUN_URL"
+                gh issue close "$issue"
+              fi
+              ;;
+          esac

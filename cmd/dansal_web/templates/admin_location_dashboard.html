@@ -152,7 +152,7 @@
     <td style="white-space:nowrap">
       {{if .Editable}}<a href="/admin/events/{{.ID}}/edit" class="btn-icon" title="{{$.Strings.T "admin_edit"}}" aria-label="{{$.Strings.T "admin_edit"}}">✏️</a>{{end}}
       {{if .BookingEnabled}}<a href="/admin/events/{{.ID}}/bookings" class="btn-sm">{{$.Strings.T "admin_bookings_title"}}</a>{{end}}
-      {{if and .Cancelable (not .IsCancelled)}}<form method="post" action="/admin/events/{{.ID}}/cancel" style="display:inline" data-on="submit" data-confirm="{{$.Strings.T "admin_event_confirm_cancel"}}"><button type="submit" class="btn-icon" title="{{$.Strings.T "admin_event_cancel"}}" aria-label="{{$.Strings.T "admin_event_cancel"}}">🚫</button></form>{{end}}
+      {{if and .Cancelable (not .IsCancelled)}}<button type="submit" form="row-cancel-{{.ID}}" class="btn-icon" title="{{$.Strings.T "admin_event_cancel"}}" aria-label="{{$.Strings.T "admin_event_cancel"}}">🚫</button>{{end}}
       {{if .Deletable}}<button type="button" class="btn-icon btn-del" title="{{$.Strings.T "admin_delete"}}" aria-label="{{$.Strings.T "admin_delete"}}" data-confirm="{{$.Strings.T "admin_event_confirm_delete"}}" data-fn="delEvent" data-args="{{dargs .ID}}">🗑️</button>{{end}}
     </td>
   </tr>
@@ -166,6 +166,10 @@
 </div>
 </div>
 </form>
+{{/* #2141: the row cancel forms live outside #event-bulk-form (a nested
+     <form> is dropped by the parser and its </form> closed the bulk form
+     early); the 🚫 buttons reach them via form="row-cancel-ID". */}}
+<div hidden>{{range .Events}}{{if and .Cancelable (not .IsCancelled)}}<form method="post" action="/admin/events/{{.ID}}/cancel" id="row-cancel-{{.ID}}" data-on="submit" data-confirm="{{$.Strings.T "admin_event_confirm_cancel"}}"></form>{{end}}{{end}}</div>
 
 <dialog id="bulk-attrs-dialog" style="padding:1.5rem;border:1px solid var(--border-mid);border-radius:8px;min-width:360px;max-width:520px;width:90vw">
   <h3 style="margin:0 0 1rem;font-size:1rem">{{$.Strings.T "evt_bulk_attrs_title"}}</h3>

@@ -48,7 +48,10 @@ test.describe("Homepage phone tabs (#1613)", () => {
     expect(tiles, "no map tiles while the list tab is shown").toHaveLength(0);
 
     await page.locator("#mtab-map").click();
+    // #2148: a loading state covers the map until its markers are placed.
+    await expect(page.locator("#map-loading")).toHaveAttribute("role", "status");
     await expect(page.locator("#mpanel-map .leaflet-container")).toBeVisible({ timeout: 15000 });
+    await expect(page.locator("#map-loading")).toBeHidden({ timeout: 15000 });
     expect(leaflet.length).toBeGreaterThan(0);
   });
 
@@ -57,6 +60,7 @@ test.describe("Homepage phone tabs (#1613)", () => {
     await page.goto("/");
     if (!(await isPhoneLayout(page))) test.skip(true, "mobile-only: tab bar");
     await expect(page.locator("#mpanel-map .leaflet-container")).toBeVisible({ timeout: 15000 });
+    await expect(page.locator("#map-loading")).toBeHidden({ timeout: 15000 }); // #2148
   });
 
   test("?view=map opens the map tab and ?week= opens the calendar", async ({ page }) => {

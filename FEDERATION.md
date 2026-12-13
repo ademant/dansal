@@ -157,6 +157,14 @@ empty by default, so a default instance sends Notes only. The relay's
 embedded object). The outbox always lists Notes. The `Event` object can be
 fetched at its id (signed GET).
 
+Events imported from another calendar (an iCal/RSS/JSON feed or another
+fediverse account) name their source in both forms: the content ends with a
+paragraph `ℹ️ Source: <a href="…">Name</a>` (label in the instance
+language) linking to the page where the data can be checked, and the
+`Event` gets that page as a `Link` attachment with `rel: "via"` when it is
+not already the object's `url`. The `url` of both forms is the event's
+original page when the feed supplied one.
+
 ### Hashtags
 
 Every Note and Event carries:

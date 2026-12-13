@@ -1083,7 +1083,7 @@ func buildAPEvent(cfg *Config, slug string, e Event) APEvent {
 		Type:         "Event",
 		ID:           eventID,
 		Name:         e.Title,
-		Content:      apEventContent(e.Description),
+		Content:      apEventContent(e.Description) + noteSourceCredit(noteStrings(), e), // #2151
 		MediaType:    "text/html",
 		StartTime:    apEventTime(e.StartTime),
 		EndTime:      apEventTime(e.EndTime),
@@ -1095,6 +1095,12 @@ func buildAPEvent(cfg *Config, slug string, e Event) APEvent {
 		CC:           []string{base + "/followers"},
 		URL:          eventURL,
 		Organizer:    map[string]string{"type": "Group", "id": base},
+	}
+	// #2151: the page an imported event's data comes from, when it is not
+	// already the object's url.
+	if e.FetchSourceID != 0 && e.SourceURL != "" && e.SourceURL != eventURL {
+		apEvent.Attachment = append(apEvent.Attachment,
+			APLink{Type: "Link", Rel: "via", Href: e.SourceURL, MediaType: "text/html", Name: e.SourceAttribution})
 	}
 	if l := e.Location; l != nil {
 		locationName := l.Location
@@ -1216,6 +1222,7 @@ func buildNoteContent(cfg *Config, e Event) string {
 	b.WriteString(noteAdmission(str, e))
 	b.WriteString(noteTicketLink(str, cfg, e))
 	b.WriteString(markdownToAPHTML(e.Description))
+	b.WriteString(noteSourceCredit(str, e)) // #2151
 	// #1942: the same hashtags as the Hashtag objects, inline as links —
 	// Mastodon renders and indexes these.
 	hs := eventHashtags(e.Tags)

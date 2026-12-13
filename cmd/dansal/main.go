@@ -3230,6 +3230,15 @@ func migrateDB() {
 	// #2024: fetch_sources.type gains 'activitypub'. Last, so every column
 	// the rebuild copies (incl. v62's publish_mode) exists by now.
 	migrateFetchSourcesActivityPubType()
+
+	// v66 (#2145): table_versions + triggers for the list ETags.
+	if !applied(66) {
+		ensureTableVersions()
+		mark(66)
+	}
+	// Safety net, after every table rebuild above (a rebuild drops the
+	// rebuilt table's triggers): IF NOT EXISTS makes this free once in place.
+	ensureTableVersions()
 }
 
 // migrateEventTagsFK adds FOREIGN KEY (tag) REFERENCES tags(slug) ON DELETE CASCADE
@@ -4940,6 +4949,8 @@ func createTables() error {
 	db.Exec("INSERT OR IGNORE INTO schema_migrations(version) VALUES(64)")
 	db.Exec(collectionsDDL)
 	db.Exec("INSERT OR IGNORE INTO schema_migrations(version) VALUES(65)")
+	ensureTableVersions()
+	db.Exec("INSERT OR IGNORE INTO schema_migrations(version) VALUES(66)")
 	db.Exec(`CREATE UNIQUE INDEX IF NOT EXISTS idx_users_display_name_unique
 		ON users(display_name COLLATE NOCASE)
 		WHERE display_name IS NOT NULL AND display_name != ''`)

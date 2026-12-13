@@ -936,7 +936,7 @@ type Templates struct {
 func loadTemplates() *Templates {
 	load := func(page string) *template.Template {
 		t, err := template.New("base").Funcs(tmplFuncMap).ParseFS(templateFS,
-			"templates/base.html", "templates/"+page+".html")
+			"templates/base.html", "templates/partials_admin_event_rows.html", "templates/"+page+".html")
 		if err != nil {
 			log.Fatalf("load template %s: %v", page, err)
 		}
@@ -1126,7 +1126,7 @@ func indexHandler(cfg *Config, tmpls *Templates, db *sql.DB, client *DansalClien
 		var tagMap map[string]Tag
 		var collections []Collection
 		err := fetchParallel(
-			func() error { var err error; events, err = client.GetEvents(r.Context(), ""); return err },
+			func() error { var err error; events, err = client.GetHomeEvents(r.Context()); return err }, // #2147
 			func() error { collections = homeCollections(r.Context(), client); return nil },
 			func() error {
 				var err error

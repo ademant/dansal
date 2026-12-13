@@ -1,9 +1,11 @@
 package main
 
 import (
+	"encoding/json"
 	"github.com/ademant/dansal/internal/logging"
 	"html/template"
 	"net/http"
+	"slices"
 	"strconv"
 	"time"
 )
@@ -32,7 +34,9 @@ type SearchData struct {
 	DateFrom string // ISO date, defaults to the start of the current week
 	DateTo   string // ISO date, defaults to the end of the current week
 	Dances   []Dance
-	Locs     template.JS // locationsJSON output, for the town-suggest source
+	// Towns (#2149): sorted unique location towns, JSON, for the town
+	// suggestions. Country/region options come from the loaded rows.
+	Towns template.JS
 	// #1436: deep-link geo filter from e.g. a venue page's "no upcoming
 	// events, but N within X km" link. Each is "" when not set/invalid —
 	// the page JS only pre-applies the geo filter when Lat/Lng/Radius are
@@ -121,7 +125,7 @@ func searchPageHandler(cfg *Config, tmpls *Templates, client *DansalClient, i18n
 			DateFrom:      dateFrom,
 			DateTo:        dateTo,
 			Dances:        dances,
-			Locs:          tmplFuncMap["locationsJSON"].(func([]Location) template.JS)(locs),
+			Towns:         searchTownsJSON(locs),
 			InitialLat:    validFloatParam(q.Get("lat")),
 			InitialLng:    validFloatParam(q.Get("lng")),
 			InitialRadius: validRadiusParam(q.Get("radius")),
@@ -203,4 +207,18 @@ func searchResultsHandler(tmpls *Templates, i18n *I18n, client *DansalClient) ht
 			Shown:    len(events),
 		})
 	}
+}
+
+// searchTownsJSON is the /search town-suggestion list: the distinct towns of
+// all locations, sorted, as a JSON array (#2149).
+func searchTownsJSON(locs []Location) template.JS {
+	towns := make([]string, 0, len(locs))
+	for _, l := range locs {
+		if l.Town != "" {
+			towns = append(towns, l.Town)
+		}
+	}
+	slices.Sort(towns)
+	b, _ := json.Marshal(slices.Compact(towns))
+	return template.JS(b)
 }

@@ -125,6 +125,12 @@ type Event struct {
 	SourceAttribution string `json:"source_attribution,omitempty"`
 	SourceLicence     string `json:"source_licence,omitempty"`
 	SourceTermsURL    string `json:"source_terms_url,omitempty"`
+	// SourceURL/SourceSyncedAt (#2151): where a visitor can check an imported
+	// event (its original page, else the source's terms or website) and when
+	// the source was last fetched. SourceAttribution is never empty for an
+	// imported event: see applySourceCredit.
+	SourceURL      string `json:"source_url,omitempty"`
+	SourceSyncedAt string `json:"source_synced_at,omitempty"`
 	// BoardUpdatedAt (#1279) is the newest created_at across this event's
 	// currently-visible board posts and their images — set only by getEvent
 	// (single-event fetch), never by the list endpoints. dansal_web's
@@ -496,7 +502,7 @@ func parseTimeToUnix(s string) (int64, error) {
 // SELECT used by all event list / single-event queries.
 // Dance names are aggregated once via a derived table JOIN rather than a
 // correlated subquery, so GROUP_CONCAT runs O(n) total instead of O(n) per row.
-const eventListSelect = `SELECT e.id, e.uid, e.title, e.description, e.start_time, e.end_time, e.has_ball, e.has_workshop, e.has_festival, e.is_cancelled, e.no_live_music, COALESCE((SELECT GROUP_CONCAT(et.tag, ',') FROM event_tags et WHERE et.event_id = e.id), ''), e.is_published, COALESCE(e.short_code,''), COALESCE(e.url,''), COALESCE(e.source,''), e.created_at, COALESCE(l.location,''), COALESCE(l.short_name,''), COALESCE(NULLIF(l.address,''), lp.address, ''), COALESCE(NULLIF(l.zipcode,''), lp.zipcode, ''), e.organization_id, COALESCE(json(e.pricing),''), e.location_id, COALESCE(NULLIF(l.town,''), lp.town, ''), COALESCE(NULLIF(l.country,''), lp.country, ''), COALESCE(NULLIF(l.country_code,''), lp.country_code, ''), COALESCE(NULLIF(l.region,''), lp.region, ''), COALESCE(l.latitude, lp.latitude), COALESCE(l.longitude, lp.longitude), COALESCE(e.workshop_difficulty,''), COALESCE(e.booking_url,''), COALESCE(e.availability,''), COALESCE(e.tickets_total,0), COALESCE(e.booking_enabled,0), COALESCE(dn.dance_names,''), COALESCE(e.changed_at,0), COALESCE(e.changed_by,''), COALESCE(e.fetch_source_id,0), COALESCE(e.food,''), COALESCE(e.drink,''), COALESCE(l.attributes,'{}'), COALESCE(json(e.attributes),'{}'), COALESCE(NULLIF(e.contact_name,''), o.contact_name, ''), COALESCE(NULLIF(e.contact_email,''), o.contact_email, ''), COALESCE(NULLIF(l.parking,''), lp.parking, ''), COALESCE(l.floor_condition,''), COALESCE(e.floor_condition,''), e.created_by_id, l.osm_id, COALESCE(l.osm_type,''), COALESCE(NULLIF(l.geohash,''), lp.geohash, ''), e.series_id, e.needs_duplicate_review, e.duplicate_of_id, l.parent_id, e.previous_start_time, COALESCE(e.suggester_email,''), COALESCE(e.suggester_name,''), COALESCE(e.pending_edit_json,''), COALESCE(e.pending_edit_submitted_at,0), COALESCE(e.image_ai_generated,0), e.email_verified, COALESCE((SELECT image_ai_generated FROM event_series WHERE id = e.series_id), 0), COALESCE((SELECT cadence FROM event_series WHERE id = e.series_id), ''), COALESCE(json(e.timetable_tracks),''), COALESCE(json(e.timetable_room_order),''), COALESCE(e.reservation_requested,0), COALESCE((SELECT attribution FROM fetch_sources WHERE id = e.fetch_source_id), ''), COALESCE((SELECT licence FROM fetch_sources WHERE id = e.fetch_source_id), ''), COALESCE((SELECT terms_url FROM fetch_sources WHERE id = e.fetch_source_id), ''), COALESCE((SELECT CAST(SUM(CASE WHEN type IN ('ride_offer','ride_request') THEN 1 ELSE 0 END) AS TEXT)||','||CAST(SUM(CASE WHEN type IN ('sleep_offer','sleep_request') THEN 1 ELSE 0 END) AS TEXT)||','||CAST(SUM(CASE WHEN type IN ('ticket_offer','ticket_request') THEN 1 ELSE 0 END) AS TEXT)||','||CAST(SUM(CASE WHEN type IN ('lost_item','found_item') THEN 1 ELSE 0 END) AS TEXT) FROM contact_posts WHERE event_id=e.id AND email_verified=1 AND expires_at>strftime('%s','now')),'0,0,0,0'), COALESCE((SELECT MAX(CAST(strftime('%s',created_at) AS INTEGER)) FROM contact_posts WHERE event_id=e.id AND email_verified=1 AND expires_at>strftime('%s','now')),0), COALESCE(l.accessibility_note,''), COALESCE(e.attendance_mode,'offline'), COALESCE(e.online_url,''), COALESCE(e.import_rejected,0), COALESCE(e.source_missing_handled,0), COALESCE((SELECT url FROM event_remote_images ri WHERE ri.event_id = e.id AND ri.status = 'approved' ORDER BY ri.updated_at DESC LIMIT 1), ''), COALESCE((SELECT alt FROM event_remote_images ri WHERE ri.event_id = e.id AND ri.status = 'approved' ORDER BY ri.updated_at DESC LIMIT 1), ''), COALESCE((SELECT note_id FROM event_remote_images ri WHERE ri.event_id = e.id AND ri.status = 'approved' ORDER BY ri.updated_at DESC LIMIT 1), '') FROM events e LEFT JOIN locations l ON e.location_id = l.id LEFT JOIN (SELECT ed.event_id, GROUP_CONCAT(d.name,',') AS dance_names FROM event_dances ed JOIN dances d ON d.id=ed.dance_id GROUP BY ed.event_id) dn ON dn.event_id = e.id LEFT JOIN locations lp ON l.parent_id = lp.id LEFT JOIN organizations o ON e.organization_id = o.id`
+const eventListSelect = `SELECT e.id, e.uid, e.title, e.description, e.start_time, e.end_time, e.has_ball, e.has_workshop, e.has_festival, e.is_cancelled, e.no_live_music, COALESCE((SELECT GROUP_CONCAT(et.tag, ',') FROM event_tags et WHERE et.event_id = e.id), ''), e.is_published, COALESCE(e.short_code,''), COALESCE(e.url,''), COALESCE(e.source,''), e.created_at, COALESCE(l.location,''), COALESCE(l.short_name,''), COALESCE(NULLIF(l.address,''), lp.address, ''), COALESCE(NULLIF(l.zipcode,''), lp.zipcode, ''), e.organization_id, COALESCE(json(e.pricing),''), e.location_id, COALESCE(NULLIF(l.town,''), lp.town, ''), COALESCE(NULLIF(l.country,''), lp.country, ''), COALESCE(NULLIF(l.country_code,''), lp.country_code, ''), COALESCE(NULLIF(l.region,''), lp.region, ''), COALESCE(l.latitude, lp.latitude), COALESCE(l.longitude, lp.longitude), COALESCE(e.workshop_difficulty,''), COALESCE(e.booking_url,''), COALESCE(e.availability,''), COALESCE(e.tickets_total,0), COALESCE(e.booking_enabled,0), COALESCE(dn.dance_names,''), COALESCE(e.changed_at,0), COALESCE(e.changed_by,''), COALESCE(e.fetch_source_id,0), COALESCE(e.food,''), COALESCE(e.drink,''), COALESCE(l.attributes,'{}'), COALESCE(json(e.attributes),'{}'), COALESCE(NULLIF(e.contact_name,''), o.contact_name, ''), COALESCE(NULLIF(e.contact_email,''), o.contact_email, ''), COALESCE(NULLIF(l.parking,''), lp.parking, ''), COALESCE(l.floor_condition,''), COALESCE(e.floor_condition,''), e.created_by_id, l.osm_id, COALESCE(l.osm_type,''), COALESCE(NULLIF(l.geohash,''), lp.geohash, ''), e.series_id, e.needs_duplicate_review, e.duplicate_of_id, l.parent_id, e.previous_start_time, COALESCE(e.suggester_email,''), COALESCE(e.suggester_name,''), COALESCE(e.pending_edit_json,''), COALESCE(e.pending_edit_submitted_at,0), COALESCE(e.image_ai_generated,0), e.email_verified, COALESCE((SELECT image_ai_generated FROM event_series WHERE id = e.series_id), 0), COALESCE((SELECT cadence FROM event_series WHERE id = e.series_id), ''), COALESCE(json(e.timetable_tracks),''), COALESCE(json(e.timetable_room_order),''), COALESCE(e.reservation_requested,0), COALESCE((SELECT attribution FROM fetch_sources WHERE id = e.fetch_source_id), ''), COALESCE((SELECT licence FROM fetch_sources WHERE id = e.fetch_source_id), ''), COALESCE((SELECT terms_url FROM fetch_sources WHERE id = e.fetch_source_id), ''), COALESCE((SELECT COALESCE(fs.url,'')||char(31)||COALESCE(so.name,'')||char(31)||COALESCE(so.website,'')||char(31)||COALESCE(fs.last_fetched_at,0) FROM fetch_sources fs LEFT JOIN organizations so ON so.id = fs.organization_id WHERE fs.id = e.fetch_source_id), ''), COALESCE((SELECT CAST(SUM(CASE WHEN type IN ('ride_offer','ride_request') THEN 1 ELSE 0 END) AS TEXT)||','||CAST(SUM(CASE WHEN type IN ('sleep_offer','sleep_request') THEN 1 ELSE 0 END) AS TEXT)||','||CAST(SUM(CASE WHEN type IN ('ticket_offer','ticket_request') THEN 1 ELSE 0 END) AS TEXT)||','||CAST(SUM(CASE WHEN type IN ('lost_item','found_item') THEN 1 ELSE 0 END) AS TEXT) FROM contact_posts WHERE event_id=e.id AND email_verified=1 AND expires_at>strftime('%s','now')),'0,0,0,0'), COALESCE((SELECT MAX(CAST(strftime('%s',created_at) AS INTEGER)) FROM contact_posts WHERE event_id=e.id AND email_verified=1 AND expires_at>strftime('%s','now')),0), COALESCE(l.accessibility_note,''), COALESCE(e.attendance_mode,'offline'), COALESCE(e.online_url,''), COALESCE(e.import_rejected,0), COALESCE(e.source_missing_handled,0), COALESCE((SELECT url FROM event_remote_images ri WHERE ri.event_id = e.id AND ri.status = 'approved' ORDER BY ri.updated_at DESC LIMIT 1), ''), COALESCE((SELECT alt FROM event_remote_images ri WHERE ri.event_id = e.id AND ri.status = 'approved' ORDER BY ri.updated_at DESC LIMIT 1), ''), COALESCE((SELECT note_id FROM event_remote_images ri WHERE ri.event_id = e.id AND ri.status = 'approved' ORDER BY ri.updated_at DESC LIMIT 1), '') FROM events e LEFT JOIN locations l ON e.location_id = l.id LEFT JOIN (SELECT ed.event_id, GROUP_CONCAT(d.name,',') AS dance_names FROM event_dances ed JOIN dances d ON d.id=ed.dance_id GROUP BY ed.event_id) dn ON dn.event_id = e.id LEFT JOIN locations lp ON l.parent_id = lp.id LEFT JOIN organizations o ON e.organization_id = o.id`
 
 // boolToInt is the SQLite integer for a flag column.
 func boolToInt(b bool) int {
@@ -597,7 +603,7 @@ func scanEventRow(s scanner) (Event, error) {
 	var createdByID, seriesID, duplicateOfID, locParentID, previousStartTime sql.NullInt64
 	var needsDuplicateReviewInt int
 	var pendingEditSubmittedEpoch int64
-	var boardCountsStr string
+	var boardCountsStr, sourceCreditRaw string
 	var boardLatestAt int64
 	if err := s.Scan(&event.ID, &uid, &event.Title, &event.Description, &startEpoch, &endEpoch,
 		&hasBallInt, &hasWorkshopInt, &hasFestivalInt, &isCancelledInt, &noLiveMusicInt, &event.TagsJSON, &isPublishedInt,
@@ -614,7 +620,7 @@ func scanEventRow(s scanner) (Event, error) {
 		&needsDuplicateReviewInt, &duplicateOfID, &locParentID, &previousStartTime,
 		&event.SuggesterEmail, &event.SuggesterName, &event.PendingEditJSON, &pendingEditSubmittedEpoch,
 		&imageAIGeneratedInt, &emailVerifiedInt, &seriesImageAIGeneratedInt, &event.SeriesCadence, &event.TimetableTracksJSON, &event.TimetableRoomOrderJSON, &reservationRequestedInt,
-		&event.SourceAttribution, &event.SourceLicence, &event.SourceTermsURL,
+		&event.SourceAttribution, &event.SourceLicence, &event.SourceTermsURL, &sourceCreditRaw,
 		&boardCountsStr, &boardLatestAt, &loc.AccessibilityNote,
 		&event.AttendanceMode, &event.OnlineURL, &event.ImportRejected, &event.SourceMissing, &event.RemoteImageURL, &event.RemoteImageAlt, &event.RemoteImageSource); err != nil {
 		return Event{}, err
@@ -622,6 +628,7 @@ func scanEventRow(s scanner) (Event, error) {
 	if previousStartTime.Valid {
 		event.PreviousStartTime = epochToLocal(previousStartTime.Int64)
 	}
+	applySourceCredit(&event, sourceCreditRaw)
 	if pendingEditSubmittedEpoch > 0 {
 		event.PendingEditSubmittedAt = epochToLocal(pendingEditSubmittedEpoch)
 	}
@@ -4309,6 +4316,9 @@ func validateTags(tags []string) error {
 // GET /api/v1/tags
 func getTags(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Content-Type", "application/json")
+	if checkListETag(w, r, []string{"tags", "event_tags"}, false) { // #2145
+		return
+	}
 	rows, err := db.Query(`
 		SELECT t.slug, t.name, t.category, t.emoji, t.home_group, t.color, t.sort_order, t.synonyms, t.hashtags, COUNT(et.event_id) AS event_count
 		FROM tags t

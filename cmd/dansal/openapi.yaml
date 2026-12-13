@@ -1470,6 +1470,11 @@ paths:
                   $ref: '#/components/schemas/Dance'
                 type: array
           description: OK
+          headers:
+            ETag:
+              $ref: '#/components/headers/ETag'
+        '304':
+          description: Not Modified (If-None-Match matched the list ETag; #2145)
         '401':
           $ref: '#/components/responses/Unauthorized'
     post:
@@ -5731,8 +5736,12 @@ paths:
                 type: array
           description: OK
           headers:
+            ETag:
+              $ref: '#/components/headers/ETag'
             X-Total-Count:
               $ref: '#/components/headers/X-Total-Count'
+        '304':
+          description: Not Modified (If-None-Match matched the list ETag; #2145)
         '400':
           $ref: '#/components/responses/BadRequest'
         '401':
@@ -7014,8 +7023,12 @@ paths:
                 type: array
           description: OK
           headers:
+            ETag:
+              $ref: '#/components/headers/ETag'
             X-Total-Count:
               $ref: '#/components/headers/X-Total-Count'
+        '304':
+          description: Not Modified (If-None-Match matched the list ETag; #2145)
         '401':
           $ref: '#/components/responses/Unauthorized'
     post:
@@ -7784,8 +7797,12 @@ paths:
                 type: array
           description: OK
           headers:
+            ETag:
+              $ref: '#/components/headers/ETag'
             X-Total-Count:
               $ref: '#/components/headers/X-Total-Count'
+        '304':
+          description: Not Modified (If-None-Match matched the list ETag; #2145)
         '401':
           $ref: '#/components/responses/Unauthorized'
     post:
@@ -9904,6 +9921,11 @@ paths:
                   $ref: '#/components/schemas/Tag'
                 type: array
           description: OK
+          headers:
+            ETag:
+              $ref: '#/components/headers/ETag'
+        '304':
+          description: Not Modified (If-None-Match matched the list ETag; #2145)
         '401':
           $ref: '#/components/responses/Unauthorized'
   /api/v1/user/oidc-identities:
@@ -11518,6 +11540,13 @@ components:
           type: string
         source_terms_url:
           type: string
+        source_url:
+          description: 'Imported events (#2151): page where the data can be checked — the
+            event''s original page, else the source''s terms URL or website.'
+          type: string
+        source_synced_at:
+          description: Imported events (#2151) — when the import source was last fetched.
+          type: string
         start_time:
           type: string
         suggester_email:
@@ -11864,6 +11893,10 @@ components:
     FetchSource:
       properties:
         attribution:
+          type: string
+        attribution_default:
+          description: Read-only (#2151) — credit used while attribution is empty (the
+            source's organization, else its host).
           type: string
         category_filter:
           description: 'CategoryFilter (#1187), iCal sources only: when non-empty, only VEVENTs whose

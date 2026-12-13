@@ -419,6 +419,15 @@ func getLocations(w http.ResponseWriter, r *http.Request) {
 	}
 
 	withCounts := q.Get("with_event_counts") == "true"
+	{ // #2145: list ETag over the tables this response reads
+		tables := []string{"locations", "location_aliases", "location_organizations"}
+		if withCounts {
+			tables = append(tables, "events")
+		}
+		if checkListETag(w, r, tables, withCounts) {
+			return
+		}
+	}
 
 	query := `SELECT ` + locationCols
 	if withCounts {

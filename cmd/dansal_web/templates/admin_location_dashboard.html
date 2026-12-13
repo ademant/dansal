@@ -137,26 +137,7 @@
     </tr>
   </thead>
   <tbody>
-  {{range .Events}}
-  <tr>
-    <td class="col-cb"><input type="checkbox" name="event_ids" value="{{.ID}}" class="event-cb"><input type="hidden" name="event_org_{{.ID}}" value="{{if .OrganizationID}}{{derefInt .OrganizationID}}{{end}}"></td>
-    <td style="white-space:nowrap" data-val="{{.StartTime}}">{{formatDate $.LangCode .StartTime}}</td>
-    <td><a href="/events/{{.ID}}">{{.Title}}</a>{{if .URL}} <a href="{{.URL}}" target="_blank" rel="noopener" class="ext-link" title="{{.URL}}">↗</a>{{end}}{{if .NeedsDuplicateReview}} <span class="badge" style="background:var(--badge-danger-bg);color:var(--badge-danger-fg)" title="{{$.Strings.T "admin_duplicate_of"}} #{{derefInt .DuplicateOfID}}">⚠ {{$.Strings.T "admin_duplicate_badge"}}</span>{{end}}</td>
-    <td style="font-size:.85rem;color:var(--fg-muted)">{{if .OrganizationID}}{{index $.Data.OrgMap (derefInt .OrganizationID)}}{{end}}</td>
-    {{if $.Data.Location.Children}}<td style="font-size:.85rem;color:var(--fg-muted)">{{roomName $.Data.Location.Children .LocationID}}</td>{{end}}
-    <td>
-      {{if .IsCancelled}}<span class="badge cancelled">{{$.Strings.T "badge_cancelled"}}</span>
-      {{else if .IsPublished}}<span class="badge pub" title="{{$.Strings.T "evt_published"}}">✓</span>
-      {{else}}<span class="badge unpub">{{$.Strings.T "musician_unpublished"}}</span>{{end}}
-    </td>
-    <td style="white-space:nowrap">
-      {{if .Editable}}<a href="/admin/events/{{.ID}}/edit" class="btn-icon" title="{{$.Strings.T "admin_edit"}}" aria-label="{{$.Strings.T "admin_edit"}}">✏️</a>{{end}}
-      {{if .BookingEnabled}}<a href="/admin/events/{{.ID}}/bookings" class="btn-sm">{{$.Strings.T "admin_bookings_title"}}</a>{{end}}
-      {{if and .Cancelable (not .IsCancelled)}}<button type="submit" form="row-cancel-{{.ID}}" class="btn-icon" title="{{$.Strings.T "admin_event_cancel"}}" aria-label="{{$.Strings.T "admin_event_cancel"}}">🚫</button>{{end}}
-      {{if .Deletable}}<button type="button" class="btn-icon btn-del" title="{{$.Strings.T "admin_delete"}}" aria-label="{{$.Strings.T "admin_delete"}}" data-confirm="{{$.Strings.T "admin_event_confirm_delete"}}" data-fn="delEvent" data-args="{{dargs .ID}}">🗑️</button>{{end}}
-    </td>
-  </tr>
-  {{end}}
+  {{range .Events}}{{template "admin-event-row" (dict "E" . "R" $ "Org" true "OrgMap" $.Data.OrgMap "Rooms" $.Data.Location.Children)}}{{end}}
   </tbody>
 </table>
 </div>
@@ -166,10 +147,8 @@
 </div>
 </div>
 </form>
-{{/* #2141: the row cancel forms live outside #event-bulk-form (a nested
-     <form> is dropped by the parser and its </form> closed the bulk form
-     early); the 🚫 buttons reach them via form="row-cancel-ID". */}}
-<div hidden>{{range .Events}}{{if and .Cancelable (not .IsCancelled)}}<form method="post" action="/admin/events/{{.ID}}/cancel" id="row-cancel-{{.ID}}" data-on="submit" data-confirm="{{$.Strings.T "admin_event_confirm_cancel"}}"></form>{{end}}{{end}}</div>
+{{/* #2146: row-action forms after #event-bulk-form (see the partial) */}}
+{{template "admin-event-row-forms" (dict "Events" .Events "R" $)}}
 
 <dialog id="bulk-attrs-dialog" style="padding:1.5rem;border:1px solid var(--border-mid);border-radius:8px;min-width:360px;max-width:520px;width:90vw">
   <h3 style="margin:0 0 1rem;font-size:1rem">{{$.Strings.T "evt_bulk_attrs_title"}}</h3>

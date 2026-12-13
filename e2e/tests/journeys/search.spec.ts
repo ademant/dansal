@@ -259,7 +259,7 @@ test("date range narrows results to the queried window", async ({ page }) => {
 test("country → region cascade narrows results; mutually exclusive with town filter [#1282]", async ({
   page,
 }) => {
-  test.setTimeout(120_000);
+  test.setTimeout(60_000);
   const balRow = page
     .locator("#sf-event-tbody .event-row")
     .filter({ hasText: seed.eventTitles[0] });
@@ -295,31 +295,17 @@ test("country → region cascade narrows results; mutually exclusive with town f
   await expect(page.locator("#sf-region-field")).toBeHidden();
 
   // ── Region dropdown appears ──
-  // The region options come from dansal-web's location list, cached for
-  // locationsTTL (30 s, cmd/dansal_web/dansal.go). beforeAll created the
-  // Bretagne location through the raw API, which doesn't invalidate that
-  // cache, so reload until it shows up (the checks above, and the earlier
-  // tests of this file, already used up part of the wait).
-  await expect
-    .poll(
-      async () => {
-        await page.goto(`${WEB_BASE}/search`);
-        await page.locator("#sf-country").selectOption("France");
-        return page.locator('#sf-region option[value="Bretagne"]').count();
-      },
-      {
-        intervals: [1_000],
-        timeout: 50_000,
-        message: "region Bretagne never offered (locations cache not refreshed?)",
-      }
-    )
-    .toBeGreaterThan(0);
-  await expect(page.locator("#sf-region-field")).toBeVisible();
-
-  // ── Select region → further narrows ──
+  // #2149: country/region options are built from the loaded result rows
+  // (data-country / data-region), with counts, so the Breton event itself
+  // brings "Bretagne" — no wait for a locations cache.
   await setSearchDates(page, addDays(0), addDays(45));
   await waitForResults(page);
   await page.locator("#sf-country").selectOption("France");
+  await expect(page.locator('#sf-region option[value="Bretagne"]')).toHaveCount(1);
+  await expect(page.locator('#sf-region option[value="Bretagne"]')).toHaveText(/^Bretagne \(\d+\)$/);
+  await expect(page.locator("#sf-region-field")).toBeVisible();
+
+  // ── Select region → further narrows ──
   await page.locator("#sf-region").selectOption("Bretagne");
 
   // Only the Breton event survives (it's the only one with region=Bretagne).

@@ -247,6 +247,18 @@ func getOrganizations(w http.ResponseWriter, r *http.Request) {
 	q := r.URL.Query()
 	withCounts := q.Get("with_event_counts") == "true"
 	withLocation := q.Get("with_location") == "true"
+	{ // #2145: list ETag over the tables this response reads
+		tables := []string{"organizations"}
+		if withCounts {
+			tables = append(tables, "events")
+		}
+		if withLocation {
+			tables = append(tables, "locations", "location_organizations")
+		}
+		if checkListETag(w, r, tables, withCounts) {
+			return
+		}
+	}
 
 	query := "SELECT " + orgSelectCols
 	if withCounts {

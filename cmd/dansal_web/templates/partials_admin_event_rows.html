@@ -1,0 +1,54 @@
+{{/* #2146: the admin event-list row and its row-action forms, shared by
+     /admin/events, the org/venue/musician/instructor dashboards. Parsed with
+     every page (loadTemplates). Call with a dict:
+
+       E        the Event
+       R        the page root ($)
+       Loc      bool: show the location column
+       Org      bool: show the organization column; OrgMap: id → name
+       Rooms    []Location: show the room column (venue dashboard), or nil
+       LocMap   map[int]Location for "room @ building" labels, or nil
+       NoVenue  map[int]… no-venue hints (/admin/events), or nil
+       NewVenue map[int]bool "new venue" badges (/admin/events), or nil
+       Review   bool: import-review publish/reject buttons
+
+     Row actions submit standalone forms rendered by "admin-event-row-forms"
+     after #event-bulk-form: a <form> nested in another is dropped by the
+     HTML parser and its </form> closes the bulk form early (#2138, #2141). */}}
+{{define "admin-event-row"}}{{$o := .}}{{$R := .R}}{{with .E}}
+  <tr data-evt-row data-evt-id="{{.ID}}">
+    <td class="col-cb cell-cb"><input type="checkbox" name="event_ids" value="{{.ID}}" class="event-cb"><input type="hidden" name="event_org_{{.ID}}" value="{{if .OrganizationID}}{{derefInt .OrganizationID}}{{end}}"></td>
+    <td class="cell-date nowrap" data-val="{{.StartTime}}" data-mobile-icon="📅">{{formatDate $R.LangCode .StartTime}}</td>
+    <td class="cell-title"><a href="/events/{{.ID}}">{{.Title}}</a>{{if .URL}} <a href="{{.URL}}" target="_blank" rel="noopener" class="ext-link" title="{{.URL}}">↗</a>{{end}}{{if .NeedsDuplicateReview}} <span class="badge badge-dup" title="{{$R.Strings.T "admin_duplicate_of"}} #{{derefInt .DuplicateOfID}}">⚠ {{$R.Strings.T "admin_duplicate_badge"}}</span> <a href="/admin/duplicates/{{.ID}}" class="dup-solve-link">{{$R.Strings.T "dup_solve"}}</a>{{end}}</td>
+    {{if $o.Loc}}<td class="cell-loc" data-mobile-icon="📍">{{if .Location}}{{if and .Location.ParentID $o.LocMap}}{{locName .Location}} @ {{locName (index $o.LocMap (derefInt .Location.ParentID))}}{{else if and .Location.ShortName .Location.Town}}{{.Location.ShortName}}, {{.Location.Town}}{{else if .Location.Location}}{{.Location.Location}}{{else}}{{.Location.Town}}{{end}}{{else if $o.NoVenue}}{{with index $o.NoVenue .ID}}{{if .Fallback}}<span class="nv-city" title="{{$R.Strings.T "admin_no_venue_city_title"}}">{{$R.Strings.TF "admin_no_venue_city" .Fallback.Town}}</span>{{else}}<span class="nv-none">{{$R.Strings.T "admin_no_venue_none"}}</span>{{end}}{{if .Hint}}<span class="nv-hint">{{$R.Strings.TF "admin_no_venue_hint" .Hint}}{{with .HintMatch}} → <a href="/admin/locations/{{.ID}}/edit" title="{{$R.Strings.T "admin_no_venue_hint_known"}}">{{.Location}}</a>{{end}}</span>{{end}}{{end}}{{end}}</td>{{end}}
+    {{if $o.Org}}<td class="cell-org cell-dim">{{if .OrganizationID}}{{index $o.OrgMap (derefInt .OrganizationID)}}{{end}}</td>{{end}}
+    {{if $o.Rooms}}<td class="cell-dim">{{roomName $o.Rooms .LocationID}}</td>{{end}}
+    <td class="cell-status">
+      {{if .IsCancelled}}<span class="badge cancelled">{{$R.Strings.T "badge_cancelled"}}</span>
+      {{else if .IsPublished}}<span class="badge pub" title="{{$R.Strings.T "evt_published"}}">✓</span>
+      {{else}}<span class="badge unpub">{{$R.Strings.T "musician_unpublished"}}</span>{{if and $o.NewVenue (index $o.NewVenue .ID)}} <a class="badge-new-venue" href="/admin/locations/{{derefInt .LocationID}}/edit" title="{{$R.Strings.T "venue_new_badge_title"}}">🆕 {{$R.Strings.T "venue_new_badge"}}</a>{{end}}{{with unusualDate .StartTime}} <span class="badge-unusual-date" title="{{if eq . "past"}}{{$R.Strings.T "date_note_past"}}{{else}}{{$R.Strings.T "date_note_far"}}{{end}}">⚠ {{if eq . "past"}}{{$R.Strings.T "date_note_past"}}{{else}}{{$R.Strings.T "date_note_far"}}{{end}}</span>{{end}}{{end}}
+      {{if .ImportRejected}}<span class="badge unpub">{{$R.Strings.T "admin_import_rejected_badge"}}</span>{{end}}
+      {{if .SourceMissing}}<a href="/admin/events?source_missing=1" class="badge unpub" title="{{$R.Strings.T "admin_source_missing_hint"}}">{{$R.Strings.T "admin_source_missing_badge"}}</a>{{end}}
+      {{if .PendingEditJSON}}<span class="badge badge-warn" title="{{$R.Strings.T "badge_pending_edit"}}">✏</span>{{end}}
+      {{if not .EmailVerified}}<span class="badge badge-warn" title="{{$R.Strings.T "admin_filter_email_not_verified"}}">📪</span>{{end}}
+    </td>
+    <td class="cell-actions nowrap">
+      {{if .Editable}}<a href="/admin/events/{{.ID}}/edit" class="btn-icon" title="{{$R.Strings.T "admin_edit"}}" aria-label="{{$R.Strings.T "admin_edit"}}">✏️</a>{{end}}
+      {{if $o.Review}}{{if .ImportRejected}}<button type="submit" form="row-unreject-{{.ID}}" class="btn-sm">{{$R.Strings.T "admin_import_unreject"}}</button>{{else}}<button type="submit" form="row-publish-{{.ID}}" class="btn-sm btn-pub">{{$R.Strings.T "admin_event_publish"}}</button> <button type="submit" form="row-reject-{{.ID}}" class="btn-sm btn-del">{{$R.Strings.T "admin_import_reject"}}</button>{{end}}{{end}}
+      {{if .BookingEnabled}}<a href="/admin/events/{{.ID}}/bookings" class="btn-sm mobile-hide">{{$R.Strings.T "admin_bookings_title"}}</a>{{end}}
+      {{if and .Cancelable (not .IsCancelled)}}<button type="submit" form="row-cancel-{{.ID}}" class="btn-icon" title="{{$R.Strings.T "admin_event_cancel"}}" aria-label="{{$R.Strings.T "admin_event_cancel"}}">🚫</button>{{end}}
+      {{if .Deletable}}<button type="button" class="btn-icon btn-del mobile-hide" title="{{$R.Strings.T "admin_delete"}}" aria-label="{{$R.Strings.T "admin_delete"}}" data-confirm="{{if .FetchSourceID}}{{$R.Strings.T "admin_event_confirm_delete_imported"}}{{else}}{{$R.Strings.T "admin_event_confirm_delete"}}{{end}}" data-fn="delEvent" data-args="{{dargs .ID}}">🗑️</button>{{end}}
+    </td>
+  </tr>
+{{end}}{{end}}
+
+{{/* "admin-event-row-forms": the standalone forms behind the row buttons,
+     placed after #event-bulk-form. Dict: Events, R, Review (as above). */}}
+{{define "admin-event-row-forms"}}{{$o := .}}{{$R := .R}}
+<div hidden>
+{{range .Events}}
+  {{if and .Cancelable (not .IsCancelled)}}<form method="post" action="/admin/events/{{.ID}}/cancel" id="row-cancel-{{.ID}}" data-on="submit" data-confirm="{{$R.Strings.T "admin_event_confirm_cancel"}}"></form>{{end}}
+  {{if $o.Review}}{{if .ImportRejected}}<form method="post" action="/admin/events/{{.ID}}/unreject" id="row-unreject-{{.ID}}"></form>{{else}}<form method="post" action="/admin/events/{{.ID}}/publish" id="row-publish-{{.ID}}"></form><form method="post" action="/admin/events/{{.ID}}/reject" id="row-reject-{{.ID}}"></form>{{end}}{{end}}
+{{end}}
+</div>
+{{end}}

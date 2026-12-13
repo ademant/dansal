@@ -144,6 +144,15 @@ func getMusicianByID(q querier, id any) (Musician, error) {
 func getMusicians(w http.ResponseWriter, r *http.Request) {
 	q := r.URL.Query()
 	withCounts := q.Get("with_event_counts") == "true"
+	{ // #2145: list ETag over the tables this response reads
+		tables := []string{"musicians"}
+		if withCounts {
+			tables = append(tables, "event_musicians", "timetable_entries", "events")
+		}
+		if checkListETag(w, r, tables, withCounts) {
+			return
+		}
+	}
 
 	query := "SELECT " + musicianCols
 	if withCounts {

@@ -38,6 +38,12 @@
 #map-container:empty{background:linear-gradient(90deg,transparent,var(--border),transparent) 0 0/200% 100%;animation:map-loading 1.2s linear infinite}
 @keyframes map-loading{to{background-position:-200% 0}}
 @media (prefers-reduced-motion:reduce){#map-container:empty{animation:none}}
+/* #2148: "Loading events…" over the map until its markers are placed */
+.map-loading{position:absolute;top:.5rem;left:50%;transform:translateX(-50%);z-index:1000;display:flex;align-items:center;gap:.45rem;padding:.3rem .75rem;border-radius:999px;background:var(--bg);color:var(--fg-2);border:1px solid var(--border);box-shadow:0 1px 4px rgba(0,0,0,.2);font-size:.85rem;pointer-events:none}
+.map-loading[hidden]{display:none}
+.map-loading-spin{width:.9rem;height:.9rem;border-radius:50%;border:2px solid var(--border);border-top-color:var(--accent,#2a6cb0);animation:map-spin .8s linear infinite}
+@keyframes map-spin{to{transform:rotate(360deg)}}
+@media (prefers-reduced-motion:reduce){.map-loading-spin{animation:none}}
 .map-toolbar{display:flex;align-items:center;gap:1rem;margin-top:.4rem}
 .map-toolbar button{padding:.3rem .9rem;border:1px solid var(--link);border-radius:4px;background:var(--bg-card);color:var(--link);cursor:pointer;font-size:.85rem}
 .map-toolbar button:hover{background:var(--link);color:#fff}
@@ -329,6 +335,7 @@ td.heat-past-1,td.heat-past-2,td.heat-past-3,td.heat-past-4{color:#333!important
      again, accepting that LCP tradeoff back for order consistency. */}}
 <section class="mtab-panel home-mapweek" id="mpanel-map" data-tab="map" role="tabpanel" aria-labelledby="mtab-map">
 <div id="map-container" aria-hidden="true"></div>
+  <div id="map-loading" class="map-loading" role="status" aria-live="polite"><span class="map-loading-spin" aria-hidden="true"></span>{{$.Strings.T "map_loading_events"}}</div>
   <button type="button" id="map-locate-overlay" class="map-locate-overlay" title="{{$.Strings.T "map_locate"}}" aria-label="{{$.Strings.T "map_locate"}}">&#9678;</button>
 <div class="map-toolbar">
   <button type="button" id="map-locate-btn">{{$.Strings.T "map_locate"}}</button>
@@ -1473,6 +1480,9 @@ td.heat-past-1,td.heat-past-2,td.heat-past-3,td.heat-past-4{color:#333!important
     });
     var noCoords = document.getElementById('map-no-coords');
     noCoords.hidden = !(weekTotal > 0 && weekTotal > realShown);
+    // #2148: markers are in place on a visible map; done unless a load of
+    // further events is still running (it re-renders when it lands).
+    if(!loadingMore && document.getElementById('map-container').offsetWidth > 0) hideMapLoading();
     if(layers.length > 0){
       layers.forEach(function(m){ clusterGroup.addLayer(m); });
       if(refit || !mapFitted){
@@ -1490,6 +1500,13 @@ td.heat-past-1,td.heat-past-2,td.heat-past-3,td.heat-past-4{color:#333!important
   // instead of silently showing nothing past whatever happened to load first.
   var allLoaded = total > 0 && nativeRows().length >= total;
   var loadMorePromise = null;
+  // #2148: true while ensureLoadedUntil fetches; keeps the map's loading
+  // state up until those events are on the map too.
+  var loadingMore = false;
+  function hideMapLoading(){
+    var el = document.getElementById('map-loading');
+    if(el) el.hidden = true;
+  }
 
   function startMs(s){ return s ? new Date(s).getTime() : 0; }
   // Federated-event rows are always appended last in #event-tbody regardless of
@@ -1551,7 +1568,14 @@ td.heat-past-1,td.heat-past-2,td.heat-past-3,td.heat-past-4{color:#333!important
         })
         .catch(function(){ allLoaded = true; });
     }
-    loadMorePromise = loadMorePromise ? loadMorePromise.then(step) : step();
+    loadingMore = true;
+    var p = loadMorePromise ? loadMorePromise.then(step) : step();
+    loadMorePromise = p;
+    p.then(function(){
+      if(loadMorePromise !== p) return; // a later call is still running
+      loadingMore = false;
+      if(map && document.getElementById('map-container').offsetWidth > 0) updateMapMarkers(false);
+    });
     return loadMorePromise;
   }
 
@@ -1957,6 +1981,7 @@ td.heat-past-1,td.heat-past-2,td.heat-past-3,td.heat-past-4{color:#333!important
         // (mapFitted set in initMap) must survive the load.
         if(!isPhone() || mobileTab === 'map') updateMapMarkers(false);
       });
+      mapLoad.catch(hideMapLoading); // #2148: no endless spinner without Leaflet
     }
     return mapLoad;
   }

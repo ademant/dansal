@@ -340,7 +340,7 @@ func serveEventFeed(w http.ResponseWriter, r *http.Request, cfg *Config, client 
 	case "json":
 		serveJSONFeed(w, events)
 	case "rss":
-		serveRSSFeed(w, cfg, title, selfURL, events)
+		serveRSSFeed(w, cfg, title, selfURL, feedCreditLabel(i18n, r), events)
 	default:
 		http.NotFound(w, r)
 	}
@@ -404,6 +404,7 @@ func feedAddEventToCalendar(cal *ics.Calendar, b icalBuilder, e Event) {
 			desc = line
 		}
 	}
+	desc = appendCredit(desc, sourceCreditText(strs.T("evt_import_credit"), e)) // #2151
 	if desc != "" {
 		vevent.SetDescription(desc)
 	}
@@ -486,10 +487,18 @@ type feedRSSItem struct {
 	Location   string   `xml:"location,omitempty"`
 	GeoPoint   string   `xml:"georss:point,omitempty"`
 	Categories []string `xml:"category"`
+	// Source (#2151): RSS 2.0 <source url="…">name</source> — the import
+	// source of an imported event and the page to check it on.
+	Source *feedRSSSource `xml:"source,omitempty"`
+}
+
+type feedRSSSource struct {
+	URL  string `xml:"url,attr"`
+	Name string `xml:",chardata"`
 }
 
 // serveRSSFeed writes an RSS 2.0 feed with eventStart/eventEnd extension elements.
-func serveRSSFeed(w http.ResponseWriter, cfg *Config, title, selfURL string, events []Event) {
+func serveRSSFeed(w http.ResponseWriter, cfg *Config, title, selfURL, creditLabel string, events []Event) {
 	items := make([]feedRSSItem, 0, len(events))
 	for _, e := range events {
 		link := e.URL
@@ -510,12 +519,17 @@ func serveRSSFeed(w http.ResponseWriter, cfg *Config, title, selfURL string, eve
 				geoPoint = fmt.Sprintf("%v %v", *l.Latitude, *l.Longitude)
 			}
 		}
+		var src *feedRSSSource
+		if e.FetchSourceID != 0 && e.SourceAttribution != "" && e.SourceURL != "" {
+			src = &feedRSSSource{URL: e.SourceURL, Name: e.SourceAttribution}
+		}
 		items = append(items, feedRSSItem{
+			Source:     src,
 			Title:      e.Title,
 			Link:       link,
 			GUID:       fmt.Sprintf("https://%s/events/%d", cfg.Domain, e.ID),
 			PubDate:    pubDate,
-			Desc:       e.Description,
+			Desc:       appendCredit(e.Description, sourceCreditText(creditLabel, e)),
 			EventStart: e.StartTime,
 			EventEnd:   e.EndTime,
 			Location:   loc,
@@ -578,7 +592,7 @@ type feedAtomCategory struct {
 
 // serveAtomFeed writes an Atom 1.0 feed. altURL is the feed's own HTML
 // counterpart (rel="alternate"); selfURL is this feed document's own URL.
-func serveAtomFeed(w http.ResponseWriter, cfg *Config, title, selfURL, altURL string, events []Event) {
+func serveAtomFeed(w http.ResponseWriter, cfg *Config, title, selfURL, altURL, creditLabel string, events []Event) {
 	entries := make([]feedAtomEntry, 0, len(events))
 	for _, e := range events {
 		link := e.URL
@@ -599,7 +613,7 @@ func serveAtomFeed(w http.ResponseWriter, cfg *Config, title, selfURL, altURL st
 			Link:       feedAtomLink{Href: link},
 			Updated:    updated,
 			Published:  updated,
-			Summary:    e.Description,
+			Summary:    appendCredit(e.Description, sourceCreditText(creditLabel, e)), // #2151
 			Categories: cats,
 		})
 	}
@@ -634,6 +648,7 @@ type jsonFeedItem struct {
 	URL           string   `json:"url,omitempty"`
 	Title         string   `json:"title,omitempty"`
 	ContentHTML   string   `json:"content_html,omitempty"`
+	ExternalURL   string   `json:"external_url,omitempty"` // #2151: original page of an imported event
 	DatePublished string   `json:"date_published,omitempty"`
 	Tags          []string `json:"tags,omitempty"`
 }
@@ -641,7 +656,7 @@ type jsonFeedItem struct {
 // serveJSONFeedSpec writes a JSON Feed 1.1 document — distinct from
 // serveJSONFeed, which dumps the raw Event array used by the org/musician/
 // etc. feeds.
-func serveJSONFeedSpec(w http.ResponseWriter, cfg *Config, title, selfURL, altURL string, events []Event) {
+func serveJSONFeedSpec(w http.ResponseWriter, cfg *Config, title, selfURL, altURL, creditLabel string, events []Event) {
 	items := make([]jsonFeedItem, 0, len(events))
 	for _, e := range events {
 		link := e.URL
@@ -656,7 +671,8 @@ func serveJSONFeedSpec(w http.ResponseWriter, cfg *Config, title, selfURL, altUR
 			ID:            fmt.Sprintf("https://%s/events/%d", cfg.Domain, e.ID),
 			URL:           link,
 			Title:         e.Title,
-			ContentHTML:   e.Description,
+			ContentHTML:   e.Description + creditHTML(sourceCreditText(creditLabel, e)), // #2151
+			ExternalURL:   creditExternalURL(e),
 			DatePublished: published,
 			Tags:          e.Tags,
 		})
@@ -695,7 +711,7 @@ func tagFeedEvents(ctx context.Context, client *DansalClient, slug string) (tag 
 	return tag, events, true, nil
 }
 
-func tagAtomHandler(cfg *Config, client *DansalClient) http.HandlerFunc {
+func tagAtomHandler(cfg *Config, client *DansalClient, i18n *I18n) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		slug := r.PathValue("slug")
 		tag, events, ok, err := tagFeedEvents(r.Context(), client, slug)
@@ -716,11 +732,11 @@ func tagAtomHandler(cfg *Config, client *DansalClient) http.HandlerFunc {
 		}
 		selfURL := "https://" + cfg.Domain + r.URL.Path
 		altURL := "https://" + cfg.Domain + "/tags/" + slug
-		serveAtomFeed(w, cfg, title, selfURL, altURL, events)
+		serveAtomFeed(w, cfg, title, selfURL, altURL, feedCreditLabel(i18n, r), events)
 	}
 }
 
-func tagJSONFeedHandler(cfg *Config, client *DansalClient) http.HandlerFunc {
+func tagJSONFeedHandler(cfg *Config, client *DansalClient, i18n *I18n) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		slug := r.PathValue("slug")
 		tag, events, ok, err := tagFeedEvents(r.Context(), client, slug)
@@ -741,7 +757,7 @@ func tagJSONFeedHandler(cfg *Config, client *DansalClient) http.HandlerFunc {
 		}
 		selfURL := "https://" + cfg.Domain + r.URL.Path
 		altURL := "https://" + cfg.Domain + "/tags/" + slug
-		serveJSONFeedSpec(w, cfg, title, selfURL, altURL, events)
+		serveJSONFeedSpec(w, cfg, title, selfURL, altURL, feedCreditLabel(i18n, r), events)
 	}
 }
 
@@ -769,8 +785,8 @@ func feedRouter(cfg *Config, db *sql.DB, client *DansalClient, i18n *I18n) func(
 	ballH := feedTypeHandler(cfg, client, "ball", i18n)
 	workshopH := feedTypeHandler(cfg, client, "workshop", i18n)
 	festivalH := feedTypeHandler(cfg, client, "festival", i18n)
-	tagAtomH := tagAtomHandler(cfg, client)
-	tagJSONFeedH := tagJSONFeedHandler(cfg, client)
+	tagAtomH := tagAtomHandler(cfg, client, i18n)
+	tagJSONFeedH := tagJSONFeedHandler(cfg, client, i18n)
 
 	const evDot = "/events."
 

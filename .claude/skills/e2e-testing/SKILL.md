@@ -36,6 +36,12 @@ CHECK LAST RUN
 - More error detail: `grep -nE '^\s+(Error|Test timeout)|^\s+> [0-9]+ \|' e2e/full-run.log`
 - Recurring patterns (Dec 2026, causes unconfirmed): timeouts with no assertion (API poll / `waitForURL` after save / `loadAllRows`) → suspect dev slowness first; `L is not defined` / `L.markerClusterGroup is not a function` / `initDateRangePicker is not defined` on public pages → suspected script load-order race. Map fixtures: the home map shows today's already-ended events (date-based); the API default (`end_time >= now`) does not → fixture queries need `include_past=true` (#2072).
 
+CI (GitHub Actions, `e2e.yml`)
+- PRs and pushes to main: smoke only (`@smoke` on desktop, `@public-smoke` on firefox/webkit/webkit-iphone). Full suite (every journey on desktop+mobile, WCAG sweep): release tags (gates the release, see release skill), nightly 03:00 UTC, manual `gh workflow run e2e.yml --ref <branch> -f suite=full`. A spec change is only really tested in CI by a full run.
+- CI instance config is patched in `e2e.yml` (both jobs): `rate_limit` 1000, `account_mutation_rate_limit` 600, `login_rate_limit` 600 (#2128). A new limiter that the suite can hit → raise it there too (sed + `grep -q` check).
+- Why a CI run failed: `scripts/ci-failures.sh <run-id|tag|branch> [workflow]` (tests still failing after retry + their errors).
+- Weekday-dependent fixtures: `ensureIndexWeekFixture` puts the far/nearby events on later days late in the week (Fri–Sun); in the full suite they are then beyond the first 100 upcoming events and reach the page via load-more. A test that fails only Fri–Sun → suspect the load-more path (#2132).
+
 SCRATCH INSTANCE (code not deployed to dev)
 ```bash
 S=<scratch>; mkdir -p $S/images
@@ -53,7 +59,7 @@ TOKEN=$(curl -s -X POST localhost:18000/api/v1/login -H 'Content-Type: applicati
 curl -s -b "dsw_token=$TOKEN" http://localhost:18080/admin/...   # dsw_user re-derived by authRefreshMiddleware
 ```
 - Use `localhost` not 127.0.0.1 (origin must equal web.yaml `domain`; else bare "Forbidden" on POSTs).
-- Target needs `rate_limit: 1000` and `account_mutation_rate_limit: 600` in config.yaml (e2e/README.md), fake-sendmail mbox for mail specs.
+- Target needs `rate_limit: 1000`, `account_mutation_rate_limit: 600` and `login_rate_limit: 600` in config.yaml (e2e/README.md), fake-sendmail mbox for mail specs.
 - Stop by PID (`pgrep -af`, `kill`); NEVER `pkill -f <path>` (matches the tool's own shell → exit 144).
 - `sudo -n` allowed only for `/usr/lib/dansal/dev/dansal_admin` → other binaries need `ADMIN_NO_SUDO=1`.
 - Single request/response question → curl on scratch instance. Multi-step journey or permanent regression → spec.
@@ -93,7 +99,7 @@ PUBLIC FORMS (board, suggest wizard, booking)
 - Form token min age 1 s (`consumeFormToken`): `await page.waitForTimeout(1100)` before final submit. Symptom: "Form data invalid".
 - Throttles keyed on ip+UA (`publicThrottle` shared, `hasPendingSubmission`): anonymous context with unique UA per run:
   `browser.newContext({storageState:{cookies:[],origins:[]},userAgent:\`Mozilla/5.0 (E2E x ${Date.now()})\`})`
-- `/api/v1/login` limiter: 5/min per IP, sliding, UA doesn't help. "Too many login attempts" → wait 70–90 s with NO login requests (probes refill it).
+- `/api/v1/login` limiter (`login_rate_limit`, default 5/min per IP; 600 in CI): sliding, UA doesn't help. "Too many login attempts" → wait 70–90 s with NO login requests (probes refill it).
 - Account mutation limiter self-clears in 60–90 s; burst of seed failures across specs is often this.
 - Mail: `skipWithoutMailbox()` first; `waitForMailboxURL`/`waitForMail` return the FIRST match → `clearMailbox()` right before the triggering request.
 - Client-only checks (chips/pickers/warnings): don't submit.

@@ -1470,6 +1470,11 @@ paths:
                   $ref: '#/components/schemas/Dance'
                 type: array
           description: OK
+          headers:
+            ETag:
+              $ref: '#/components/headers/ETag'
+        '304':
+          description: Not Modified (If-None-Match matched the list ETag; #2145)
         '401':
           $ref: '#/components/responses/Unauthorized'
     post:
@@ -5731,8 +5736,12 @@ paths:
                 type: array
           description: OK
           headers:
+            ETag:
+              $ref: '#/components/headers/ETag'
             X-Total-Count:
               $ref: '#/components/headers/X-Total-Count'
+        '304':
+          description: Not Modified (If-None-Match matched the list ETag; #2145)
         '400':
           $ref: '#/components/responses/BadRequest'
         '401':
@@ -7014,8 +7023,12 @@ paths:
                 type: array
           description: OK
           headers:
+            ETag:
+              $ref: '#/components/headers/ETag'
             X-Total-Count:
               $ref: '#/components/headers/X-Total-Count'
+        '304':
+          description: Not Modified (If-None-Match matched the list ETag; #2145)
         '401':
           $ref: '#/components/responses/Unauthorized'
     post:
@@ -7784,8 +7797,12 @@ paths:
                 type: array
           description: OK
           headers:
+            ETag:
+              $ref: '#/components/headers/ETag'
             X-Total-Count:
               $ref: '#/components/headers/X-Total-Count'
+        '304':
+          description: Not Modified (If-None-Match matched the list ETag; #2145)
         '401':
           $ref: '#/components/responses/Unauthorized'
     post:
@@ -9904,6 +9921,11 @@ paths:
                   $ref: '#/components/schemas/Tag'
                 type: array
           description: OK
+          headers:
+            ETag:
+              $ref: '#/components/headers/ETag'
+        '304':
+          description: Not Modified (If-None-Match matched the list ETag; #2145)
         '401':
           $ref: '#/components/responses/Unauthorized'
   /api/v1/user/oidc-identities:

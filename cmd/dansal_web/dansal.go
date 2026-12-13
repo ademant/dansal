@@ -37,11 +37,15 @@ type EntityRedirect struct {
 }
 
 const (
-	orgsTTL      = 60 * time.Second
-	dancesTTL    = 5 * time.Minute
-	tagsTTL      = 5 * time.Minute
-	musiciansTTL = 30 * time.Second
-	locationsTTL = 30 * time.Second
+	// #2145: the list caches revalidate with If-None-Match (API list ETags
+	// built from per-table write counters), so their TTLs are only a burst
+	// guard, like eventsTTL — a change from any write path (imports, API
+	// clients, dansal_admin, webmin) shows within seconds.
+	orgsTTL      = 2 * time.Second
+	dancesTTL    = 2 * time.Second
+	tagsTTL      = 2 * time.Second
+	musiciansTTL = 2 * time.Second
+	locationsTTL = 2 * time.Second
 	eventsTTL    = 2 * time.Second // #1423: burst guard only — GetEvents revalidates via ETag (304 ≈ 5 ms), so changes made outside dansal-web show within seconds
 
 	// maxAPIErrorBody caps how much of an API error response apiErr and
@@ -1597,14 +1601,10 @@ func (c *DansalClient) AssignEventOrg(ctx context.Context, id, orgID int, token 
 // drops the rest once an instance has more rows (#1827: 1044 organisations
 // on dev). fetch performs one page request; baseURL may already carry a query.
 func pageAll[T any](baseURL string, fetch func(u string, out *[]T) error) ([]T, error) {
-	sep := "?"
-	if strings.Contains(baseURL, "?") {
-		sep = "&"
-	}
 	var all []T
 	for offset := 0; ; offset += apiListLimit {
 		var page []T
-		if err := fetch(fmt.Sprintf("%s%slimit=%d&offset=%d", baseURL, sep, apiListLimit, offset), &page); err != nil {
+		if err := fetch(pagedURL(baseURL, offset), &page); err != nil {
 			return nil, err
 		}
 		all = append(all, page...)
@@ -1615,12 +1615,57 @@ func pageAll[T any](baseURL string, fetch func(u string, out *[]T) error) ([]T, 
 	return all, nil
 }
 
-func (c *DansalClient) GetOrganizations(ctx context.Context) ([]Organization, error) {
-	return cached(&c.mu, &c.orgsCache, orgsTTL, func() ([]Organization, error) {
-		return pageAll("/api/v1/organizations", func(u string, out *[]Organization) error {
-			return c.get(ctx, u, out)
-		})
+// cachedList serves a whole API list from entry, revalidating it after ttl
+// with a conditional GET of the first page (#2145): a 304 keeps the cached
+// list; otherwise the list is fetched page by page as pageAll does. paged
+// is false for endpoints without limit/offset (tags, dances).
+func cachedList[T any](ctx context.Context, c *DansalClient, entry *cacheEntry[[]T], ttl time.Duration, path string, paged bool) ([]T, error) {
+	return cached(&c.mu, entry, ttl, func() ([]T, error) {
+		c.mu.Lock()
+		etag := entry.etag
+		c.mu.Unlock()
+		first := path
+		if paged {
+			first = pagedURL(path, 0)
+		}
+		var page []T
+		newETag, notModified, _, err := c.getConditional(ctx, first, etag, &page)
+		if err != nil {
+			return nil, err
+		}
+		if notModified {
+			c.mu.Lock()
+			entry.etag = newETag
+			val := entry.val
+			c.mu.Unlock()
+			return val, nil
+		}
+		all := page
+		for offset := apiListLimit; paged && len(page) == apiListLimit; offset += apiListLimit {
+			page = nil
+			if err := c.get(ctx, pagedURL(path, offset), &page); err != nil {
+				return nil, err
+			}
+			all = append(all, page...)
+		}
+		c.mu.Lock()
+		entry.etag = newETag
+		c.mu.Unlock()
+		return all, nil
 	})
+}
+
+// pagedURL is the URL pageAll requests for one page of path.
+func pagedURL(path string, offset int) string {
+	sep := "?"
+	if strings.Contains(path, "?") {
+		sep = "&"
+	}
+	return fmt.Sprintf("%s%slimit=%d&offset=%d", path, sep, apiListLimit, offset)
+}
+
+func (c *DansalClient) GetOrganizations(ctx context.Context) ([]Organization, error) {
+	return cachedList(ctx, c, &c.orgsCache, orgsTTL, "/api/v1/organizations", true)
 }
 
 // GetOrganizationsWithEventCounts fetches all organizations with their
@@ -1721,11 +1766,7 @@ func (c *DansalClient) GetAllPublicEventsByInstructor(ctx context.Context, instr
 }
 
 func (c *DansalClient) GetMusicians(ctx context.Context) ([]Musician, error) {
-	return cached(&c.mu, &c.musiciansCache, musiciansTTL, func() ([]Musician, error) {
-		return pageAll("/api/v1/musicians?with_event_counts=true", func(u string, out *[]Musician) error {
-			return c.get(ctx, u, out)
-		})
-	})
+	return cachedList(ctx, c, &c.musiciansCache, musiciansTTL, "/api/v1/musicians?with_event_counts=true", true)
 }
 
 func (c *DansalClient) GetMusician(ctx context.Context, id int) (Musician, error) {
@@ -2017,11 +2058,7 @@ func (c *DansalClient) UpdateFetchSource(ctx context.Context, id int, u FetchSou
 }
 
 func (c *DansalClient) GetLocations(ctx context.Context) ([]Location, error) {
-	return cached(&c.mu, &c.locationsCache, locationsTTL, func() ([]Location, error) {
-		return pageAll("/api/v1/locations", func(u string, out *[]Location) error {
-			return c.get(ctx, u, out)
-		})
-	})
+	return cachedList(ctx, c, &c.locationsCache, locationsTTL, "/api/v1/locations", true)
 }
 
 // GetLocationsWithEventCounts fetches all locations with future/past event
@@ -3517,17 +3554,11 @@ func (c *DansalClient) RemoveOrgMember(ctx context.Context, orgID, userID int, t
 }
 
 func (c *DansalClient) GetDances(ctx context.Context) ([]Dance, error) {
-	return cached(&c.mu, &c.dancesCache, dancesTTL, func() ([]Dance, error) {
-		var dances []Dance
-		return dances, c.get(ctx, "/api/v1/dances", &dances)
-	})
+	return cachedList(ctx, c, &c.dancesCache, dancesTTL, "/api/v1/dances", false)
 }
 
 func (c *DansalClient) GetTags(ctx context.Context) ([]Tag, error) {
-	tags, err := cached(&c.mu, &c.tagsCache, tagsTTL, func() ([]Tag, error) {
-		var tags []Tag
-		return tags, c.get(ctx, "/api/v1/tags", &tags)
-	})
+	tags, err := cachedList(ctx, c, &c.tagsCache, tagsTTL, "/api/v1/tags", false)
 	if err == nil {
 		setTagVocab(tags) // for code without a client: AP builders (#1942)
 	}

@@ -13,6 +13,9 @@ type Dance struct {
 
 // GET /api/v1/dances
 func getDances(w http.ResponseWriter, r *http.Request) {
+	if checkListETag(w, r, []string{"dances"}, false) { // #2145
+		return
+	}
 	rows, err := db.Query("SELECT id, name, description FROM dances ORDER BY name")
 	if err != nil {
 		writeInternalError(w, err)

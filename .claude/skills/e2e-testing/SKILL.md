@@ -71,8 +71,8 @@ AUTH
 - API-only reads as a user: `Authorization: Bearer <token>`; `getTokenFromCookie(page)`.
 
 FIXTURES
-- Org/location: create via admin UI (`/admin/organizations/new` → `#name`, `#save-btn`; location `#location`, `#town` in `sec-address`), then look up id via API. Raw-API creates are invisible to cached pickers and `/org/{slug}` for ~1 min (#1276; only web handlers invalidate). Helpers: `createOrg` (org-location-media.spec.ts), `openSection` (locations.spec.ts).
-- Events index cache is 2 s (`eventsTTL`, ETag) → API-seeded events appear on `/` quickly; org/location/musician caches 30–60 s.
+- Org/location: create via admin UI (`/admin/organizations/new` → `#name`, `#save-btn`; location `#location`, `#town` in `sec-address`), then look up id via API. Raw-API creates reach cached pickers and `/org/{slug}` within ~2 s since #2145 (list ETags; before: ~1 min, #1276). Helpers: `createOrg` (org-location-media.spec.ts), `openSection` (locations.spec.ts).
+- dansal-web list caches (events, orgs, locations, musicians, tags, dances) = 2 s burst guard + ETag revalidation (#1423, #2145) → API-seeded data appears within ~2 s on deployed code ≥ #2145.
 - Org pages with upcoming/recurring lists: use a fresh org, not `seed.orgId` (`GetAllEventsByOrg` returns the 100 oldest incl. past; shared org overflows).
 - Names: `unique(name)` (`${name} ${Date.now()}`).
 - Dedup applies to every create: same title ±3h no location → merged; same venue ±3h manual → both flagged for review (#1424). Space fixtures >3h or vary venue; to force/avoid a match control the signals. Flagged pairs land in admin review → delete them. Check: `GET /api/v1/events/{id}/duplicate-check`.

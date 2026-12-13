@@ -4309,6 +4309,9 @@ func validateTags(tags []string) error {
 // GET /api/v1/tags
 func getTags(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Content-Type", "application/json")
+	if checkListETag(w, r, []string{"tags", "event_tags"}, false) { // #2145
+		return
+	}
 	rows, err := db.Query(`
 		SELECT t.slug, t.name, t.category, t.emoji, t.home_group, t.color, t.sort_order, t.synonyms, t.hashtags, COUNT(et.event_id) AS event_count
 		FROM tags t

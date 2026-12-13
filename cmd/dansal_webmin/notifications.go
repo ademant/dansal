@@ -48,6 +48,10 @@ type matrixConfig struct {
 	Homeserver string `json:"homeserver"`
 	Username   string `json:"username"`
 	HasToken   bool   `json:"has_token"`
+	// #2136: per-event board rooms.
+	EventRooms   bool   `json:"event_rooms"`
+	RoomLockDays int    `json:"room_lock_days"`
+	RoomLang     string `json:"room_lang"`
 }
 
 type channelStatus struct {
@@ -306,6 +310,33 @@ func notificationsMatrixSaveHandler(cfg *Config) http.HandlerFunc {
 			return
 		}
 		http.Redirect(w, r, "/notifications?flash=Matrix+settings+saved", http.StatusSeeOther)
+	}
+}
+
+// notificationsMatrixRoomsSaveHandler saves the per-event board room
+// settings (#2136): on/off, lock days, room language.
+func notificationsMatrixRoomsSaveHandler(cfg *Config) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		if err := r.ParseForm(); err != nil {
+			http.Redirect(w, r, "/notifications?flash="+url.QueryEscape("Error: bad request"), http.StatusSeeOther)
+			return
+		}
+		on := r.FormValue("event_rooms") == "on"
+		days, err := strconv.Atoi(r.FormValue("lock_days"))
+		if err != nil || days < 1 || days > 365 {
+			http.Redirect(w, r, "/notifications?flash="+url.QueryEscape("Error: lock days must be 1–365"), http.StatusSeeOther)
+			return
+		}
+		lang := r.FormValue("lang")
+		if _, ok := socketFlashRedirect(w, r, cfg, "/notifications", "Matrix rooms error", socketRequest{
+			Cmd:                "matrix-set",
+			MatrixEventRooms:   &on,
+			MatrixRoomLockDays: &days,
+			MatrixRoomLang:     &lang,
+		}); !ok {
+			return
+		}
+		http.Redirect(w, r, "/notifications?flash=Matrix+board+rooms+saved", http.StatusSeeOther)
 	}
 }
 

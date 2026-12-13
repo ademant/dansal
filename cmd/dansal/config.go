@@ -84,11 +84,17 @@ type ServerConfig struct {
 	// bot posts every newly published event there and edits the message on
 	// changes. Chat id: numeric (groups -100…) or @channelname. Lang: one of
 	// the 12 email_i18n.yaml languages; empty = site default.
-	TelegramChannelChatID   string   `yaml:"telegram_channel_chat_id"`
-	TelegramChannelLang     string   `yaml:"telegram_channel_lang"`
-	TelegramChannelEnabled  bool     `yaml:"telegram_channel_enabled"`
-	MatrixHomeserver        string   `yaml:"matrix_homeserver"`
-	MatrixAccessToken       string   `yaml:"matrix_access_token"`
+	TelegramChannelChatID  string `yaml:"telegram_channel_chat_id"`
+	TelegramChannelLang    string `yaml:"telegram_channel_lang"`
+	TelegramChannelEnabled bool   `yaml:"telegram_channel_enabled"`
+	MatrixHomeserver       string `yaml:"matrix_homeserver"`
+	MatrixAccessToken      string `yaml:"matrix_access_token"`
+	// Per-event board rooms (#2136): off by default; rooms are locked (or,
+	// unused, removed) at event end + MatrixRoomLockDays (0 = 30). Lang: one
+	// of the 12 email_i18n.yaml languages; empty = site default.
+	MatrixEventRooms        bool     `yaml:"matrix_event_rooms"`
+	MatrixRoomLockDays      int      `yaml:"matrix_room_lock_days"`
+	MatrixRoomLang          string   `yaml:"matrix_room_lang"`
 	MagicLoginExpirySecs    int      `yaml:"magic_login_expiry_secs"`
 	MagicLoginRateSecs      int      `yaml:"magic_login_rate_secs"`
 	MaxOpenTokensPerAddress int      `yaml:"max_open_tokens_per_address"`

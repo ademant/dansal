@@ -3239,6 +3239,14 @@ func migrateDB() {
 	// Safety net, after every table rebuild above (a rebuild drops the
 	// rebuilt table's triggers): IF NOT EXISTS makes this free once in place.
 	ensureTableVersions()
+
+	// v67 (#2136): per-event Matrix board rooms.
+	if !applied(67) {
+		db.Exec(matrixEventRoomsDDL)
+		mark(67)
+	}
+	// Safety net: IF NOT EXISTS, free once in place.
+	db.Exec(matrixEventRoomsDDL)
 }
 
 // migrateEventTagsFK adds FOREIGN KEY (tag) REFERENCES tags(slug) ON DELETE CASCADE
@@ -4951,6 +4959,8 @@ func createTables() error {
 	db.Exec("INSERT OR IGNORE INTO schema_migrations(version) VALUES(65)")
 	ensureTableVersions()
 	db.Exec("INSERT OR IGNORE INTO schema_migrations(version) VALUES(66)")
+	db.Exec(matrixEventRoomsDDL)
+	db.Exec("INSERT OR IGNORE INTO schema_migrations(version) VALUES(67)")
 	db.Exec(`CREATE UNIQUE INDEX IF NOT EXISTS idx_users_display_name_unique
 		ON users(display_name COLLATE NOCASE)
 		WHERE display_name IS NOT NULL AND display_name != ''`)
@@ -5125,6 +5135,7 @@ func main() {
 	startMetricsServer()
 	go runHeartbeat()
 	go runTelegramChannels() // #1944, #1945: no-op until a group is configured
+	go runMatrixRooms()      // #2136: no-op until matrix_event_rooms is on
 
 	listenAddr := getListenAddr()
 	logging.Infof("dansal %s (built %s) starting on %s", Version, BuildTime, listenAddr)

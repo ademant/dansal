@@ -479,6 +479,22 @@ document.getElementById('smtp-wizard-overlay').addEventListener('click', functio
     </span>
   </div>
   <button type="button" class="btn btn-secondary" style="font-size:.85rem" data-fn="mxWizard.open" data-args="[]">Configure</button>
+  {{/* #2136: per-event board rooms */}}
+  <details>
+    <summary>Board rooms per event{{with .Matrix}}{{if .EventRooms}} · on{{else}} · off{{end}}{{end}}</summary>
+    <p class="tg-group-hint">The bot creates a public, unencrypted room for an event when its board gets the first post, and mirrors every board post there (type, town, persons, message, link; never contact details). Rooms are locked this many days after the event ends; rooms nobody joined are removed instead. Needs the Matrix bot above.</p>
+    <form method="post" action="/notifications/matrix-rooms" class="tg-group-form" data-save-gate>
+      <label class="tg-group-check"><input type="checkbox" name="event_rooms"{{with .Matrix}}{{if .EventRooms}} checked{{end}}{{end}}> Enabled</label>
+      <label for="mxr-days">Lock after event end (days)</label>
+      <input type="number" id="mxr-days" name="lock_days" min="1" max="365" required value="{{with .Matrix}}{{.RoomLockDays}}{{else}}30{{end}}">
+      <label for="mxr-lang">Room language</label>
+      <select id="mxr-lang" name="lang">
+        {{$cur := ""}}{{with .Matrix}}{{$cur = .RoomLang}}{{end}}
+        {{range .GroupLangs}}<option value="{{.}}"{{if eq . $cur}} selected{{end}}>{{if .}}{{.}}{{else}}site default{{end}}</option>{{end}}
+      </select>
+      <div><button type="submit" class="btn">Save</button></div>
+    </form>
+  </details>
 </div>
 
 <div id="mx-wizard-overlay" style="display:none;position:fixed;inset:0;background:rgba(0,0,0,.5);z-index:2000;align-items:center;justify-content:center;padding:1rem">

@@ -11540,6 +11540,10 @@ components:
           type: string
         source_terms_url:
           type: string
+        matrix_room_url:
+          description: 'Single-event GET only (#2136): matrix.to link to the event''s open
+            public board room on Matrix; absent when there is none.'
+          type: string
         source_url:
           description: 'Imported events (#2151): page where the data can be checked — the
             event''s original page, else the source''s terms URL or website.'

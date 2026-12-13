@@ -591,9 +591,14 @@ type Event struct {
 	SeriesCadence string `json:"series_cadence,omitempty"`
 	// SourceAttribution/SourceLicence/SourceTermsURL (#1485) mirror
 	// cmd/dansal's Event fields of the same name — see its doc comment.
-	SourceAttribution      string `json:"source_attribution,omitempty"`
-	SourceLicence          string `json:"source_licence,omitempty"`
-	SourceTermsURL         string `json:"source_terms_url,omitempty"`
+	SourceAttribution string `json:"source_attribution,omitempty"`
+	SourceLicence     string `json:"source_licence,omitempty"`
+	SourceTermsURL    string `json:"source_terms_url,omitempty"`
+	// SourceSyncedAt (#2151): when the import source was last fetched. With
+	// SourceURL (declared above: the page to check an imported event on) and
+	// SourceAttribution, always set for imported events by the API
+	// (applySourceCredit).
+	SourceSyncedAt         string `json:"source_synced_at,omitempty"`
 	NeedsDuplicateReview   bool   `json:"needs_duplicate_review,omitempty"`
 	DuplicateOfID          *int   `json:"duplicate_of_id,omitempty"`
 	PreviousStartTime      string `json:"previous_start_time,omitempty"`
@@ -993,7 +998,10 @@ type FetchSource struct {
 	Licence        string   `json:"licence,omitempty"`
 	Attribution    string   `json:"attribution,omitempty"`
 	TermsURL       string   `json:"terms_url,omitempty"`
-	OptOut         bool     `json:"opt_out,omitempty"`
+	// AttributionDefault (#2151): the credit used while Attribution is empty;
+	// prefills the admin form.
+	AttributionDefault string `json:"attribution_default,omitempty"`
+	OptOut             bool   `json:"opt_out,omitempty"`
 	// Robots* (#1545): robots.txt restriction state. RobotsAck* is the recorded
 	// acceptance (empty RobotsAckAt = not accepted); RobotsRule is set on the
 	// single-feed view when robots.txt currently disallows the URL.

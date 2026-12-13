@@ -105,6 +105,10 @@ type FetchSource struct {
 	Licence     string `json:"licence,omitempty"`
 	Attribution string `json:"attribution,omitempty"`
 	TermsURL    string `json:"terms_url,omitempty"`
+	// AttributionDefault (#2151, read-only) is the credit used while
+	// Attribution is empty: the source's organization, else its host. The
+	// admin form prefills Attribution with it.
+	AttributionDefault string `json:"attribution_default,omitempty"`
 	// OptOut (#1483): set when the publisher has asked to stop being
 	// fetched. The recurring importer (fetch-all) skips opted-out sources;
 	// already-imported events and their attribution are left as-is.
@@ -146,7 +150,7 @@ type KuferConfig struct {
 }
 
 // fetchSourceCols is the SELECT column list for fetch_sources rows.
-const fetchSourceCols = "id, url, type, tags, COALESCE((SELECT GROUP_CONCAT(dance_id) FROM fetch_source_dances WHERE fetch_source_id = id),''), organization_id, last_fetched_at, last_result, created_at, template_id, template_mode, COALESCE(template_data,''), COALESCE(kufer_config,''), COALESCE(category_filter,''), imported_once, licence, attribution, terms_url, opt_out, robots_ack_at, robots_ack_by, robots_ack_reason, robots_ack_rule, max_past_days, max_future_days, publish_mode, missing_action"
+const fetchSourceCols = "id, url, type, tags, COALESCE((SELECT GROUP_CONCAT(dance_id) FROM fetch_source_dances WHERE fetch_source_id = id),''), organization_id, last_fetched_at, last_result, created_at, template_id, template_mode, COALESCE(template_data,''), COALESCE(kufer_config,''), COALESCE(category_filter,''), imported_once, licence, attribution, terms_url, opt_out, robots_ack_at, robots_ack_by, robots_ack_reason, robots_ack_rule, max_past_days, max_future_days, publish_mode, missing_action, COALESCE((SELECT o.name FROM organizations o WHERE o.id = organization_id), '')"
 
 // templateImportData mirrors the JSON stored in event_templates.data.
 // Timetable uses the same TimetableEntryRequest as the direct API and event
@@ -717,9 +721,11 @@ func scanFetchSource(s scanner) (FetchSource, error) {
 	var lastFetched, lastResult sql.NullString
 	var orgID, templateID sql.NullInt64
 	var templateMode sql.NullString
-	if err := s.Scan(&src.ID, &src.URL, &src.Type, &tagsJSON, &danceIDsCSV, &orgID, &lastFetched, &lastResult, &src.CreatedAt, &templateID, &templateMode, &src.TemplateData, &src.KuferConfig, &categoryFilterJSON, &src.ImportedOnce, &src.Licence, &src.Attribution, &src.TermsURL, &src.OptOut, &src.RobotsAckAt, &src.RobotsAckBy, &src.RobotsAckReason, &src.RobotsAckRule, &src.MaxPastDays, &src.MaxFutureDays, &src.PublishMode, &src.MissingAction); err != nil {
+	var orgName string
+	if err := s.Scan(&src.ID, &src.URL, &src.Type, &tagsJSON, &danceIDsCSV, &orgID, &lastFetched, &lastResult, &src.CreatedAt, &templateID, &templateMode, &src.TemplateData, &src.KuferConfig, &categoryFilterJSON, &src.ImportedOnce, &src.Licence, &src.Attribution, &src.TermsURL, &src.OptOut, &src.RobotsAckAt, &src.RobotsAckBy, &src.RobotsAckReason, &src.RobotsAckRule, &src.MaxPastDays, &src.MaxFutureDays, &src.PublishMode, &src.MissingAction, &orgName); err != nil {
 		return FetchSource{}, err
 	}
+	src.AttributionDefault = defaultSourceAttribution(src.URL, orgName) // #2151
 	if tagsJSON != "" {
 		json.Unmarshal([]byte(tagsJSON), &src.Tags)
 	}

@@ -109,7 +109,7 @@
   {{- /* Public import credit (#1485, compliance G9 phase-67) */}}
   {{- if .FetchSourceID}}
   {{- with .SourceAttribution}}, "creditText": "{{.}}"{{end}}
-  {{- with .SourceTermsURL}}, "isBasedOn": "{{.}}"{{end}}
+  {{- if .SourceURL}}, "isBasedOn": "{{.SourceURL}}"{{else}}{{with .SourceTermsURL}}, "isBasedOn": "{{.}}"{{end}}{{end}}
   {{- end}}
   }
   {{- if and .Location .ID}}, {
@@ -332,6 +332,11 @@
   {{with .Location}}{{if .Location}}<p class="evt-phone-only evt-panel evt-info-venue" data-tab="general"><button type="button" class="evt-venue-link" data-go-tab="location">{{if .ShortName}}{{.ShortName}}{{else}}{{.Location}}{{end}}</button></p>{{end}}{{end}}
   <button type="button" class="evt-wl-link evt-phone-only evt-panel" data-tab="general" data-wl-star="{{.ID}}" data-fn="watchlistToggle" data-args="[{{.ID}}]" aria-pressed="false"><span class="wl-star-glyph" aria-hidden="true">☆</span> {{$.Strings.T "wl_header_title"}}</button>
   <p class="evt-disclaimer evt-panel" data-tab="general">{{$.Strings.T "evt_disclaimer"}}</p>
+  {{/* #2151: imported events name their source and link to where the data
+       can be checked, visible to every visitor next to the date. */}}
+  {{if and .FetchSourceID .SourceAttribution}}
+  <p class="evt-source-credit evt-panel" data-tab="general">{{$.Strings.T "evt_import_credit"}}: <strong>{{.SourceAttribution}}</strong>{{with .SourceURL}} · <a href="{{.}}" target="_blank" rel="nofollow noopener">{{$.Strings.T "evt_source_check"}} ↗</a>{{end}}{{with .SourceSyncedAt}} · {{$.Strings.TF "evt_source_synced" (formatDate $.LangCode $.DateFormat .)}}{{end}}</p>
+  {{end}}
   {{/* #1469: visible to every visitor (not just logged-in editors — that's
        the separate badge-unusual-date above), server-rendered so the page
        stays cacheable and old bookmarks/shares/fediverse posts land on a
@@ -844,21 +849,17 @@
     {{/* Public import credit (#1485, compliance G9 phase-67) — separate from
          the {{if $.User}} admin edit-link block above, which must stay
          admin-only regardless (it links to an internal admin page).
-         Falls back to the linked organization's name/website when the
-         source's own attribution/terms_url were never filled in; shows
-         nothing if neither is available rather than blocking the page. */}}
-    {{if .FetchSourceID}}
-    {{if or .SourceAttribution $.Data.Org}}
+         The credit and the "check" link come from the API's fallback rule
+         (#2151, applySourceCredit), so every imported event has them. */}}
+    {{if and .FetchSourceID .SourceAttribution}}
     <div class="sidebar-block evt-panel" data-tab="details">
       <div class="sidebar-label">{{$.Strings.T "evt_import_credit"}}</div>
-      <div class="sidebar-meta-text">{{if .SourceAttribution}}{{.SourceAttribution}}{{else}}{{$.Data.Org.Name}}{{end}}{{with .SourceLicence}} · {{.}}{{end}}</div>
-      {{if .SourceTermsURL}}
+      <div class="sidebar-meta-text">{{.SourceAttribution}}{{with .SourceLicence}} · {{.}}{{end}}</div>
+      {{with .SourceURL}}<div><a href="{{.}}" target="_blank" rel="nofollow noopener" class="sidebar-link">{{$.Strings.T "evt_source_check"}} ↗</a></div>{{end}}
+      {{if and .SourceTermsURL (ne .SourceTermsURL .SourceURL)}}
       <div><a href="{{.SourceTermsURL}}" target="_blank" rel="noopener" class="sidebar-link">{{$.Strings.T "evt_import_terms"}}</a></div>
-      {{else if websiteURL $.Data.Org.Website}}
-      <div><a href="{{websiteURL $.Data.Org.Website}}" target="_blank" rel="noopener" class="sidebar-link">{{$.Strings.T "evt_website"}}</a></div>
       {{end}}
     </div>
-    {{end}}
     {{end}}
 
   </aside>

@@ -39,6 +39,10 @@ func TestEventResponseIncludesSourceAttribution(t *testing.T) {
 	if event.SourceTermsURL != "https://example.test/terms" {
 		t.Errorf("SourceTermsURL = %q, want %q", event.SourceTermsURL, "https://example.test/terms")
 	}
+	// #2151: no event URL → the terms page is where the data can be checked.
+	if event.SourceURL != "https://example.test/terms" {
+		t.Errorf("SourceURL = %q, want the terms URL", event.SourceURL)
+	}
 
 	// A manually-created event (no fetch source) carries no source metadata.
 	eventID2, _, _, err := insertEvent(db, EventInput{
@@ -51,7 +55,7 @@ func TestEventResponseIncludesSourceAttribution(t *testing.T) {
 	if err != nil {
 		t.Fatalf("getEventByID: %v", err)
 	}
-	if event2.SourceAttribution != "" || event2.SourceLicence != "" || event2.SourceTermsURL != "" {
+	if event2.SourceAttribution != "" || event2.SourceLicence != "" || event2.SourceTermsURL != "" || event2.SourceURL != "" {
 		t.Errorf("manual event source fields = %q %q %q, want all empty", event2.SourceAttribution, event2.SourceLicence, event2.SourceTermsURL)
 	}
 }

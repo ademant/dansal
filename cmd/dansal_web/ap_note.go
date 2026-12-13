@@ -149,3 +149,17 @@ func noteTicketLink(str I18nStrings, cfg *Config, e Event) string {
 	return fmt.Sprintf(`<p>🎟 %s: <a href="%s" rel="nofollow noopener noreferrer" target="_blank">%s</a></p>`,
 		html.EscapeString(str.T("ap_note_tickets")), html.EscapeString(link), html.EscapeString(link))
 }
+
+// noteSourceCredit is the import credit of an imported event (#2151) as a
+// paragraph: "ℹ️ Source: <a href=original>Attribution</a>"; "" for other
+// events. Used by the Note and the Event object.
+func noteSourceCredit(str I18nStrings, e Event) string {
+	if e.FetchSourceID == 0 || e.federated || e.SourceAttribution == "" {
+		return ""
+	}
+	name := html.EscapeString(e.SourceAttribution)
+	if e.SourceURL != "" {
+		name = fmt.Sprintf(`<a href="%s" rel="nofollow noopener noreferrer" target="_blank">%s</a>`, html.EscapeString(e.SourceURL), name)
+	}
+	return fmt.Sprintf("<p>ℹ️ %s: %s</p>", html.EscapeString(str.T("evt_import_credit")), name)
+}

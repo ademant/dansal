@@ -79,7 +79,9 @@
   </select>
 
   <label for="attribution">{{$.Strings.T "fetch_attribution"}}</label>
-  <input id="attribution" type="text" name="attribution" value="{{.Source.Attribution}}" placeholder="{{$.Strings.T "fetch_attribution_placeholder"}}">
+  {{/* #2151: required; an empty one is prefilled with the credit the API uses meanwhile */}}
+  <input id="attribution" type="text" name="attribution" value="{{if .Source.Attribution}}{{.Source.Attribution}}{{else}}{{.Source.AttributionDefault}}{{end}}" placeholder="{{$.Strings.T "fetch_attribution_placeholder"}}" required aria-describedby="attribution-hint">
+  <p class="field-hint" id="attribution-hint">{{$.Strings.T "fetch_attribution_hint"}}</p>
 
   <label for="licence">{{$.Strings.T "fetch_licence"}}</label>
   <input id="licence" type="text" name="licence" value="{{.Source.Licence}}">

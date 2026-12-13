@@ -301,3 +301,4 @@
 .post-text-actions button{padding:.4rem .9rem;border:1px solid var(--border-mid);border-radius:4px;background:var(--btn-bg);color:var(--fg-2);font-size:.9rem;cursor:pointer}
 .post-text-actions button:hover{background:var(--btn-bg-h)}
 .post-text-actions .post-text-main{background:var(--heading);border-color:var(--heading);color:var(--on-heading)}
+.evt-source-credit{font-size:.85rem;color:var(--fg-dim);margin-top:.4rem;line-height:1.45}

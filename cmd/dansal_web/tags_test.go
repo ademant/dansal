@@ -147,7 +147,7 @@ func TestTagAtomAndJSONFeed(t *testing.T) {
 	cfg := &Config{Domain: "example.test"}
 
 	t.Run("atom", func(t *testing.T) {
-		handler := tagAtomHandler(cfg, client)
+		handler := tagAtomHandler(cfg, client, nil)
 		req := httptest.NewRequest(http.MethodGet, "/tags/bal-folk.atom", nil)
 		req.SetPathValue("slug", "bal-folk")
 		rec := httptest.NewRecorder()
@@ -161,7 +161,7 @@ func TestTagAtomAndJSONFeed(t *testing.T) {
 	})
 
 	t.Run("jsonfeed", func(t *testing.T) {
-		handler := tagJSONFeedHandler(cfg, client)
+		handler := tagJSONFeedHandler(cfg, client, nil)
 		req := httptest.NewRequest(http.MethodGet, "/tags/bal-folk.jsonfeed", nil)
 		req.SetPathValue("slug", "bal-folk")
 		rec := httptest.NewRecorder()
@@ -179,7 +179,7 @@ func TestTagAtomAndJSONFeed(t *testing.T) {
 	})
 
 	t.Run("unknown slug 404s", func(t *testing.T) {
-		handler := tagAtomHandler(cfg, client)
+		handler := tagAtomHandler(cfg, client, nil)
 		req := httptest.NewRequest(http.MethodGet, "/tags/nonexistent.atom", nil)
 		req.SetPathValue("slug", "nonexistent")
 		rec := httptest.NewRecorder()

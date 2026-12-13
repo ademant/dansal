@@ -59,22 +59,33 @@ func TestSmokeRenderEventSourceAttribution(t *testing.T) {
 		}
 	})
 
-	t.Run("fetched event, no attribution, falls back to org", func(t *testing.T) {
-		body := render(EventData{
-			Event: Event{ID: 2, Title: "Imported Ball 2", StartTime: "2026-09-11T18:00:00", FetchSourceID: 7},
-			Org:   &Organization{ID: 3, Name: "Fallback Org", Website: "https://fallback.test"},
-		})
-		if !strings.Contains(body, "Fallback Org") {
-			t.Error("expected the org name as the attribution fallback")
+	// #2151: the fallback (org name, source host) is the API's job now
+	// (applySourceCredit); the page shows the visible credit line with the
+	// "check on the original page" link and the last sync date.
+	t.Run("visible credit line with original-page link", func(t *testing.T) {
+		body := render(EventData{Event: Event{
+			ID: 2, Title: "Imported Ball 2", StartTime: "2026-09-11T18:00:00", FetchSourceID: 7,
+			SourceAttribution: "boarisch-tanzen.de", SourceURL: "https://boarisch-tanzen.de/v/1",
+			SourceSyncedAt: "2026-12-12T10:00:00+01:00",
+		}})
+		i := strings.Index(body, `class="evt-source-credit`)
+		if i < 0 {
+			t.Fatal("expected the visible credit line")
 		}
-		if !strings.Contains(body, `href="https://fallback.test"`) {
-			t.Error("expected the org website as the terms_url fallback")
+		line := body[i:min(len(body), i+600)]
+		for _, want := range []string{"boarisch-tanzen.de", `href="https://boarisch-tanzen.de/v/1"`, "2026"} {
+			if !strings.Contains(line, want) {
+				t.Errorf("credit line lacks %q: %s", want, line)
+			}
+		}
+		if j := strings.Index(body, `"isBasedOn"`); j < 0 || !strings.Contains(body[j:min(len(body), j+80)], "boarisch-tanzen.de") {
+			t.Errorf("expected JSON-LD isBasedOn = the original page, got %q", body[max(0, j):min(len(body), max(0, j)+80)])
 		}
 	})
 
 	t.Run("manual event: no credit block at all", func(t *testing.T) {
 		body := render(EventData{Event: Event{ID: 3, Title: "Manual Ball", StartTime: "2026-09-11T18:00:00"}})
-		if strings.Contains(body, "Example Verein") || strings.Contains(body, "Fallback Org") {
+		if strings.Contains(body, "Example Verein") || strings.Contains(body, "evt-source-credit\"") {
 			t.Error("did not expect any import credit for a manually-created event")
 		}
 	})

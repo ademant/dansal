@@ -11540,6 +11540,13 @@ components:
           type: string
         source_terms_url:
           type: string
+        source_url:
+          description: 'Imported events (#2151): page where the data can be checked — the
+            event''s original page, else the source''s terms URL or website.'
+          type: string
+        source_synced_at:
+          description: Imported events (#2151) — when the import source was last fetched.
+          type: string
         start_time:
           type: string
         suggester_email:
@@ -11886,6 +11893,10 @@ components:
     FetchSource:
       properties:
         attribution:
+          type: string
+        attribution_default:
+          description: Read-only (#2151) — credit used while attribution is empty (the
+            source's organization, else its host).
           type: string
         category_filter:
           description: 'CategoryFilter (#1187), iCal sources only: when non-empty, only VEVENTs whose

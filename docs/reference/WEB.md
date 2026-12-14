@@ -34,7 +34,7 @@ GET /board                  # community ride-share/ticket/lost-and-found board
 GET /search                 # search form
 GET /search/results         # search results (same query params as GET /api/v1/events, proxied)
 GET /festivals              # year-scoped festival planning view (map + calendar + list); ?year=YYYY, default current year
-GET /agenda                 # printable, day-grouped next seven days (#1580); ?org=, ?location=, ?tag=, see below
+GET /agenda                 # printable, day-grouped next seven days (#1580); the embed filters plus ?tag=, see below
 GET /cities                 # city directory: every town with at least one geo-tagged venue with upcoming events
 GET /city/{slug}            # per-city hub: map + upcoming events in that town; "show past events" loads GET /city/{slug}/past-events on demand
 GET /c/{slug}               # collection page (#2043): name, description, events, map, calendar; also /c/{slug}.ics|.rss|.json
@@ -46,7 +46,7 @@ GET /events/{id}/timetable.svg    # one timetable day as an editable A4 SVG (#21
 GET /events/{id}/timetable/print  # every timetable day on its own A4 page, for printing / PDF (#2104)
 ```
 
-**Agenda.** `/agenda` lists the next seven days (today included) grouped by day, without cancelled events, for printing or a shared link. `?org=` (slug) and `?location=` (id) are repeatable and filter like the embeds; `?tag=` keeps one tag. City pages link to it filtered to their venues. Like `/embed/events` and `/embed/next`, it filters every upcoming event, not the home page's first 100 (#2168): dansal-web keeps all future published events in a 2-second cache and revalidates it with one conditional request against the API's whole-table list `ETag`, so a page view usually costs a single `304`.
+**Agenda.** `/agenda` lists the next seven days (today included) grouped by day, without cancelled events, for printing or a shared link. It takes the embeds' filters — `?org=`, `?location=`, `?tags=`, `?country=` and `?lat=`/`?lon=`/`?radius_km=` (#2170) — plus its own `?tag=`, which keeps one tag. City pages link to it filtered to their venues. Like `/embed/events` and `/embed/next`, it filters every upcoming event, not the home page's first 100 (#2168): dansal-web keeps all future published events in a 2-second cache and revalidates it with one conditional request against the API's whole-table list `ETag`, so a page view usually costs a single `304`.
 
 **Homepage tabs (phones).** Below 640px the homepage shows one of three panels: map, calendar (the week view) or list. Desktop ignores the tabs. The tab is chosen in this order: `?view=map|week|list` (an explicit tab, also written back to the URL when a visitor switches); `?week=` or `?day=` (opens the calendar); `?mode=all` (opens the list); the last tab the visitor chose, kept in the browser's `localStorage` under `dansal_home_tab`; and the phone default, the map.
 
@@ -448,14 +448,20 @@ Common query params across widgets:
 - `country=` — venue country as ISO 3166-1 alpha-2 code, case-insensitive
   (same three widgets); repeatable or comma-separated; rooms use their
   building's country
+- `lat=`, `lon=`, `radius_km=` — venue within `radius_km` kilometres of the
+  point (same three widgets; #2170), e.g. everything within 50 km of a town.
+  Exact great-circle distance from the venue's coordinates; rooms use their
+  building's. Events without coordinates are left out. All three are needed
+  and must be valid (latitude −90…90, longitude −180…180, radius > 0),
+  otherwise the radius filter is off; radii over 500 km count as 500
+- `lang=` — override display language (2-letter code); falls back to `Accept-Language`/cookie detection
 
 All filters AND-combine (`/embed/events?org=balfolkkoeln&tags=bal-folk` = that
 organisation's bals). A value that resolves to nothing — an unknown tag slug,
-a malformed country code — is ignored rather than producing an error, and a
-filter with no valid value left is off. The filters search every upcoming
+a malformed country code, an incomplete or out-of-range radius — is ignored
+rather than producing an error, and a filter with no valid value left is off. The filters search every upcoming
 event, not only the first page the home page shows (#2168). Collections (`/embed/collection/{slug}`)
 are only needed for named views with their own page and feeds.
-- `lang=` — override display language (2-letter code); falls back to `Accept-Language`/cookie detection
 
 **Auto-height:** every widget except `/embed/locations` posts
 `{type: 'dansal-embed-height', height: <px>}` to the parent window after
@@ -471,12 +477,14 @@ it and sends no such message.
 | `location` | number, repeatable | — | |
 | `tags` | string, repeatable | — | tag slugs, any-of |
 | `country` | string, repeatable | — | ISO 3166-1 alpha-2 |
+| `lat`, `lon`, `radius_km` | number | — | venue within the radius (all three needed, ≤ 500 km) |
 | `mode` | string | `agenda` | display mode |
 | `lang` | string | — | |
 
 ```html
 <iframe src="https://balfolk.jetzt/embed/events?org=balfolkmarburg" width="100%" height="600" style="border:0"></iframe>
 <iframe src="https://balfolk.jetzt/embed/events?country=de&tags=workshop,dance-workshop" width="100%" height="600" style="border:0"></iframe>
+<iframe src="https://balfolk.jetzt/embed/calendar?lat=50.6216&lon=7.4261&radius_km=50" width="100%" height="700" style="border:0"></iframe>
 ```
 
 ### `/embed/event/{id}`
@@ -514,6 +522,7 @@ A single published event's full multi-room/multi-day timetable grid (#1175) — 
 | `location` | number, repeatable | — | |
 | `tags` | string, repeatable | — | tag slugs, any-of |
 | `country` | string, repeatable | — | ISO 3166-1 alpha-2 |
+| `lat`, `lon`, `radius_km` | number | — | venue within the radius (all three needed, ≤ 500 km) |
 | `count` | number | `5` | max events shown |
 | `lang` | string | — | |
 
@@ -545,6 +554,7 @@ would make the map grow without end.
 | `location` | number, repeatable | — | |
 | `tags` | string, repeatable | — | tag slugs, any-of |
 | `country` | string, repeatable | — | ISO 3166-1 alpha-2 |
+| `lat`, `lon`, `radius_km` | number | — | venue within the radius (all three needed, ≤ 500 km) |
 | `from` | string (`YYYY-MM-DD`) | today | |
 | `to` | string (`YYYY-MM-DD`) | `from` + 14 days | range capped at 366 days |
 | `tag` | string | — | only pre-selects a tag in the client-side filter (visitors can change it); for a hard filter use `tags` |

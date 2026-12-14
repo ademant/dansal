@@ -2,10 +2,12 @@ package main
 
 import (
 	"iter"
+	"math"
 	"net/http"
 	"net/url"
 	"slices"
 	"sort"
+	"strconv"
 	"strings"
 	"time"
 )
@@ -17,12 +19,6 @@ import (
 // agendaWindowDays is how many days the agenda shows, today included.
 const agendaWindowDays = 7
 
-// filterEventsByOrgLoc keeps the events of the given organisations and
-// locations. A nil map means "no filter on that dimension".
-func filterEventsByOrgLoc(events []Event, orgFilter, locFilter map[int]bool) []Event {
-	return eventFilter{orgs: orgFilter, locs: locFilter}.apply(events)
-}
-
 // eventFilter holds the hard filters of the list embeds (#2163) and the
 // agenda. The filters AND-combine; a nil set means "no filter on that
 // dimension". Tags and countries are any-of within their dimension.
@@ -30,10 +26,35 @@ type eventFilter struct {
 	orgs, locs map[int]bool
 	tags       map[string]bool // tag slugs
 	countries  map[string]bool // upper-case ISO 3166-1 alpha-2
+	geo        *geoFilter      // lat/lon/radius_km (#2170); nil = off
+}
+
+// geoFilter keeps events whose venue lies within radiusKm of (lat, lon).
+type geoFilter struct{ lat, lon, radiusKm float64 }
+
+// embedMaxRadiusKm caps radius_km=, like the collections' radius (#2043).
+const embedMaxRadiusKm = 500
+
+// parseGeoFilter reads lat=, lon= and radius_km=. All three must be present
+// and valid (lat -90..90, lon -180..180, radius > 0), otherwise the filter is
+// off — like an unknown tag or country code. Larger radii are capped.
+func parseGeoFilter(q url.Values) *geoFilter {
+	num := func(k string) (float64, bool) {
+		v, err := strconv.ParseFloat(strings.TrimSpace(q.Get(k)), 64)
+		return v, err == nil && !math.IsNaN(v) && !math.IsInf(v, 0)
+	}
+	lat, ok1 := num("lat")
+	lon, ok2 := num("lon")
+	r, ok3 := num("radius_km")
+	if !ok1 || !ok2 || !ok3 || lat < -90 || lat > 90 || lon < -180 || lon > 180 || r <= 0 {
+		return nil
+	}
+	return &geoFilter{lat: lat, lon: lon, radiusKm: min(r, embedMaxRadiusKm)}
 }
 
 // parseEventFilter reads org=, location=, tags= and country= (each
-// repeatable; tags= and country= also take comma lists). Values that resolve
+// repeatable; tags= and country= also take comma lists) and the
+// lat=/lon=/radius_km= circle (parseGeoFilter). Values that resolve
 // to nothing (unknown tag slug, malformed country code, non-numeric
 // location) are ignored so a typo on a third-party page doesn't break the
 // embed; when none is left, that filter is off. vocab is the tag vocabulary;
@@ -42,6 +63,7 @@ func parseEventFilter(q url.Values, orgs []Organization, vocab []Tag) eventFilte
 	f := eventFilter{
 		orgs: resolveOrgSlugs(orgs, q["org"]),
 		locs: resolveLocationIDs(q["location"]),
+		geo:  parseGeoFilter(q),
 	}
 	known := make(map[string]bool, len(vocab))
 	for _, t := range vocab {
@@ -85,7 +107,7 @@ func splitParamValues(values []string) iter.Seq[string] {
 }
 
 func (f eventFilter) apply(events []Event) []Event {
-	if f.orgs == nil && f.locs == nil && f.tags == nil && f.countries == nil {
+	if f.orgs == nil && f.locs == nil && f.tags == nil && f.countries == nil && f.geo == nil {
 		return events
 	}
 	var out []Event
@@ -111,6 +133,14 @@ func (f eventFilter) matches(e Event) bool {
 	}
 	if f.tags != nil && !slices.ContainsFunc(e.Tags, func(t string) bool { return f.tags[t] }) {
 		return false
+	}
+	// Rooms carry their building's coordinates the same way; an event
+	// without coordinates never matches a radius.
+	if g := f.geo; g != nil {
+		l := e.Location
+		if l == nil || l.Latitude == nil || l.Longitude == nil || geoDistKm(g.lat, g.lon, *l.Latitude, *l.Longitude) > g.radiusKm {
+			return false
+		}
 	}
 	return true
 }
@@ -200,9 +230,9 @@ type agendaPageData struct {
 	Days []agendaDay
 }
 
-// agendaHandler serves GET /agenda. The filters are org (slug, repeatable),
-// location (id, repeatable) and tag (one slug), so a filtered agenda can be
-// shared as a link.
+// agendaHandler serves GET /agenda. It takes the embeds' filters (org,
+// location, tags, country, lat/lon/radius_km; see parseEventFilter) plus its
+// own single tag=, so a filtered agenda can be shared as a link.
 func agendaHandler(cfg *Config, tmpls *Templates, client *DansalClient, i18n *I18n) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		allEvents, err := client.GetFutureEventsCached(r.Context()) // #2168: the whole future, not the first 100
@@ -215,9 +245,10 @@ func agendaHandler(cfg *Config, tmpls *Templates, client *DansalClient, i18n *I1
 			logHTTPError(w, r, err, "agenda: could not load organisations", http.StatusBadGateway)
 			return
 		}
-		q := r.URL.Query()
-		events := filterEventsByOrgLoc(allEvents, resolveOrgSlugs(allOrgs, q["org"]), resolveLocationIDs(q["location"]))
-		if tag := q.Get("tag"); tag != "" {
+		// The embeds' filter (org, location, tags, country, lat/lon/radius_km),
+		// plus the agenda's own single tag=.
+		events := embedEventFilter(r, client, allOrgs).apply(allEvents)
+		if tag := r.URL.Query().Get("tag"); tag != "" {
 			var tagged []Event
 			for _, e := range events {
 				for _, t := range e.Tags {

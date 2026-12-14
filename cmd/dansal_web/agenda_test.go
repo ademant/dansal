@@ -42,20 +42,20 @@ func TestAgendaDaysEmpty(t *testing.T) {
 	}
 }
 
-func TestFilterEventsByOrgLoc(t *testing.T) {
+func TestEventFilterOrgLoc(t *testing.T) {
 	org1, org2, loc1 := 1, 2, 10
 	events := []Event{
 		{ID: 1, OrganizationID: &org1, LocationID: &loc1},
 		{ID: 2, OrganizationID: &org2, LocationID: &loc1},
 		{ID: 3, OrganizationID: &org1},
 	}
-	if got := filterEventsByOrgLoc(events, nil, nil); len(got) != 3 {
+	if got := (eventFilter{}).apply(events); len(got) != 3 {
 		t.Errorf("no filters kept %d, want 3", len(got))
 	}
-	if got := filterEventsByOrgLoc(events, map[int]bool{1: true}, nil); len(got) != 2 {
+	if got := (eventFilter{orgs: map[int]bool{1: true}}).apply(events); len(got) != 2 {
 		t.Errorf("org filter kept %d, want 2", len(got))
 	}
-	if got := filterEventsByOrgLoc(events, map[int]bool{1: true}, map[int]bool{10: true}); len(got) != 1 || got[0].ID != 1 {
+	if got := (eventFilter{orgs: map[int]bool{1: true}, locs: map[int]bool{10: true}}).apply(events); len(got) != 1 || got[0].ID != 1 {
 		t.Errorf("org+location filter kept %+v, want only event 1", got)
 	}
 }

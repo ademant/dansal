@@ -65,3 +65,58 @@ func TestEventFilter(t *testing.T) {
 		}
 	})
 }
+
+// TestEventFilterRadius (#2170): lat=/lon=/radius_km= keep events whose venue
+// lies within the circle; all three must be valid or the filter is off.
+func TestEventFilterRadius(t *testing.T) {
+	fp := func(f float64) *float64 { return &f }
+	ip := func(i int) *int { return &i }
+	at := func(lat, lon float64) *Location { return &Location{Latitude: fp(lat), Longitude: fp(lon)} }
+	// Centre (50, 7); along a meridian one degree is 6371·π/180 ≈ 111.195 km.
+	room := at(50.2, 7) // the API sends a room with its building's coordinates
+	room.ParentID = ip(99)
+	events := []Event{
+		{ID: 1, Location: at(50.1, 7.1), Tags: []string{"bal-folk"}}, // ≈ 13 km
+		{ID: 2, Location: at(50.5, 7)},                               // 55.597 km, the boundary
+		{ID: 3, Location: at(51, 7)},                                 // ≈ 111 km
+		{ID: 4, Location: room},                                      // ≈ 22 km
+		{ID: 5, Location: &Location{Location: "no coordinates"}},
+		{ID: 6},                        // no venue
+		{ID: 7, Location: at(54.5, 7)}, // ≈ 500 km
+	}
+	all := []int{1, 2, 3, 4, 5, 6, 7}
+	cases := []struct {
+		name, query string
+		want        []int
+	}{
+		{"inside, room, no-coordinate events out", "lat=50&lon=7&radius_km=30", []int{1, 4}},
+		{"boundary included", "lat=50&lon=7&radius_km=55.6", []int{1, 2, 4}},
+		{"just short of the boundary", "lat=50&lon=7&radius_km=55.59", []int{1, 4}},
+		{"wider", "lat=50&lon=7&radius_km=120", []int{1, 2, 3, 4}},
+		{"capped at 500 km", "lat=50&lon=7&radius_km=20000", []int{1, 2, 3, 4}},
+		{"AND with tags", "lat=50&lon=7&radius_km=120&tags=bal-folk", []int{1}},
+		{"missing radius → off", "lat=50&lon=7", all},
+		{"missing lon → off", "lat=50&radius_km=30", all},
+		{"zero radius → off", "lat=50&lon=7&radius_km=0", all},
+		{"negative radius → off", "lat=50&lon=7&radius_km=-5", all},
+		{"latitude out of range → off", "lat=91&lon=7&radius_km=30", all},
+		{"longitude out of range → off", "lat=50&lon=181&radius_km=30", all},
+		{"not a number → off", "lat=fifty&lon=7&radius_km=30", all},
+		{"NaN → off", "lat=NaN&lon=7&radius_km=30", all},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			q, err := url.ParseQuery(c.query)
+			if err != nil {
+				t.Fatal(err)
+			}
+			var got []int
+			for _, e := range parseEventFilter(q, nil, []Tag{{Slug: "bal-folk"}}).apply(events) {
+				got = append(got, e.ID)
+			}
+			if !slices.Equal(got, c.want) {
+				t.Errorf("got %v, want %v", got, c.want)
+			}
+		})
+	}
+}

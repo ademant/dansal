@@ -44,7 +44,7 @@ func TestSaveImageToDirGenThumbs(t *testing.T) {
 	config = &Config{}
 	config.Server.ImageXMax = 1024
 	config.Server.ImageYMax = 1024
-	config.Server.ImageFormat = "jpeg" // avoid the cgo avif encoder in tests
+	config.Server.ImageFormat = "jpeg"
 
 	// Minimal valid JPEG source image.
 	src := image.NewRGBA(image.Rect(0, 0, 800, 400))

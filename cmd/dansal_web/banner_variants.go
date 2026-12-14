@@ -14,7 +14,7 @@ import (
 	"time"
 
 	"github.com/ademant/dansal/internal/httpcond"
-	"github.com/gen2brain/avif"
+	"github.com/gen2brain/gav1d/avif"
 	"golang.org/x/image/draw"
 )
 
@@ -105,7 +105,7 @@ func (s *bannerSource) encode(width int, wantAVIF bool) ([]byte, error) {
 	var buf bytes.Buffer
 	var err error
 	if wantAVIF {
-		err = avif.Encode(&buf, dst, avif.Options{Quality: 55, QualityAlpha: 60, Speed: 6})
+		err = avif.Encode(&buf, dst, avif.EncodeOptions{Quality: 50, QualityAlpha: 60, Speed: 6} /* #2161: gav1d q50 ≈ old q55 */)
 	} else {
 		err = jpeg.Encode(&buf, dst, &jpeg.Options{Quality: 80})
 	}

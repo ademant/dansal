@@ -25,8 +25,8 @@ const (
 )
 
 // adminWriteDeadline extends this request's write deadline for the slow AVIF
-// re-encode triggered by admin image uploads (WASM-based encoder; a detailed
-// photo can blow past the server's default 30s WriteTimeout). Applied
+// re-encode triggered by admin image uploads (all variants of a large photo
+// can approach the server's default 30s WriteTimeout). Applied
 // per-request, not server-wide.
 func adminWriteDeadline(w http.ResponseWriter) {
 	_ = http.NewResponseController(w).SetWriteDeadline(time.Now().Add(170 * time.Second))

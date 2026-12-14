@@ -19,7 +19,7 @@ import (
 	"sync"
 	"time"
 
-	"github.com/gen2brain/avif"
+	"github.com/gen2brain/gav1d/avif"
 )
 
 // tileUpstreams maps the client-supplied scheme segment to a printf template
@@ -342,34 +342,18 @@ func tileProxyHandler(cfg *Config, client *DansalClient) http.HandlerFunc {
 }
 
 // encodeTileAVIF decodes a PNG tile and re-encodes it as AVIF. Real OSM
-// tiles are small (256x256) so a warm encode is on the order of tens of
-// milliseconds (see warmAVIFEncoder) -- only the very first encode of the
-// process's lifetime pays the WASM runtime's ~2s init cost, which
-// warmAVIFEncoder pays at startup instead of on a visitor's request.
+// tiles are small (256x256), so an encode takes tens of milliseconds
+// (gav1d is pure Go: no runtime to warm up, #2161).
 func encodeTileAVIF(pngData []byte) ([]byte, error) {
 	img, _, err := image.Decode(bytes.NewReader(pngData))
 	if err != nil {
 		return nil, fmt.Errorf("decode: %w", err)
 	}
 	var buf bytes.Buffer
-	if err := avif.Encode(&buf, img); err != nil {
+	if err := avif.Encode(&buf, img, avif.EncodeOptions{Quality: 50, Speed: 6}); err != nil {
 		return nil, fmt.Errorf("encode: %w", err)
 	}
 	return buf.Bytes(), nil
-}
-
-// warmAVIFEncoder pays the AVIF WASM runtime's one-time init cost (~2s,
-// measured) at server startup instead of inline on whichever visitor's
-// request happens to trigger the process's first tile (or image upload)
-// AVIF encode. Safe to call even if no tile/image ever needs AVIF.
-//
-// avif.InitEncoder() was removed in v0.6.0 (#1410) with no public
-// replacement — the package now lazily initializes its WASM runtime on the
-// first Encode/Decode call via an unexported sync.OnceFunc. A throwaway
-// encode of a 1x1 image triggers that same lazy init as a side effect and
-// discards the result, preserving the warm-up without relying on removed API.
-func warmAVIFEncoder() {
-	avif.Encode(io.Discard, image.NewRGBA(image.Rect(0, 0, 1, 1)))
 }
 
 // writeTileResponse sends a cached or freshly-fetched tile image. Tiles for
@@ -390,7 +374,6 @@ func writeTileResponse(w http.ResponseWriter, contentType string, data []byte) {
 // skipped. Invoked via `dansal-web --backfill-tile-avif -config <path>`
 // (main.go), which exits after this returns instead of starting the server.
 func backfillTileAVIF(dir string) (converted, skipped, failed int) {
-	warmAVIFEncoder()
 	err := filepath.Walk(dir, func(path string, info os.FileInfo, err error) error {
 		if err != nil {
 			logging.Warnf("tiles backfill: walk error at %s: %v", path, err)

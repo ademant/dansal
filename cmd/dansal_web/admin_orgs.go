@@ -480,9 +480,9 @@ func adminOrgSaveHandler(cfg *Config, tmpls *Templates, db *sql.DB, client *Dans
 		if !ok {
 			return
 		}
-		// A logo upload triggers a slow AVIF re-encode on the backend (WASM-based
-		// encoder, can take well over the server's default 30s WriteTimeout for a
-		// detailed photo) — extend the deadline for this request rather than
+		// A logo upload triggers an AVIF re-encode of every variant on the
+		// backend, which for a large photo can approach the server's default 30s
+		// WriteTimeout — extend the deadline for this request rather than
 		// raising it server-wide.
 		adminWriteDeadline(w)
 		id, ok := intPathValueOr404(w, r, "id")

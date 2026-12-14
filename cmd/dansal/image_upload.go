@@ -42,8 +42,8 @@ func imageUploadHandler(spec imageUploadSpec) http.HandlerFunc {
 			writeError(w, "Forbidden", http.StatusForbidden)
 			return
 		}
-		// AVIF re-encode (WASM-based) can take well over the server's
-		// default 30s WriteTimeout for a detailed photo — extend the
+		// Resizing plus the AVIF and JPEG encodes of every variant of a large
+		// photo can approach the server's default 30s WriteTimeout — extend the
 		// deadline for this request rather than raising it server-wide.
 		if spec.writeDeadline > 0 {
 			_ = http.NewResponseController(w).SetWriteDeadline(time.Now().Add(spec.writeDeadline))

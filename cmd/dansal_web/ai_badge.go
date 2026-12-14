@@ -16,7 +16,7 @@ import (
 	"time"
 
 	"github.com/ademant/dansal/internal/httpcond"
-	"github.com/gen2brain/avif"
+	"github.com/gen2brain/gav1d/avif"
 	"golang.org/x/image/draw"
 )
 
@@ -77,7 +77,7 @@ func buildAIBadgeVariant(data []byte) (*aiBadgeVariant, error) {
 		src = dst
 	}
 	var avifBuf, pngBuf bytes.Buffer
-	if err := avif.Encode(&avifBuf, src, avif.Options{Quality: 50, QualityAlpha: 60, Speed: 6}); err != nil {
+	if err := avif.Encode(&avifBuf, src, avif.EncodeOptions{Quality: 45, QualityAlpha: 55, Speed: 6} /* #2161: gav1d q45 ≈ old q50 */); err != nil {
 		return nil, fmt.Errorf("avif encode: %w", err)
 	}
 	enc := png.Encoder{CompressionLevel: png.BestCompression}

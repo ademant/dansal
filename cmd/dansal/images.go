@@ -23,7 +23,7 @@ import (
 	"time"
 
 	ics "github.com/arran4/golang-ical"
-	"github.com/gen2brain/avif"
+	"github.com/gen2brain/gav1d/avif"
 	xdraw "golang.org/x/image/draw"
 	_ "golang.org/x/image/webp"
 )
@@ -120,6 +120,16 @@ func decodeImageSafely(data []byte) (image.Image, error) {
 		if mp := (int64(cfg.Width) * int64(cfg.Height)) / 1_000_000; mp > maxImageMegapixels {
 			return nil, fmt.Errorf("image dimensions %dx%d exceed the %dMP limit", cfg.Width, cfg.Height, maxImageMegapixels)
 		}
+	}
+	if isAVIF(data) {
+		// #2161: decode directly so gav1d enforces the same pixel bound even
+		// when the header check above couldn't read the dimensions (its own
+		// default, used by image.Decode, is 16384² ≈ 268 MP).
+		img, err := avif.Decode(bytes.NewReader(data), avif.Options{FrameSizeLimit: maxImageMegapixels * 1_000_000})
+		if err != nil {
+			return nil, fmt.Errorf("%w: %w", errUndecodableImage, err)
+		}
+		return img, nil
 	}
 	img, _, err := image.Decode(bytes.NewReader(data))
 	if err != nil {
@@ -221,7 +231,9 @@ func encodeImageVariant(img image.Image, dir string, id int, suffix string) erro
 		}
 		return nil
 	}
-	if err := avif.Encode(f, img); err != nil {
+	// #2161: gav1d at q50 matches the archived gen2brain/avif's default q60
+	// in quality (PSNR) at a slightly smaller file.
+	if err := avif.Encode(f, img, avif.EncodeOptions{Quality: 50, Speed: 6}); err != nil {
 		return fmt.Errorf("encode avif: %w", err)
 	}
 	jpegPath := filepath.Join(dir, fmt.Sprintf("%d%s.jpeg", id, suffix))

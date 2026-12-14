@@ -205,7 +205,7 @@ type agendaPageData struct {
 // shared as a link.
 func agendaHandler(cfg *Config, tmpls *Templates, client *DansalClient, i18n *I18n) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		allEvents, err := client.GetEvents(r.Context(), "")
+		allEvents, err := client.GetFutureEventsCached(r.Context()) // #2168: the whole future, not the first 100
 		if err != nil {
 			logHTTPError(w, r, err, "agenda: could not load events", http.StatusBadGateway)
 			return

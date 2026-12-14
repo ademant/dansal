@@ -1931,7 +1931,7 @@ paths:
             X-Total-Count:
               $ref: '#/components/headers/X-Total-Count'
         '304':
-          description: Not Modified (If-None-Match / If-Modified-Since matched)
+          description: Not Modified (If-None-Match / If-Modified-Since matched). Anonymous callers get a whole-table ETag over all published events that ignores the query (none for ?collection=), so a 304 on any page means no published event changed (#2168); authenticated callers get a private ETag over their own filtered result.
         '400':
           $ref: '#/components/responses/BadRequest'
         '401':

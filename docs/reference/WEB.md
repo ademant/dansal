@@ -449,7 +449,8 @@ Common query params across widgets:
 All filters AND-combine (`/embed/events?org=balfolkkoeln&tags=bal-folk` = that
 organisation's bals). A value that resolves to nothing — an unknown tag slug,
 a malformed country code — is ignored rather than producing an error, and a
-filter with no valid value left is off. Collections (`/embed/collection/{slug}`)
+filter with no valid value left is off. The filters search every upcoming
+event, not only the first page the home page shows (#2168). Collections (`/embed/collection/{slug}`)
 are only needed for named views with their own page and feeds.
 - `lang=` — override display language (2-letter code); falls back to `Accept-Language`/cookie detection
 

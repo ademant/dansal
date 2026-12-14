@@ -107,7 +107,7 @@ func embedEventsHandler(cfg *Config, tmpls *Templates, client *DansalClient, i18
 			mode = "agenda"
 		}
 
-		allEvents, err := client.GetEvents(r.Context(), "")
+		allEvents, err := client.GetFutureEventsCached(r.Context()) // #2168: the whole future, not the first 100
 		if err != nil {
 			http.Error(w, "service unavailable", http.StatusServiceUnavailable)
 			return
@@ -269,7 +269,7 @@ func embedNextHandler(cfg *Config, tmpls *Templates, client *DansalClient, i18n 
 			count = n
 		}
 
-		allEvents, err := client.GetEvents(r.Context(), "")
+		allEvents, err := client.GetFutureEventsCached(r.Context()) // #2168: the whole future, not the first 100
 		if err != nil {
 			http.Error(w, "service unavailable", http.StatusServiceUnavailable)
 			return

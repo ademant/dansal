@@ -98,6 +98,7 @@ type DansalClient struct {
 	musiciansCache  cacheEntry[[]Musician]
 	locationsCache  cacheEntry[[]Location]
 	eventsCache     cacheEntry[[]Event]
+	futureCache     cacheEntry[[]Event] // #2168: every future published event, see GetFutureEventsCached
 	homeWeekCache   cacheEntry[[]Event] // #2147: rest of the current week, see GetHomeEvents
 	homeWeekPath    string              // request path homeWeekCache belongs to (changes weekly)
 	eventsTotal     int                 // total future published events server-side, from X-Total-Count; see EventsTotal
@@ -213,6 +214,7 @@ func (c *DansalClient) invalidateLocations() {
 func (c *DansalClient) invalidateEvents() {
 	c.mu.Lock()
 	c.eventsCache.fetchedAt = time.Time{}
+	c.futureCache.fetchedAt = time.Time{}
 	c.mu.Unlock()
 }
 
@@ -1539,6 +1541,50 @@ func (c *DansalClient) GetAllFutureEvents(ctx context.Context, extra url.Values)
 		}
 	}
 	return all, nil
+}
+
+// GetFutureEventsCached is GetAllFutureEvents behind a short cache, for
+// pages that filter the whole future (the embeds and /agenda, #2168) and are
+// loaded on every view of third-party sites. Like GetEvents(ctx, "") it is a
+// burst-guard TTL plus a conditional GET: the public list ETag fingerprints
+// the whole published table, not the query, so a 304 on the first page means
+// nothing changed and the cached pages are reused without a payload.
+func (c *DansalClient) GetFutureEventsCached(ctx context.Context) ([]Event, error) {
+	return cached(&c.mu, &c.futureCache, eventsTTL, func() ([]Event, error) {
+		c.mu.Lock()
+		cachedETag := c.futureCache.etag
+		hasVal := !c.futureCache.fetchedAt.IsZero()
+		c.mu.Unlock()
+		if !hasVal {
+			cachedETag = "" // never answer a first fetch from an empty cache
+		}
+
+		var first []Event
+		params := url.Values{"is_published": {"true"}, "limit": {"1000"}}
+		newETag, notModified, _, err := c.getConditional(ctx, "/api/v1/events?"+params.Encode(), cachedETag, &first)
+		if err != nil {
+			return nil, err
+		}
+		if notModified {
+			c.mu.Lock()
+			defer c.mu.Unlock()
+			c.futureCache.etag = newETag
+			return c.futureCache.val, nil
+		}
+		all := first
+		for page := 1; len(all) == page*1000 && page < maxEventsPages; page++ {
+			params.Set("offset", strconv.Itoa(page*1000))
+			batch, err := c.GetEventsFiltered(ctx, params)
+			if err != nil {
+				return nil, err
+			}
+			all = append(all, batch...)
+		}
+		c.mu.Lock()
+		c.futureCache.etag = newETag
+		c.mu.Unlock()
+		return all, nil
+	})
 }
 
 // GetUpcomingPublishedEvents returns every published event that started

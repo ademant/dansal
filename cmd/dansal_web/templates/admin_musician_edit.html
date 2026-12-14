@@ -570,6 +570,7 @@
             if (m) facebookInp.value = m[1];
           }
         });
+        _markDirty(); // #2164: async fill fires no input event
         var albumsDiv = document.getElementById('mb-albums');
         if (albumsDiv && d['release-groups']) {
           var rgs = (d['release-groups'])
@@ -603,7 +604,9 @@
       fetch('/admin/api/wikidata/qid?prop=musicbrainz_artist&value=' + encodeURIComponent(mbid))
         .then(function(r){ return r.json(); })
         .then(function(d){
-          if (d && d.qid) wikidataInp.value = d.qid;
+          // #2164: a found ID counts as a change to save (else the first
+          // click would flag the page unsaved without saying why).
+          if (d && d.qid) dansalSetValue(wikidataInp, d.qid);
         }).catch(function(){});
     }
   })();

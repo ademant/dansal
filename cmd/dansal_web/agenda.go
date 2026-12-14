@@ -1,8 +1,12 @@
 package main
 
 import (
+	"iter"
 	"net/http"
+	"net/url"
+	"slices"
 	"sort"
+	"strings"
 	"time"
 )
 
@@ -16,20 +20,99 @@ const agendaWindowDays = 7
 // filterEventsByOrgLoc keeps the events of the given organisations and
 // locations. A nil map means "no filter on that dimension".
 func filterEventsByOrgLoc(events []Event, orgFilter, locFilter map[int]bool) []Event {
-	if orgFilter == nil && locFilter == nil {
+	return eventFilter{orgs: orgFilter, locs: locFilter}.apply(events)
+}
+
+// eventFilter holds the hard filters of the list embeds (#2163) and the
+// agenda. The filters AND-combine; a nil set means "no filter on that
+// dimension". Tags and countries are any-of within their dimension.
+type eventFilter struct {
+	orgs, locs map[int]bool
+	tags       map[string]bool // tag slugs
+	countries  map[string]bool // upper-case ISO 3166-1 alpha-2
+}
+
+// parseEventFilter reads org=, location=, tags= and country= (each
+// repeatable; tags= and country= also take comma lists). Values that resolve
+// to nothing (unknown tag slug, malformed country code, non-numeric
+// location) are ignored so a typo on a third-party page doesn't break the
+// embed; when none is left, that filter is off. vocab is the tag vocabulary;
+// when it is empty (API unavailable) tag slugs are taken as given.
+func parseEventFilter(q url.Values, orgs []Organization, vocab []Tag) eventFilter {
+	f := eventFilter{
+		orgs: resolveOrgSlugs(orgs, q["org"]),
+		locs: resolveLocationIDs(q["location"]),
+	}
+	known := make(map[string]bool, len(vocab))
+	for _, t := range vocab {
+		known[t.Slug] = true
+	}
+	for v := range splitParamValues(q["tags"]) {
+		slug := strings.ToLower(v)
+		if len(known) > 0 && !known[slug] {
+			continue
+		}
+		if f.tags == nil {
+			f.tags = map[string]bool{}
+		}
+		f.tags[slug] = true
+	}
+	for v := range splitParamValues(q["country"]) {
+		cc := strings.ToUpper(v)
+		if len(cc) != 2 || cc[0] < 'A' || cc[0] > 'Z' || cc[1] < 'A' || cc[1] > 'Z' {
+			continue
+		}
+		if f.countries == nil {
+			f.countries = map[string]bool{}
+		}
+		f.countries[cc] = true
+	}
+	return f
+}
+
+// splitParamValues yields the trimmed, non-empty parts of repeated and/or
+// comma-separated query values.
+func splitParamValues(values []string) iter.Seq[string] {
+	return func(yield func(string) bool) {
+		for _, v := range values {
+			for part := range strings.SplitSeq(v, ",") {
+				if part = strings.TrimSpace(part); part != "" && !yield(part) {
+					return
+				}
+			}
+		}
+	}
+}
+
+func (f eventFilter) apply(events []Event) []Event {
+	if f.orgs == nil && f.locs == nil && f.tags == nil && f.countries == nil {
 		return events
 	}
 	var out []Event
 	for _, e := range events {
-		if orgFilter != nil && (e.OrganizationID == nil || !orgFilter[*e.OrganizationID]) {
-			continue
+		if f.matches(e) {
+			out = append(out, e)
 		}
-		if locFilter != nil && (e.LocationID == nil || !locFilter[*e.LocationID]) {
-			continue
-		}
-		out = append(out, e)
 	}
 	return out
+}
+
+func (f eventFilter) matches(e Event) bool {
+	if f.orgs != nil && (e.OrganizationID == nil || !f.orgs[*e.OrganizationID]) {
+		return false
+	}
+	if f.locs != nil && (e.LocationID == nil || !f.locs[*e.LocationID]) {
+		return false
+	}
+	// Rooms carry their building's country: the API's event list falls back
+	// to the parent location's country_code.
+	if f.countries != nil && (e.Location == nil || !f.countries[strings.ToUpper(e.Location.CountryCode)]) {
+		return false
+	}
+	if f.tags != nil && !slices.ContainsFunc(e.Tags, func(t string) bool { return f.tags[t] }) {
+		return false
+	}
+	return true
 }
 
 // agendaEntry is one event line in the agenda.

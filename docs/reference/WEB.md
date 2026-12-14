@@ -34,6 +34,7 @@ GET /board                  # community ride-share/ticket/lost-and-found board
 GET /search                 # search form
 GET /search/results         # search results (same query params as GET /api/v1/events, proxied)
 GET /festivals              # year-scoped festival planning view (map + calendar + list); ?year=YYYY, default current year
+GET /agenda                 # printable, day-grouped next seven days (#1580); ?org=, ?location=, ?tag=, see below
 GET /cities                 # city directory: every town with at least one geo-tagged venue with upcoming events
 GET /city/{slug}            # per-city hub: map + upcoming events in that town; "show past events" loads GET /city/{slug}/past-events on demand
 GET /c/{slug}               # collection page (#2043): name, description, events, map, calendar; also /c/{slug}.ics|.rss|.json
@@ -44,6 +45,8 @@ GET /display/manifest.json  # the screen's own web app manifest, full screen (#2
 GET /events/{id}/timetable.svg    # one timetable day as an editable A4 SVG (#2104), see "Display for screens"
 GET /events/{id}/timetable/print  # every timetable day on its own A4 page, for printing / PDF (#2104)
 ```
+
+**Agenda.** `/agenda` lists the next seven days (today included) grouped by day, without cancelled events, for printing or a shared link. `?org=` (slug) and `?location=` (id) are repeatable and filter like the embeds; `?tag=` keeps one tag. City pages link to it filtered to their venues. Like `/embed/events` and `/embed/next`, it filters every upcoming event, not the home page's first 100 (#2168): dansal-web keeps all future published events in a 2-second cache and revalidates it with one conditional request against the API's whole-table list `ETag`, so a page view usually costs a single `304`.
 
 **Homepage tabs (phones).** Below 640px the homepage shows one of three panels: map, calendar (the week view) or list. Desktop ignores the tabs. The tab is chosen in this order: `?view=map|week|list` (an explicit tab, also written back to the URL when a visitor switches); `?week=` or `?day=` (opens the calendar); `?mode=all` (opens the list); the last tab the visitor chose, kept in the browser's `localStorage` under `dansal_home_tab`; and the phone default, the map.
 

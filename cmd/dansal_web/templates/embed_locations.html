@@ -72,7 +72,8 @@ body{font-family:system-ui,sans-serif;font-size:.9rem;color:var(--fg);background
     });
   }
 
-  function reportHeight(){window.parent.postMessage({type:'dansal-embed-height',height:document.body.scrollHeight},'*')}
+  // #2165: no dansal-embed-height report — the map fills the iframe (100vh),
+  // so a host that auto-sizes from it would grow the map without end.
 
   function fixDefaultMarkerIcon(){
     // #1221 (see base.js's own copy for the full rationale): dansalLeafletCss()
@@ -136,9 +137,7 @@ body{font-family:system-ui,sans-serif;font-size:.9rem;color:var(--fg);background
       return div;
     };
     legend.addTo(map);
-    reportHeight();
   });
-  new ResizeObserver(reportHeight).observe(document.body);
 })();
 </script>
 <div class="powered-by"><a href="{{.BaseURL}}" target="_blank" rel="noopener">Powered by {{.SiteName}}</a></div>

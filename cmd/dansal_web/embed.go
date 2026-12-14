@@ -86,12 +86,22 @@ func resolveLocationIDs(values []string) map[int]bool {
 	return m
 }
 
+// embedEventFilter parses the hard filters of /embed/events, /embed/next and
+// /embed/calendar (#2163). The tag vocabulary is only fetched (cached) when
+// tags= is given; if it can't be loaded the slugs are taken as given.
+func embedEventFilter(r *http.Request, client *DansalClient, orgs []Organization) eventFilter {
+	q := r.URL.Query()
+	var vocab []Tag
+	if len(q["tags"]) > 0 {
+		vocab, _ = client.GetTags(r.Context())
+	}
+	return parseEventFilter(q, orgs, vocab)
+}
+
 // embedEventsHandler serves GET /embed/events — filterable upcoming event list.
 func embedEventsHandler(cfg *Config, tmpls *Templates, client *DansalClient, i18n *I18n) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		lang := embedLang(r, i18n)
-		orgSlugs := r.URL.Query()["org"]
-		locIDs := r.URL.Query()["location"]
 		mode := r.URL.Query().Get("mode")
 		if mode == "" {
 			mode = "agenda"
@@ -107,11 +117,9 @@ func embedEventsHandler(cfg *Config, tmpls *Templates, client *DansalClient, i18
 			logHTTPError(w, r, err, "could not load organizations", http.StatusBadGateway)
 			return
 		}
-		orgFilter := resolveOrgSlugs(allOrgs, orgSlugs)
-		locFilter := resolveLocationIDs(locIDs)
-
-		// Shared with the /agenda page (#1580).
-		events := filterEventsByOrgLoc(upcomingEvents(allEvents), orgFilter, locFilter)
+		// Shared with /embed/next, /embed/calendar and the /agenda page
+		// (#1580, #2163).
+		events := embedEventFilter(r, client, allOrgs).apply(upcomingEvents(allEvents))
 
 		// Build org name lookup for display.
 		orgNames := make(map[int]string, len(allOrgs))
@@ -255,8 +263,6 @@ func embedOrgHandler(cfg *Config, tmpls *Templates, client *DansalClient, i18n *
 func embedNextHandler(cfg *Config, tmpls *Templates, client *DansalClient, i18n *I18n) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		lang := embedLang(r, i18n)
-		orgSlugs := r.URL.Query()["org"]
-		locIDs := r.URL.Query()["location"]
 
 		count := 5
 		if n, err := strconv.Atoi(r.URL.Query().Get("count")); err == nil && n > 0 {
@@ -273,28 +279,7 @@ func embedNextHandler(cfg *Config, tmpls *Templates, client *DansalClient, i18n 
 			logHTTPError(w, r, err, "could not load organizations", http.StatusBadGateway)
 			return
 		}
-		orgFilter := resolveOrgSlugs(allOrgs, orgSlugs)
-		locFilter := resolveLocationIDs(locIDs)
-
-		events := upcomingEvents(allEvents)
-		if orgFilter != nil {
-			var filtered []Event
-			for _, e := range events {
-				if e.OrganizationID != nil && orgFilter[*e.OrganizationID] {
-					filtered = append(filtered, e)
-				}
-			}
-			events = filtered
-		}
-		if locFilter != nil {
-			var filtered []Event
-			for _, e := range events {
-				if e.LocationID != nil && locFilter[*e.LocationID] {
-					filtered = append(filtered, e)
-				}
-			}
-			events = filtered
-		}
+		events := embedEventFilter(r, client, allOrgs).apply(upcomingEvents(allEvents))
 		if count < len(events) {
 			events = events[:count]
 		}
@@ -448,8 +433,8 @@ func embedCalendarHandler(cfg *Config, tmpls *Templates, client *DansalClient, i
 			logHTTPError(w, r, err, "could not load organizations", http.StatusBadGateway)
 			return
 		}
-		orgFilter := resolveOrgSlugs(allOrgs, q["org"])
-		locFilter := resolveLocationIDs(q["location"])
+		ef := embedEventFilter(r, client, allOrgs)
+		orgFilter := ef.orgs
 		orgNames := make(map[int]string, len(allOrgs))
 		for _, o := range allOrgs {
 			orgNames[o.ID] = o.Name
@@ -464,16 +449,7 @@ func embedCalendarHandler(cfg *Config, tmpls *Templates, client *DansalClient, i
 			sort.Slice(orgOptions, func(i, j int) bool { return orgOptions[i].Name < orgOptions[j].Name })
 		}
 
-		events := make([]Event, 0, len(allEvents))
-		for _, e := range allEvents {
-			if orgFilter != nil && (e.OrganizationID == nil || !orgFilter[*e.OrganizationID]) {
-				continue
-			}
-			if locFilter != nil && (e.LocationID == nil || !locFilter[*e.LocationID]) {
-				continue
-			}
-			events = append(events, e)
-		}
+		events := ef.apply(allEvents)
 
 		cal := make([]calEvent, 0, len(events))
 		for _, e := range events {
@@ -557,6 +533,8 @@ var embedManifest = map[string]embedWidget{
 		Params: map[string]embedParam{
 			"org":      {Type: "string", Repeatable: true, Description: "org slug filter; repeatable, e.g. ?org=a&org=b"},
 			"location": {Type: "number", Repeatable: true, Description: "location ID filter; repeatable"},
+			"tags":     {Type: "string", Repeatable: true, Description: "tag slug filter, any-of; repeatable or comma-separated; unknown slugs are ignored"},
+			"country":  {Type: "string", Repeatable: true, Description: "venue country, ISO 3166-1 alpha-2 (case-insensitive); repeatable or comma-separated"},
 			"mode":     {Type: "string", Default: "agenda", Description: "display mode"},
 			"lang":     {Type: "string", Description: "override display language (2-letter code)"},
 		},
@@ -589,6 +567,8 @@ var embedManifest = map[string]embedWidget{
 		Params: map[string]embedParam{
 			"org":      {Type: "string", Repeatable: true, Description: "org slug filter; repeatable"},
 			"location": {Type: "number", Repeatable: true, Description: "location ID filter; repeatable"},
+			"tags":     {Type: "string", Repeatable: true, Description: "tag slug filter, any-of; repeatable or comma-separated; unknown slugs are ignored"},
+			"country":  {Type: "string", Repeatable: true, Description: "venue country, ISO 3166-1 alpha-2 (case-insensitive); repeatable or comma-separated"},
 			"count":    {Type: "number", Default: "5", Description: "max number of events to show"},
 			"lang":     {Type: "string", Description: "override display language (2-letter code)"},
 		},
@@ -607,6 +587,8 @@ var embedManifest = map[string]embedWidget{
 		Params: map[string]embedParam{
 			"org":      {Type: "string", Repeatable: true, Description: "org slug filter; repeatable"},
 			"location": {Type: "number", Repeatable: true, Description: "location ID filter; repeatable"},
+			"tags":     {Type: "string", Repeatable: true, Description: "tag slug filter, any-of; repeatable or comma-separated; unknown slugs are ignored"},
+			"country":  {Type: "string", Repeatable: true, Description: "venue country, ISO 3166-1 alpha-2 (case-insensitive); repeatable or comma-separated"},
 			"from":     {Type: "string", Description: "start date, YYYY-MM-DD (default: today)"},
 			"to":       {Type: "string", Description: "end date, YYYY-MM-DD (default: 14 days after from)"},
 			"tag":      {Type: "string", Description: "pre-select a tag slug in the client-side filter"},

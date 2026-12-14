@@ -439,7 +439,25 @@ introspect available options at runtime instead of hardcoding them:
 Common query params across widgets:
 - `org=` — organization slug filter, repeatable (`?org=a&org=b`); omit for all orgs
 - `location=` — location ID filter, repeatable; omit for all locations
+- `tags=` — tag slug filter (`/embed/events`, `/embed/next`, `/embed/calendar`;
+  #2163): the event has at least one of the tags. Repeatable or
+  comma-separated (`?tags=bal-folk&tags=fest-noz`, `?tags=bal-folk,fest-noz`)
+- `country=` — venue country as ISO 3166-1 alpha-2 code, case-insensitive
+  (same three widgets); repeatable or comma-separated; rooms use their
+  building's country
+
+All filters AND-combine (`/embed/events?org=balfolkkoeln&tags=bal-folk` = that
+organisation's bals). A value that resolves to nothing — an unknown tag slug,
+a malformed country code — is ignored rather than producing an error, and a
+filter with no valid value left is off. Collections (`/embed/collection/{slug}`)
+are only needed for named views with their own page and feeds.
 - `lang=` — override display language (2-letter code); falls back to `Accept-Language`/cookie detection
+
+**Auto-height:** every widget except `/embed/locations` posts
+`{type: 'dansal-embed-height', height: <px>}` to the parent window after
+rendering and whenever its content resizes, so a host page can size the
+iframe to its content. `/embed/locations` fills the height the iframe gives
+it and sends no such message.
 
 ### `/embed/events`
 
@@ -447,11 +465,14 @@ Common query params across widgets:
 |---|---|---|---|
 | `org` | string, repeatable | — | |
 | `location` | number, repeatable | — | |
+| `tags` | string, repeatable | — | tag slugs, any-of |
+| `country` | string, repeatable | — | ISO 3166-1 alpha-2 |
 | `mode` | string | `agenda` | display mode |
 | `lang` | string | — | |
 
 ```html
 <iframe src="https://balfolk.jetzt/embed/events?org=balfolkmarburg" width="100%" height="600" style="border:0"></iframe>
+<iframe src="https://balfolk.jetzt/embed/events?country=de&tags=workshop,dance-workshop" width="100%" height="600" style="border:0"></iframe>
 ```
 
 ### `/embed/event/{id}`
@@ -487,6 +508,8 @@ A single published event's full multi-room/multi-day timetable grid (#1175) — 
 |---|---|---|---|
 | `org` | string, repeatable | — | |
 | `location` | number, repeatable | — | |
+| `tags` | string, repeatable | — | tag slugs, any-of |
+| `country` | string, repeatable | — | ISO 3166-1 alpha-2 |
 | `count` | number | `5` | max events shown |
 | `lang` | string | — | |
 
@@ -495,6 +518,11 @@ A single published event's full multi-room/multi-day timetable grid (#1175) — 
 ```
 
 ### `/embed/locations`
+
+The map fills the iframe's height; set it with the iframe's `height`. Unlike
+the other widgets it sends no `dansal-embed-height` message (#2165): the map
+has no content height, so a host that resized the iframe from that message
+would make the map grow without end.
 
 | Param | Type | Default | Notes |
 |---|---|---|---|
@@ -511,9 +539,11 @@ A single published event's full multi-room/multi-day timetable grid (#1175) — 
 |---|---|---|---|
 | `org` | string, repeatable | — | |
 | `location` | number, repeatable | — | |
+| `tags` | string, repeatable | — | tag slugs, any-of |
+| `country` | string, repeatable | — | ISO 3166-1 alpha-2 |
 | `from` | string (`YYYY-MM-DD`) | today | |
 | `to` | string (`YYYY-MM-DD`) | `from` + 14 days | range capped at 366 days |
-| `tag` | string | — | pre-selects a tag in the client-side filter |
+| `tag` | string | — | only pre-selects a tag in the client-side filter (visitors can change it); for a hard filter use `tags` |
 | `lang` | string | — | |
 
 ```html

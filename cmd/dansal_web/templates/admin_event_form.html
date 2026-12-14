@@ -1826,6 +1826,7 @@ function geocodeLocation(){
         if(city) document.getElementById('new_loc_town').value=city;
         if(a2.country) document.getElementById('new_loc_country').value=a2.country;
         document.getElementById('new_loc_region').value=a2.state||a2.county||'';
+        _markDirty(); // #2164: async fill fires no input event
       });
     });
 }
@@ -2092,6 +2093,7 @@ function _ttMusCreate(inp,name){
       inp.value=m.bandname;
       idInp.value=m.id;
       nameInp.value='';
+      _markDirty(); // #2164
     })
     .catch(function(){alert('Could not create musician');});
 }
@@ -2207,6 +2209,7 @@ function _ttInsCreate(inp,name){
       inp.value=ins.name;
       idInp.value=ins.id;
       if(nameInp)nameInp.value='';
+      _markDirty(); // #2164
     })
     .catch(function(){alert('Could not create instructor');});
 }

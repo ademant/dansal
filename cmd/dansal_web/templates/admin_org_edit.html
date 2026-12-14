@@ -629,7 +629,8 @@ function safeGoBack(){
   fetch('/admin/api/wikidata/qid?prop=website&value=' + encodeURIComponent(site))
     .then(function(r){ return r.json(); })
     .then(function(d){
-      if (d && d.qid) wikidataInp.value = d.qid;
+      // #2164: a found ID counts as a change to save.
+      if (d && d.qid) dansalSetValue(wikidataInp, d.qid);
     }).catch(function(){});
 })();
 (function(){

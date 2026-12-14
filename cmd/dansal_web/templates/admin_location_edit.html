@@ -371,6 +371,7 @@
             spinner.hidden = true;
             label.removeAttribute('aria-disabled');
             input.value = '';
+            _markDirty(); // #2164: re-check — the plan is saved on its own, the cleared input no longer counts
             if (!data.ok) { errEl.textContent = siteplanErrorText(data); errEl.hidden = false; return; }
             if (img && data.url) { img.src = data.url + '?t=' + Date.now(); }
             if (hint) hint.hidden = true;
@@ -748,6 +749,7 @@ document.addEventListener('DOMContentLoaded', function(){
     attachTileLayer(map);
     map.on('click', function(e) {
       placeSelected(e.latlng.lat, e.latlng.lng);
+      _markDirty(); // #2164: script writes fire no input event for the save gate
     });
   }
 
@@ -763,6 +765,7 @@ document.addEventListener('DOMContentLoaded', function(){
         var ll = e.target.getLatLng();
         latInp.value = ll.lat.toFixed(6);
         lonInp.value = ll.lng.toFixed(6);
+        _markDirty(); // #2164
       });
     }
     map.panTo([lat, lon]);
@@ -826,12 +829,14 @@ document.addEventListener('DOMContentLoaded', function(){
       if (a2.country)        document.getElementById('country').value = a2.country;
       var region = a2.state || a2.county || '';
       if (region)            document.getElementById('region').value = region;
+      _markDirty(); // #2164: arrives after the pick, asynchronously
     });
     document.getElementById('osm_id').value   = item.osm_id   || '';
     document.getElementById('osm_type').value = item.osm_type || '';
     clearResultMarkers();
     results.innerHTML = '';
     map.closePopup();
+    _markDirty(); // #2164: placeSelected and the fills above fire no events
   };
 
   /* ── Nominatim search ── */

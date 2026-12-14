@@ -1835,6 +1835,31 @@ function _markDirty(){
   if(!_saveGates.length){ _formDirty = true; return; }
   _saveGates.forEach(function(g){ g.check(); });
 }
+// dansalSetValue sets a field from script and re-checks the save gates
+// (#2164): `el.value = v` fires no input/change event, so a gated Save would
+// stay disabled. Use it for script writes into gated forms.
+function dansalSetValue(el, v){
+  if(!el) return;
+  el.value = v;
+  _markDirty();
+}
+// Backstop (#2164): map clicks, marker drags and picker/popup buttons write
+// fields from script; re-check the gates once the click's own handlers have
+// run (capture listeners fire before them, hence the timeout). Writes that
+// arrive later (after a fetch) still need dansalSetValue/_markDirty().
+(function(){
+  var queued = false;
+  function recheck(){
+    if(queued || !_saveGates.length) return;
+    queued = true;
+    setTimeout(function(){
+      queued = false;
+      _saveGates.forEach(function(g){ g.check(); });
+    }, 0);
+  }
+  document.addEventListener('click', recheck, true);
+  document.addEventListener('pointerup', recheck, true);
+})();
 window.addEventListener('beforeunload', function(e){
   if(!_formDirty) return;
   e.preventDefault();

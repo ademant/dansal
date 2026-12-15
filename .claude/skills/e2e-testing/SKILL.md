@@ -38,7 +38,7 @@ CHECK LAST RUN
 
 CI (GitHub Actions, `e2e.yml`)
 - PRs and pushes to main: smoke only (`@smoke` on desktop, `@public-smoke` on firefox/webkit/webkit-iphone). Full suite (every journey on desktop+mobile, WCAG sweep): release tags (gates the release, see release skill), nightly 03:00 UTC, manual `gh workflow run e2e.yml --ref <branch> -f suite=full`. A spec change is only really tested in CI by a full run.
-- CI instance config is patched in `e2e.yml` (both jobs): `rate_limit` 1000, `account_mutation_rate_limit` 600, `login_rate_limit` 600 (#2128). A new limiter that the suite can hit → raise it there too (sed + `grep -q` check).
+- CI instance config is patched in `e2e.yml` (both jobs): `rate_limit` 1000, `account_mutation_rate_limit` 600, `login_rate_limit` 600 (#2128) in config.yaml; `user_rate_limit_global` 2000 + create/edit `user_rate_limits` 600 in web.yaml (#2173). A new limiter that the suite can hit → raise it there too (sed + `grep -q` check).
 - Why a CI run failed: `scripts/ci-failures.sh <run-id|tag|branch> [workflow]` (tests still failing after retry + their errors).
 - Weekday-dependent fixtures: `ensureIndexWeekFixture` puts the far/nearby events on later days late in the week (Fri–Sun); in the full suite they are then beyond the first 100 upcoming events and reach the page via load-more. A test that fails only Fri–Sun → suspect the load-more path (#2132).
 
@@ -53,13 +53,14 @@ sed -i -e 's|^  port: 8000|  port: 18000|' -e 's|^  listen: "127.0.0.1:8000"|  l
   -e 's|^  base_url: ""|  base_url: "http://localhost:18000"|' $S/config.yaml
 sed -i -e 's|^listen: "127.0.0.1:8080"|listen: "127.0.0.1:18080"|' -e 's|^domain: "events.example.com"|domain: "localhost"|' \
   -e 's|^dansal_url: "http://127.0.0.1:8000"|dansal_url: "http://127.0.0.1:18000"|' -e "s|/var/lib/dansal-web/web.db|$S/web.db|" $S/web.yaml
+printf '%s\n' 'user_rate_limit_global: 2000' 'user_rate_limits:' '  admin_events_create: 600' '  admin_events_edit: 600' '  admin_orgs_create: 600' '  admin_orgs_edit: 600' '  admin_musicians_create: 600' '  admin_musicians_edit: 600' '  admin_instructors_create: 600' '  admin_locations_new: 600' '  admin_locations_edit: 600' >> $S/web.yaml
 export BASE_URL=http://localhost:18080 API_URL=http://localhost:18000 ADMIN_CLI=$S/dansal_admin ADMIN_SOCKET=$S/dansal.sock ADMIN_NO_SUDO=1
 $S/dansal_admin --socket $S/dansal.sock create-user --email admin@example.com --password TestPass123! --role admin
 TOKEN=$(curl -s -X POST localhost:18000/api/v1/login -H 'Content-Type: application/json' -d '{"email":"admin@example.com","password":"TestPass123!"}' | python3 -c 'import sys,json;print(json.load(sys.stdin)["token"])')
 curl -s -b "dsw_token=$TOKEN" http://localhost:18080/admin/...   # dsw_user re-derived by authRefreshMiddleware
 ```
 - Use `localhost` not 127.0.0.1 (origin must equal web.yaml `domain`; else bare "Forbidden" on POSTs).
-- Target needs `rate_limit: 1000`, `account_mutation_rate_limit: 600` and `login_rate_limit: 600` in config.yaml (e2e/README.md), fake-sendmail mbox for mail specs.
+- Target needs `rate_limit: 1000`, `account_mutation_rate_limit: 600` and `login_rate_limit: 600` in config.yaml, the web form limits in web.yaml (both in e2e/README.md), fake-sendmail mbox for mail specs. A bare "Rate limit exceeded. Please slow down." page = dansal-web's per-user form limiter.
 - Stop by PID (`pgrep -af`, `kill`); NEVER `pkill -f <path>` (matches the tool's own shell → exit 144).
 - `sudo -n` allowed only for `/usr/lib/dansal/dev/dansal_admin` → other binaries need `ADMIN_NO_SUDO=1`.
 - Single request/response question → curl on scratch instance. Multi-step journey or permanent regression → spec.

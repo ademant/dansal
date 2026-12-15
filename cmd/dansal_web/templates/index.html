@@ -1169,6 +1169,7 @@ td.heat-past-1,td.heat-past-2,td.heat-past-3,td.heat-past-4{color:#333!important
   eventsGeo.forEach(function(e){ geoById[e.id] = {lat:e.lat, lng:e.lng}; });
   var map = null, clusterGroup = null, allMarkers = {};
   var mapFitted = false;
+  var mapEverFitted = false; // #2173: only the very first fit jumps
 
   var diffLabels = {
     "beginner": "{{$.Strings.T "workshop_difficulty_beginner"}}",
@@ -1487,8 +1488,12 @@ td.heat-past-1,td.heat-past-2,td.heat-past-3,td.heat-past-4{color:#333!important
       layers.forEach(function(m){ clusterGroup.addLayer(m); });
       if(refit || !mapFitted){
         // #2131: less vertical padding; the map is wide and low.
-        try{ map.fitBounds(clusterGroup.getBounds(),{padding:[30,20],maxZoom:9}); }catch(_){}
-        mapFitted=true;
+        // #2173: the first fit jumps instead of animating from the default
+        // view, so every marker is in place as soon as the map shows (an
+        // animated zoom-out draws the markers outside the start view only
+        // after zoomend). Later fits (week change, filters) still animate.
+        try{ map.fitBounds(clusterGroup.getBounds(),{padding:[30,20],maxZoom:9,animate:mapEverFitted}); }catch(_){}
+        mapFitted=true; mapEverFitted=true;
       }
     }
   }

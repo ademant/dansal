@@ -654,6 +654,7 @@ func main() {
 		r.HandleFunc("GET /embed/collection/{slug}", embedCollectionHandler(cfg, tmpls, client, i18n)) // #2043
 		r.HandleFunc("GET /embed/next", embedNextHandler(cfg, tmpls, client, i18n))
 		r.HandleFunc("GET /embed/calendar", embedCalendarHandler(cfg, tmpls, client, i18n))
+		r.HandleFunc("GET /embed/month", embedMonthHandler(cfg, tmpls, client, i18n)) // #2172
 		r.HandleFunc("GET /embed/locations", embedLocationsHandler(cfg, tmpls, client, i18n))
 		r.HandleFunc("GET /embed/manifest.json", embedManifestHandler(cfg))
 

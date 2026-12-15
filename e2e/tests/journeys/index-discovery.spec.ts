@@ -88,6 +88,12 @@ test.describe("Index page: discovery mechanics", () => {
         timeout: 15_000,
       })
       .toBe(true);
+    // #2173: a cluster can be on the map before the far marker is: markers
+    // outside the start view were drawn only after the opening fit's zoom
+    // animation. Give the marker a moment on its own before clicking any
+    // cluster — clicking the only (European) cluster then zooms Tokyo out of
+    // view for good.
+    await marker.waitFor({ state: "visible", timeout: 3_000 }).catch(() => {});
     for (let i = 0; i < 10 && !(await marker.isVisible().catch(() => false)); i++) {
       const clusters = page.locator(".marker-cluster");
       const n = await clusters.count();

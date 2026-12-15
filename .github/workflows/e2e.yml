@@ -140,6 +140,20 @@ jobs:
           # of silently drifting out of sync again.
           sudo sed -i 's/listen: "127.0.0.1:8080"/listen: "127.0.0.1:18080"/' /etc/dansal/e2e/web.yaml
           grep -q 'listen: "127.0.0.1:18080"' /etc/dansal/e2e/web.yaml
+          # dansal-web's own per-user POST limiter (user_rate_limit.go) caps
+          # form creates at 10/min per user; the e2e admin creates orgs,
+          # events and venues through the forms in many specs, so the run hit
+          # "Rate limit exceeded" (#2173). Raise the global ceiling and the
+          # create/edit limits (packaging/web.yaml has no such keys yet).
+          printf '%s\n' 'user_rate_limit_global: 2000' 'user_rate_limits:' \
+            '  admin_events_create: 600' '  admin_events_edit: 600' \
+            '  admin_orgs_create: 600' '  admin_orgs_edit: 600' \
+            '  admin_musicians_create: 600' '  admin_musicians_edit: 600' \
+            '  admin_instructors_create: 600' \
+            '  admin_locations_new: 600' '  admin_locations_edit: 600' \
+            | sudo tee -a /etc/dansal/e2e/web.yaml >/dev/null
+          grep -q '^user_rate_limit_global: 2000$' /etc/dansal/e2e/web.yaml
+          grep -q '^  admin_orgs_create: 600$' /etc/dansal/e2e/web.yaml
           sudo sed -i 's/listen: "127.0.0.1:8090"/listen: "127.0.0.1:18090"/' /etc/dansal/e2e/webmin.yaml
           grep -q 'listen: "127.0.0.1:18090"' /etc/dansal/e2e/webmin.yaml
           # web.yaml's dansal_url is a separate field from its own listen:
@@ -319,6 +333,20 @@ jobs:
           # of silently drifting out of sync again.
           sudo sed -i 's/listen: "127.0.0.1:8080"/listen: "127.0.0.1:18080"/' /etc/dansal/e2e/web.yaml
           grep -q 'listen: "127.0.0.1:18080"' /etc/dansal/e2e/web.yaml
+          # dansal-web's own per-user POST limiter (user_rate_limit.go) caps
+          # form creates at 10/min per user; the e2e admin creates orgs,
+          # events and venues through the forms in many specs, so the run hit
+          # "Rate limit exceeded" (#2173). Raise the global ceiling and the
+          # create/edit limits (packaging/web.yaml has no such keys yet).
+          printf '%s\n' 'user_rate_limit_global: 2000' 'user_rate_limits:' \
+            '  admin_events_create: 600' '  admin_events_edit: 600' \
+            '  admin_orgs_create: 600' '  admin_orgs_edit: 600' \
+            '  admin_musicians_create: 600' '  admin_musicians_edit: 600' \
+            '  admin_instructors_create: 600' \
+            '  admin_locations_new: 600' '  admin_locations_edit: 600' \
+            | sudo tee -a /etc/dansal/e2e/web.yaml >/dev/null
+          grep -q '^user_rate_limit_global: 2000$' /etc/dansal/e2e/web.yaml
+          grep -q '^  admin_orgs_create: 600$' /etc/dansal/e2e/web.yaml
           sudo sed -i 's/listen: "127.0.0.1:8090"/listen: "127.0.0.1:18090"/' /etc/dansal/e2e/webmin.yaml
           grep -q 'listen: "127.0.0.1:18090"' /etc/dansal/e2e/webmin.yaml
           # web.yaml's dansal_url is a separate field from its own listen:

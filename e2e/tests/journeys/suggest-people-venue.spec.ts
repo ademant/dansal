@@ -42,8 +42,9 @@ function typo(name: string): string {
   return name;
 }
 
-test("help buttons and the musician list with status chips", async ({ browser }) => {
-  const page = await anonPage(browser);
+// knownMusician picks a musician name of 8+ characters the target already has
+// and waits until the web layer reports it "known" (skips the test if none).
+async function knownMusician(page: Page): Promise<string> {
   const musicians = await (await page.request.get(`${API_BASE}/api/v1/musicians?limit=200`)).json();
   const known = (Array.isArray(musicians) ? musicians : [])
     .map((m: any) => m.bandname as string)
@@ -64,6 +65,13 @@ test("help buttons and the musician list with status chips", async ({ browser })
       { timeout: 45_000, intervals: [2_000] }
     )
     .toBe("known");
+
+  return known!;
+}
+
+test("help buttons and the musician list with status chips", async ({ browser }) => {
+  const page = await anonPage(browser);
+  const known = await knownMusician(page);
 
   await page.goto("/events/suggest");
 
@@ -113,6 +121,41 @@ test("help buttons and the musician list with status chips", async ({ browser })
   await expect(dlg).toBeHidden();
   await expect(input).toHaveValue(known!);
   await expect(page.locator("#sg-musician-chips .musician-chip").first()).toHaveClass(/is-known/);
+});
+
+// #2176: the name check fires on blur. Switching to the "time" step at once
+// hid step 1 before the answer came; the "did you mean" dialog then opened
+// inside the hidden step, invisible, and left the whole page inert.
+test("similar-name dialog after switching straight to the time step", async ({ browser }) => {
+  const page = await anonPage(browser);
+  const known = await knownMusician(page);
+  await page.goto("/events/suggest");
+
+  await page.fill("#wiz-title", `E2E people dialog ${Date.now()}`);
+  await page.locator("#sg-musicians").fill(typo(known));
+  const lookup = page.waitForResponse(
+    (r) => r.request().method() === "GET" && new URL(r.url()).pathname === "/search/people",
+    { timeout: 30_000 }
+  );
+  await wizGo(page, 2);
+  await lookup;
+  await expect(page.locator('.wiz-step[data-step="2"]')).toBeVisible();
+
+  const dlg = page.locator("#sg-people-dialog");
+  await expect(dlg).toBeVisible();
+  const box = await dlg.boundingBox();
+  expect(box && box.width > 0 && box.height > 0, "dialog has a size").toBeTruthy();
+  // Keep the name as typed (the preselected option) and close the dialog.
+  await page.locator("#sg-people-dialog-ok").click();
+  await expect(dlg).toBeHidden();
+
+  // The page is usable again: no modal left open, and the step tabs and
+  // fields take input (an open modal makes them inert, so these would time out).
+  expect(await page.evaluate(() => document.querySelector("dialog:modal") === null), "no modal open").toBe(true);
+  await wizGo(page, 1);
+  const title = page.locator("#wiz-title");
+  await title.fill("E2E people dialog edited");
+  await expect(title).toHaveValue("E2E people dialog edited");
 });
 
 test("venue picker: known venue chip, new-venue block with address warning", async ({ browser }) => {

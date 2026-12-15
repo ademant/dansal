@@ -77,6 +77,16 @@
     </p>
   </div>
   {{end}}
+  <!-- #2176: outside the wizard steps and tab panels. A modal dialog opened
+       inside a hidden step renders 0x0 but still makes the whole page inert. -->
+  <dialog id="sg-people-dialog" class="people-dialog" aria-labelledby="sg-people-dialog-title">
+    <h2 id="sg-people-dialog-title">{{$.Strings.T "people_dialog_title"}}</h2>
+    <p>{{$.Strings.T "people_dialog_intro"}}</p>
+    <div id="sg-people-dialog-body"></div>
+    <div class="people-dialog-actions">
+      <button type="button" class="btn-primary" id="sg-people-dialog-ok">{{$.Strings.T "admin_apply"}}</button>
+    </div>
+  </dialog>
   <div id="tab-manual" class="tab-panel">
   <form method="post" action="{{if .ManageToken}}/events/suggest/manage/{{.ManageToken}}{{else}}/events/suggest/submit{{end}}" id="wiz-form"{{if or $.Data.ManageToken $.Data.CanUploadImageNow}} enctype="multipart/form-data"{{end}}>
     {{if not .ManageToken}}<input type="hidden" name="_form_token" value="{{$.Data.FormToken}}">{{end}}
@@ -159,14 +169,6 @@
         <small id="sg-people-hint-i" class="people-hint">{{$.Strings.T "people_list_hint"}}</small>
         <div id="sg-instructor-chips" class="chip-wrap" aria-live="polite"></div>
       </div>
-      <dialog id="sg-people-dialog" class="people-dialog" aria-labelledby="sg-people-dialog-title">
-        <h2 id="sg-people-dialog-title">{{$.Strings.T "people_dialog_title"}}</h2>
-        <p>{{$.Strings.T "people_dialog_intro"}}</p>
-        <div id="sg-people-dialog-body"></div>
-        <div class="people-dialog-actions">
-          <button type="button" class="btn-primary" id="sg-people-dialog-ok">{{$.Strings.T "admin_apply"}}</button>
-        </div>
-      </dialog>
       <!-- Honeypot: named to blend in with the dansal_ fields above so a bot
            filling "everything that looks like a field" also fills this. -->
       <input type="text" name="dansal_phone2" class="hp-field" style="display:none!important" tabindex="-1" autocomplete="off">
@@ -793,11 +795,22 @@ document.addEventListener('click', function(e){
       });
   }
 
+  // True when no ancestor of el is hidden (hidden attribute or display:none).
+  function sgRendered(el) {
+    for (var n = el.parentElement; n && n !== document.body; n = n.parentElement) {
+      if (n.hidden || getComputedStyle(n).display === 'none') return false;
+    }
+    return true;
+  }
+
   function nextDialog() {
     if (dialog.open || !dialogQueue.length) return;
     dialogCtx = dialogQueue.shift();
     if (dialogCtx.seq !== fields[dialogCtx.kind].seq) { dialogCtx = null; nextDialog(); return; }
     dialogBody.innerHTML = '';
+    // #2176: never open the modal inside a hidden container (wizard step,
+    // tab panel): it would be invisible yet lock the rest of the page.
+    if (!sgRendered(dialog)) document.body.appendChild(dialog);
     dialogCtx.items.forEach(function(item, i){
       var fs = document.createElement('fieldset');
       var lg = document.createElement('legend');

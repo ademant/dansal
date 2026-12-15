@@ -604,6 +604,21 @@ var embedManifest = map[string]embedWidget{
 			"lang":      {Type: "string", Description: "override display language (2-letter code)"},
 		},
 	},
+	"month": {
+		Path:        "/embed/month",
+		Description: "One month as a Monday-first calendar grid (a day-grouped list below 600 px wide), with prev/next month links that keep the filters. Months more than 24 away from the current one are 404.",
+		Params: map[string]embedParam{
+			"month":     {Type: "string", Description: "YYYY-MM (default: the current month in the instance time zone; malformed values fall back to it)"},
+			"org":       {Type: "string", Repeatable: true, Description: "org slug filter; repeatable"},
+			"location":  {Type: "number", Repeatable: true, Description: "location ID filter; repeatable"},
+			"tags":      {Type: "string", Repeatable: true, Description: "tag slug filter, any-of; repeatable or comma-separated; unknown slugs are ignored"},
+			"country":   {Type: "string", Repeatable: true, Description: "venue country, ISO 3166-1 alpha-2 (case-insensitive); repeatable or comma-separated"},
+			"lat":       {Type: "number", Description: "radius centre latitude (-90..90); needs lon and radius_km"},
+			"lon":       {Type: "number", Description: "radius centre longitude (-180..180); needs lat and radius_km"},
+			"radius_km": {Type: "number", Description: "keep events whose venue lies within this many km of lat/lon (> 0, capped at 500); events without coordinates are left out"},
+			"lang":      {Type: "string", Description: "override display language (2-letter code)"},
+		},
+	},
 }
 
 // embedManifestHandler serves GET /embed/manifest.json — a machine-readable

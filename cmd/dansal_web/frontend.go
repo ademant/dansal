@@ -926,6 +926,7 @@ type Templates struct {
 	embedTimetable            *template.Template
 	embedOrg                  *template.Template
 	embedNext                 *template.Template
+	embedMonth                *template.Template // #2172
 	embedCalendar             *template.Template
 	embedLocations            *template.Template
 	dashboard                 *template.Template
@@ -1045,6 +1046,7 @@ func loadTemplates() *Templates {
 		embedTimetable:            loadEmbed("embed_timetable"),
 		embedOrg:                  loadEmbed("embed_org"),
 		embedNext:                 loadEmbed("embed_next"),
+		embedMonth:                loadEmbed("embed_month"),
 		embedCalendar:             loadEmbed("embed_calendar"),
 		embedLocations:            loadEmbed("embed_locations"),
 		dashboard:                 load("dashboard"),

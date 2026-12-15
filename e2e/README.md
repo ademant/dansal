@@ -16,6 +16,25 @@ provide.
   ```
   A seed call rejected by either shows up as
   `POST /api/v1/… → 429: Rate limit exceeded…` (`helpers/seed.ts`).
+- **Form limits** in dansal-web's `web.yaml` (top level). Its own per-user
+  POST limiter caps form creates at 10 per minute (other form posts at 15),
+  and the admin creates orgs, events and venues through the forms in many
+  specs (#2173):
+  ```yaml
+  user_rate_limit_global: 2000        # all form posts per user, default 100/min
+  user_rate_limits:
+    admin_events_create: 600
+    admin_events_edit: 600
+    admin_orgs_create: 600
+    admin_orgs_edit: 600
+    admin_musicians_create: 600
+    admin_musicians_edit: 600
+    admin_instructors_create: 600
+    admin_locations_new: 600
+    admin_locations_edit: 600
+  ```
+  A form post rejected by it shows a bare page "Rate limit exceeded. Please
+  slow down." and the spec times out waiting for the redirect.
 - **Suggest limit** in the same `config.yaml` (`server:`). Anonymous event
   suggestions are limited per client IP (default 3 per 10 minutes), and the
   suggest specs submit more than that in one run (#1804):

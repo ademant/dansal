@@ -1,0 +1,84 @@
+<!DOCTYPE html>
+<html lang="{{.Lang}}">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex">
+<title>{{.Strings.T "embed_title_month"}} — {{.SiteName}}</title>
+<style nonce="{{$.Nonce}}">
+{{template "embed-tokens"}}
+*{box-sizing:border-box;margin:0;padding:0}
+body{font-family:system-ui,sans-serif;font-size:.85rem;color:var(--fg);background:var(--bg-card);padding:.5rem}
+.mh{display:flex;align-items:center;justify-content:space-between;gap:.5rem;margin-bottom:.5rem}
+.mh h1{font-size:1.1rem;color:var(--heading);text-align:center;flex:1}
+.nav{display:inline-block;min-width:2.2rem;padding:.25rem .6rem;border:1px solid var(--border);border-radius:4px;background:var(--btn-bg);color:var(--fg);text-decoration:none;text-align:center}
+.nav:hover{background:var(--btn-bg-h)}
+.nav-off{visibility:hidden}
+table{width:100%;border-collapse:collapse;table-layout:fixed}
+th{font-size:.75rem;font-weight:600;color:var(--fg-dim);padding:.25rem;border-bottom:1px solid var(--border)}
+td{vertical-align:top;height:5.5rem;padding:.2rem;border:1px solid var(--border-lite);overflow:hidden}
+td.out{background:var(--bg-subtle);color:var(--fg-hint)}
+td.today{box-shadow:inset 0 0 0 2px var(--link)}
+.dn{display:block;font-size:.75rem;font-weight:600;color:var(--fg-dim);margin-bottom:.15rem}
+td.today .dn{color:var(--link)}
+.ev{display:block;font-size:.72rem;line-height:1.25;margin-bottom:.15rem;color:var(--fg);text-decoration:none;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.ev:hover{color:var(--link);text-decoration:underline}
+.ev .tm{color:var(--link);font-weight:600;margin-right:.2rem}
+.ev.cont{color:var(--fg-dim);font-style:italic}
+.ev.x{text-decoration:line-through;color:var(--fg-hint)}
+details summary{font-size:.7rem;color:var(--link);cursor:pointer;list-style:none}
+details summary::-webkit-details-marker{display:none}
+.list{display:none}
+.list h2{font-size:.85rem;color:var(--link);margin:.6rem 0 .2rem}
+.list .ev{white-space:normal;font-size:.82rem;padding:.15rem 0}
+.empty{color:var(--fg-hint);padding:.5rem 0}
+@media (max-width:600px){table{display:none}.list{display:block}}
+.powered-by{text-align:right;padding:.25rem 0;font-size:.72rem;color:var(--fg-dim)}.powered-by a{color:var(--fg-dim);text-decoration:none}.powered-by a:hover{text-decoration:underline}
+</style>
+</head>
+<body>
+{{define "month-entry"}}<a class="ev{{if .E.Cont}} cont{{end}}{{if .E.Cancelled}} x{{end}}" href="{{.BaseURL}}/events/{{.E.ID}}" target="_top" title="{{.E.Title}}">{{if .E.Time}}<span class="tm">{{.E.Time}}</span>{{end}}{{.E.Title}}</a>{{end}}
+<div class="mh">
+  {{if .PrevURL}}<a class="nav" href="{{.PrevURL}}" rel="nofollow" aria-label="{{.Strings.T "embed_month_prev"}}" title="{{.Strings.T "embed_month_prev"}}">←</a>{{else}}<span class="nav nav-off" aria-hidden="true">←</span>{{end}}
+  <h1 data-month="{{.MonthISO}}">{{.MonthLabel}}</h1>
+  {{if .NextURL}}<a class="nav" href="{{.NextURL}}" rel="nofollow" aria-label="{{.Strings.T "embed_month_next"}}" title="{{.Strings.T "embed_month_next"}}">→</a>{{else}}<span class="nav nav-off" aria-hidden="true">→</span>{{end}}
+</div>
+<table>
+<thead><tr>{{range $i, $wd := .Weekdays}}<th scope="col" data-wd="{{(index (index $.Grid.Weeks 0) $i).Date}}">{{$wd}}</th>{{end}}</tr></thead>
+<tbody>
+{{range .Grid.Weeks}}<tr>
+{{range .}}<td class="{{if not .InMonth}}out{{end}}{{if .Today}} today{{end}}">{{if .InMonth}}<span class="dn">{{.Day}}</span>
+{{range .Entries}}{{template "month-entry" (dict "E" . "BaseURL" $.BaseURL)}}{{end}}
+{{if .More}}<details><summary>{{$.Strings.TF "names_more" (len .More)}}</summary>{{range .More}}{{template "month-entry" (dict "E" . "BaseURL" $.BaseURL)}}{{end}}</details>{{end}}
+{{else}}<span class="dn">{{.Day}}</span>{{end}}</td>
+{{end}}</tr>
+{{end}}
+</tbody>
+</table>
+<div class="list">
+{{range .Grid.List}}<h2>{{.Label}}</h2>
+{{range .Entries}}{{template "month-entry" (dict "E" . "BaseURL" $.BaseURL)}}{{end}}
+{{range .More}}{{template "month-entry" (dict "E" . "BaseURL" $.BaseURL)}}{{end}}
+{{else}}<p class="empty">{{.Strings.T "embed_month_empty"}}</p>
+{{end}}
+</div>
+<div class="powered-by"><a href="{{.BaseURL}}" target="_blank" rel="noopener">Powered by {{.SiteName}}</a></div>
+<script nonce="{{$.Nonce}}">
+(function(){
+  // Full month and weekday names in the page language (the server only has
+  // short ones); the server-rendered text stays when Intl can't help.
+  var lang = document.documentElement.lang;
+  function d(iso){ var p = iso.split('-'); return new Date(+p[0], +p[1]-1, +(p[2]||1)); }
+  try {
+    var h = document.querySelector('[data-month]');
+    if (h) h.textContent = new Intl.DateTimeFormat(lang, {month:'long', year:'numeric'}).format(d(h.dataset.month));
+    var wd = new Intl.DateTimeFormat(lang, {weekday:'short'});
+    document.querySelectorAll('[data-wd]').forEach(function(th){ th.textContent = wd.format(d(th.dataset.wd)); });
+  } catch(_) {}
+  function reportHeight(){ window.parent.postMessage({type:'dansal-embed-height', height:document.body.scrollHeight}, '*'); }
+  window.addEventListener('load', reportHeight);
+  new ResizeObserver(reportHeight).observe(document.body);
+})();
+</script>
+</body>
+</html>

@@ -410,7 +410,8 @@ GET /embed/org/{slug}        # organization profile card with upcoming events
 GET /embed/next              # minimal upcoming events ticker
 GET /embed/locations         # map of all locations with event counts
 GET /embed/calendar          # combined map + filterable event list
-GET /embed/manifest.json     # machine-readable description of the seven widgets above
+GET /embed/month             # one month as a Mon–Sun calendar grid (#2172)
+GET /embed/manifest.json     # machine-readable description of the eight widgets above
 ```
 
 Designed to be placed in an `<iframe>` on a third-party site (e.g. the
@@ -442,14 +443,14 @@ introspect available options at runtime instead of hardcoding them:
 Common query params across widgets:
 - `org=` — organization slug filter, repeatable (`?org=a&org=b`); omit for all orgs
 - `location=` — location ID filter, repeatable; omit for all locations
-- `tags=` — tag slug filter (`/embed/events`, `/embed/next`, `/embed/calendar`;
+- `tags=` — tag slug filter (`/embed/events`, `/embed/next`, `/embed/calendar`, `/embed/month`;
   #2163): the event has at least one of the tags. Repeatable or
   comma-separated (`?tags=bal-folk&tags=fest-noz`, `?tags=bal-folk,fest-noz`)
 - `country=` — venue country as ISO 3166-1 alpha-2 code, case-insensitive
-  (same three widgets); repeatable or comma-separated; rooms use their
+  (same widgets); repeatable or comma-separated; rooms use their
   building's country
 - `lat=`, `lon=`, `radius_km=` — venue within `radius_km` kilometres of the
-  point (same three widgets; #2170), e.g. everything within 50 km of a town.
+  point (same widgets; #2170), e.g. everything within 50 km of a town.
   Exact great-circle distance from the venue's coordinates; rooms use their
   building's. Events without coordinates are left out. All three are needed
   and must be valid (latitude −90…90, longitude −180…180, radius > 0),
@@ -562,4 +563,36 @@ would make the map grow without end.
 
 ```html
 <iframe src="https://balfolk.jetzt/embed/calendar?from=2026-08-01&to=2026-08-31" width="100%" height="700" style="border:0"></iframe>
+```
+
+### `/embed/month`
+
+One calendar month as a grid, weeks starting on Monday (#2172) — the month
+view wp-dansal's calendar page offered, for any site. Days of the
+neighbouring months are greyed and empty; today is highlighted. Each day
+lists its events (start time and title, linking to the event page in the top
+window, `target="_top"`); a multi-day event appears on every day it covers,
+from the second day on without a time (an end before 05:00 the next morning
+counts as the same night). More than three events in a day: the rest behind
+a "+N more" toggle. Below 600 px wide the grid becomes a list of the month's
+days with events.
+
+← / → link to the previous and next month and keep every other parameter.
+`month` is limited to 24 months either side of the current month: further
+out is `404`, and those links are left out. The links carry
+`rel="nofollow"` and the pages `X-Robots-Tag: noindex`, so crawlers don't
+walk the months.
+
+| Param | Type | Default | Notes |
+|---|---|---|---|
+| `month` | string (`YYYY-MM`) | current month (instance time zone) | malformed → current month; > 24 months away → 404 |
+| `org` | string, repeatable | — | |
+| `location` | number, repeatable | — | |
+| `tags` | string, repeatable | — | tag slugs, any-of |
+| `country` | string, repeatable | — | ISO 3166-1 alpha-2 |
+| `lat`, `lon`, `radius_km` | number | — | venue within the radius (all three needed, ≤ 500 km) |
+| `lang` | string | — | |
+
+```html
+<iframe src="https://balfolk.jetzt/embed/month?lat=50.6216&lon=7.4261&radius_km=50" width="100%" height="700" style="border:0"></iframe>
 ```

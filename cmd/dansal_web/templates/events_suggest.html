@@ -25,24 +25,24 @@
   <!-- Phone step bar (#1616): icon tabs at the bottom, with an "edited" dot
        and the word in the accessible name. Shown on phones only (base.html). -->
   <div class="mtabs mtabs-icons" id="wiz-mtabs" role="tablist" aria-label="{{$.Strings.T "suggest_step_bar_label"}}">
-    <button type="button" role="tab" class="mtab" data-step="1" aria-selected="false" tabindex="-1"><span class="mtab-ico" aria-hidden="true">📝</span><span class="mtab-label">{{$.Strings.T "suggest_step_title"}}</span><span class="mtab-dot" aria-hidden="true"></span><span class="mtab-edited-word" hidden>{{$.Strings.T "suggest_tab_edited"}}</span><span class="mtab-req-valid" hidden>{{$.Strings.T "suggest_tab_req_valid"}}</span><span class="mtab-req-missing" hidden>{{$.Strings.T "suggest_tab_req_missing"}}</span></button>
-    <button type="button" role="tab" class="mtab" data-step="2" aria-selected="false" tabindex="-1"><span class="mtab-ico" aria-hidden="true">🕒</span><span class="mtab-label">{{$.Strings.T "suggest_step_time"}}</span><span class="mtab-dot" aria-hidden="true"></span><span class="mtab-edited-word" hidden>{{$.Strings.T "suggest_tab_edited"}}</span><span class="mtab-req-valid" hidden>{{$.Strings.T "suggest_tab_req_valid"}}</span><span class="mtab-req-missing" hidden>{{$.Strings.T "suggest_tab_req_missing"}}</span></button>
-    <button type="button" role="tab" class="mtab" data-step="3" aria-selected="false" tabindex="-1"><span class="mtab-ico" aria-hidden="true">📍</span><span class="mtab-label">{{$.Strings.T "suggest_step_location"}}</span><span class="mtab-dot" aria-hidden="true"></span><span class="mtab-edited-word" hidden>{{$.Strings.T "suggest_tab_edited"}}</span><span class="mtab-req-valid" hidden>{{$.Strings.T "suggest_tab_req_valid"}}</span><span class="mtab-req-missing" hidden>{{$.Strings.T "suggest_tab_req_missing"}}</span></button>
-    <button type="button" role="tab" class="mtab" data-step="4" aria-selected="false" tabindex="-1"><span class="mtab-ico" aria-hidden="true">📄</span><span class="mtab-label">{{$.Strings.T "suggest_step_description"}}</span><span class="mtab-dot" aria-hidden="true"></span><span class="mtab-edited-word" hidden>{{$.Strings.T "suggest_tab_edited"}}</span><span class="mtab-req-valid" hidden>{{$.Strings.T "suggest_tab_req_valid"}}</span><span class="mtab-req-missing" hidden>{{$.Strings.T "suggest_tab_req_missing"}}</span></button>
-    <button type="button" role="tab" class="mtab" data-step="5" aria-selected="false" tabindex="-1"><span class="mtab-ico" aria-hidden="true">🎶</span><span class="mtab-label">{{$.Strings.T "suggest_step_timetable"}}</span><span class="mtab-dot" aria-hidden="true"></span><span class="mtab-edited-word" hidden>{{$.Strings.T "suggest_tab_edited"}}</span><span class="mtab-req-valid" hidden>{{$.Strings.T "suggest_tab_req_valid"}}</span><span class="mtab-req-missing" hidden>{{$.Strings.T "suggest_tab_req_missing"}}</span></button>
-    <button type="button" role="tab" class="mtab" data-step="6" aria-selected="false" tabindex="-1"><span class="mtab-ico" aria-hidden="true">✉️</span><span class="mtab-label">{{$.Strings.T "suggest_step_contact"}}</span><span class="mtab-dot" aria-hidden="true"></span><span class="mtab-edited-word" hidden>{{$.Strings.T "suggest_tab_edited"}}</span><span class="mtab-req-valid" hidden>{{$.Strings.T "suggest_tab_req_valid"}}</span><span class="mtab-req-missing" hidden>{{$.Strings.T "suggest_tab_req_missing"}}</span></button>
+    <button type="button" role="tab" class="mtab" data-step="1" aria-selected="false" tabindex="-1"><span class="mtab-ico" aria-hidden="true">📝</span><span class="mtab-label">{{$.Strings.T "suggest_step_title"}}</span><span class="mtab-dot" aria-hidden="true"></span><span class="mtab-edited-word" hidden>{{$.Strings.T "suggest_tab_edited"}}</span><span class="mtab-req-valid" hidden>{{$.Strings.T "suggest_tab_req_valid"}}</span><span class="mtab-req-missing" hidden>{{$.Strings.T "suggest_tab_req_missing"}}</span><span class="wiz-err" hidden><span aria-hidden="true">!</span><span class="sg-vh"> {{$.Strings.T "sg_err_tab"}}</span></span></button>
+    <button type="button" role="tab" class="mtab" data-step="2" aria-selected="false" tabindex="-1"><span class="mtab-ico" aria-hidden="true">🕒</span><span class="mtab-label">{{$.Strings.T "suggest_step_time"}}</span><span class="mtab-dot" aria-hidden="true"></span><span class="mtab-edited-word" hidden>{{$.Strings.T "suggest_tab_edited"}}</span><span class="mtab-req-valid" hidden>{{$.Strings.T "suggest_tab_req_valid"}}</span><span class="mtab-req-missing" hidden>{{$.Strings.T "suggest_tab_req_missing"}}</span><span class="wiz-err" hidden><span aria-hidden="true">!</span><span class="sg-vh"> {{$.Strings.T "sg_err_tab"}}</span></span></button>
+    <button type="button" role="tab" class="mtab" data-step="3" aria-selected="false" tabindex="-1"><span class="mtab-ico" aria-hidden="true">📍</span><span class="mtab-label">{{$.Strings.T "suggest_step_location"}}</span><span class="mtab-dot" aria-hidden="true"></span><span class="mtab-edited-word" hidden>{{$.Strings.T "suggest_tab_edited"}}</span><span class="mtab-req-valid" hidden>{{$.Strings.T "suggest_tab_req_valid"}}</span><span class="mtab-req-missing" hidden>{{$.Strings.T "suggest_tab_req_missing"}}</span><span class="wiz-err" hidden><span aria-hidden="true">!</span><span class="sg-vh"> {{$.Strings.T "sg_err_tab"}}</span></span></button>
+    <button type="button" role="tab" class="mtab" data-step="4" aria-selected="false" tabindex="-1"><span class="mtab-ico" aria-hidden="true">📄</span><span class="mtab-label">{{$.Strings.T "suggest_step_description"}}</span><span class="mtab-dot" aria-hidden="true"></span><span class="mtab-edited-word" hidden>{{$.Strings.T "suggest_tab_edited"}}</span><span class="mtab-req-valid" hidden>{{$.Strings.T "suggest_tab_req_valid"}}</span><span class="mtab-req-missing" hidden>{{$.Strings.T "suggest_tab_req_missing"}}</span><span class="wiz-err" hidden><span aria-hidden="true">!</span><span class="sg-vh"> {{$.Strings.T "sg_err_tab"}}</span></span></button>
+    <button type="button" role="tab" class="mtab" data-step="5" aria-selected="false" tabindex="-1"><span class="mtab-ico" aria-hidden="true">🎶</span><span class="mtab-label">{{$.Strings.T "suggest_step_timetable"}}</span><span class="mtab-dot" aria-hidden="true"></span><span class="mtab-edited-word" hidden>{{$.Strings.T "suggest_tab_edited"}}</span><span class="mtab-req-valid" hidden>{{$.Strings.T "suggest_tab_req_valid"}}</span><span class="mtab-req-missing" hidden>{{$.Strings.T "suggest_tab_req_missing"}}</span><span class="wiz-err" hidden><span aria-hidden="true">!</span><span class="sg-vh"> {{$.Strings.T "sg_err_tab"}}</span></span></button>
+    <button type="button" role="tab" class="mtab" data-step="6" aria-selected="false" tabindex="-1"><span class="mtab-ico" aria-hidden="true">✉️</span><span class="mtab-label">{{$.Strings.T "suggest_step_contact"}}</span><span class="mtab-dot" aria-hidden="true"></span><span class="mtab-edited-word" hidden>{{$.Strings.T "suggest_tab_edited"}}</span><span class="mtab-req-valid" hidden>{{$.Strings.T "suggest_tab_req_valid"}}</span><span class="mtab-req-missing" hidden>{{$.Strings.T "suggest_tab_req_missing"}}</span><span class="wiz-err" hidden><span aria-hidden="true">!</span><span class="sg-vh"> {{$.Strings.T "sg_err_tab"}}</span></span></button>
   </div>
   <!-- Progress arrows — visible above manual/import tabs, updated by JS -->
   <!-- #1388: hoisted out of the import-mode else-branch so a page reached -->
   <!-- via "Preview" still renders the nav. The wizard JS tolerates a missing -->
   <!-- #wiz-arrows, which is why its absence went unnoticed. -->
   <nav class="wiz-arrows" id="wiz-arrows" aria-label="Progress">
-    <button type="button" class="wiz-arrow" data-step="1">{{$.Strings.T "suggest_step_title"}}</button>
-    <button type="button" class="wiz-arrow" data-step="2">{{$.Strings.T "suggest_step_time"}}</button>
-    <button type="button" class="wiz-arrow" data-step="3">{{$.Strings.T "suggest_step_location"}}</button>
-    <button type="button" class="wiz-arrow" data-step="4">{{$.Strings.T "suggest_step_description"}}</button>
-    <button type="button" class="wiz-arrow" data-step="5">{{$.Strings.T "suggest_step_timetable"}}</button>
-    <button type="button" class="wiz-arrow" data-step="6">{{$.Strings.T "suggest_step_contact"}}</button>
+    <button type="button" class="wiz-arrow" data-step="1"><span class="wiz-err" hidden><span aria-hidden="true">!</span><span class="sg-vh"> {{$.Strings.T "sg_err_tab"}}</span></span>{{$.Strings.T "suggest_step_title"}}</button>
+    <button type="button" class="wiz-arrow" data-step="2"><span class="wiz-err" hidden><span aria-hidden="true">!</span><span class="sg-vh"> {{$.Strings.T "sg_err_tab"}}</span></span>{{$.Strings.T "suggest_step_time"}}</button>
+    <button type="button" class="wiz-arrow" data-step="3"><span class="wiz-err" hidden><span aria-hidden="true">!</span><span class="sg-vh"> {{$.Strings.T "sg_err_tab"}}</span></span>{{$.Strings.T "suggest_step_location"}}</button>
+    <button type="button" class="wiz-arrow" data-step="4"><span class="wiz-err" hidden><span aria-hidden="true">!</span><span class="sg-vh"> {{$.Strings.T "sg_err_tab"}}</span></span>{{$.Strings.T "suggest_step_description"}}</button>
+    <button type="button" class="wiz-arrow" data-step="5"><span class="wiz-err" hidden><span aria-hidden="true">!</span><span class="sg-vh"> {{$.Strings.T "sg_err_tab"}}</span></span>{{$.Strings.T "suggest_step_timetable"}}</button>
+    <button type="button" class="wiz-arrow" data-step="6"><span class="wiz-err" hidden><span aria-hidden="true">!</span><span class="sg-vh"> {{$.Strings.T "sg_err_tab"}}</span></span>{{$.Strings.T "suggest_step_contact"}}</button>
   </nav>
   {{/* #1769: the step bar and arrows render on manage links too; only the import/manual switch is create-only. */}}
   {{if not .ManageToken}}
@@ -433,6 +433,11 @@
       </div>
       {{end}}
       <button type="submit" class="btn-primary">{{if $.Data.ManageToken}}{{$.Strings.T "suggest_manage_submit_btn"}}{{else}}{{$.Strings.T "suggest_submit_btn"}}{{end}}</button>
+      <!-- #2181: every open problem, each a button to its field. -->
+      <div id="sg-err-list" class="sg-err-list" aria-live="polite" hidden>
+        <p class="sg-err-list-title">{{$.Strings.T "sg_err_list_title"}}</p>
+        <ul></ul>
+      </div>
     </div>
 
   </form>
@@ -600,6 +605,22 @@
 .mtab.is-valid{color:var(--badge-ok-fg)}
 .mtab-req-valid,.mtab-req-missing{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
 .mtab-edited-word{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+/* #2181: field errors — red field, text under it, "!" on the step tab, list under Send. */
+.sg-vh{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+.wiz-step .sg-field-err{border-color:#dc3545!important;background:var(--badge-danger-bg)}
+.sg-err-msg{display:block;margin-top:.2rem;color:var(--badge-danger-fg);font-size:.85rem;font-weight:400}
+.wiz-err{display:inline-block;margin-left:.35em;min-width:1.15em;height:1.15em;line-height:1.15em;border-radius:50%;background:#dc3545;color:#fff;font-weight:700;font-size:.8em;text-align:center}
+.wiz-err[hidden]{display:none}
+.wiz-arrow .wiz-err{margin:0 .3em 0 0}
+.mtab .wiz-err{position:absolute;top:.1rem;left:calc(50% + .5rem);margin:0}
+#wiz-form button[type="submit"]:disabled{opacity:.45;cursor:not-allowed}
+.sg-err-list{margin-top:1rem;padding:.6rem .9rem;border-left:4px solid #dc3545;border-radius:4px;background:var(--badge-danger-bg);color:var(--badge-danger-fg)}
+.sg-err-list[hidden]{display:none}
+.sg-err-list-title{margin:0 0 .3rem;font-weight:700}
+.sg-err-list ul{margin:0;padding:0;list-style:none}
+.sg-err-list li+li{margin-top:.3rem}
+.sg-err-list button{display:block;width:100%;padding:.1rem 0;border:0;background:none;color:inherit;font:inherit;text-align:left;text-decoration:underline;cursor:pointer}
+.sg-err-flash{outline:3px solid #dc3545;outline-offset:2px}
 @media(max-width:640px){
   .wiz-arrows{display:none}
 }
@@ -1283,6 +1304,10 @@ function applyTimeDefaults(dateFrom, dateTo) {
   }
   if (urlInp) urlInp.addEventListener('change', function(){
     var u = urlInp.value.trim();
+    // #2180: a website is assumed to be on https. "www.example.org" without a
+    // scheme fails type=url and used to block Send silently (the field sits
+    // on a hidden step), so add the scheme as soon as the field is left.
+    if (u && !/^[a-z][a-z0-9+.-]*:\/\//i.test(u)) { u = 'https://' + u.replace(/^\/+/, ''); urlInp.value = u; }
     if (!/^https?:\/\//i.test(u)) { lastURL = ''; showUrlNote(''); return; }
     if (u === lastURL) return;
     fetch('/events/suggest/url-dates?url=' + encodeURIComponent(u))
@@ -1461,6 +1486,7 @@ function applyTimeDefaults(dateFrom, dateTo) {
   // new one needs a name and a town.
   // #1666: read-only check for the tab colour: a known venue, or a new one with
   // a name and a town.
+  window.sgVenueMode = function() { return mode; }; // #2181: none | known | new
   window.sgVenueReady = function() {
     if (mode === 'known') return true;
     return mode === 'new' && nameInp.value.trim() !== '' && val('sg-town').trim() !== '';
@@ -1857,12 +1883,188 @@ document.addEventListener('DOMContentLoaded', function(){
     return null;
   }
   function requiredValid(){ return stepValid(1) && stepValid(2) && stepValid(3); }
-  // The send button is active only with every required step valid. A filled
-  // honeypot still submits: the server accepts it silently and stores nothing.
+
+  // ── #2181: field checks ─────────────────────────────────────────────────
+  // problems() is the one list behind the red field + text under it, the "!"
+  // on the step tabs, the list under Send and the send button. A field is
+  // shown as wrong once it was left (focusout/change), when it holds a value
+  // (prefill, draft restore), or for every field once the last step is open.
+  // While typing in a field no new mark appears; an existing one goes away as
+  // soon as the value is valid.
+  var MSG = {
+    missing: {{$.Strings.T "sg_err_missing" | jsStr}},
+    url: {{$.Strings.T "sg_err_url" | jsStr}},
+    email: {{$.Strings.T "sg_err_email" | jsStr}},
+    number: {{$.Strings.T "sg_err_number" | jsStr}},
+    time: {{$.Strings.T "sg_err_time" | jsStr}},
+    dateMissing: {{$.Strings.T "sg_err_date_missing" | jsStr}},
+    venue: {{$.Strings.T "sg_err_venue_needed" | jsStr}},
+    venueNew: {{$.Strings.T "sg_venue_incomplete" | jsStr}},
+    endBefore: {{$.Strings.T "suggest_error_end_before_start" | jsStr}}
+  };
+  var errList = document.getElementById('sg-err-list');
+  var touched = new Set(), marked = new Map(); // field -> its message element
+  var showAll = false, typingEl = null, errSeq = 0, listSig = null;
+  function byId(id){ return document.getElementById(id); }
+  function hasValue(el){ return el.type !== 'checkbox' && el.type !== 'radio' && el.value !== ''; }
+  // False inside a block the step hides (e.g. the pricing rows not chosen).
+  function inShownPart(el, step){
+    for (var n = el.parentElement; n && n !== step; n = n.parentElement) { if (n.hidden) return false; }
+    return true;
+  }
+  function validityMsg(el){
+    if (el.validity.valueMissing) return MSG.missing;
+    if (el.type === 'url') return MSG.url;
+    if (el.type === 'email') return MSG.email;
+    if (el.type === 'number') return MSG.number;
+    if (el.type === 'time') return MSG.time;
+    return el.validationMessage;
+  }
+  function problems(){
+    var out = [], seen = new Set();
+    function add(el, step, msg, box){
+      if (!el || seen.has(el)) return;
+      seen.add(el);
+      out.push({el: el, step: step, msg: msg, box: box || null});
+    }
+    // The wizard's own rules first, so their text wins over the browser's.
+    var dTxt = byId('sg-date-text'), dErr = byId('sg-date-err');
+    var from = byId('sg-date-from').value, typed = dTxt.value.trim();
+    if (typed && !sgParseDateText(typed)) add(dTxt, 2, SG_DATE_INVALID_MSG, dErr);
+    else if (!from) add(dTxt, 2, MSG.dateMissing, dErr);
+    else if (from < sgTodayISO()) add(dTxt, 2, SG_DATE_PAST_MSG, dErr);
+    var st = byId('sg-start-time'), et = byId('sg-end-time');
+    if (st.value === '' && st.validity.valid) add(st, 2, MSG.missing);
+    if (from && st.value && et.value) {
+      var to = byId('sg-date-to').value || from;
+      if (new Date(to + 'T' + et.value + ':00') <= new Date(from + 'T' + st.value + ':00')) add(et, 2, MSG.endBefore);
+    }
+    var vm = window.sgVenueMode ? window.sgVenueMode() : 'known';
+    if (vm === 'none') add(byId('nominatim-q'), 3, MSG.venue);
+    else if (vm === 'new') {
+      if (!byId('sg-location').value.trim()) add(byId('sg-location'), 3, MSG.venueNew);
+      if (!byId('sg-town').value.trim()) add(byId('sg-town'), 3, MSG.venueNew);
+    }
+    // Every field's own constraints: required, url, email, number, time.
+    steps.forEach(function(step, i){
+      Array.prototype.forEach.call(step.querySelectorAll('input,select,textarea'), function(el){
+        if (!el.willValidate || el.validity.valid || !inShownPart(el, step)) return;
+        add(el, i + 1, validityMsg(el));
+      });
+    });
+    // List in step order (sort is stable: within a step, wizard rules first).
+    return out.map(function(p, k){ p.k = k; return p; })
+      .sort(function(a, b){ return a.step - b.step || a.k - b.k; });
+  }
+  // The text goes under the field: at the end of its wrapping label (so it
+  // stays in the field's grid column; aria-hidden keeps it out of the label's
+  // name, aria-describedby still reads it), after the venue search row, else
+  // at the end of the field's cell/column.
+  function placeMsg(el, box){
+    var lab = el.closest('label');
+    if (lab && !lab.classList.contains('check-label')) { box.setAttribute('aria-hidden', 'true'); lab.appendChild(box); return; }
+    var row = el.closest('.sg-venue-search');
+    if (row) { row.insertAdjacentElement('afterend', box); return; }
+    el.parentNode.appendChild(box);
+  }
+  function mark(p){
+    var el = p.el, box = marked.get(el);
+    if (!box) {
+      box = p.box;
+      if (!box) {
+        box = document.createElement('small');
+        box.className = 'sg-err-msg';
+        box.id = 'sg-err-' + (++errSeq);
+        placeMsg(el, box);
+      }
+      marked.set(el, box);
+      el.classList.add('sg-field-err');
+      el.setAttribute('aria-invalid', 'true');
+      var d = (el.getAttribute('aria-describedby') || '').split(' ').filter(Boolean);
+      if (d.indexOf(box.id) < 0) { d.push(box.id); el.setAttribute('aria-describedby', d.join(' ')); }
+    }
+    if (box.textContent !== p.msg) box.textContent = p.msg;
+    box.style.display = '';
+  }
+  function unmark(el){
+    var box = marked.get(el);
+    marked.delete(el);
+    el.classList.remove('sg-field-err');
+    el.removeAttribute('aria-invalid');
+    var d = (el.getAttribute('aria-describedby') || '').split(' ').filter(function(x){ return x && x !== box.id; });
+    if (d.length) el.setAttribute('aria-describedby', d.join(' ')); else el.removeAttribute('aria-describedby');
+    if (box.classList.contains('sg-err-msg')) box.remove();
+    else { box.textContent = ''; box.style.display = 'none'; }
+  }
+  function stepLabel(n){
+    var b = mtabBtns[n - 1] && mtabBtns[n - 1].querySelector('.mtab-label');
+    return b ? b.textContent : String(n);
+  }
+  // Opens the field's step, scrolls to it, focuses and briefly highlights it.
+  function showProblem(el){
+    var s = el.closest('.wiz-step');
+    if (s) goTo(parseInt(s.dataset.step, 10), true);
+    el.scrollIntoView({block: 'center'});
+    try { el.focus({preventScroll: true}); } catch (e) { el.focus(); }
+    el.classList.add('sg-err-flash');
+    setTimeout(function(){ el.classList.remove('sg-err-flash'); }, 1600);
+  }
+  function renderList(list){
+    if (!errList) return;
+    var show = showAll && list.length > 0;
+    var sig = show ? list.map(function(p){ return p.step + '\u0001' + p.msg + '\u0001' + (p.el.id || p.el.name); }).join('\u0002') : '';
+    if (sig === listSig) return;
+    listSig = sig;
+    var ul = errList.querySelector('ul');
+    ul.innerHTML = '';
+    if (show) list.forEach(function(p){
+      var li = document.createElement('li'), b = document.createElement('button');
+      b.type = 'button';
+      b.textContent = stepLabel(p.step) + ': ' + p.msg;
+      b.addEventListener('click', function(){ showProblem(p.el); });
+      li.appendChild(b);
+      ul.appendChild(li);
+    });
+    errList.hidden = !show;
+  }
+  // An invalid leftover in a block the step no longer shows (a price typed as
+  // "10€", then admission switched to "free") would still make the browser
+  // refuse the submit, pointing at a field nobody can see. Its block is not
+  // in use and the server ignores it, so clear it.
+  function clearHiddenInvalid(){
+    steps.forEach(function(step){
+      Array.prototype.forEach.call(step.querySelectorAll('input,textarea'), function(el){
+        if (el.willValidate && !el.validity.valid && !inShownPart(el, step)) el.value = '';
+      });
+    });
+  }
+  function refreshErrors(){
+    clearHiddenInvalid();
+    var list = problems();
+    var now = new Set(list.map(function(p){ return p.el; }));
+    Array.from(marked.keys()).forEach(function(el){ if (!now.has(el)) unmark(el); });
+    list.forEach(function(p){
+      if (marked.has(p.el)) { mark(p); return; }
+      if (p.el === typingEl) return;
+      if (showAll || touched.has(p.el) || hasValue(p.el)) mark(p);
+    });
+    var bad = {};
+    marked.forEach(function(_, el){ var s = el.closest('.wiz-step'); if (s) bad[s.dataset.step] = true; });
+    mtabBtns.concat(arrowBtns).forEach(function(btn){
+      var b = btn.querySelector('.wiz-err');
+      if (b) b.hidden = !bad[btn.dataset.step];
+    });
+    renderList(list);
+    return list;
+  }
+  // The send button is active only with every required step valid and no
+  // open problem. A filled honeypot still submits: the server accepts it
+  // silently and stores nothing.
   function updateSend(){
+    var list = refreshErrors();
     if(!submitBtn) return;
     var bot = honeypot && honeypot.value !== '';
-    submitBtn.disabled = !(bot || requiredValid());
+    submitBtn.disabled = !(bot || (requiredValid() && list.length === 0));
   }
   function updateMtabs(){
     mtabBtns.forEach(function(btn){
@@ -1885,10 +2087,45 @@ document.addEventListener('DOMContentLoaded', function(){
     updateSend();
   }
   window.dansalSuggestRefresh = updateMtabs;
+  form.addEventListener('input', function(e){ typingEl = e.target; updateMtabs(); typingEl = null; });
+  form.addEventListener('change', function(e){
+    if (e.isTrusted || hasValue(e.target)) touched.add(e.target);
+    updateMtabs();
+  });
+  // #2181: a field left is checked. While a pointer is down the check waits
+  // for the click: a message appearing between mousedown and mouseup would
+  // move the target (a venue result, a checkbox) away from under the pointer.
+  var pointerDown = false, checkAfterPointer = false;
+  document.addEventListener('pointerdown', function(){ pointerDown = true; }, true);
+  document.addEventListener('pointerup', function(){
+    pointerDown = false;
+    if (checkAfterPointer) { checkAfterPointer = false; setTimeout(updateMtabs, 0); }
+  }, true);
+  document.addEventListener('pointercancel', function(){ pointerDown = false; }, true);
+  form.addEventListener('focusout', function(e){
+    var t = e.target;
+    if (!t.matches || !t.matches('input,select,textarea')) return;
+    touched.add(t);
+    if (pointerDown) checkAfterPointer = true; else updateMtabs();
+  });
+  // #2180 fallback: a field the checks above skip (one in a hidden block) can
+  // still make the browser refuse the submit. Open its step and let the
+  // browser say why, instead of nothing happening at all.
+  var reporting = false;
+  form.addEventListener('invalid', function(e){
+    if (reporting) return;
+    reporting = true;
+    var el = e.target;
+    setTimeout(function(){
+      showAll = true;
+      showProblem(el);
+      updateMtabs();
+      try { el.reportValidity(); } catch (_) {}
+      setTimeout(function(){ reporting = false; }, 0);
+    }, 0);
+  }, true);
   if(mtabBar){
     document.body.classList.add('has-mtabs');
-    form.addEventListener('input', updateMtabs);
-    form.addEventListener('change', updateMtabs);
     // The bar steps aside while a field has focus, so it does not sit on top
     // of the on-screen keyboard. base.js is deferred, so wait for it (#1727).
     document.addEventListener('DOMContentLoaded', function(){ dansalTabBarKeyboard(mtabBar); });
@@ -1905,19 +2142,20 @@ document.addEventListener('DOMContentLoaded', function(){
       btn.classList.toggle('is-active', n === current);
       btn.classList.toggle('is-done', n < current);
     });
+    if (current === total) showAll = true; // #2181: the last step shows every problem
     updateMtabs();
   }
 
-  function goTo(step) {
+  function goTo(step, noScroll) {
     if (step < 1 || step > total) return;
     current = step;
     render();
-    form.scrollIntoView({block: 'start', behavior: 'smooth'});
+    if (!noScroll) form.scrollIntoView({block: 'start', behavior: 'smooth'});
   }
 
   // #1666: every tab (bar and top arrows) opens its step directly, in either
   // direction. Nothing is gated; the send button is the only check.
-  window.suggestWizGoTo = goTo; // #1649: the draft restore returns to the saved step
+  window.suggestWizGoTo = function(step){ goTo(step); }; // #1649: the draft restore returns to the saved step
   mtabBtns.forEach(function(btn){
     btn.addEventListener('click', function(){ goTo(parseInt(btn.dataset.step, 10)); });
   });

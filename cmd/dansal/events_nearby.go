@@ -52,10 +52,11 @@ func getEventsNearbyCounts(w http.ResponseWriter, r *http.Request) {
 	lonDelta := maxRadius / (111.0 * math.Cos(lat*math.Pi/180))
 
 	rows, err := db.Query(
-		`SELECT l.latitude, l.longitude FROM events e JOIN locations l ON e.location_id = l.id
+		// #2175: a room without coordinates of its own uses the building's.
+		`SELECT `+evLatSQL+`, `+evLonSQL+` FROM events e `+eventLocationJoins+`
 		 WHERE e.is_published = 1 AND e.is_cancelled = 0
 		   AND e.start_time >= ? AND e.start_time < ?
-		   AND l.latitude BETWEEN ? AND ? AND l.longitude BETWEEN ? AND ?`,
+		   AND `+evLatSQL+` BETWEEN ? AND ? AND `+evLonSQL+` BETWEEN ? AND ?`,
 		fromUnix, toUnix, lat-latDelta, lat+latDelta, lon-lonDelta, lon+lonDelta,
 	)
 	if err != nil {

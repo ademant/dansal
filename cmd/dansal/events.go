@@ -876,6 +876,22 @@ func parseCountryCodes(param string) ([]string, error) {
 }
 
 // applyEventFilters appends shared WHERE clauses from query parameters.
+// #2175: a room (a location with parent_id) usually has no coordinates,
+// country or town of its own and inherits the building's at read time
+// (eventListSelect). Filters must compare the same inherited values, so every
+// query using these expressions joins the parent as lp (eventLocationJoins).
+const (
+	evLatSQL     = "COALESCE(l.latitude, lp.latitude)"
+	evLonSQL     = "COALESCE(l.longitude, lp.longitude)"
+	evCountrySQL = "COALESCE(NULLIF(l.country_code,''), lp.country_code)"
+	evTownSQL    = "COALESCE(NULLIF(l.town,''), lp.town)"
+
+	eventLocationJoins = "LEFT JOIN locations l ON e.location_id = l.id LEFT JOIN locations lp ON l.parent_id = lp.id"
+)
+
+// applyEventFilters appends the list filters of the query string to query.
+// The query must join the event's location as l and its parent as lp
+// (eventLocationJoins), as eventListSelect does.
 func applyEventFilters(r *http.Request, query *string, args *[]any) error {
 	q := r.URL.Query()
 
@@ -923,7 +939,7 @@ func applyEventFilters(r *http.Request, query *string, args *[]any) error {
 		if err != nil {
 			return err
 		}
-		*query += " AND l.country_code IN (" + sqlPlaceholders(len(codes)) + ")"
+		*query += " AND " + evCountrySQL + " IN (" + sqlPlaceholders(len(codes)) + ")"
 		for _, c := range codes {
 			*args = append(*args, c)
 		}
@@ -968,7 +984,7 @@ func applyEventFilters(r *http.Request, query *string, args *[]any) error {
 		if latErr == nil && lonErr == nil && radErr == nil && radius > 0 {
 			latDelta := radius / 111.0
 			lonDelta := radius / (111.0 * math.Cos(lat*math.Pi/180))
-			*query += " AND l.latitude BETWEEN ? AND ? AND l.longitude BETWEEN ? AND ?"
+			*query += " AND " + evLatSQL + " BETWEEN ? AND ? AND " + evLonSQL + " BETWEEN ? AND ?"
 			*args = append(*args, lat-latDelta, lat+latDelta, lon-lonDelta, lon+lonDelta)
 		}
 	}
@@ -981,7 +997,7 @@ func applyEventFilters(r *http.Request, query *string, args *[]any) error {
 			maxLng, e3 := strconv.ParseFloat(strings.TrimSpace(parts[2]), 64)
 			maxLat, e4 := strconv.ParseFloat(strings.TrimSpace(parts[3]), 64)
 			if e1 == nil && e2 == nil && e3 == nil && e4 == nil {
-				*query += " AND l.latitude BETWEEN ? AND ? AND l.longitude BETWEEN ? AND ? AND l.latitude IS NOT NULL"
+				*query += " AND " + evLatSQL + " BETWEEN ? AND ? AND " + evLonSQL + " BETWEEN ? AND ?"
 				*args = append(*args, minLat, maxLat, minLng, maxLng)
 			}
 		}
@@ -989,7 +1005,7 @@ func applyEventFilters(r *http.Request, query *string, args *[]any) error {
 	// Task C: geohash filter
 	if ghStr := q.Get("geohash"); ghStr != "" {
 		minLat, maxLat, minLng, maxLng := geohashBBox(ghStr)
-		*query += " AND l.latitude BETWEEN ? AND ? AND l.longitude BETWEEN ? AND ? AND l.latitude IS NOT NULL"
+		*query += " AND " + evLatSQL + " BETWEEN ? AND ? AND " + evLonSQL + " BETWEEN ? AND ?"
 		*args = append(*args, minLat, maxLat, minLng, maxLng)
 	}
 	// Task D: type filter (ball, workshop, festival)
@@ -2225,13 +2241,13 @@ func getEvents(w http.ResponseWriter, r *http.Request) {
 	// Total count ignoring LIMIT/OFFSET, so clients (e.g. the index page) can tell
 	// pagination truncated the result. Doesn't account for the in-Go geo radius
 	// post-filter below, since that can't be expressed in the count query.
-	// Only events/locations are joined — applyEventFilters and the WHERE
-	// clauses above only ever reference e.*/l.* columns, never the parent
-	// location (lp), organizations (o), or dance-name (dn) joins that
-	// eventListSelect's full column list needs.
+	// Only the event's location and its parent are joined (#2175: the geo,
+	// country and town filters compare the room's inherited values) — never
+	// the organizations (o) or dance-name (dn) joins that eventListSelect's
+	// full column list needs.
 	var totalCount int
 	var maxChanged sql.NullInt64
-	db.QueryRow("SELECT COUNT(*), MAX(e.changed_at) FROM events e LEFT JOIN locations l ON e.location_id = l.id "+where, args...).Scan(&totalCount, &maxChanged)
+	db.QueryRow("SELECT COUNT(*), MAX(e.changed_at) FROM events e "+eventLocationJoins+" "+where, args...).Scan(&totalCount, &maxChanged)
 
 	// #1364: authenticated (role/org-scoped) lists get their own private
 	// ETag validator over the caller's own filtered+counted result set —
@@ -3998,11 +4014,12 @@ func getEventsByTownICS(w http.ResponseWriter, r *http.Request) {
 	now := time.Now().Unix()
 	escapedTown := "%" + escapeLike(town) + "%"
 	if checkPublicCacheHeaders(w, r,
-		`SELECT COUNT(*), MAX(COALESCE(datetime(e.changed_at,'unixepoch'), e.created_at)) FROM events e LEFT JOIN locations l ON e.location_id = l.id WHERE e.is_published = 1 AND e.start_time >= ? AND l.town LIKE ? ESCAPE '\'`,
+		`SELECT COUNT(*), MAX(COALESCE(datetime(e.changed_at,'unixepoch'), e.created_at)) FROM events e `+eventLocationJoins+` WHERE e.is_published = 1 AND e.start_time >= ? AND `+evTownSQL+` LIKE ? ESCAPE '\'`,
 		now, escapedTown) {
 		return
 	}
-	query := eventListSelect + ` WHERE e.is_published = 1 AND e.start_time >= ? AND l.town LIKE ? ESCAPE '\' ORDER BY e.start_time ASC`
+	// #2175: a room's events count for the building's town.
+	query := eventListSelect + ` WHERE e.is_published = 1 AND e.start_time >= ? AND ` + evTownSQL + ` LIKE ? ESCAPE '\' ORDER BY e.start_time ASC`
 	rows, err := db.Query(query, now, escapedTown)
 	if err != nil {
 		writeInternalError(w, err)

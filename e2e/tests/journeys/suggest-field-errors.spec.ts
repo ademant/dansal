@@ -137,3 +137,30 @@ test("invalid value in a block no longer shown does not block Send (#2180)", asy
   await expect(amount).not.toHaveAttribute("aria-invalid", "true");
   expect(await amount.evaluate((el: HTMLInputElement) => el.validity.valid)).toBe(true);
 });
+
+test("website without event data gets no note; an unreachable one does (#2184)", async ({ browser }) => {
+  const page = await anonPage(browser);
+  // The page check's answer is mocked: the result must not depend on an
+  // outside website.
+  let status = "no_events";
+  await page.route("**/events/suggest/url-dates?**", (r) =>
+    r.fulfill({ contentType: "application/json", body: JSON.stringify({ status, dates: [] }) })
+  );
+  await page.goto("/events/suggest");
+  await wizGo(page, 4);
+  const url = page.locator("#sg-url");
+  const notes = page.locator(".sg-url-note");
+
+  const checked = page.waitForResponse((r) => r.url().includes("/events/suggest/url-dates"));
+  await url.fill("https://example.org/band");
+  await url.press("Tab");
+  await checked;
+  await expect(notes.filter({ visible: true })).toHaveCount(0);
+
+  status = "unreachable";
+  const again = page.waitForResponse((r) => r.url().includes("/events/suggest/url-dates"));
+  await url.fill("https://example.org/other");
+  await url.press("Tab");
+  await again;
+  await expect(page.locator('.sg-url-note[data-status="unreachable"]')).toBeVisible();
+});

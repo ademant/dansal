@@ -349,7 +349,6 @@
         <label for="sg-url">{{$.Strings.T "evt_website"}} {{template "sg-help" (dict "id" "website" "S" $.Strings)}}
           <input type="url" id="sg-url" name="url" placeholder="https://...">
         </label>
-        <p class="sg-url-note" data-status="no_events" role="status" hidden>{{$.Strings.T "sg_url_check_no_events"}}</p>
         <p class="sg-url-note" data-status="unreachable" role="status" hidden>{{$.Strings.T "sg_url_check_unreachable"}}</p>
         <p class="sg-src-date-warn date-warn-note" hidden><span class="sg-src-date-msg"></span> <button type="button" class="btn-secondary sg-src-date-use">{{$.Strings.T "sg_src_date_use"}}</button></p>
       </div>
@@ -1294,9 +1293,11 @@ function applyTimeDefaults(dateFrom, dateTo) {
     });
   });
   // Website field (#1559): checked when the field loses focus (change fires
-  // on blur). Warn only: a note under the field says when the page has no
-  // event data we can read or could not be reached; every field stays
-  // editable by hand. Dates are offered whenever the page names any.
+  // on blur). Warn only: a note under the field says when the page could not
+  // be reached; every field stays editable by hand. Dates are offered
+  // whenever the page names any. A page without event data gets no note
+  // (#2184): the field is a link for visitors, not a data source; status
+  // "no_events" matches no note element.
   var urlInp = document.getElementById('sg-url');
   var urlNotes = document.querySelectorAll('.sg-url-note');
   function showUrlNote(status) {

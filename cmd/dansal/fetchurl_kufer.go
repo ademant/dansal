@@ -213,14 +213,7 @@ func kuferFetchCourseEvents(ctx context.Context, base *url.URL, knr string, src 
 		if err != nil {
 			continue
 		}
-		endT := startT
-		if et, err := vevent.GetEndAt(); err == nil {
-			endT = et
-		} else if durStr := prop(ics.ComponentPropertyDuration); durStr != "" {
-			if d, err := parseICalDuration(durStr); err == nil {
-				endT = startT.Add(d)
-			}
-		}
+		endT := icalEventEnd(vevent, startT)
 		title := prop(ics.ComponentPropertySummary)
 		if title == "" {
 			continue

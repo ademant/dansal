@@ -637,61 +637,6 @@ func parseAppleStructuredLocation(vevent *ics.VEvent) *EventLocationRequest {
 	return loc
 }
 
-// parseICalDuration parses an RFC 5545 DURATION value (e.g. "PT1H30M", "P1D")
-// into a time.Duration.
-func parseICalDuration(s string) (time.Duration, error) {
-	orig := s
-	neg := false
-	s = strings.TrimPrefix(s, "+")
-	if strings.HasPrefix(s, "-") {
-		neg = true
-		s = s[1:]
-	}
-	if !strings.HasPrefix(s, "P") {
-		return 0, fmt.Errorf("invalid DURATION %q", orig)
-	}
-	s = s[1:]
-
-	var total time.Duration
-	for len(s) > 0 {
-		if s[0] == 'T' {
-			s = s[1:]
-			continue
-		}
-		i := 0
-		for i < len(s) && s[i] >= '0' && s[i] <= '9' {
-			i++
-		}
-		if i == 0 || i >= len(s) {
-			return 0, fmt.Errorf("invalid DURATION %q", orig)
-		}
-		n, err := strconv.Atoi(s[:i])
-		if err != nil {
-			return 0, err
-		}
-		unit := s[i]
-		s = s[i+1:]
-		switch unit {
-		case 'W':
-			total += time.Duration(n) * 7 * 24 * time.Hour
-		case 'D':
-			total += time.Duration(n) * 24 * time.Hour
-		case 'H':
-			total += time.Duration(n) * time.Hour
-		case 'M':
-			total += time.Duration(n) * time.Minute
-		case 'S':
-			total += time.Duration(n) * time.Second
-		default:
-			return 0, fmt.Errorf("unknown DURATION unit %q in %q", string(unit), orig)
-		}
-	}
-	if neg {
-		total = -total
-	}
-	return total, nil
-}
-
 // parseICalCategories extracts all CATEGORIES values from a vevent,
 // splitting comma-separated entries and deduplicating.
 //
@@ -1675,14 +1620,7 @@ func deriveICalEvent(vevent *ics.VEvent, zones *icalZones, src FetchSource, rep 
 	if usedFallback {
 		rep.fallback(evUID, zones.lastTZID)
 	}
-	endT := startT
-	if et, err := vevent.GetEndAt(); err == nil {
-		endT = et
-	} else if durStr := prop(ics.ComponentPropertyDuration); durStr != "" {
-		if d, err := parseICalDuration(durStr); err == nil {
-			endT = startT.Add(d)
-		}
-	}
+	endT := icalEventEnd(vevent, startT)
 	title := prop(ics.ComponentPropertySummary)
 	if title == "" {
 		return icalEventDerived{}, false

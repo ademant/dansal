@@ -434,8 +434,8 @@ func parseJSONLDBody(body []byte, src FetchSource, rep *icalParseReport) ([]Even
 		}
 		if endT.IsZero() {
 			if durStr := jsonldString(node["duration"]); durStr != "" {
-				if d, err := parseICalDuration(durStr); err == nil {
-					endT = startT.Add(d)
+				if et, ok := jsonldDurationEnd(startT, durStr); ok {
+					endT = et
 				}
 			}
 		}
@@ -499,4 +499,79 @@ func importFromJSONLDSource(ctx context.Context, src FetchSource) ([]Event, Impo
 		markFetchSourceImportedOnce(src.ID)
 	}
 	return events, counts, err
+}
+
+// jsonldDurationEnd adds a schema.org duration to start. schema.org durations
+// are ISO 8601, not RFC 5545 DURATION (#2195): they also have years and
+// months — "P1M" is one month, where an iCal parser would read a minute or
+// reject it — and may carry a decimal fraction on a clock unit ("PT1.5H").
+// Calendar units (Y, M, W, D) go through AddDate in start's zone, so a day
+// keeps the wall clock across a DST switch; the clock part is added after.
+// ok is false for anything that is not a well-formed duration.
+func jsonldDurationEnd(start time.Time, s string) (time.Time, bool) {
+	s = strings.ToUpper(strings.TrimSpace(s))
+	sign := 1
+	switch {
+	case strings.HasPrefix(s, "-"):
+		sign, s = -1, s[1:]
+	case strings.HasPrefix(s, "+"):
+		s = s[1:]
+	}
+	if !strings.HasPrefix(s, "P") || len(s) == 1 {
+		return time.Time{}, false
+	}
+	s = s[1:]
+
+	var years, months, days int
+	var clock time.Duration
+	units, last := "YMWD", -1 // allowed units in order; T switches to "HMS"
+	inTime := false
+	for len(s) > 0 {
+		if s[0] == 'T' {
+			if inTime || len(s) == 1 {
+				return time.Time{}, false
+			}
+			inTime, units, last = true, "HMS", -1
+			s = s[1:]
+			continue
+		}
+		i := 0
+		for i < len(s) && (s[i] >= '0' && s[i] <= '9' || s[i] == '.' || s[i] == ',') {
+			i++
+		}
+		if i == 0 || i >= len(s) {
+			return time.Time{}, false
+		}
+		num := strings.Replace(s[:i], ",", ".", 1)
+		pos := strings.IndexByte(units, s[i])
+		if pos <= last {
+			return time.Time{}, false // unknown, repeated or out-of-order unit
+		}
+		last = pos
+		s = s[i+1:]
+		if !inTime {
+			n, err := strconv.Atoi(num) // no fractions on calendar units
+			if err != nil {
+				return time.Time{}, false
+			}
+			switch units[pos] {
+			case 'Y':
+				years = n
+			case 'M':
+				months = n
+			case 'W':
+				days += 7 * n
+			case 'D':
+				days += n
+			}
+			continue
+		}
+		f, err := strconv.ParseFloat(num, 64)
+		if err != nil {
+			return time.Time{}, false
+		}
+		unit := map[byte]time.Duration{'H': time.Hour, 'M': time.Minute, 'S': time.Second}[units[pos]]
+		clock += time.Duration(f * float64(unit))
+	}
+	return start.AddDate(sign*years, sign*months, sign*days).Add(time.Duration(sign) * clock), true
 }

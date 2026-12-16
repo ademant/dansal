@@ -2502,14 +2502,7 @@ func veventsToEventRequests(events []*ics.VEvent, icalOrgID *int) ([]EventCreate
 		if err != nil {
 			continue
 		}
-		endT := startT
-		if et, err := event.GetEndAt(); err == nil {
-			endT = et
-		} else if p := event.GetProperty(ics.ComponentPropertyDuration); p != nil {
-			if d, err := parseICalDuration(p.Value); err == nil {
-				endT = startT.Add(d)
-			}
-		}
+		endT := icalEventEnd(event, startT)
 		if p := event.GetProperty(ics.ComponentPropertySummary); p == nil || p.Value == "" {
 			continue
 		}

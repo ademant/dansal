@@ -1005,7 +1005,14 @@ func migrateEventsFK() {
 }
 
 func migrateDB() {
+	// #2189: an instance with the legacy schema_migrations table (no version
+	// column) can't record versions, so every block below ran at every start.
+	// Note the versions this run goes through; the table is converted at the
+	// end, once they all ran.
+	legacyMigrations := schemaMigrationsLegacy()
+	var seenVersions []int
 	applied := func(v int) bool {
+		seenVersions = append(seenVersions, v)
 		var c int
 		db.QueryRow("SELECT COUNT(*) FROM schema_migrations WHERE version=?", v).Scan(&c)
 		return c > 0
@@ -3255,6 +3262,69 @@ func migrateDB() {
 		backfillEventLocationGeohash()
 		mark(68)
 	}
+
+	// #2189: keep this last — every block above has run by now.
+	if legacyMigrations {
+		convertLegacySchemaMigrations(seenVersions)
+	}
+}
+
+// schemaMigrationsLegacy reports whether schema_migrations is the legacy
+// table (id, migration_name, applied_at) found on dev/test/prod: it predates
+// the versioned table, and CREATE TABLE IF NOT EXISTS in createTables left it
+// in place (#2189).
+func schemaMigrationsLegacy() bool {
+	var tbl, col int
+	db.QueryRow("SELECT COUNT(*) FROM sqlite_master WHERE type='table' AND name='schema_migrations'").Scan(&tbl)
+	db.QueryRow("SELECT COUNT(*) FROM pragma_table_info('schema_migrations') WHERE name='version'").Scan(&col)
+	return tbl > 0 && col == 0
+}
+
+// convertLegacySchemaMigrations renames the legacy table to
+// schema_migrations_legacy (rows kept), creates the versioned table and
+// records versions, which migrateDB has just run. From the next start on,
+// every block runs once, as designed (#2189). One transaction on a dedicated
+// connection: a failure leaves the legacy table as it was.
+func convertLegacySchemaMigrations(versions []int) {
+	ctx := context.Background()
+	conn, err := db.Conn(ctx)
+	if err != nil {
+		logging.Errorf("convertLegacySchemaMigrations: get conn: %v", err)
+		return
+	}
+	defer conn.Close()
+	tx, err := conn.BeginTx(ctx, nil)
+	if err != nil {
+		logging.Errorf("convertLegacySchemaMigrations: begin: %v", err)
+		return
+	}
+	stmts := []string{
+		`DROP TABLE IF EXISTS schema_migrations_legacy`,
+		`ALTER TABLE schema_migrations RENAME TO schema_migrations_legacy`,
+		`CREATE TABLE schema_migrations (
+			version    INTEGER PRIMARY KEY,
+			applied_at DATETIME DEFAULT CURRENT_TIMESTAMP
+		)`,
+	}
+	for _, stmt := range stmts {
+		if _, err := tx.ExecContext(ctx, stmt); err != nil {
+			tx.Rollback()
+			logging.Errorf("convertLegacySchemaMigrations: %v", err)
+			return
+		}
+	}
+	for _, v := range versions {
+		if _, err := tx.ExecContext(ctx, "INSERT OR IGNORE INTO schema_migrations(version) VALUES(?)", v); err != nil {
+			tx.Rollback()
+			logging.Errorf("convertLegacySchemaMigrations: version %d: %v", v, err)
+			return
+		}
+	}
+	if err := tx.Commit(); err != nil {
+		logging.Errorf("convertLegacySchemaMigrations: commit: %v", err)
+		return
+	}
+	logging.Infof("schema_migrations: converted the legacy table, %d versions recorded; the old one is kept as schema_migrations_legacy", len(versions))
 }
 
 // migrateEventTagsFK adds FOREIGN KEY (tag) REFERENCES tags(slug) ON DELETE CASCADE

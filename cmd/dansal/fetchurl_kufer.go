@@ -195,7 +195,7 @@ func kuferFetchCourseEvents(ctx context.Context, base *url.URL, knr string, src 
 	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
 		return nil, fmt.Errorf("knr=%s: remote returned %d", knr, resp.StatusCode)
 	}
-	cal, err := ics.ParseCalendar(io.LimitReader(resp.Body, 5<<20))
+	cal, _, err := parseICalendar(io.LimitReader(resp.Body, 5<<20))
 	if err != nil {
 		return nil, fmt.Errorf("knr=%s: parse iCal: %w", knr, err)
 	}

@@ -209,11 +209,11 @@ func TestImportOnlineInformation(t *testing.T) {
 	ical := func(props string) EventCreateRequest {
 		t.Helper()
 		body := "BEGIN:VCALENDAR\r\nVERSION:2.0\r\nPRODID:-//t//t//EN\r\nBEGIN:VEVENT\r\nUID:x1\r\nDTSTAMP:20260101T000000Z\r\nDTSTART:20311101T200000Z\r\nDTEND:20311101T230000Z\r\nSUMMARY:Bal\r\n" + props + "END:VEVENT\r\nEND:VCALENDAR\r\n"
-		cal, err := ics.ParseCalendar(strings.NewReader(body))
+		cal, zones, err := parseICalendar(strings.NewReader(body))
 		if err != nil {
 			t.Fatal(err)
 		}
-		reqs := parseICalToRequests(cal, FetchSource{URL: "https://example.org/cal.ics", ID: 1}, nil)
+		reqs := parseICalToRequests(cal, zones, FetchSource{URL: "https://example.org/cal.ics", ID: 1}, nil)
 		if len(reqs) != 1 {
 			t.Fatalf("got %d requests", len(reqs))
 		}

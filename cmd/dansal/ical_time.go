@@ -99,6 +99,20 @@ func parseICalendar(r io.Reader) (*ics.Calendar, *icalZones, error) {
 	return cal, z, nil
 }
 
+// icalEventEnd returns a VEVENT's end: DTEND, else DTSTART + DURATION, else
+// DTSTART itself. golang-ical's Duration.AddTo applies days as calendar days in
+// start's zone before the clock part (RFC 5545 §3.3.6), so "P1D" across a DST
+// switch keeps the wall clock instead of adding 24 hours (#2195).
+func icalEventEnd(vevent *ics.VEvent, start time.Time) time.Time {
+	if et, err := vevent.GetEndAt(); err == nil {
+		return et
+	}
+	if d, err := vevent.GetDuration(); err == nil {
+		return d.AddTo(start)
+	}
+	return start
+}
+
 // icalVTimezoneLocs maps the TZIDs a feed defines in its own VTIMEZONE
 // components to fixed-offset locations.
 //

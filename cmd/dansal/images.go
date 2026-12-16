@@ -300,7 +300,7 @@ const icalImageAttachTimeout = 20 * time.Second
 // VEVENT without an image property. It runs after the import transaction
 // commits (#1708), so it never holds the write lock.
 func attachImagesFromICalEvent(ctx context.Context, eventID int, vevent *ics.VEvent) {
-	imageProps := vevent.GetProperties(ics.ComponentProperty("IMAGE"))
+	imageProps := vevent.GetProperties(ics.ComponentPropertyImage)
 	var attachProps []*ics.IANAProperty
 	for _, prop := range vevent.GetProperties(ics.ComponentPropertyAttach) {
 		if fmttype := prop.ICalParameters["FMTTYPE"]; len(fmttype) > 0 && strings.HasPrefix(fmttype[0], "image/") {

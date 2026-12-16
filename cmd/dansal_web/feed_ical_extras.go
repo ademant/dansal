@@ -82,13 +82,13 @@ func icalImage(domain string, e Event) (string, string) {
 
 func (b icalBuilder) addExtras(vevent *ics.VEvent, e Event) {
 	if u, mt := icalImage(b.domain, e); u != "" {
-		vevent.AddProperty(ics.ComponentProperty("IMAGE"), u,
+		vevent.AddProperty(ics.ComponentPropertyImage, u,
 			ics.WithValue("URI"),
 			&ics.KeyValues{Key: "DISPLAY", Value: []string{"BADGE", "FULLSIZE"}},
 			&ics.KeyValues{Key: "FMTTYPE", Value: []string{mt}})
 	}
 	if c := icalColor(e.Tags); c != "" {
-		vevent.SetProperty(ics.ComponentProperty("COLOR"), c)
+		vevent.SetColor(c)
 	}
 	if e.OrganizationID != nil && !e.federated {
 		if o, ok := b.orgs[*e.OrganizationID]; ok && o.Name != "" {

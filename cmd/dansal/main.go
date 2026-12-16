@@ -3247,6 +3247,14 @@ func migrateDB() {
 	}
 	// Safety net: IF NOT EXISTS, free once in place.
 	db.Exec(matrixEventRoomsDDL)
+
+	// v68 (#2187): events.location_geohash from the inherited coordinates —
+	// events in rooms never got one. Data only; a fresh install has no
+	// events, so createTables pre-marking it is harmless.
+	if !applied(68) {
+		backfillEventLocationGeohash()
+		mark(68)
+	}
 }
 
 // migrateEventTagsFK adds FOREIGN KEY (tag) REFERENCES tags(slug) ON DELETE CASCADE
@@ -4961,6 +4969,7 @@ func createTables() error {
 	db.Exec("INSERT OR IGNORE INTO schema_migrations(version) VALUES(66)")
 	db.Exec(matrixEventRoomsDDL)
 	db.Exec("INSERT OR IGNORE INTO schema_migrations(version) VALUES(67)")
+	db.Exec("INSERT OR IGNORE INTO schema_migrations(version) VALUES(68)") // #2187: data backfill only
 	db.Exec(`CREATE UNIQUE INDEX IF NOT EXISTS idx_users_display_name_unique
 		ON users(display_name COLLATE NOCASE)
 		WHERE display_name IS NOT NULL AND display_name != ''`)

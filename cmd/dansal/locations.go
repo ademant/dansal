@@ -1021,6 +1021,12 @@ func writeLocationFields(id string, f locationUpdateFields, updatedBy string) er
 		"UPDATE locations SET location=?, short_name=?, address=?, zipcode=?, town=?, country=?, country_code=?, region=?, latitude=?, longitude=?, internetsite=?, osm_id=?, osm_type=?, geohash=?, wikidata_id=?, mb_place_id=?, notes_md=?, attributes=?, parking=?, floor_condition=?, no_street_shoes=?, parent_id=?, capacity=?, size_sqm=?, plan_x=?, plan_y=?, accessibility_note=?, updated_at=strftime('%s','now'), updated_by=? WHERE id=?",
 		f.Location, f.ShortName, f.Address, f.Zipcode, f.Town, f.Country, f.CountryCode, f.Region, f.Latitude, f.Longitude, f.Internetsite, f.OsmID, f.OsmType, nullIfEmpty(f.Geohash), f.WikidataID, f.MBPlaceID, f.NotesMd, attrsJSON(f.Attributes), f.Parking, f.FloorCondition, f.NoStreetShoes, f.ParentID, f.Capacity, f.SizeSqm, f.PlanX, f.PlanY, f.AccessibilityNote, updatedBy, id,
 	)
+	if err == nil {
+		// #2187: coordinates or parent may have changed.
+		if n, convErr := strconv.Atoi(id); convErr == nil {
+			syncLocationEventsGeohash(db, n)
+		}
+	}
 	return err
 }
 
@@ -1482,6 +1488,9 @@ func deleteLocation(w http.ResponseWriter, r *http.Request) {
 		db.Exec("UPDATE events SET location_id=? WHERE location_id=?", reassignTo, id)
 		db.Exec("UPDATE OR IGNORE event_locations SET location_id=? WHERE location_id=?", reassignTo, id)
 		db.Exec("DELETE FROM event_locations WHERE location_id=?", id)
+		if n, err := strconv.Atoi(reassignTo); err == nil {
+			syncLocationEventsGeohash(db, n) // #2187
+		}
 	} else {
 		// Admin delete without reassign_to: events.location_id is RESTRICT (no ON DELETE
 		// action), so a plain DELETE would hit a raw FK error. Return a clear 409 instead.
@@ -1685,6 +1694,7 @@ func mergeLocations(w http.ResponseWriter, r *http.Request) {
 		writeInternalError(w, err)
 		return
 	}
+	syncLocationEventsGeohash(db, keep.ID) // #2187: events (and rooms) moved here
 
 	result := keep
 	writeJSON(w, result)

@@ -1661,19 +1661,90 @@ func insertEventCore(q querier, in EventInput) (int, string, string, error) {
 }
 
 // syncEventLocationGeohash updates location_geohash on an event from its location's coordinates.
+// A room without coordinates of its own uses the building's (#2187); an event
+// without coordinates at all gets NULL, so a stale value never survives.
 // It runs on q so that, inside a transaction, it uses the transaction's
 // connection: taking a second connection from the pool while the transaction
 // holds one can deadlock the pool under load (#1639).
 func syncEventLocationGeohash(q querier, eventID int) {
 	var lat, lng sql.NullFloat64
 	if err := q.QueryRow(
-		`SELECT l.latitude, l.longitude FROM locations l
-		 JOIN events e ON l.id=e.location_id WHERE e.id=?`, eventID,
-	).Scan(&lat, &lng); err != nil || !lat.Valid || !lng.Valid {
+		`SELECT `+evLatSQL+`, `+evLonSQL+` FROM events e `+eventLocationJoins+` WHERE e.id=?`, eventID,
+	).Scan(&lat, &lng); err != nil {
 		return
 	}
-	gh := geohashEncode(lat.Float64, lng.Float64, 7)
+	var gh any // NULL without coordinates
+	if lat.Valid && lng.Valid {
+		gh = geohashEncode(lat.Float64, lng.Float64, 7)
+	}
 	q.Exec("UPDATE events SET location_geohash=? WHERE id=?", gh, eventID)
+}
+
+// syncLocationEventsGeohash re-syncs location_geohash of every event held at
+// locationID or in one of its rooms (#2187). Call it after a location's
+// coordinates or parent changed, or after events were moved onto it.
+func syncLocationEventsGeohash(q querier, locationID int) {
+	rows, err := q.Query(
+		`SELECT e.id FROM events e JOIN locations l ON e.location_id = l.id
+		 WHERE l.id = ? OR l.parent_id = ?`, locationID, locationID)
+	if err != nil {
+		logging.Errorf("syncLocationEventsGeohash %d: %v", locationID, err)
+		return
+	}
+	var ids []int
+	for rows.Next() {
+		var id int
+		if rows.Scan(&id) == nil {
+			ids = append(ids, id)
+		}
+	}
+	rows.Close()
+	for _, id := range ids {
+		syncEventLocationGeohash(q, id)
+	}
+}
+
+// backfillEventLocationGeohash recomputes location_geohash for every event
+// (migration v68, #2187): events in rooms never got one, and events whose
+// location's coordinates changed kept the old value.
+func backfillEventLocationGeohash() {
+	rows, err := db.Query(`SELECT e.id, ` + evLatSQL + `, ` + evLonSQL + `, COALESCE(e.location_geohash,'') FROM events e ` + eventLocationJoins)
+	if err != nil {
+		logging.Errorf("backfillEventLocationGeohash: %v", err)
+		return
+	}
+	type fix struct {
+		id int
+		gh any
+	}
+	var fixes []fix
+	for rows.Next() {
+		var id int
+		var lat, lng sql.NullFloat64
+		var cur string
+		if rows.Scan(&id, &lat, &lng, &cur) != nil {
+			continue
+		}
+		var want string
+		if lat.Valid && lng.Valid {
+			want = geohashEncode(lat.Float64, lng.Float64, 7)
+		}
+		if want == cur {
+			continue
+		}
+		if want == "" {
+			fixes = append(fixes, fix{id, nil})
+		} else {
+			fixes = append(fixes, fix{id, want})
+		}
+	}
+	rows.Close()
+	for _, f := range fixes {
+		db.Exec("UPDATE events SET location_geohash=? WHERE id=?", f.gh, f.id)
+	}
+	if len(fixes) > 0 {
+		logging.Infof("backfillEventLocationGeohash: %d events updated", len(fixes))
+	}
 }
 
 // createEventFromRequest inserts or updates all events described by req.

@@ -10,20 +10,15 @@ import (
 	ics "github.com/arran4/golang-ical"
 )
 
-// icalLastModified returns the LAST-MODIFIED Unix timestamp from a vevent.
-// Falls back to raw property parsing to handle non-standard date-only values
-// produced by some generators (e.g. WordPress MECv7: "20260509" instead of
-// "20260509T000000Z").
+// icalLastModified returns the LAST-MODIFIED Unix timestamp from a vevent, or
+// 0 when absent or unparseable. golang-ical accepts the non-standard date-only
+// and floating forms some generators write (e.g. WordPress MECv7: "20260509"
+// instead of "20260509T000000Z"); those are read as UTC, not in the instance
+// zone parseICalendar sets for event times, so the stored change marker stays
+// what it has always been (#2192).
 func icalLastModified(vevent *ics.VEvent) int64 {
-	if lm, err := vevent.GetLastModifiedAt(); err == nil {
+	if lm, err := vevent.GetLastModifiedAtWithOptions(ics.WithFallbackLocation(time.UTC)); err == nil {
 		return lm.Unix()
-	}
-	if p := vevent.GetProperty(ics.ComponentPropertyLastModified); p != nil {
-		for _, layout := range []string{"20060102", "20060102T150405", "20060102T150405Z"} {
-			if t, err := time.ParseInLocation(layout, p.Value, time.UTC); err == nil {
-				return t.Unix()
-			}
-		}
 	}
 	return 0
 }

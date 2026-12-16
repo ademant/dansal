@@ -2385,7 +2385,7 @@ func writeEventsAtom(w http.ResponseWriter, r *http.Request, events []Event) {
 // jcalToICalText first, so both end up going through the identical
 // extraction below rather than two parallel implementations.
 func eventRequestsFromICalText(w http.ResponseWriter, r *http.Request, icsText, badFormatMsg string) ([]EventCreateRequest, []*ics.VEvent, bool) {
-	cal, err := ics.ParseCalendar(strings.NewReader(icsText))
+	cal, _, err := parseICalendar(strings.NewReader(icsText))
 	if err != nil {
 		writeError(w, badFormatMsg, http.StatusBadRequest)
 		return nil, nil, false
@@ -2447,6 +2447,13 @@ func veventsToEventRequests(events []*ics.VEvent, icalOrgID *int) ([]EventCreate
 			baseUIDStr = baseUID.Value
 		}
 
+		// DESCRIPTION is optional (RFC 5545); a VEVENT without one used to
+		// panic here.
+		var description string
+		if p := event.GetProperty(ics.ComponentPropertyDescription); p != nil {
+			description = p.Value
+		}
+
 		occs, _ := expandRRuleOccurrences(event, startT, endT)
 		if occs == nil {
 			occs = [][2]time.Time{{startT, endT}}
@@ -2461,7 +2468,7 @@ func veventsToEventRequests(events []*ics.VEvent, icalOrgID *int) ([]EventCreate
 				UID: uid,
 				EventWriteRequest: EventWriteRequest{
 					Title:          event.GetProperty(ics.ComponentPropertySummary).Value,
-					Description:    event.GetProperty(ics.ComponentPropertyDescription).Value,
+					Description:    description,
 					StartTime:      occ[0].UTC().Format(time.RFC3339),
 					EndTime:        occ[1].UTC().Format(time.RFC3339),
 					IsCancelled:    isCancelled,

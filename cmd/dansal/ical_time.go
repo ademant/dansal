@@ -2,6 +2,7 @@ package main
 
 import (
 	"github.com/ademant/dansal/internal/logging"
+	"io"
 	"regexp"
 	"strconv"
 	"strings"
@@ -28,78 +29,84 @@ var instanceLoc = func() *time.Location {
 	return time.UTC
 }
 
-// icalTimeIsFloating reports whether a raw DTSTART/DTEND value is a floating
-// timestamp in the RFC 5545 §3.3.5 sense: neither UTC (a trailing Z) nor
-// attached to a zone (a TZID parameter). All-day DATE values have the same
-// shape — a bare calendar date with no zone — and are floating too.
-//
-// The distinction has to be read off the raw property rather than inferred
-// from the parsed time.Time, because golang-ical resolves both floating and
-// zoned values into a concrete time.Time and erases the difference.
-func icalTimeIsFloating(p *ics.IANAProperty) bool {
-	if p == nil {
-		// No property to inspect (e.g. DTEND derived from DURATION). Assume the
-		// value is absolute; a wrong guess here is inert because the caller
-		// falls back to the instance zone anyway.
-		return false
-	}
-	if _, zoned := p.ICalParameters["TZID"]; zoned {
-		return false
-	}
-	return !strings.HasSuffix(strings.TrimSpace(p.Value), "Z")
+// icalZones is the per-calendar timezone state behind parseICalendar's
+// TimezoneMapper: the zones the feed defines in its own VTIMEZONE components
+// (filled after parsing — golang-ical evaluates the mapper lazily, when a time
+// is read) and a count of how often they had to stand in for a TZID neither
+// Go nor the Windows-name table knows (#1392).
+type icalZones struct {
+	vt       map[string]*time.Location
+	resolved map[string]*time.Location // per-TZID memo; nil = "not ours"
+	hits     int
+	lastTZID string
 }
 
-// icalOccurrenceTime resolves one parsed occurrence to the instant dansal
-// stores for it.
+// mapTZID is the TimezoneMapper. golang-ical holds a single mapper and calls it
+// before time.LoadLocation, so it has to keep the precedence itself:
 //
-// RFC 5545 gives DTSTART three forms and only two of them denote an instant:
-//
-//   - UTC (…Z) and zoned (;TZID=…) values are absolute. Re-expressing them in
-//     the instance zone preserves the instant, so the event keeps the wall
-//     clock its publisher intended.
-//   - Floating values are a bare wall clock with no zone at all. golang-ical
-//     resolves them in time.Local (see parseTimeValue in golang-ical's
-//     components.go), so the resulting instant silently depends on the host's
-//     TZ. Converting such a value — as the import path did with .UTC() — bakes
-//     the host's offset into the stored epoch and shifts the event by that
-//     much for every reader. A floating value must instead be re-anchored:
-//     keep the wall-clock fields and interpret them in the instance zone.
-//
-// Re-anchoring is what makes imports reproducible: the same feed yields the
-// same stored epoch on a UTC host, a Berlin host, or anywhere else.
-//
-// The zone-ness of DTSTART applies to every RRULE occurrence, so callers read
-// the flags once per VEVENT and pass them down for each expansion.
-func icalOccurrenceTime(t time.Time, floating bool, loc *time.Location) time.Time {
-	if !floating {
-		return t.In(loc)
+//  1. Windows zone names (Outlook/Exchange, "W. Europe Standard Time") map to
+//     their IANA zone, with real DST rules — the feed's own VTIMEZONE for them
+//     is only a fixed offset.
+//  2. Anything Go's tz database knows is left to it (nil).
+//  3. Otherwise the feed's own VTIMEZONE, counted as a fallback.
+func (z *icalZones) mapTZID(tzid string) *time.Location {
+	if loc := ics.WindowsTimezoneToIANA(tzid); loc != nil {
+		return loc
 	}
-	return time.Date(t.Year(), t.Month(), t.Day(), t.Hour(), t.Minute(), t.Second(), t.Nanosecond(), loc)
+	if z.vt == nil {
+		// Still parsing: the feed's zones are not known yet, and a memoized
+		// nil would stick.
+		return nil
+	}
+	loc, seen := z.resolved[tzid]
+	if !seen {
+		if vt, ok := z.vt[tzid]; ok {
+			if _, err := time.LoadLocation(tzid); err != nil {
+				loc = vt
+			}
+		}
+		z.resolved[tzid] = loc
+	}
+	if loc != nil {
+		z.hits++
+		z.lastTZID = tzid
+	}
+	return loc
 }
 
-// icalTimeZones reports whether a VEVENT's DTSTART and DTEND are floating.
-// DTEND may legally differ from DTSTART, and when it is absent the end is
-// derived from DTSTART (or DURATION) and so inherits its zone-ness.
-func icalTimeZones(vevent *ics.VEvent) (startFloating, endFloating bool) {
-	if vevent == nil {
-		return false, false
+// parseICalendar is the single entry point for parsing RFC 5545 text (#2192).
+// Every import path goes through it so all of them resolve times alike:
+//
+//   - Floating DTSTART/DTEND values, all-day DATEs and EXDATEs are bare wall
+//     clocks (RFC 5545 §3.3.5). golang-ical would read them in time.Local, so
+//     the stored instant would depend on the host's TZ (#1391); the fallback
+//     location makes them wall-clock times in the instance zone instead. UTC and
+//     zoned values stay absolute instants.
+//   - TZIDs resolve as described at icalZones.mapTZID.
+//
+// The returned icalZones reports TZID fallbacks; callers that do not count
+// them may ignore it.
+func parseICalendar(r io.Reader) (*ics.Calendar, *icalZones, error) {
+	z := &icalZones{resolved: map[string]*time.Location{}}
+	cal, err := ics.ParseCalendarWithOptions(r,
+		ics.WithFallbackLocation(instanceLoc()),
+		ics.WithTimezoneMapper(z.mapTZID),
+	)
+	if err != nil {
+		return nil, nil, err
 	}
-	startFloating = icalTimeIsFloating(vevent.GetProperty(ics.ComponentPropertyDtStart))
-	endP := vevent.GetProperty(ics.ComponentPropertyDtEnd)
-	if endP == nil {
-		return startFloating, startFloating
-	}
-	return startFloating, icalTimeIsFloating(endP)
+	z.vt = icalVTimezoneLocs(cal) // non-nil from here on
+	return cal, z, nil
 }
 
 // icalVTimezoneLocs maps the TZIDs a feed defines in its own VTIMEZONE
 // components to fixed-offset locations.
 //
-// golang-ical resolves a TZID with time.LoadLocation and ignores VTIMEZONE
-// entirely, so a feed using a custom identifier (Outlook/Exchange exports, some
-// CMS plugins) fails to parse times that the feed itself fully specified. The
-// data is reachable without forking: cal.Components holds every component, and
-// *ics.VTimezone embeds ComponentBase so GetProperty is available on it.
+// golang-ical resolves a TZID with time.LoadLocation (plus our mapper) and
+// does not evaluate VTIMEZONE, so a feed using a custom identifier (some CMS
+// plugins) would fail to parse times that the feed itself fully specified.
+// parseICalendar's mapper falls back to these locations. Windows zone names
+// never get here — they map to their IANA zone first (#2192).
 //
 // The offset is taken from the STANDARD sub-component only. A custom zone that
 // observes DST will be an hour off for part of the year; handling that
@@ -169,60 +176,6 @@ func parseICalUTCOffset(s string) (int, bool) {
 	return secs, true
 }
 
-// icalResolveTZID resolves a TZID to a location: the system IANA database first,
-// so a feed that defines a zone Go already knows is unaffected, then the feed's
-// own VTIMEZONE. ok is false when neither knows the identifier.
-func icalResolveTZID(tzid string, vt map[string]*time.Location) (*time.Location, bool) {
-	if tzid == "" {
-		return nil, false
-	}
-	if loc, err := time.LoadLocation(tzid); err == nil {
-		return loc, true
-	}
-	if loc, ok := vt[tzid]; ok {
-		return loc, true
-	}
-	return nil, false
-}
-
-// icalWallClockLayouts are the shapes a DTSTART/DTEND value can take once the
-// zone has been stripped off, mirroring what golang-ical's own parser accepts
-// (with and without seconds, and bare all-day dates).
-var icalWallClockLayouts = []string{
-	"20060102T150405",
-	"20060102T1504",
-	"20060102",
-}
-
-// icalFallbackTime recovers a start/end time for an event whose TZID
-// golang-ical could not resolve. The raw value is a wall clock plus an
-// identifier, so the wall clock is re-anchored in the resolved location rather
-// than converted — the same rule as a floating time in #1391, since a guessed
-// instant must not inherit the host's offset either.
-//
-// usedFallback is true whenever the library could not have produced this itself,
-// so callers can count and flag it.
-func icalFallbackTime(p *ics.IANAProperty, vt map[string]*time.Location) (t time.Time, usedFallback bool, ok bool) {
-	if p == nil {
-		return time.Time{}, false, false
-	}
-	var tzid string
-	if v, found := p.ICalParameters["TZID"]; found && len(v) > 0 {
-		tzid = v[0]
-	}
-	loc, resolved := icalResolveTZID(tzid, vt)
-	if !resolved {
-		return time.Time{}, false, false
-	}
-	val := strings.TrimSpace(p.Value)
-	for _, layout := range icalWallClockLayouts {
-		if parsed, err := time.ParseInLocation(layout, val, loc); err == nil {
-			return parsed, true, true
-		}
-	}
-	return time.Time{}, false, false
-}
-
 // icalParseReport tallies events a parse could not turn into a request, so a
 // degraded feed is visible instead of importing as if it were empty (#1392).
 // Pass nil where the caller does not care; every method is nil-safe.
@@ -278,16 +231,4 @@ func (r *icalParseReport) fold(c *ImportCounts) {
 	c.TimezoneFallback += r.TimezoneFallback
 	c.Unparsed += r.Unparsed
 	c.Filtered = append(c.Filtered, r.Filtered...)
-}
-
-// icalTZIDOf returns the TZID parameter of a raw DTSTART/DTEND property, or ""
-// when the value carries no zone identifier.
-func icalTZIDOf(p *ics.IANAProperty) string {
-	if p == nil {
-		return ""
-	}
-	if v, ok := p.ICalParameters["TZID"]; ok && len(v) > 0 {
-		return v[0]
-	}
-	return ""
 }

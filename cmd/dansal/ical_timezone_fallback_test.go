@@ -142,23 +142,74 @@ func TestICalUnknownTZIDIsCountedNotSilentlyDropped(t *testing.T) {
 }
 
 // An IANA TZID that the feed also defines must still resolve through the system
-// database, not the feed's offset.
-func TestICalResolveTZIDPrefersSystem(t *testing.T) {
+// database, not the feed's (STANDARD-only, fixed) offset, and is no fallback.
+func TestICalIANATZIDPrefersSystem(t *testing.T) {
 	feed := strings.Replace(customTZFeed, "TZID:Customized Time Zone", "TZID:Europe/Berlin", 1)
 	feed = strings.Replace(feed, ";TZID=Customized Time Zone:", ";TZID=Europe/Berlin:", -1)
-	cal, err := ics.ParseCalendar(strings.NewReader(feed))
+	cal, zones, err := parseICalendar(strings.NewReader(feed))
 	if err != nil {
 		t.Fatalf("parse: %v", err)
 	}
-	loc, ok := icalResolveTZID("Europe/Berlin", icalVTimezoneLocs(cal))
-	if !ok {
-		t.Fatal("Europe/Berlin should resolve")
+	st, err := cal.Events()[0].GetStartAt()
+	if err != nil {
+		t.Fatalf("GetStartAt: %v", err)
 	}
 	// A system location knows its DST rules; a fixed one would not.
-	if loc.String() == "Europe/Berlin" {
-		return
+	if st.Location().String() != "Europe/Berlin" {
+		t.Errorf("resolved to %q; the system database should win", st.Location())
 	}
-	t.Errorf("resolved to fixed zone %q; the system database should win", loc)
+	if zones.hits != 0 {
+		t.Errorf("counted %d fallbacks for an IANA TZID, want 0", zones.hits)
+	}
+}
+
+// Outlook/Exchange write Windows zone names and a VTIMEZONE for them. They map
+// to the IANA zone with real DST — the VTIMEZONE's STANDARD offset alone put a
+// summer event an hour off — and do not count as a fallback (#2192).
+func TestICalWindowsTZIDUsesIANAZone(t *testing.T) {
+	withInstanceZone(t)
+	const feed = `BEGIN:VCALENDAR
+VERSION:2.0
+PRODID:-//Microsoft Corporation//Outlook 16.0 MIMEDIR//EN
+BEGIN:VTIMEZONE
+TZID:W. Europe Standard Time
+BEGIN:STANDARD
+DTSTART:16011028T030000
+RRULE:FREQ=YEARLY;BYDAY=-1SU;BYMONTH=10
+TZOFFSETFROM:+0200
+TZOFFSETTO:+0100
+END:STANDARD
+BEGIN:DAYLIGHT
+DTSTART:16010325T020000
+RRULE:FREQ=YEARLY;BYDAY=-1SU;BYMONTH=3
+TZOFFSETFROM:+0100
+TZOFFSETTO:+0200
+END:DAYLIGHT
+END:VTIMEZONE
+BEGIN:VEVENT
+UID:outlook-summer
+SUMMARY:Summer ball
+DTSTART;TZID=W. Europe Standard Time:20310710T200000
+DTEND;TZID=W. Europe Standard Time:20310710T230000
+END:VEVENT
+END:VCALENDAR`
+	rep := &icalParseReport{}
+	entries, err := parseICalBody([]byte(feed), FetchSource{URL: "https://example.org/cal.ics", ID: 1}, rep)
+	if err != nil {
+		t.Fatalf("parseICalBody: %v", err)
+	}
+	if len(entries) != 1 {
+		t.Fatalf("got %d entries, want 1", len(entries))
+	}
+	if got, want := entries[0].req.StartTime, "2031-07-10T20:00:00+02:00"; got != want {
+		t.Errorf("start = %s, want %s", got, want)
+	}
+	if got, want := entries[0].req.EndTime, "2031-07-10T23:00:00+02:00"; got != want {
+		t.Errorf("end = %s, want %s", got, want)
+	}
+	if rep.TimezoneFallback != 0 {
+		t.Errorf("TimezoneFallback = %d, want 0", rep.TimezoneFallback)
+	}
 }
 
 // The preview must flag exactly the events whose time was guessed, and agree
@@ -167,12 +218,12 @@ func TestICalPreviewFlagsFallbackAndMatchesImport(t *testing.T) {
 	withInstanceZone(t)
 	src := FetchSource{URL: "https://example.org/cal.ics", ID: 1}
 
-	cal, err := ics.ParseCalendar(strings.NewReader(customTZFeed))
+	cal, zones, err := parseICalendar(strings.NewReader(customTZFeed))
 	if err != nil {
 		t.Fatalf("parse: %v", err)
 	}
 	rep := &icalParseReport{}
-	preview := parseICalToRequests(cal, src, rep)
+	preview := parseICalToRequests(cal, zones, src, rep)
 
 	entries, err := parseICalBody([]byte(customTZFeed), src, &icalParseReport{})
 	if err != nil {

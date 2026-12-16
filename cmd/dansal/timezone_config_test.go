@@ -11,6 +11,7 @@ package main
 import (
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 
@@ -166,16 +167,19 @@ func TestExplicitOffsetAndUTCPreserveInstantRegardlessOfInstanceZone(t *testing.
 // TestFloatingICalAnchoredInConfiguredZone covers the iCal-specific
 // acceptance criterion: a floating (zone-less) DTSTART is anchored in
 // server.timezone, independent of the host process's own OS timezone —
-// icalOccurrenceTime (ical_time.go) is what parseICalToRequests/parseICalBody
-// both call for this.
+// parseICalendar's fallback location (ical_time.go, #2192) is what every
+// iCal parse path goes through for this.
 func TestFloatingICalAnchoredInConfiguredZone(t *testing.T) {
 	withInstanceTimezone(t, "America/New_York")
 
-	// A floating instant: year/month/day/hour/min/sec taken as-is, then
-	// anchored in instanceLoc() — mirrors how a floating DTSTART is built
-	// from golang-ical's own (host-TZ) parse before being re-anchored.
-	naive := time.Date(2026, 7, 15, 20, 0, 0, 0, time.Local)
-	anchored := icalOccurrenceTime(naive, true, instanceLoc())
+	cal, _, err := parseICalendar(strings.NewReader("BEGIN:VCALENDAR\r\nVERSION:2.0\r\nPRODID:-//t//t//EN\r\nBEGIN:VEVENT\r\nUID:f\r\nSUMMARY:x\r\nDTSTART:20260715T200000\r\nEND:VEVENT\r\nEND:VCALENDAR\r\n"))
+	if err != nil {
+		t.Fatalf("parse: %v", err)
+	}
+	anchored, err := cal.Events()[0].GetStartAt()
+	if err != nil {
+		t.Fatalf("GetStartAt: %v", err)
+	}
 
 	if zone, _ := anchored.Zone(); zone != "EDT" && zone != "EST" {
 		t.Errorf("anchored.Zone() = %q, want an America/New_York abbreviation", zone)

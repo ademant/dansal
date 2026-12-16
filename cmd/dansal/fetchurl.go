@@ -425,6 +425,12 @@ func parseGeoURI(s string) (lat, lon *float64) {
 }
 
 // icalUnescapeText unescapes iCal text-value escaping: \, \; \\ \n \N.
+//
+// golang-ical already unescapes property values on parse, so this is only for
+// text it hands over still escaped: parameter values (X-APPLE-STRUCTURED-
+// LOCATION's X-TITLE/X-ADDRESS), text lists (CATEGORIES) and jCal's own
+// content-line transcoding. Running it on a property value unescapes twice
+// (`C:\\new` became "C:" + newline + "ew", #2193).
 func icalUnescapeText(s string) string {
 	var b strings.Builder
 	b.Grow(len(s))
@@ -464,15 +470,21 @@ func looksLikeZipCode(s string) bool {
 	return true
 }
 
-// fillAddressFromApple parses Apple's X-ADDRESS string (already unescaped, comma-separated)
-// into the structured fields of loc.  Typical format: "street, city[, state, zip, country]".
+// fillAddressFromApple parses Apple's X-ADDRESS string (already unescaped)
+// into the structured fields of loc. Parts are separated by ", " or by line
+// breaks (Apple writes "Street\\n10719 Berlin\\nGermany", #2193). Typical
+// shapes: "street, city[, state, zip, country]" and "street\nzip city\ncountry".
 func fillAddressFromApple(addr string, loc *EventLocationRequest) {
 	if addr == "" {
 		return
 	}
-	parts := strings.Split(addr, ", ")
-	for i, p := range parts {
-		parts[i] = strings.TrimSpace(p)
+	var parts []string
+	for line := range strings.Lines(addr) {
+		for p := range strings.SplitSeq(line, ", ") {
+			if p = strings.TrimSpace(p); p != "" {
+				parts = append(parts, p)
+			}
+		}
 	}
 	n := len(parts)
 	if n >= 1 {
@@ -480,6 +492,10 @@ func fillAddressFromApple(addr string, loc *EventLocationRequest) {
 	}
 	if n >= 2 {
 		loc.Town = parts[1]
+		// European "10719 Berlin": the postcode leads the town.
+		if zip, town, ok := strings.Cut(parts[1], " "); ok && looksLikeZipCode(zip) {
+			loc.Zipcode, loc.Town = zip, strings.TrimSpace(town)
+		}
 	}
 	// Scan remaining parts for zip code; treat the last non-zip part as country.
 	for i := 2; i < n; i++ {
@@ -495,7 +511,7 @@ func fillAddressFromApple(addr string, loc *EventLocationRequest) {
 // xprop returns the value of an arbitrary X-* iCal property, or "" when absent.
 func xprop(vevent *ics.VEvent, name string) string {
 	if v := vevent.GetProperty(ics.ComponentProperty(name)); v != nil {
-		return icalUnescapeText(v.Value)
+		return v.Value
 	}
 	return ""
 }
@@ -507,7 +523,7 @@ func xprop(vevent *ics.VEvent, name string) string {
 func parseICalLocation(vevent *ics.VEvent) EventLocationRequest {
 	name := func() string { // helper: plain LOCATION value
 		if v := vevent.GetProperty(ics.ComponentPropertyLocation); v != nil {
-			return icalUnescapeText(v.Value)
+			return v.Value
 		}
 		return ""
 	}()
@@ -542,7 +558,7 @@ func parseICalLocation(vevent *ics.VEvent) EventLocationRequest {
 	// explicit "Ort: …" field in DESCRIPTION, match-only (see matchOnly).
 	if loc.Location == "" && loc.Address == "" && loc.Town == "" && loc.Latitude == nil {
 		if v := vevent.GetProperty(ics.ComponentPropertyDescription); v != nil {
-			if venue := venuehint.FromDescription(icalUnescapeText(v.Value)); venue != "" {
+			if venue := venuehint.FromDescription(v.Value); venue != "" {
 				loc.Location, loc.matchOnly = venue, true
 			}
 		}
@@ -1551,13 +1567,12 @@ func applyTemplateToRequest(req *EventCreateRequest, td templateImportData, mode
 
 // parseICalToRequests converts a parsed iCal calendar to EventCreateRequests
 // without touching the database. Used by the preview endpoint.
-func parseICalToRequests(cal *ics.Calendar, src FetchSource, rep *icalParseReport) []EventCreateRequest {
+func parseICalToRequests(cal *ics.Calendar, zones *icalZones, src FetchSource, rep *icalParseReport) []EventCreateRequest {
 	var reqs []EventCreateRequest
 	now := time.Now().UTC()
-	vtLocs := icalVTimezoneLocs(cal)
 
 	for _, vevent := range cal.Events() {
-		d, ok := deriveICalEvent(vevent, vtLocs, src, rep)
+		d, ok := deriveICalEvent(vevent, zones, src, rep)
 		if !ok {
 			continue
 		}
@@ -1584,8 +1599,8 @@ func parseICalToRequests(cal *ics.Calendar, src FetchSource, rep *icalParseRepor
 				EventWriteRequest: EventWriteRequest{
 					Title:          d.title,
 					Description:    d.description,
-					StartTime:      icalOccurrenceTime(occ[0], d.startFloating, instanceLoc()).Format(time.RFC3339),
-					EndTime:        icalOccurrenceTime(occ[1], d.endFloating, instanceLoc()).Format(time.RFC3339),
+					StartTime:      occ[0].In(instanceLoc()).Format(time.RFC3339),
+					EndTime:        occ[1].In(instanceLoc()).Format(time.RFC3339),
 					IsCancelled:    d.isCancelled,
 					Tags:           d.tags,
 					URL:            d.url,
@@ -1616,26 +1631,24 @@ type icalEventDerived struct {
 	attendanceMode     string // #2044, see parseICalOnline
 	onlineURL          string
 	isCancelled        bool
-	// usedFallback (#1392) is true when startT came from icalFallbackTime
-	// rather than a TZID golang-ical could resolve itself. Only
+	// usedFallback (#1392) is true when startT's TZID was resolved from the
+	// feed's own VTIMEZONE (icalZones.mapTZID). Only
 	// parseICalToRequests puts this on its EventCreateRequest — see the
 	// comment at that call site.
-	usedFallback  bool
-	occs          [][2]time.Time
-	startFloating bool
-	endFloating   bool
+	usedFallback bool
+	occs         [][2]time.Time
 	// startT is the un-expanded base occurrence's start, needed by both
 	// callers' "is this a recurrence past the base?" UID check.
 	startT time.Time
 }
 
 // deriveICalEvent computes an icalEventDerived from one VEVENT: the TZID
-// fallback (#1392), end-time/duration fallback, floating-time anchoring,
+// fallback (#1392), end-time/duration fallback,
 // title/category-filter/tag resolution, and RRULE expansion. ok is false
 // when the event should be skipped entirely (unparseable, untitled, or
 // filtered by src.CategoryFilter) — the caller's zero-value icalEventDerived
 // is otherwise unused.
-func deriveICalEvent(vevent *ics.VEvent, vtLocs map[string]*time.Location, src FetchSource, rep *icalParseReport) (icalEventDerived, bool) {
+func deriveICalEvent(vevent *ics.VEvent, zones *icalZones, src FetchSource, rep *icalParseReport) (icalEventDerived, bool) {
 	prop := func(p ics.ComponentProperty) string {
 		if v := vevent.GetProperty(p); v != nil {
 			return v.Value
@@ -1644,34 +1657,27 @@ func deriveICalEvent(vevent *ics.VEvent, vtLocs map[string]*time.Location, src F
 	}
 	evUID := prop(ics.ComponentPropertyUniqueId)
 
-	// A TZID golang-ical cannot resolve used to drop the event silently
-	// (#1392). Recover the instant from the feed's own VTIMEZONE, or the
-	// instance zone, and count it instead of losing it.
-	usedFallback := false
+	// A TZID neither Go nor the Windows-name table knows used to drop the
+	// event silently (#1392). parseICalendar's mapper recovers it from the
+	// feed's own VTIMEZONE; count that instead of hiding it.
+	hits := zones.hits
 	startT, err := vevent.GetStartAt()
 	if err != nil {
-		t, fb, ok := icalFallbackTime(vevent.GetProperty(ics.ComponentPropertyDtStart), vtLocs)
-		if !ok {
-			rep.unparsed(evUID, err)
-			return icalEventDerived{}, false
-		}
-		startT, usedFallback = t, fb
-		rep.fallback(evUID, icalTZIDOf(vevent.GetProperty(ics.ComponentPropertyDtStart)))
+		rep.unparsed(evUID, err)
+		return icalEventDerived{}, false
+	}
+	usedFallback := zones.hits > hits
+	if usedFallback {
+		rep.fallback(evUID, zones.lastTZID)
 	}
 	endT := startT
 	if et, err := vevent.GetEndAt(); err == nil {
 		endT = et
-	} else if t, _, ok := icalFallbackTime(vevent.GetProperty(ics.ComponentPropertyDtEnd), vtLocs); ok {
-		endT = t
 	} else if durStr := prop(ics.ComponentPropertyDuration); durStr != "" {
 		if d, err := parseICalDuration(durStr); err == nil {
 			endT = startT.Add(d)
 		}
 	}
-	// Floating DTSTART/DTEND are bare wall clocks; anchor them in the
-	// instance zone so the stored instant does not depend on the host TZ.
-	startFloating, endFloating := icalTimeZones(vevent)
-
 	title := prop(ics.ComponentPropertySummary)
 	if title == "" {
 		return icalEventDerived{}, false
@@ -1711,8 +1717,6 @@ func deriveICalEvent(vevent *ics.VEvent, vtLocs map[string]*time.Location, src F
 		isCancelled:        prop(ics.ComponentPropertyStatus) == "CANCELLED",
 		usedFallback:       usedFallback,
 		occs:               occs,
-		startFloating:      startFloating,
-		endFloating:        endFloating,
 		startT:             startT,
 	}, true
 }
@@ -1764,17 +1768,16 @@ func icalBodyForParse(body []byte) []byte {
 // parseICalBody parses an iCal body into event requests, expanding RRULE
 // occurrences, without touching the database.
 func parseICalBody(body []byte, src FetchSource, rep *icalParseReport) ([]icalImportEntry, error) {
-	cal, err := ics.ParseCalendar(bytes.NewReader(icalBodyForParse(body)))
+	cal, zones, err := parseICalendar(bytes.NewReader(icalBodyForParse(body)))
 	if err != nil {
 		return nil, fmt.Errorf("parse iCal: %w", err)
 	}
 
 	var entries []icalImportEntry
 	now := time.Now().UTC()
-	vtLocs := icalVTimezoneLocs(cal)
 
 	for _, vevent := range cal.Events() {
-		d, ok := deriveICalEvent(vevent, vtLocs, src, rep)
+		d, ok := deriveICalEvent(vevent, zones, src, rep)
 		if !ok {
 			continue
 		}
@@ -1803,8 +1806,8 @@ func parseICalBody(body []byte, src FetchSource, rep *icalParseReport) ([]icalIm
 					EventWriteRequest: EventWriteRequest{
 						Title:          d.title,
 						Description:    d.description,
-						StartTime:      icalOccurrenceTime(occ[0], d.startFloating, instanceLoc()).Format(time.RFC3339),
-						EndTime:        icalOccurrenceTime(occ[1], d.endFloating, instanceLoc()).Format(time.RFC3339),
+						StartTime:      occ[0].In(instanceLoc()).Format(time.RFC3339),
+						EndTime:        occ[1].In(instanceLoc()).Format(time.RFC3339),
 						IsCancelled:    d.isCancelled,
 						Tags:           d.tags,
 						URL:            d.url,

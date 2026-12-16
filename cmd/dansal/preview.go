@@ -10,8 +10,6 @@ import (
 	"net/url"
 	"strconv"
 	"strings"
-
-	ics "github.com/arran4/golang-ical"
 )
 
 // POST /api/v1/events/preview — parse iCal or folkdance-JSON without saving.
@@ -244,18 +242,18 @@ func parseBodyToRequests(body []byte, src FetchSource, rep *icalParseReport) ([]
 		if err != nil {
 			return nil, fmt.Errorf("parse jCal: %w", err)
 		}
-		cal, err := ics.ParseCalendar(strings.NewReader(icsText))
+		cal, zones, err := parseICalendar(strings.NewReader(icsText))
 		if err != nil {
 			return nil, fmt.Errorf("parse iCal: %w", err)
 		}
-		return parseICalToRequests(cal, src, rep), nil
+		return parseICalToRequests(cal, zones, src, rep), nil
 	case "jsonld":
 		return parseJSONLDBody(body, src, rep)
 	default:
-		cal, err := ics.ParseCalendar(bytes.NewReader(icalBodyForParse(body)))
+		cal, zones, err := parseICalendar(bytes.NewReader(icalBodyForParse(body)))
 		if err != nil {
 			return nil, fmt.Errorf("parse iCal: %w", err)
 		}
-		return parseICalToRequests(cal, src, rep), nil
+		return parseICalToRequests(cal, zones, src, rep), nil
 	}
 }

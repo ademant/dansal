@@ -1487,6 +1487,9 @@ func updateLocation(id int, loc Location) error {
 		time.Now().Unix(),
 		id,
 	)
+	if err == nil {
+		syncLocationEventsGeohash(db, id) // #2187: coordinates may have changed
+	}
 	return err
 }
 

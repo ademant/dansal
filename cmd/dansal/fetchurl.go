@@ -350,8 +350,13 @@ func ensureLocation(q querier, loc EventLocationRequest) (int64, error) {
 		// Update coordinates whenever the feed supplies them — not only when
 		// the DB has NULL. This lets corrected geodata flow in from the source.
 		if loc.Latitude != nil || loc.Longitude != nil {
-			q.Exec("UPDATE locations SET latitude=?, longitude=? WHERE id=?",
-				loc.Latitude, loc.Longitude, id)
+			// #2187: only on a real change, then re-sync the events' geohash.
+			if res, err := q.Exec("UPDATE locations SET latitude=?, longitude=? WHERE id=? AND (latitude IS NOT ? OR longitude IS NOT ?)",
+				loc.Latitude, loc.Longitude, id, loc.Latitude, loc.Longitude); err == nil {
+				if n, _ := res.RowsAffected(); n > 0 {
+					syncLocationEventsGeohash(q, int(id))
+				}
+			}
 		}
 		// For text fields keep the backfill-only policy to preserve manual edits.
 		if loc.ShortName != "" || loc.Address != "" || loc.Town != "" || loc.Zipcode != "" || loc.Country != "" || loc.CountryCode != "" || loc.Region != "" {

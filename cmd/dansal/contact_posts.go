@@ -1160,10 +1160,10 @@ func listAllContactPosts(w http.ResponseWriter, r *http.Request) {
 	query := `SELECT cp.id, cp.event_id, cp.type, cp.city, cp.osm_id, cp.lat, cp.lon, cp.persons,
 	                 COALESCE(cp.message,''), cp.nickname, COALESCE(cp.telegram_username,''),
 	                 cp.email_verified, cp.created_at,
-	                 e.title, e.start_time, COALESCE(l.town,''), COALESCE(l.country,'')
+	                 e.title, e.start_time, COALESCE(` + evTownSQL + `,''), COALESCE(NULLIF(l.country,''), lp.country, '')
 	          FROM contact_posts cp
 	          JOIN events e ON e.id = cp.event_id
-	          LEFT JOIN locations l ON l.id = e.location_id
+	          ` + eventLocationJoins + `
 	          WHERE cp.email_verified=1 AND cp.expires_at > ? AND e.is_published=1`
 	args := []any{now}
 
@@ -1181,8 +1181,10 @@ func listAllContactPosts(w http.ResponseWriter, r *http.Request) {
 			query += " AND cp.type IN (" + strings.Join(placeholders, ",") + ")"
 		}
 	}
+	// #2186: an event in a room belongs to the building's town (a room
+	// usually has no town of its own), for the filter and the shown town.
 	if town := strings.TrimSpace(q.Get("town")); town != "" {
-		query += " AND lower(l.town)=lower(?)"
+		query += " AND lower(" + evTownSQL + ")=lower(?)"
 		args = append(args, town)
 	}
 	if orgIDs := q["organization_id"]; len(orgIDs) > 0 {

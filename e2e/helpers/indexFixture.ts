@@ -39,6 +39,30 @@ function instanceNow(): { today: Date; hour: number } {
 // to give that button's filter something to narrow.
 const HOME_GROUP_TAGS = ["festival", "bal-folk", "concert", "workshop", "session"];
 
+// Tag → home group, as in the default tags.yaml (home_group). The type
+// filter is an OR: a row stays visible while any of its groups is on. So a
+// group only counts as covered by an event whose *single* group it is — an
+// event tagged bal-folk + dance-workshop keeps the row when Workshop is
+// switched off, and switching it off would change nothing (#2179).
+const TAG_HOME_GROUP: Record<string, string> = {
+  festival: "festival",
+  "bal-folk": "ball",
+  "fest-noz": "ball",
+  concert: "concert",
+  workshop: "workshop",
+  "dance-workshop": "workshop",
+  "musician-workshop": "workshop",
+  "music-course": "workshop",
+  session: "session",
+};
+
+// The home group an event alone stands for, or "" when it has none or
+// several (then it narrows no single button's filter).
+function soleHomeGroup(tags: string[]): string {
+  const groups = new Set(tags.map((t) => TAG_HOME_GROUP[t]).filter(Boolean));
+  return groups.size === 1 ? [...groups][0] : "";
+}
+
 // Two named locations, created once and reused by name across runs (same
 // idea as seedOrg's reuse-by-name) rather than jittered fresh every run like
 // seedLocation() — these need a *stable* identity so "does the map fixture
@@ -291,7 +315,7 @@ export async function ensureIndexWeekFixture(
 
   const countsByDate: Record<string, number> = {};
   weekDates.forEach((d) => (countsByDate[d] = 0));
-  const tagsPresent = new Set<string>();
+  const groupsCovered = new Set<string>();
   const visibleDateSet = new Set(visibleDates);
   const slots = new SlotAllocator(todayIso, now.hour);
   let nearbyCount = 0;
@@ -299,7 +323,7 @@ export async function ensureIndexWeekFixture(
   let farEventTitle = "";
   weekEvents.forEach((e: any) => {
     const d = (e.start_time || "").slice(0, 10);
-    // #1540: countsByDate (busiest-day invariant) and tagsPresent (home-
+    // #1540: countsByDate (busiest-day invariant) and groupsCovered (home-
     // group invariant) decide what this fixture still needs to create —
     // an event on an already-past day is invisible on the public index
     // (future-only, include_past defaults false) and must not count
@@ -307,7 +331,8 @@ export async function ensureIndexWeekFixture(
     // creates nothing for a group/day only satisfied in the past.
     if (visibleDateSet.has(d)) {
       if (d in countsByDate) countsByDate[d]++;
-      (e.tags || []).forEach((t: string) => tagsPresent.add(t));
+      const g = soleHomeGroup(e.tags || []);
+      if (g) groupsCovered.add(g);
     }
     // Slot seeding stays whole-week regardless of visibility: it only
     // exists to keep a new fixture event outside dansal's own ±3h dedup
@@ -324,7 +349,7 @@ export async function ensureIndexWeekFixture(
     }
   });
 
-  const missingTags = HOME_GROUP_TAGS.filter((t) => !tagsPresent.has(t));
+  const missingTags = HOME_GROUP_TAGS.filter((t) => !groupsCovered.has(TAG_HOME_GROUP[t]));
   const nextMissingTag = () => missingTags.shift() ?? "bal-folk";
 
   // Re-checked after every later step, since topping up for the map/tag

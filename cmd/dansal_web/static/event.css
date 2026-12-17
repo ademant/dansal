@@ -168,6 +168,7 @@
 .booking-form-row{display:flex;flex-direction:column;gap:.2rem}
 .booking-form-row label{font-size:.82rem;font-weight:600;color:var(--fg-dim)}
 .booking-form-row input,.booking-form-row textarea{padding:.4rem .6rem;border:1px solid var(--border-mid);border-radius:4px;font-size:.9rem;font-family:inherit;width:100%;background:var(--bg-card);color:var(--fg)}
+.booking-form-row .booking-persons{width:5rem}
 .booking-hint{font-size:.78rem;color:var(--fg-faint)}
 .btn-booking-submit{align-self:flex-start;padding:.45rem 1.1rem;background:#1a6eb5;color:#fff;border:none;border-radius:4px;font-size:.9rem;cursor:pointer;margin-top:.25rem}
 .btn-booking-submit:hover{background:#0d4a80}

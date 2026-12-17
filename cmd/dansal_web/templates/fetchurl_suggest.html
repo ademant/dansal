@@ -7,7 +7,7 @@
   {{with .Data}}
   {{if .Error}}<p class="form-error" role="alert">{{$.Strings.T .Error}}</p>{{end}}
 
-  <form method="post" action="{{if .PreviewEvents}}/feeds/suggest/submit{{else}}/feeds/suggest{{end}}">
+  <form method="post" action="{{if .PreviewEvents}}/feeds/suggest/submit{{else}}/feeds/suggest{{end}}" data-form-check>
     <input type="hidden" name="_form_token" value="{{.FormToken}}">
     <input type="text" name="dansal_phone2" class="hp-field" style="display:none!important" tabindex="-1" autocomplete="off">
 
@@ -32,7 +32,7 @@
         </select>
       </div>
     </div>
-    <div id="org-new-fields"{{if ne .OrgChoice "new"}} hidden{{end}}>
+    <div id="org-new-fields" data-disable-hidden{{if ne .OrgChoice "new"}} hidden{{end}}>
       <div class="form-group">
         <label for="field-org-name">{{$.Strings.T "register_org_name"}}</label>
         <input type="text" id="field-org-name" name="org_name" class="form-input" value="{{.OrgName}}">

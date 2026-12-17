@@ -99,7 +99,7 @@
   </div>
   {{end}}
 
-  <form method="post" action="/register" id="register-form">
+  <form method="post" action="/register" id="register-form" data-form-check>
     <input type="hidden" name="_form_token" value="{{.FormToken}}">
     <input type="text" name="dansal_phone2" class="hp-field" style="display:none!important" tabindex="-1" autocomplete="off">
 
@@ -146,7 +146,7 @@
     </div>
 
     {{/* new_org fields */}}
-    <div id="new-fields"{{if ne .PrefillRegType "new_org"}} hidden{{end}}>
+    <div id="new-fields" data-disable-hidden{{if ne .PrefillRegType "new_org"}} hidden{{end}}>
       <div class="form-group">
         <label for="field-org-name">{{$.Strings.T "register_org_name"}}</label>
         <input type="text" id="field-org-name" name="org_name" class="form-input" value="{{.PrefillOrgName}}">
@@ -173,7 +173,7 @@
 
     <p class="form-hint" style="margin:.75rem 0">{{$.Strings.T "register_data_notice"}}</p>
     <p class="form-hint" style="margin-bottom:.75rem">{{$.Strings.T "register_expiry_hint"}}</p>
-    <button type="button" class="btn-primary" data-fn="submitRegForm" data-args="[]">{{$.Strings.T "register_submit"}}</button>
+    <button type="button" class="btn-primary" data-save-btn data-fn="submitRegForm" data-args="[]">{{$.Strings.T "register_submit"}}</button>
   </form>
   {{end}}{{/* end if PendingID else */}}
 </div>
@@ -274,7 +274,11 @@ function submitRegForm() {
     return;
   }
   errEl.hidden = true;
-  document.querySelector('form[action="/register"]').submit();
+  var regForm = document.querySelector('form[action="/register"]');
+  // form.submit() skips the browser's checks: run them (and base.js's field
+  // marks, #2200) first.
+  if (!regForm.reportValidity()) return;
+  regForm.submit();
 }
 
 document.addEventListener('DOMContentLoaded', updateChannelFields);

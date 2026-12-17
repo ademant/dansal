@@ -1837,6 +1837,8 @@ var _formDirty = false;
 // the save. Reset when a page comes back from the back/forward cache.
 var _formSubmitting = false;
 var _saveGates = [];
+// Public forms with field checks but no save gate (#2200): dansalFormCheck.
+var _formChecks = [];
 function _markDirty(){
   if(!_saveGates.length){ _formDirty = true; return; }
   _saveGates.forEach(function(g){ g.check(); });
@@ -1856,11 +1858,12 @@ function dansalSetValue(el, v){
 (function(){
   var queued = false;
   function recheck(){
-    if(queued || !_saveGates.length) return;
+    if(queued || (!_saveGates.length && !_formChecks.length)) return;
     queued = true;
     setTimeout(function(){
       queued = false;
       _saveGates.forEach(function(g){ g.check(); });
+      _formChecks.forEach(function(c){ c.check(); });
     }, 0);
   }
   document.addEventListener('click', recheck, true);
@@ -1957,8 +1960,10 @@ function _fcMark(el, msg){
     el.setAttribute('aria-describedby', d.join(' '));
   }
   if(box.textContent !== msg) box.textContent = msg;
-  el.classList.add('fc-field-err');
-  el.setAttribute('aria-invalid', 'true');
+  // Only write what changes: dansalFormCheck observes class/disabled
+  // attributes, and rewriting an unchanged one still counts as a mutation.
+  if(!el.classList.contains('fc-field-err')) el.classList.add('fc-field-err');
+  if(el.getAttribute('aria-invalid') !== 'true') el.setAttribute('aria-invalid', 'true');
 }
 function _fcUnmark(el){
   var id = el.getAttribute('data-fc-msg');
@@ -2032,7 +2037,7 @@ document.addEventListener('change', function(e){
   var busy = false;
   document.addEventListener('invalid', function(e){
     var el = e.target, form = el.form;
-    if(busy || !form || form.hasAttribute('data-own-checks')) return;
+    if(busy || !form || form.hasAttribute('data-own-checks') || form.hasAttribute('data-form-check')) return;
     if(el.getClientRects().length) return; // visible: the browser shows it
     busy = true;
     setTimeout(function(){ busy = false; }, 0);
@@ -2053,33 +2058,18 @@ document.addEventListener('change', function(e){
   }, true);
 })();
 
-function dansalSaveGate(form, btn, opts){
-  opts = opts || {};
+// _fcChecker (#2199, #2200): the field checks shared by the save gate and
+// dansalFormCheck -- what is wrong (problems), the marks on the fields, the
+// list next to the submit button. The caller decides when to show the list
+// and what the button does.
+function _fcChecker(form, btn){
   function fields(){
     // form.elements includes controls outside the <form> tied to it via the
     // form="" attribute (the header Save buttons use that too).
     return form ? Array.prototype.slice.call(form.elements) : [];
   }
-  function serialize(stateValue){
-    var parts = [];
-    fields().forEach(function(el){
-      if(!el.name || el.disabled) return;
-      var t = el.type;
-      if(t === 'submit' || t === 'button' || t === 'reset' || t === 'image') return;
-      if(t === 'checkbox' || t === 'radio'){ parts.push(el.name + '=' + el.value + ':' + el.checked); return; }
-      if(t === 'file'){
-        parts.push(el.name + '=file:' + Array.prototype.map.call(el.files || [], function(f){ return f.name + '/' + f.size; }).join(','));
-        return;
-      }
-      if(t === 'select-multiple'){
-        parts.push(el.name + '=' + Array.prototype.filter.call(el.options, function(o){ return o.selected; }).map(function(o){ return o.value; }).join(','));
-        return;
-      }
-      parts.push(el.name + '=' + el.value);
-    });
-    if(opts.state) parts.push('#state=' + (stateValue !== undefined ? stateValue : opts.state()));
-    return parts.join('\n');
-  }
+  var fc = {touched: new Set(), leftEl: null, fields: fields};
+  var touched = fc.touched, listBox = null, listSig = null;
   // problems(): every field that would block the submit (#2199) -- required
   // and empty, or not a valid web address/email/number/time. One list behind
   // Save's state, the marks on the fields and the list next to Save.
@@ -2092,7 +2082,6 @@ function dansalSaveGate(form, btn, opts){
     });
     return out;
   }
-  var touched = new Set(), leftEl = null, listBox = null, listSig = null;
   // A field gets its mark when it is left (or reached via the list); the field
   // being edited gets no new one from a check something else started (#2191).
   // A mark goes away as soon as the value is fine.
@@ -2105,7 +2094,7 @@ function dansalSaveGate(form, btn, opts){
     bad.forEach(function(msg, el){
       if(el.hasAttribute('data-fc-msg')){ _fcMark(el, msg); return; }
       if(!touched.has(el)) return;
-      if(el === document.activeElement && el !== leftEl) return;
+      if(el === document.activeElement && el !== fc.leftEl) return;
       _fcMark(el, msg);
     });
   }
@@ -2147,6 +2136,41 @@ function dansalSaveGate(form, btn, opts){
     });
     listBox.hidden = !show;
   }
+  fc.problems = problems;
+  fc.mark = markFields;
+  fc.render = renderList;
+  // leave(t): a field was left -- from now on it is marked when wrong.
+  fc.leave = function(t, check){
+    touched.add(t);
+    fc.leftEl = t;
+    try { check(); } finally { fc.leftEl = null; }
+  };
+  return fc;
+}
+
+function dansalSaveGate(form, btn, opts){
+  opts = opts || {};
+  var fc = _fcChecker(form, btn), fields = fc.fields;
+  function serialize(stateValue){
+    var parts = [];
+    fields().forEach(function(el){
+      if(!el.name || el.disabled) return;
+      var t = el.type;
+      if(t === 'submit' || t === 'button' || t === 'reset' || t === 'image') return;
+      if(t === 'checkbox' || t === 'radio'){ parts.push(el.name + '=' + el.value + ':' + el.checked); return; }
+      if(t === 'file'){
+        parts.push(el.name + '=file:' + Array.prototype.map.call(el.files || [], function(f){ return f.name + '/' + f.size; }).join(','));
+        return;
+      }
+      if(t === 'select-multiple'){
+        parts.push(el.name + '=' + Array.prototype.filter.call(el.options, function(o){ return o.selected; }).map(function(o){ return o.value; }).join(','));
+        return;
+      }
+      parts.push(el.name + '=' + el.value);
+    });
+    if(opts.state) parts.push('#state=' + (stateValue !== undefined ? stateValue : opts.state()));
+    return parts.join('\n');
+  }
   // A page re-rendered after a failed save shows the submitted values with
   // an error -- they differ from what's stored, so they count as unsaved:
   // treat it like a new record (required fields only), unsaved from the start.
@@ -2157,13 +2181,13 @@ function dansalSaveGate(form, btn, opts){
     dirty: false,
     check: function(){
       gate.dirty = snapshot === null ? true : serialize() !== snapshot;
-      var list = problems();
+      var list = fc.problems();
       var ok = gate.dirty && list.length === 0 && (!opts.extraCheck || opts.extraCheck());
       if(btn) btn.disabled = !ok;
       // A new record counts as unsaved once anything was entered.
       _formDirty = _saveGates.some(function(g){ return g.unsaved(); });
-      markFields(list);
-      renderList(list, list.length > 0 && gate.unsaved());
+      fc.mark(list);
+      fc.render(list, list.length > 0 && gate.unsaved());
       return ok;
     },
     // A new record is unsaved once its fields differ from how the page
@@ -2204,9 +2228,7 @@ function dansalSaveGate(form, btn, opts){
     document.addEventListener('focusout', function(e){
       var t = e.target;
       if(!t || !t.name || (t.form !== form && !form.contains(t))) return;
-      touched.add(t);
-      leftEl = t;
-      try { gate.check(); } finally { leftEl = null; }
+      fc.leave(t, gate.check);
     }, true);
     // Submitting navigates away on purpose: don't ask (#2206: not even when a
     // later check marks the form dirty again). A listener after this one may
@@ -2222,6 +2244,75 @@ function dansalSaveGate(form, btn, opts){
   gate.check();
   return gate;
 }
+// dansalFormCheck (#2200): the save gate's field checks for a form that has
+// nothing to compare against -- public forms (board post, registration,
+// settings, feed suggestion). Fields are marked when left; once the visitor
+// has left a field or tried to send, a problem disables the submit button
+// and is listed next to it. A refused submit marks every problem and goes to
+// the first one instead of the browser's short-lived bubble.
+//   <form data-form-check>
+function dansalFormCheck(form, btn){
+  var fc = _fcChecker(form, btn), engaged = false;
+  var c = {
+    check: function(){
+      var list = fc.problems(), show = engaged && list.length > 0;
+      // Other scripts switch the button off too (form-token refresh, #979):
+      // only undo a disable made here.
+      if(btn){
+        if(show && !btn.disabled){ btn.disabled = true; btn.setAttribute('data-fc-disabled', ''); }
+        else if(!show && btn.hasAttribute('data-fc-disabled')){ btn.removeAttribute('data-fc-disabled'); btn.disabled = false; }
+      }
+      fc.mark(list);
+      fc.render(list, show);
+      return list;
+    }
+  };
+  _formChecks.push(c);
+  var mine = function(t){ return t && (t === form || t.form === form || form.contains(t)); };
+  var onEdit = function(e){ if(mine(e.target)) c.check(); };
+  document.addEventListener('input', onEdit, true);
+  document.addEventListener('change', onEdit, true);
+  document.addEventListener('focusout', function(e){
+    var t = e.target;
+    if(!t || !t.name || !mine(t)) return;
+    engaged = true;
+    fc.leave(t, c.check);
+  }, true);
+  // Scripts switch fields on and off (required, disabled, hidden rows).
+  if(window.MutationObserver){
+    new MutationObserver(function(){ c.check(); }).observe(form, {
+      childList: true, subtree: true, attributes: true,
+      attributeFilter: ['required', 'disabled', 'hidden', 'style', 'class']
+    });
+  }
+  var busy = false;
+  form.addEventListener('invalid', function(e){
+    e.preventDefault(); // our marks instead of the browser bubble
+    if(busy) return;
+    busy = true;
+    setTimeout(function(){ busy = false; }, 0);
+    engaged = true;
+    var list = fc.problems();
+    list.forEach(function(p){ fc.touched.add(p.el); });
+    var first = list.length ? list[0].el : e.target;
+    fc.touched.add(first);
+    c.check();
+    dansalShowProblem(first);
+  }, true);
+  c.check();
+  return c;
+}
+document.addEventListener('DOMContentLoaded', function(){
+  document.querySelectorAll('form[data-form-check]').forEach(function(form){
+    var btn = null;
+    if(form.id) btn = document.querySelector('[data-save-btn][form="' + form.id + '"]');
+    if(!btn) btn = form.querySelector('[data-save-btn]');
+    if(!btn) btn = Array.prototype.filter.call(form.querySelectorAll('button[type="submit"], input[type="submit"]'), function(b){
+      return !b.name && !b.hasAttribute('formaction');
+    })[0] || null;
+    dansalFormCheck(form, btn);
+  });
+});
 // Declarative form of the save gate for plain forms (#2102):
 //   <form data-save-gate>            edit form (snapshot on load)
 //   <form data-save-gate="create">   new record: required fields only

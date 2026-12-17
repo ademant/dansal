@@ -74,14 +74,14 @@
     <div class="bgc-actions">
       <button type="button" class="btn-contact-toggle" data-id="{{.ID}}">{{$.Strings.T "board_contact_btn"}}</button>
     </div>
-    <form id="bgc-cf-{{.ID}}" class="board-contact-form hidden" method="post" action="/events/{{.EventID}}/board/{{.ID}}/contact">
+    <form id="bgc-cf-{{.ID}}" class="board-contact-form hidden" method="post" action="/events/{{.EventID}}/board/{{.ID}}/contact" data-form-check>
       <input type="hidden" name="_form_token" value="{{$.Data.FormToken}}">
       <div class="board-contact-method">
         <label><input type="radio" name="contact_method" value="email" checked data-on="change" data-fn="bgcToggle" data-args="{{dargs .ID "email"}}"> Email</label>
         <label><input type="radio" name="contact_method" value="telegram" data-on="change" data-fn="bgcToggle" data-args="{{dargs .ID "telegram"}}"> Telegram</label>
       </div>
-      <div id="bgc-em-{{.ID}}"><input type="email" name="email" placeholder="{{$.Strings.T "board_email_placeholder"}}"></div>
-      <div id="bgc-tg-{{.ID}}" style="display:none"><input type="text" name="telegram" placeholder="{{$.Strings.T "board_telegram_placeholder"}}"></div>
+      <div id="bgc-em-{{.ID}}"><input type="email" name="email" required placeholder="{{$.Strings.T "board_email_placeholder"}}"></div>
+      <div id="bgc-tg-{{.ID}}" style="display:none"><input type="text" name="telegram" disabled placeholder="{{$.Strings.T "board_telegram_placeholder"}}"></div>
       <textarea name="message" required rows="3" placeholder="{{$.Strings.T "board_your_message"}}"></textarea>
       <p class="board-hint">{{$.Strings.T "board_contact_verify_hint"}}</p>
       <button type="submit">{{$.Strings.T "board_send_btn"}}</button>
@@ -289,9 +289,21 @@ document.querySelectorAll('.board-resend-panel').forEach(function(panel){
   });
 });
 function bgcToggle(id, method){
-  document.getElementById('bgc-em-'+id).style.display = method==='email' ? '' : 'none';
-  document.getElementById('bgc-tg-'+id).style.display = method==='telegram' ? '' : 'none';
+  var em = document.getElementById('bgc-em-'+id), tg = document.getElementById('bgc-tg-'+id);
+  em.style.display = method==='email' ? '' : 'none';
+  tg.style.display = method==='telegram' ? '' : 'none';
+  // #2200: the chosen way is required, the other switched off (not checked, not sent).
+  var ei = em.querySelector('input'), ti = tg.querySelector('input');
+  if(ei){ ei.required = method==='email'; ei.disabled = method!=='email'; }
+  if(ti){ ti.required = method==='telegram'; ti.disabled = method!=='telegram'; }
 }
+// A page restored from history keeps the chosen contact way without a change
+// event: bring rows and the required/disabled state in line (#2200).
+window.addEventListener('pageshow', function(){
+  document.querySelectorAll('form[id^="bgc-cf-"] input[name="contact_method"]:checked').forEach(function(r){
+    bgcToggle(r.form.id.slice(7), r.value);
+  });
+});
 // Background form-token refresh (#1211, #1430): 10-min keepalive for any
 // tokens already filled in by the lazy open-handlers above.
 document.addEventListener('DOMContentLoaded', function(){

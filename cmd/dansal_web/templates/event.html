@@ -895,24 +895,24 @@
   {{if not .BookingOK}}
   <details class="booking-details">
     <summary>{{$.Strings.T "book_summary"}}</summary>
-    <form class="booking-form" method="post" action="/events/{{.Event.ID}}/book">
+    <form class="booking-form" method="post" action="/events/{{.Event.ID}}/book" data-form-check>
       <input type="hidden" name="_form_token" value="{{$.Data.BookFormToken}}">
       <div class="booking-form-row">
-        <label>{{$.Strings.T "book_name_label"}}</label>
-        <input type="text" name="name" required placeholder="{{$.Strings.T "book_name_placeholder"}}">
+        <label for="book-name">{{$.Strings.T "book_name_label"}}</label>
+        <input type="text" id="book-name" name="name" required placeholder="{{$.Strings.T "book_name_placeholder"}}">
       </div>
       <div class="booking-form-row">
-        <label>{{$.Strings.T "book_email_label"}}</label>
-        <input type="email" name="email" required placeholder="{{$.Strings.T "book_email_placeholder"}}">
+        <label for="book-email">{{$.Strings.T "book_email_label"}}</label>
+        <input type="email" id="book-email" name="email" required placeholder="{{$.Strings.T "book_email_placeholder"}}">
         <span class="booking-hint">{{$.Strings.T "book_email_hint"}}</span>
       </div>
       <div class="booking-form-row">
-        <label>{{$.Strings.T "book_persons_label"}}</label>
-        <input type="number" name="persons" value="1" min="1" max="20" style="width:5rem">
+        <label for="book-persons">{{$.Strings.T "book_persons_label"}}</label>
+        <input type="number" id="book-persons" name="persons" value="1" min="1" max="20" class="booking-persons">
       </div>
       <div class="booking-form-row">
-        <label>{{$.Strings.T "book_message_label"}}</label>
-        <textarea name="message" rows="2" placeholder="{{$.Strings.T "book_message_placeholder"}}"></textarea>
+        <label for="book-message">{{$.Strings.T "book_message_label"}}</label>
+        <textarea id="book-message" name="message" rows="2" placeholder="{{$.Strings.T "book_message_placeholder"}}"></textarea>
       </div>
       <input type="text" name="dansal_phone2" style="display:none" tabindex="-1" autocomplete="off">
       <button type="submit" class="btn-booking-submit">{{$.Strings.T "book_submit_btn"}}</button>
@@ -997,7 +997,7 @@
         </form>
         {{end}}
       </div>
-      <form id="contact-form-{{.ID}}" class="board-contact-form hidden" method="post" action="/events/{{$.Data.Event.ID}}/board/{{.ID}}/contact" data-on="submit" data-fn="boardContactValidate" data-args="{{dargs "@this"}}">
+      <form id="contact-form-{{.ID}}" class="board-contact-form hidden" method="post" action="/events/{{$.Data.Event.ID}}/board/{{.ID}}/contact" data-form-check data-on="submit" data-fn="boardContactValidate" data-args="{{dargs "@this"}}">
         <input type="hidden" name="_form_token" value="{{$.Data.BoardFormToken}}">
         <div class="board-contact-method board-contact-method-icons">
           <label class="board-method-icon active" data-value="email" title="{{$.Strings.T "board_email_label"}}">
@@ -1008,10 +1008,10 @@
           </label>
         </div>
         <div class="board-contact-email-row">
-          <input type="email" name="email" placeholder="{{$.Strings.T "board_your_email"}}">
+          <input type="email" name="email" required placeholder="{{$.Strings.T "board_your_email"}}">
         </div>
         <div class="board-contact-tg-row" style="display:none">
-          <input type="text" name="telegram" placeholder="{{$.Strings.T "board_telegram_placeholder"}}">
+          <input type="text" name="telegram" disabled placeholder="{{$.Strings.T "board_telegram_placeholder"}}">
         </div>
         <textarea name="message" required rows="3" placeholder="{{$.Strings.T "board_your_message"}}"></textarea>
         <p class="board-hint board-verify-hint">{{$.Strings.T "board_contact_verify_hint"}}</p>
@@ -1033,7 +1033,7 @@
 
   <details class="board-post-details">
     <summary>{{$.Strings.T "board_post_summary"}}</summary>
-    <form class="board-post-form" method="post" action="/events/{{.Event.ID}}/board">
+    <form class="board-post-form" method="post" action="/events/{{.Event.ID}}/board" data-form-check>
       <input type="hidden" name="_form_token" value="{{$.Data.BoardFormToken}}">
       <div class="board-form-row">
         <label>{{$.Strings.T "board_type_label"}}</label>
@@ -1050,7 +1050,7 @@
         <input type="hidden" name="type" id="board-type-input" value="ride_offer" required>
       </div>
       <div class="board-form-row" id="board-city-row">
-        <label>{{$.Strings.T "board_city_label"}}</label>
+        <label for="board-city-input">{{$.Strings.T "board_city_label"}}</label>
         <div class="board-city-search">
           <input type="text" id="board-city-q" placeholder="{{$.Strings.T "suggest_location_search_placeholder"}}">
           <button type="button" id="board-city-search-btn">{{$.Strings.T "suggest_location_search_btn"}}</button>
@@ -1071,12 +1071,12 @@
         <input type="hidden" name="persons" id="board-persons-input" value="1">
       </div>
       <div class="board-form-row">
-        <label>{{$.Strings.T "board_message_label"}}</label>
-        <textarea name="message" rows="2" placeholder="{{$.Strings.T "board_message_placeholder"}}"></textarea>
+        <label for="board-message">{{$.Strings.T "board_message_label"}}</label>
+        <textarea id="board-message" name="message" rows="2" placeholder="{{$.Strings.T "board_message_placeholder"}}"></textarea>
       </div>
       <div class="board-form-row">
-        <label>{{$.Strings.T "board_nickname_label"}}</label>
-        <input type="text" name="nickname" required placeholder="{{$.Strings.T "board_nickname_placeholder"}}"{{if .BoardSessionNickname}} value="{{.BoardSessionNickname}}"{{end}}>
+        <label for="board-nickname">{{$.Strings.T "board_nickname_label"}}</label>
+        <input type="text" id="board-nickname" name="nickname" required placeholder="{{$.Strings.T "board_nickname_placeholder"}}"{{if .BoardSessionNickname}} value="{{.BoardSessionNickname}}"{{end}}>
       </div>
       <div class="board-contact-method board-contact-method-icons">
         <label class="board-method-icon active" data-value="email" title="{{$.Strings.T "board_email_label"}}">
@@ -1090,12 +1090,12 @@
         {{if .BoardSessionEmail}}
         <input type="email" name="email" value="{{.BoardSessionEmail}}" readonly>
         {{else}}
-        <input type="email" name="email" placeholder="{{$.Strings.T "board_email_placeholder"}}">
+        <input type="email" name="email" required placeholder="{{$.Strings.T "board_email_placeholder"}}">
         <span class="board-hint">{{$.Strings.T "board_email_hint"}}</span>
         {{end}}
       </div>
       <div class="board-form-row" id="board-telegram-row" style="display:none">
-        <input type="text" name="telegram" placeholder="{{$.Strings.T "board_telegram_placeholder"}}">
+        <input type="text" name="telegram" disabled placeholder="{{$.Strings.T "board_telegram_placeholder"}}">
         <span class="board-hint">{{$.Strings.T "board_telegram_hint"}}</span>
       </div>
       <input type="text" name="dansal_phone2" style="display:none" tabindex="-1" autocomplete="off">
@@ -1174,18 +1174,26 @@ function boardToggleMethod(val) {
   document.getElementById('board-telegram-row').style.display = val === 'telegram' ? '' : 'none';
   var emailInput = document.querySelector('#board-email-row input');
   var tgInput = document.querySelector('#board-telegram-row input');
-  if (emailInput) emailInput.required = val === 'email';
-  if (tgInput) tgInput.required = val === 'telegram';
+  // #2200: the way not chosen is switched off -- not checked, not sent.
+  if (emailInput) { emailInput.required = val === 'email'; emailInput.disabled = val !== 'email'; }
+  if (tgInput) { tgInput.required = val === 'telegram'; tgInput.disabled = val !== 'telegram'; }
 }
 function boardContactToggle(form, val) {
   var emailRow = form.querySelector('.board-contact-email-row');
   var tgRow = form.querySelector('.board-contact-tg-row');
-  if (emailRow) { emailRow.style.display = val === 'email' ? '' : 'none'; var inp = emailRow.querySelector('input'); if(inp) inp.required = val === 'email'; }
-  if (tgRow) { tgRow.style.display = val === 'telegram' ? '' : 'none'; var inp2 = tgRow.querySelector('input'); if(inp2) inp2.required = val === 'telegram'; }
+  // #2200: the way not chosen is switched off -- not checked, not sent.
+  if (emailRow) { emailRow.style.display = val === 'email' ? '' : 'none'; var inp = emailRow.querySelector('input'); if(inp) { inp.required = val === 'email'; inp.disabled = val !== 'email'; } }
+  if (tgRow) { tgRow.style.display = val === 'telegram' ? '' : 'none'; var inp2 = tgRow.querySelector('input'); if(inp2) { inp2.required = val === 'telegram'; inp2.disabled = val !== 'telegram'; } }
 }
 function boardContactToggleFromRadio(radio) {
   boardContactToggle(radio.closest('form'), radio.value);
 }
+// A page restored from history keeps the chosen contact way without a change
+// event: bring rows and the required/disabled state in line (#2200).
+window.addEventListener('pageshow', function(){
+  document.querySelectorAll('.board-post-form input[name="contact_method"]:checked').forEach(function(r){ boardToggleMethod(r.value); });
+  document.querySelectorAll('.board-contact-form input[name="contact_method"]:checked').forEach(function(r){ boardContactToggle(r.closest('form'), r.value); });
+});
 function historyBack() { history.back(); }
 function closeTTDetailDialog() { document.getElementById('tt-detail-dialog').close(); }
 var _boardLabelPersons = {{$.Strings.T "board_persons_label" | jsStr}};

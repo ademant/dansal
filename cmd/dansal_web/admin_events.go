@@ -176,6 +176,12 @@ type AdminEventFormData struct {
 	// failed image upload — the event itself saved fine either way.
 	ImageUploadError  string
 	ImageUploadWidget string
+
+	// VenueCheck (#2204): set when the event's venue was created by its
+	// suggestion and nothing else uses it; VenueOutcome is the result of the
+	// last decision (used, kept, error) shown once after the redirect.
+	VenueCheck   *VenueCheck
+	VenueOutcome string
 }
 
 // eventFromPrefill synthesizes an Event from prefill data so the unified
@@ -3078,11 +3084,20 @@ func adminEventEditPageHandler(cfg *Config, tmpls *Templates, db *sql.DB, client
 		var event Event
 		var eventErr error
 		var bundle RefBundle
+		var venueCheck *VenueCheck
 		var wg sync.WaitGroup
-		wg.Add(2)
+		wg.Add(3)
 		tok := getSessionToken(r)
 		go func() { defer wg.Done(); event, eventErr = client.GetEventAuthed(r.Context(), id, tok) }()
 		go func() { defer wg.Done(); bundle = client.FetchRefBundle(r.Context()) }()
+		go func() {
+			defer wg.Done()
+			// #2204: only a venue the suggestion created gets the notice; any
+			// error just means no notice.
+			if vc, err := client.GetVenueCheck(r.Context(), id, "", "", "", tok); err == nil && vc.NewVenue && vc.Location != nil {
+				venueCheck = &vc
+			}
+		}()
 		wg.Wait()
 		if eventErr != nil {
 			http.NotFound(w, r)
@@ -3167,8 +3182,19 @@ func adminEventEditPageHandler(cfg *Config, tmpls *Templates, db *sql.DB, client
 			TimetableError:     r.URL.Query().Get("tt_error"),
 			ImageUploadError:   flash.ImageUploadError,
 			ImageUploadWidget:  flash.ImageUploadWidget,
+			VenueCheck:         venueCheck,
+			VenueOutcome:       venueOutcome(r.URL.Query().Get("venue")),
 		}))
 	}
+}
+
+// venueOutcome keeps only the known values of ?venue= (#2204).
+func venueOutcome(v string) string {
+	switch v {
+	case "used", "kept", "error":
+		return v
+	}
+	return ""
 }
 
 func adminEventSaveHandler(cfg *Config, tmpls *Templates, db *sql.DB, client *DansalClient, i18n *I18n) http.HandlerFunc {

@@ -303,10 +303,15 @@ func suggestHandler(w http.ResponseWriter, r *http.Request) {
 	}
 	defer tx.Rollback()
 
-	locID, err := ensureLocation(tx, req.Location)
+	locID, locCreated, err := ensureLocationCreated(tx, req.Location)
 	if err != nil {
 		writeError(w, "location: "+err.Error(), http.StatusBadRequest)
 		return
+	}
+	// #2204: a venue this suggestion created is flagged for the approval form.
+	var suggestedLocArg any
+	if locCreated {
+		suggestedLocArg = locID
 	}
 
 	// Every suggestion gets a standing manage token (#1050): anonymous
@@ -373,12 +378,14 @@ func suggestHandler(w http.ResponseWriter, r *http.Request) {
 			 (title, description, start_time, end_time, location_id,
 			  has_ball, has_workshop, has_festival, is_cancelled, no_live_music, workshop_difficulty,
 			  is_published, url, food, drink, pricing, contact_name, contact_email,
-			  suggester_email, suggester_name, suggestion_token, suggestion_token_expires_at, email_verified, short_code)
-			 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, ?, ?, ?, jsonb(?), ?, ?, ?, ?, ?, ?, ?, ?)`,
+			  suggester_email, suggester_name, suggestion_token, suggestion_token_expires_at, email_verified, short_code,
+			  suggested_location_id)
+			 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, ?, ?, ?, jsonb(?), ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
 			req.Title, req.Description, startTime, endTime, locIDArg,
 			req.HasBall, req.HasWorkshop, req.HasFestival, req.IsCancelled, boolToInt(req.NoLiveMusic), req.WorkshopDifficulty,
 			urlVal(req.URL), req.Food, req.Drink, pricingArg, req.ContactName, req.ContactEmail,
 			req.Email, req.SuggesterName, tokenArg, tokenExpiryArg, emailVerified, shortCode,
+			suggestedLocArg,
 		)
 		if insertErr == nil {
 			eventID, _ = res.LastInsertId()

@@ -1916,6 +1916,66 @@ func (c *DansalClient) MergeLocation(ctx context.Context, dropID, targetID int, 
 	return c.deleteLocation(ctx, dropID, targetID, token)
 }
 
+// VenueCandidate / VenueCheck mirror GET /api/v1/events/{id}/venue-check
+// (#2204): is the event's venue new from its suggestion, and which existing
+// venues it may be.
+type VenueCandidate struct {
+	ID        int    `json:"id"`
+	Name      string `json:"name"`
+	Town      string `json:"town,omitempty"`
+	Address   string `json:"address,omitempty"`
+	DistanceM *int   `json:"distance_m,omitempty"`
+	Match     string `json:"match"`
+}
+
+// Dist is DistanceM for templates (0 when unknown).
+func (c VenueCandidate) Dist() int {
+	if c.DistanceM == nil {
+		return 0
+	}
+	return *c.DistanceM
+}
+
+type VenueCheck struct {
+	NewVenue   bool             `json:"new_venue"`
+	Location   *VenueCandidate  `json:"location,omitempty"`
+	Candidates []VenueCandidate `json:"candidates"`
+}
+
+// GetVenueCheck asks for the venue check; q, lat, lon (may be empty) search
+// instead of the new venue's own name and position.
+func (c *DansalClient) GetVenueCheck(ctx context.Context, eventID int, q, lat, lon, token string) (VenueCheck, error) {
+	v := url.Values{}
+	if q != "" {
+		v.Set("q", q)
+	}
+	if lat != "" && lon != "" {
+		v.Set("lat", lat)
+		v.Set("lon", lon)
+	}
+	path := fmt.Sprintf("/api/v1/events/%d/venue-check", eventID)
+	if len(v) > 0 {
+		path += "?" + v.Encode()
+	}
+	var out VenueCheck
+	err := c.do(ctx, http.MethodGet, path, token, nil, &out)
+	return out, err
+}
+
+// ResolveVenueCheck uses an existing venue instead of the suggested new one
+// (useID > 0; the new row is merged into it) or keeps the new one (useID 0).
+func (c *DansalClient) ResolveVenueCheck(ctx context.Context, eventID, useID int, token string) error {
+	body := []byte(`{"keep":true}`)
+	if useID > 0 {
+		body = []byte(fmt.Sprintf(`{"use_location_id":%d}`, useID))
+	}
+	if err := c.do(ctx, http.MethodPost, fmt.Sprintf("/api/v1/events/%d/venue-check", eventID), token, body, nil); err != nil {
+		return err
+	}
+	c.invalidateLocations()
+	return nil
+}
+
 func (c *DansalClient) deleteLocation(ctx context.Context, id, reassignTo int, token string) error {
 	path := fmt.Sprintf("/api/v1/locations/%d", id)
 	if reassignTo != 0 {

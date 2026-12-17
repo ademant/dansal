@@ -3496,6 +3496,90 @@ paths:
           $ref: '#/components/responses/Forbidden'
         '404':
           $ref: '#/components/responses/NotFound'
+  /api/v1/events/{id}/venue-check:
+    get:
+      operationId: getEventVenueCheck
+      summary: Is the event's venue new from its suggestion; existing venues it may be
+      description: 'Admin, or member of the event''s organization (#2204). new_venue is true while the
+        venue the event''s suggestion created is still the event''s venue and nothing else uses it (no other
+        event, no room); only then are candidates listed: venues within 300 m first (closest first), then by
+        name/alias similarity, same town first. q searches name, alias and town instead of the new venue''s
+        name; lat/lon (e.g. a geocoded address) replace its coordinates.'
+      tags:
+      - events
+      security:
+      - bearerAuth: []
+      parameters:
+      - $ref: '#/components/parameters/path_id'
+      - name: q
+        in: query
+        schema:
+          type: string
+      - name: lat
+        in: query
+        schema:
+          type: number
+      - name: lon
+        in: query
+        schema:
+          type: number
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/VenueCheck'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+    post:
+      operationId: postEventVenueCheck
+      summary: Use an existing venue instead of the suggested new one, or keep the new one
+      description: 'Admin, or member of the event''s organization (#2204). use_location_id moves the event
+        to that venue: the new venue is merged into it (empty fields filled, then deleted, old URL
+        redirected) and its name added as an alias. keep leaves the new venue and ends the check. Exactly one
+        of the two. 409 when the venue is not (any more) new from the suggestion.'
+      tags:
+      - events
+      security:
+      - bearerAuth: []
+      parameters:
+      - $ref: '#/components/parameters/path_id'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                use_location_id:
+                  type: integer
+                keep:
+                  type: boolean
+      responses:
+        '200':
+          description: The event's venue afterwards
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  location_id:
+                    type: integer
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
   /api/v1/remote-images:
     get:
       operationId: listRemoteImages
@@ -10827,6 +10911,36 @@ components:
           schema:
             $ref: '#/components/schemas/Error'
   schemas:
+    VenueCandidate:
+      type: object
+      required: [id, name, match]
+      properties:
+        id:
+          type: integer
+        name:
+          type: string
+        town:
+          type: string
+        address:
+          type: string
+        distance_m:
+          type: integer
+          description: Distance from the reference point in metres, when both have coordinates
+        match:
+          type: string
+          enum: [nearby, name, alias, search]
+    VenueCheck:
+      type: object
+      required: [new_venue, candidates]
+      properties:
+        new_venue:
+          type: boolean
+        location:
+          $ref: '#/components/schemas/VenueCandidate'
+        candidates:
+          type: array
+          items:
+            $ref: '#/components/schemas/VenueCandidate'
     APIKey:
       properties:
         created_at:

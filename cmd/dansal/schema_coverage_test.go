@@ -93,6 +93,7 @@ var writeSchemaExemptions = map[string]string{
 	"/api/v1/events/{id}/syndicate/social-dance-today":    "events",
 	"/api/v1/events/{id}/timetable":                       "events",
 	"/api/v1/events/{id}/timetable/{entry_id}":            "events",
+	"/api/v1/events/{id}/venue-check":                     "events", // #2204: approval action, like publish/decline
 	// feeds (#1384, formerly /fetchurl — the fetchurl* entries below are its
 	// deprecated aliases): bulk operations, suggestion flow, suggestion review,
 	// manual refetch — same reasons as their fetchurl* twins

@@ -481,6 +481,8 @@ func main() {
 		r.HandleFunc("DELETE /admin/events/{id}/locations/{location_id}", adminRateLimit(adminRemoveEventExtraLocationHandler(client)))
 		r.HandleFunc("PUT /admin/events/{id}/locations/{location_id}/primary", adminRateLimit(adminSetEventExtraLocationPrimaryHandler(client)))
 		r.HandleFunc("GET /admin/events/{id}/edit", adminEventEditPageHandler(cfg, tmpls, db, client, i18n))
+		r.HandleFunc("GET /admin/events/{id}/venue-candidates", adminEventVenueCandidatesHandler(client))          // #2204
+		r.HandleFunc("POST /admin/events/{id}/venue-check", adminRateLimit(adminEventVenueResolveHandler(client))) // #2204
 		r.HandleFunc("POST /admin/events/{id}/edit", adminRateLimit(adminEventSaveHandler(cfg, tmpls, db, client, i18n)))
 		r.HandleFunc("POST /admin/events/{id}/assign-series", adminRateLimit(adminEventAssignSeriesHandler(cfg, client)))
 		r.HandleFunc("POST /admin/events/{id}/remove-from-series", adminRateLimit(adminEventRemoveFromSeriesHandler(cfg, client)))

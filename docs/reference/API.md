@@ -17,6 +17,7 @@ For the `dansal_web` frontend's own routes (public pages, feeds, `/embed/*` widg
 - [Caching and Conditional Requests](#caching-and-conditional-requests)
 - [Info and Health](#info-and-health)
 - [Vocabulary](#vocabulary)
+- [Errors](#errors)
 - [Authentication Endpoints](#authentication-endpoints)
 - [Sessions](#sessions)
 - [Users](#users)
@@ -118,6 +119,16 @@ curl -H "Accept: text/calendar" http://localhost:8000/api/v1/events
 # Get locations as GeoJSON
 curl -H "Accept: application/geo+json" http://localhost:8000/api/v1/locations
 ```
+
+## Errors
+
+An error answer is JSON with `error` (a readable message) and, where a client can react to it, `error_code`. When the refusal is about one property of the request body, the answer also names it in `field` (the API property name, #2217), so a form can mark that input:
+
+```json
+{ "error": "start_time is required", "error_code": "required", "field": "start_time" }
+```
+
+`error_code` with a `field` is one of `required` (missing or empty), `invalid` (wrong format or value), `duplicate` (already used by another record, usually `409`) or `reserved` (a name the server keeps for itself, `409`). Events (`title`, `start_time`, `end_time`), organizations (`name`, `actor_name`), locations, musicians, instructors, dances, series, collections, contact posts and feed suggestions use it.
 
 ## Pagination
 
@@ -830,6 +841,8 @@ POST   /api/v1/organizations/merge               # admin: merge two organization
 List and get are public. Create/update/delete require authentication. `GET /api/v1/organizations/members` requires authentication; non-admin callers only get results for orgs they belong to (others are silently omitted).
 
 **Media links (#1361).** Organizations and locations (including rooms) carry the same `media` list as musicians (see [Musicians](#musicians-and-instructors): same shape, validation and limits). It is returned on `GET /api/v1/organizations/{id}` and `GET /api/v1/locations/{id}` and on create/update/patch responses, but not in list results or the Atom feed. `POST`, `PUT` and `PATCH` accept `media`: present replaces the whole list (`[]` clears it), omitted leaves it untouched — so an old client doing a `PUT` without the field never wipes the links. Invalid links reject the whole request with `400` before anything is written. Deleting an organization or location deletes its links (a location's rooms' links too); merging locations moves the deleted location's links to the survivor, skipping URLs it already has, up to the 20-link cap.
+
+**Page address (#2218).** An organization's public page is `/org/{slug}`, where the slug is its `actor_name` if set, else derived from `name` (lowercase, accents removed, other characters → `-`). Two organizations may not share it: create, rename or a new `actor_name` that would give the same slug as another organization (e.g. a name differing only in case or punctuation) is refused with `409`, `error_code: duplicate` and `field` `name` (or `actor_name`). A name that yields no slug at all is `400` `invalid`; `actor_name: "relay"` is `409` `reserved`. Collisions already in the database are logged at API startup (`organizations: slug collision …`) for an admin to rename.
 
 `PUT` replaces every editable field with the body's values. `PATCH` requires `Content-Type: application/merge-patch+json` (RFC 7396) and only changes fields present in the body. In both, `name`/`actor_name` may only be changed by admins — a non-admin org member's `name`/`actor_name` value in the body is silently ignored rather than rejected, matching the pre-existing `PUT` behavior. A `PATCH` request with any other `Content-Type` is rejected with `415 Unsupported Media Type`. There is no `OPTIONS` schema-discovery endpoint for organizations, matching the exclusion for users/apikeys/publishers (see Vocabulary section) — organization management is meant to stay inside dansal rather than become an external self-service surface.
 

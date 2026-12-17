@@ -107,7 +107,7 @@ func fetchSuggestPreviewHandler(w http.ResponseWriter, r *http.Request) {
 
 	rawURL := strings.TrimSpace(r.FormValue("url"))
 	if rawURL == "" {
-		writeError(w, "url is required", http.StatusBadRequest)
+		writeFieldError(w, "url", fieldRequired, "url is required", http.StatusBadRequest)
 		return
 	}
 	normURL, err := normalizeFeedURL(rawURL)
@@ -177,11 +177,11 @@ func fetchSuggestHandler(w http.ResponseWriter, r *http.Request) {
 	}
 
 	if req.Email == "" || !isValidEmail(req.Email) {
-		writeError(w, "valid email is required", http.StatusBadRequest)
+		writeFieldError(w, "email", fieldRequired, "valid email is required", http.StatusBadRequest)
 		return
 	}
 	if looksLikeGmailDotSpam(req.Email) {
-		writeError(w, "invalid email address", http.StatusUnprocessableEntity)
+		writeFieldError(w, "email", fieldInvalid, "invalid email address", http.StatusUnprocessableEntity)
 		return
 	}
 
@@ -207,13 +207,13 @@ func fetchSuggestHandler(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	} else if strings.TrimSpace(req.OrgName) == "" {
-		writeError(w, "an organization is required", http.StatusBadRequest)
+		writeFieldError(w, "org_id", fieldRequired, "an organization is required", http.StatusBadRequest)
 		return
 	}
 
 	rawURL := strings.TrimSpace(req.FeedURL)
 	if rawURL == "" {
-		writeError(w, "feed_url is required", http.StatusBadRequest)
+		writeFieldError(w, "feed_url", fieldRequired, "feed_url is required", http.StatusBadRequest)
 		return
 	}
 	normURL, err := normalizeFeedURL(rawURL)

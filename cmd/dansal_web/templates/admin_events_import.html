@@ -17,7 +17,7 @@
   {{if $.Data.Orgs}}
   <div class="assign-section">
     <label class="assign-label" for="org_id">{{$.Strings.T "admin_import_org_label"}}</label>
-    <select id="org_id" name="org_id" class="assign-select">
+    <select id="org_id" name="org_id" class="assign-select"{{if ne $.User.Role "admin"}} required{{end}}>
       <option value="">{{$.Strings.T "admin_import_org_none"}}</option>
       {{range $.Data.Orgs}}<option value="{{.ID}}"{{if eq .ID $.Data.SelectedOrgID}} selected{{end}}>{{.Name}}</option>{{end}}
     </select>

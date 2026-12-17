@@ -6,7 +6,7 @@
 <div class="edit-wrap">
 {{with .Data}}
 {{if .Saved}}<p class="form-saved" role="status">{{$.Strings.T "admin_saved"}}</p>{{end}}
-{{if .ErrorKey}}<p class="form-error" role="alert">{{$.Strings.T .ErrorKey}}{{template "save-error-extra" (dict "D" .ErrorDetail "R" .ErrorRef "S" $.Strings)}}</p>{{end}}
+{{if .ErrorKey}}<p class="form-error" role="alert">{{$.Strings.T .ErrorKey}}{{template "save-error-extra" (dict "D" .ErrorDetail "R" .ErrorRef "F" .ErrorField "C" .ErrorCode "S" $.Strings)}}</p>{{end}}
 {{if .ConflictID}}<div class="form-error" role="alert">
   <p>{{$.Strings.T "loc_conflict_exists"}}{{if .ConflictLocation.ID}} — <strong>{{if .ConflictLocation.ShortName}}{{.ConflictLocation.ShortName}}{{else}}{{.ConflictLocation.Location}}{{end}}</strong>{{end}} <a href="/admin/locations/{{.ConflictID}}/edit">{{$.Strings.T "loc_conflict_view"}}</a></p>
   {{if .Location.ID}}
@@ -33,7 +33,7 @@
     </form>
     {{end}}
     <form method="post" action="/admin/locations/{{.ConflictID}}/rooms/new" class="room-add-form">
-      <input type="text" name="name" value="{{.Location.Location}}" class="room-add-input" required>
+      <input type="text" name="name" value="{{.Location.Location}}" class="room-add-input" aria-label="{{$.Strings.T "loc_room_name_placeholder"}}" required>
       {{range .Location.OrganizationIDs}}<input type="hidden" name="organization_ids" value="{{.}}">{{end}}
       <button type="submit" class="btn-secondary">{{$.Strings.T "loc_conflict_create_room"}}</button>
     </form>
@@ -502,7 +502,7 @@
   <p class="empty-note loose">{{$.Strings.T "loc_no_rooms"}}</p>
   {{end}}
   <form method="post" action="/admin/locations/{{.Location.ID}}/rooms/new" class="room-add-form">
-    <input type="text" name="name" placeholder="{{$.Strings.T "loc_room_name_placeholder"}}" required class="room-add-input">
+    <input type="text" name="name" placeholder="{{$.Strings.T "loc_room_name_placeholder"}}" aria-label="{{$.Strings.T "loc_room_name_placeholder"}}" required class="room-add-input">
     <select name="floor_condition" aria-label="{{$.Strings.T "floor_label"}}">
       <option value="">{{$.Strings.T "floor_label"}}…</option>
       <option value="parquet">{{$.Strings.T "floor_parquet"}}</option>

@@ -27,9 +27,11 @@ func redirectBoardError(w http.ResponseWriter, r *http.Request, eventID int, key
 		logging.Errorf("dansal-web: board error error_id=%s key=%s path=%s err=%v", tok, key, r.URL.Path, err)
 	}
 	flashRedirect(w, r, fmt.Sprintf("/events/%d", eventID), tok, FlashMsg{
-		BoardError:    key,
-		BoardErrorMsg: apiErrUserMessage(err),
-		BoardErrorID:  tok,
+		BoardError:      key,
+		BoardErrorMsg:   apiErrUserMessage(err),
+		BoardErrorID:    tok,
+		BoardErrorField: apiErrField(err),
+		BoardErrorCode:  apiErrCode(err),
 	})
 }
 

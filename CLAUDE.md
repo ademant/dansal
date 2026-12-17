@@ -288,6 +288,11 @@ Every Save button that edits stored data goes through the save gate in `static/b
 - `safeGoBack()` stays per page (page-specific fallback URL) and reads `_formDirty`. Room edit links check `_formDirty` too.
 - Webmin has its own compact copy for `<form data-save-gate>` in its `base.html`.
 
+## Required fields and refused fields (#2215, #2216, #2217)
+
+- **Required marker**: every field that blocks Save/Send has `required` (or gets it from a script), and its label gets `*` + "required" for screen readers from `dansalRequiredMarks` in base.js (webmin: its own copy in `base.html`). Never write the asterisk in a template. The label must be findable: `label[for=id]` or a wrapping `<label>`; a single-field add row with no label gets an `aria-label` instead. Conditionally required fields: toggle `required`/`disabled` (or put them in a `data-disable-hidden` block) — the marker follows.
+- **API refusals naming a field**: answer with `writeFieldError(w, field, code, msg, status)` (`cmd/dansal/errors.go`; codes `required`, `invalid`, `duplicate`, `reserved`; `field` = API property name), or return a `*fieldError` from shared code and map it with `writeFieldErr`. dansal-web carries it as `apiHTTPError.Field` → `SaveError.Field`; the `save-error-extra` partial (pass `"F" .ErrorField "C" .ErrorCode`) or a `<span hidden data-server-field="…" data-server-msg="…">` inside a public form makes base.js mark that input until it is edited. Inputs named differently from the API field: `data-field-map` on the form.
+
 ## Parent-child locations (rooms / buildings)
 
 Locations can have a parent via `parent_id`. A child (room) inherits empty address, coordinates, and parking from its parent at read time via `inheritLocationFields()` in `cmd/dansal/locations.go`. Rules:

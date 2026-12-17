@@ -378,7 +378,7 @@ func createContactPost(w http.ResponseWriter, r *http.Request) {
 	req.Telegram = strings.TrimPrefix(strings.TrimSpace(req.Telegram), "@")
 
 	if req.Type == "" {
-		writeError(w, "type is required", http.StatusBadRequest)
+		writeFieldError(w, "type", fieldRequired, "type is required", http.StatusBadRequest)
 		return
 	}
 	if !validContactPostTypes[req.Type] {
@@ -386,7 +386,7 @@ func createContactPost(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if cityRequiredTypes[req.Type] && req.City == "" {
-		writeError(w, "city is required for this post type", http.StatusBadRequest)
+		writeFieldError(w, "city", fieldRequired, "city is required for this post type", http.StatusBadRequest)
 		return
 	}
 	// ticket_*, lost_item, found_item: ignore osm_id/lat/lon and clear city
@@ -434,21 +434,21 @@ func createContactPost(w http.ResponseWriter, r *http.Request) {
 	}
 
 	if req.Nickname == "" {
-		writeError(w, "nickname is required", http.StatusBadRequest)
+		writeFieldError(w, "nickname", fieldRequired, "nickname is required", http.StatusBadRequest)
 		return
 	}
 
 	// Anonymous path requires contact info.
 	if callerID == 0 && req.Email == "" && req.Telegram == "" {
-		writeError(w, "email or telegram username is required", http.StatusBadRequest)
+		writeFieldError(w, "email", fieldRequired, "email or telegram username is required", http.StatusBadRequest)
 		return
 	}
 	if req.Email != "" && !isValidEmail(req.Email) {
-		writeError(w, "invalid email address", http.StatusBadRequest)
+		writeFieldError(w, "email", fieldInvalid, "invalid email address", http.StatusBadRequest)
 		return
 	}
 	if req.Email != "" && looksLikeGmailDotSpam(req.Email) {
-		writeError(w, "invalid email address", http.StatusBadRequest)
+		writeFieldError(w, "email", fieldInvalid, "invalid email address", http.StatusBadRequest)
 		return
 	}
 	if req.Email != "" {
@@ -756,7 +756,7 @@ func putContactPost(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if cityRequiredTypes[req.Type] && req.City == "" {
-		writeError(w, "city is required for this post type", http.StatusBadRequest)
+		writeFieldError(w, "city", fieldRequired, "city is required for this post type", http.StatusBadRequest)
 		return
 	}
 	if !cityRequiredTypes[req.Type] {
@@ -840,7 +840,7 @@ func updateContactPost(w http.ResponseWriter, r *http.Request) {
 	}
 	// Re-check city requirement after any type or city change
 	if cityRequiredTypes[type_] && city == "" {
-		writeError(w, "city is required for this post type", http.StatusBadRequest)
+		writeFieldError(w, "city", fieldRequired, "city is required for this post type", http.StatusBadRequest)
 		return
 	}
 	if !cityRequiredTypes[type_] {
@@ -947,7 +947,7 @@ func contactPoster(w http.ResponseWriter, r *http.Request) {
 	req.Message = strings.TrimSpace(req.Message)
 
 	if req.Message == "" {
-		writeError(w, "message is required", http.StatusBadRequest)
+		writeFieldError(w, "message", fieldRequired, "message is required", http.StatusBadRequest)
 		return
 	}
 	if containsLink(req.Message) {
@@ -1009,15 +1009,15 @@ func contactPoster(w http.ResponseWriter, r *http.Request) {
 
 	// Anonymous path: require contact info and create a pending contact_request.
 	if req.Email == "" && req.Telegram == "" {
-		writeError(w, "email or telegram is required", http.StatusBadRequest)
+		writeFieldError(w, "email", fieldRequired, "email or telegram is required", http.StatusBadRequest)
 		return
 	}
 	if req.Email != "" && !isValidEmail(req.Email) {
-		writeError(w, "invalid email address", http.StatusBadRequest)
+		writeFieldError(w, "email", fieldInvalid, "invalid email address", http.StatusBadRequest)
 		return
 	}
 	if req.Email != "" && looksLikeGmailDotSpam(req.Email) {
-		writeError(w, "invalid email address", http.StatusBadRequest)
+		writeFieldError(w, "email", fieldInvalid, "invalid email address", http.StatusBadRequest)
 		return
 	}
 	if req.Email != "" {

@@ -335,6 +335,8 @@ type EventData struct {
 	BoardError        string
 	BoardErrorMsg     string // detailed message from the API, when available (#973); falls back to BoardError's i18n key otherwise
 	BoardErrorID      string // error_id to quote when reporting the problem (#985)
+	BoardErrorField   string // #2217: the refused post field, marked in the form
+	BoardErrorCode    string
 	BookingOK         bool
 	BookingError      string
 	BookingErrorMsg   string
@@ -1324,6 +1326,8 @@ func eventHandler(cfg *Config, db *sql.DB, tmpls *Templates, client *DansalClien
 			BoardError:             flash.BoardError,
 			BoardErrorMsg:          flash.BoardErrorMsg,
 			BoardErrorID:           flash.BoardErrorID,
+			BoardErrorField:        flash.BoardErrorField,
+			BoardErrorCode:         flash.BoardErrorCode,
 			BookingOK:              flash.BookingOK,
 			BookingError:           flash.BookingError,
 			BookingErrorMsg:        flash.BookingErrorMsg,

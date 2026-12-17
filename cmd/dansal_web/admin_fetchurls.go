@@ -30,18 +30,19 @@ type AdminFetchurlsData struct {
 }
 
 type AdminFetchurlEditData struct {
-	Source             FetchSource
-	Orgs               []Organization
-	OrgMap             map[int]Organization
-	Dances             []Dance
-	SelectedDanceNames map[string]bool
-	Templates          []EventTemplate
-	ErrorKey           string
-	ErrorDetail        string // #1421: API validation message / reference
-	ErrorRef           string
-	KuferKeywords      string
-	KuferSearchURL     string
-	KuferSearchMethod  string
+	Source                FetchSource
+	Orgs                  []Organization
+	OrgMap                map[int]Organization
+	Dances                []Dance
+	SelectedDanceNames    map[string]bool
+	Templates             []EventTemplate
+	ErrorKey              string
+	ErrorDetail           string // #1421: API validation message / reference
+	ErrorField, ErrorCode string // #2217: the field the API refused, marked by base.js
+	ErrorRef              string
+	KuferKeywords         string
+	KuferSearchURL        string
+	KuferSearchMethod     string
 	// FollowState (#2024): pending, accepted, rejected or "" (activitypub only).
 	FollowState string
 }
@@ -106,20 +107,21 @@ type AdminFetchurlNewData struct {
 	Templates []EventTemplate
 	// RobotsNotice (#1545) is the API's "robots.txt restricts this URL (rule)"
 	// message; the form then asks for the acceptance checkbox.
-	RobotsNotice      string
-	ErrorKey          string
-	ErrorDetail       string // #1421: API validation message / reference
-	ErrorRef          string
-	URL               string
-	Type              string
-	OrgID             int
-	TemplateID        int
-	TemplateMode      string
-	FromImport        bool
-	CreatedAfter      string
-	KuferKeywords     string
-	KuferSearchURL    string
-	KuferSearchMethod string
+	RobotsNotice          string
+	ErrorKey              string
+	ErrorDetail           string // #1421: API validation message / reference
+	ErrorField, ErrorCode string // #2217: the field the API refused, marked by base.js
+	ErrorRef              string
+	URL                   string
+	Type                  string
+	OrgID                 int
+	TemplateID            int
+	TemplateMode          string
+	FromImport            bool
+	CreatedAfter          string
+	KuferKeywords         string
+	KuferSearchURL        string
+	KuferSearchMethod     string
 }
 
 // kuferConfigFromForm builds the JSON stored in fetch_sources.kufer_config
@@ -472,10 +474,11 @@ func adminFetchurlSaveHandler(cfg *Config, tmpls *Templates, db *sql.DB, client 
 				Templates:          templates,
 				ErrorKey:           se.Key,
 				ErrorDetail:        se.Detail,
-				ErrorRef:           se.Ref,
-				KuferKeywords:      r.FormValue("kufer_keywords"),
-				KuferSearchURL:     r.FormValue("kufer_search_url"),
-				KuferSearchMethod:  r.FormValue("kufer_search_method"),
+				ErrorField:         se.Field, ErrorCode: se.Code,
+				ErrorRef:          se.Ref,
+				KuferKeywords:     r.FormValue("kufer_keywords"),
+				KuferSearchURL:    r.FormValue("kufer_search_url"),
+				KuferSearchMethod: r.FormValue("kufer_search_method"),
 			}))
 			return
 		}

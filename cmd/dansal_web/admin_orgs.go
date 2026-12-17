@@ -70,6 +70,7 @@ type AdminOrgEditData struct {
 	Org                   Organization
 	ErrorKey              string
 	ErrorDetail           string // #1421: API validation message / reference
+	ErrorField, ErrorCode string // #2217: the field the API refused, marked by base.js
 	ErrorRef              string
 	Follows               []FollowRecord
 	Members               []OrgMember
@@ -222,8 +223,9 @@ func adminOrgCreateHandler(cfg *Config, tmpls *Templates, client *DansalClient, 
 				Org:         org,
 				ErrorKey:    se.Key,
 				ErrorDetail: se.Detail,
-				ErrorRef:    se.Ref,
-				IsAdmin:     user.Role == "admin",
+				ErrorField:  se.Field, ErrorCode: se.Code,
+				ErrorRef: se.Ref,
+				IsAdmin:  user.Role == "admin",
 			}))
 			return
 		}
@@ -525,9 +527,10 @@ func adminOrgSaveHandler(cfg *Config, tmpls *Templates, db *sql.DB, client *Dans
 				Org:         org,
 				ErrorKey:    se.Key,
 				ErrorDetail: se.Detail,
-				ErrorRef:    se.Ref,
-				IsAdmin:     user.Role == "admin",
-				From:        from,
+				ErrorField:  se.Field, ErrorCode: se.Code,
+				ErrorRef: se.Ref,
+				IsAdmin:  user.Role == "admin",
+				From:     from,
 			}))
 			return
 		}

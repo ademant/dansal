@@ -29,7 +29,7 @@
   <p>{{$.Strings.T "admin_event_dup_url_text"}}{{if .ErrorExistingID}} <a href="/admin/events/{{.ErrorExistingID}}/edit">{{.ErrorDetail}}</a> ({{fmtUnix .ErrorExistingStart}}){{end}}</p>
   <p>{{$.Strings.T "admin_event_dup_url_correct"}}</p>
   <button type="submit" name="intent" value="create_anyway" form="evt-form" class="btn-secondary">{{$.Strings.T "admin_event_dup_url_create_anyway"}}</button>
-</div>{{else if .ErrorKey}}<p class="form-error" role="alert">{{$.Strings.T .ErrorKey}}{{template "save-error-extra" (dict "D" .ErrorDetail "R" .ErrorRef "S" $.Strings)}}</p>{{end}}
+</div>{{else if .ErrorKey}}<p class="form-error" role="alert">{{$.Strings.T .ErrorKey}}{{template "save-error-extra" (dict "D" .ErrorDetail "R" .ErrorRef "F" .ErrorField "C" .ErrorCode "S" $.Strings)}}</p>{{end}}
 
 {{if .Event.PendingEditJSON}}
 <div class="pending-edit-banner">
@@ -94,6 +94,7 @@
 <div class="evt-main">
 
 <form id="evt-form" method="post" enctype="multipart/form-data" class="evt-form"
+  data-field-map='{"start_time":["date","start_time"],"end_time":["end_date","end_time"]}'
   {{if or .IsNew (and .IsTemplateMode (not .TplID))}}data-gate-create="1"{{end}}
   action="{{if .IsTemplateMode}}{{if .TplID}}/admin/templates/{{.TplID}}/edit{{else}}/admin/templates/new{{end}}{{else if .IsNew}}/admin/events/new{{else}}/admin/events/{{.Event.ID}}/edit{{end}}"
   {{if .Prefill}}
@@ -110,7 +111,7 @@
     <h2>{{$.Strings.T "evt_basic_info"}} <a href="/help#event-form" class="help-badge" title="{{$.Strings.T "nav_help"}}">?</a></h2>
 
     {{if not .IsTemplateMode}}
-    <label for="title">{{$.Strings.T "evt_title"}} *</label>
+    <label for="title">{{$.Strings.T "evt_title"}}</label>
     <input id="title" type="text" name="title" required value="{{.Event.Title}}" placeholder="{{$.Strings.T "evt_title_placeholder"}}">
     {{end}}
 
@@ -118,17 +119,17 @@
       {{if not .IsTemplateMode}}
       <div>
         <label for="date">{{$.Strings.T "evt_date"}}</label>
-        <input id="date" type="date" name="date" value="{{isoDate .Event.StartTime}}" data-on="input" data-fn="onStartDateChange" data-args='["@value"]' data-on2="change" data-fn2="onStartDateChangeAndShift" data-args2='["@value"]'>
+        <input id="date" type="date" name="date" required value="{{isoDate .Event.StartTime}}" data-on="input" data-fn="onStartDateChange" data-args='["@value"]' data-on2="change" data-fn2="onStartDateChangeAndShift" data-args2='["@value"]'>
         <small id="date-warn-note" class="date-warn-note" hidden data-past="{{$.Strings.T "date_note_past"}}" data-far="{{$.Strings.T "date_note_far"}}"></small>
       </div>
       {{end}}
       <div>
         <label for="start_time">{{$.Strings.T "evt_start"}}</label>
-        <input id="start_time" type="time" lang="{{if eq $.TimeFormat "12h"}}en-US{{else}}de{{end}}" name="start_time" value="{{if and .Prefill (not .Event.StartTime)}}{{.Prefill.StartTime}}{{else}}{{isoTime .Event.StartTime}}{{end}}">
+        <input id="start_time" type="time" lang="{{if eq $.TimeFormat "12h"}}en-US{{else}}de{{end}}" name="start_time"{{if not .IsTemplateMode}} required{{end}} value="{{if and .Prefill (not .Event.StartTime)}}{{.Prefill.StartTime}}{{else}}{{isoTime .Event.StartTime}}{{end}}">
       </div>
       <div>
         <label for="end_time">{{$.Strings.T "evt_end"}}</label>
-        <input id="end_time" type="time" lang="{{if eq $.TimeFormat "12h"}}en-US{{else}}de{{end}}" name="end_time" value="{{if and .Prefill (not .Event.EndTime)}}{{.Prefill.EndTime}}{{else}}{{isoTime .Event.EndTime}}{{end}}">
+        <input id="end_time" type="time" lang="{{if eq $.TimeFormat "12h"}}en-US{{else}}de{{end}}" name="end_time"{{if not .IsTemplateMode}} required{{end}} value="{{if and .Prefill (not .Event.EndTime)}}{{.Prefill.EndTime}}{{else}}{{isoTime .Event.EndTime}}{{end}}">
       </div>
       {{if not .IsTemplateMode}}
       <div>
@@ -251,9 +252,11 @@
       </div>
     </div>
 
-    <div id="org-new" hidden>
+    {{/* #2216: required while "new organisation" is chosen (shown); hidden,
+         data-disable-hidden takes it out of the checks. */}}
+    <div id="org-new" hidden data-disable-hidden>
       <label for="new_org_name">{{$.Strings.T "org_name"}}</label>
-      <input id="new_org_name" type="text" name="new_org_name" placeholder="{{$.Strings.T "org_name"}}">
+      <input id="new_org_name" type="text" name="new_org_name" required placeholder="{{$.Strings.T "org_name"}}">
       <button type="button" class="btn-sm-secondary" style="margin-top:.4rem" data-fn="cancelOrgCreateNew" data-args="[]">{{$.Strings.T "admin_cancel"}}</button>
     </div>
   </section>
@@ -377,7 +380,7 @@
 
     <div id="loc-new" style="{{if and .Event.Location (not .Event.LocationID)}}{{else}}display:none;{{end}}" class="loc-new-fields">
       <button type="button" class="btn-sm-secondary" style="align-self:flex-start" data-fn="cancelLocCreateNew" data-args="[]">{{$.Strings.T "admin_cancel"}}</button>
-      <label for="new_loc_name">{{$.Strings.T "loc_name"}} *</label>
+      <label for="new_loc_name">{{$.Strings.T "loc_name"}}</label>
       {{/* #1980: required while this panel is open (_syncNewLocName); a
            location without a name used to be dropped silently on save. */}}
       <input id="new_loc_name" type="text" name="new_loc_name" placeholder="{{$.Strings.T "loc_name_placeholder"}}" value="{{with .Event.Location}}{{.Location}}{{end}}" aria-describedby="new_loc_name_hint"{{if eq $.Data.ErrorKey "evt_loc_name_required"}} aria-invalid="true"{{end}}>
@@ -1107,7 +1110,7 @@
 <details class="save-tpl-details" style="margin-top:1rem"{{if .IsTemplateMode}} open{{end}}>
   <summary{{if .IsTemplateMode}} hidden{{end}}>{{$.Strings.T "admin_save_as_template"}}</summary>
   <div class="save-tpl-form">
-    <label for="tpl-name" style="display:block;font-weight:600;font-size:.88rem;color:var(--fg-2);margin-bottom:.2rem">{{$.Strings.T "admin_template_name_label"}}{{if .IsTemplateMode}} *{{end}}</label>
+    <label for="tpl-name" style="display:block;font-weight:600;font-size:.88rem;color:var(--fg-2);margin-bottom:.2rem">{{$.Strings.T "admin_template_name_label"}}</label>
     <input id="tpl-name" type="text" name="tpl_name" form="evt-form" {{if .IsTemplateMode}}required{{end}} placeholder="{{$.Strings.T "admin_template_name_placeholder"}}" value="{{.TplName}}" style="width:100%;max-width:320px;padding:.4rem .55rem;border:1px solid var(--border-mid);border-radius:4px;font-size:.92rem">
     <label for="tpl-org" style="margin-top:.5rem;display:block;font-weight:600;font-size:.88rem;color:var(--fg-2);margin-bottom:.2rem">{{$.Strings.T "admin_template_org_label"}}</label>
     <select id="tpl-org" name="tpl_org_id" form="evt-form" style="padding:.4rem .55rem;border:1px solid var(--border-mid);border-radius:4px;font-size:.92rem">

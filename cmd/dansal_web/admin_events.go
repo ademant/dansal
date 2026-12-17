@@ -144,33 +144,34 @@ func buildGroupedTags(tags []Tag, checked map[string]bool) []TagGroup {
 // fields/sections that genuinely differ (Delete, series assign-vs-create,
 // import source/UID, ticket fields that the create API doesn't support yet).
 type AdminEventFormData struct {
-	IsNew              bool
-	Event              Event
-	Org                *Organization
-	Organizations      []Organization
-	Locations          []Location
-	LocOrgFirst        []Location
-	LocOthers          []Location
-	Musicians          []Musician
-	Instructors        []Instructor
-	Dances             []Dance
-	SelectedDanceNames map[string]bool
-	ErrorKey           string
-	ErrorDetail        string // #1421: API validation message / reference
-	ErrorRef           string
-	ErrorExistingID    int   // #1637: the event a create matched; 0 if not shown
-	ErrorExistingStart int64 // #1637: its start time
-	UserOrgs           []Organization
-	Templates          []EventTemplate
-	Series             []EventSeries
-	CurrentSeries      *EventSeries
-	Prefill            *EventPrefill // new-event only: clone/suggestion prefill metadata for JS
-	CanDelete          bool          // whether the current user is allowed to hard-delete this event
-	TimetableError     string        // raw message when the timetable failed to save (see #808 follow-up)
-	IsTemplateMode     bool          // rendering /admin/templates/new or /admin/templates/{id}/edit: hide event-only fields, save as a template instead of an event
-	TplID              int           // #1086: non-zero when editing an existing template (vs. /admin/templates/new)
-	TplName            string        // #1086: prefills the template name field when editing
-	TplOrgID           *int          // #1086: prefills the template's owning-org field when editing
+	IsNew                 bool
+	Event                 Event
+	Org                   *Organization
+	Organizations         []Organization
+	Locations             []Location
+	LocOrgFirst           []Location
+	LocOthers             []Location
+	Musicians             []Musician
+	Instructors           []Instructor
+	Dances                []Dance
+	SelectedDanceNames    map[string]bool
+	ErrorKey              string
+	ErrorDetail           string // #1421: API validation message / reference
+	ErrorField, ErrorCode string // #2217: the field the API refused, marked by base.js
+	ErrorRef              string
+	ErrorExistingID       int   // #1637: the event a create matched; 0 if not shown
+	ErrorExistingStart    int64 // #1637: its start time
+	UserOrgs              []Organization
+	Templates             []EventTemplate
+	Series                []EventSeries
+	CurrentSeries         *EventSeries
+	Prefill               *EventPrefill // new-event only: clone/suggestion prefill metadata for JS
+	CanDelete             bool          // whether the current user is allowed to hard-delete this event
+	TimetableError        string        // raw message when the timetable failed to save (see #808 follow-up)
+	IsTemplateMode        bool          // rendering /admin/templates/new or /admin/templates/{id}/edit: hide event-only fields, save as a template instead of an event
+	TplID                 int           // #1086: non-zero when editing an existing template (vs. /admin/templates/new)
+	TplName               string        // #1086: prefills the template name field when editing
+	TplOrgID              *int          // #1086: prefills the template's owning-org field when editing
 
 	// ImageUploadError/ImageUploadWidget (#1285): a scoped notice for a
 	// failed image upload — the event itself saved fine either way.
@@ -2194,7 +2195,8 @@ func adminTemplateCreateHandler(cfg *Config, tmpls *Templates, db *sql.DB, clien
 				UserOrgs:       userOrgs,
 				ErrorKey:       se.Key,
 				ErrorDetail:    se.Detail,
-				ErrorRef:       se.Ref,
+				ErrorField:     se.Field, ErrorCode: se.Code,
+				ErrorRef: se.Ref,
 			}))
 		}
 
@@ -2311,9 +2313,10 @@ func adminTemplateEditSaveHandler(cfg *Config, tmpls *Templates, db *sql.DB, cli
 				UserOrgs:       userOrgs,
 				ErrorKey:       se.Key,
 				ErrorDetail:    se.Detail,
-				ErrorRef:       se.Ref,
-				TplID:          id,
-				TplName:        r.FormValue("tpl_name"),
+				ErrorField:     se.Field, ErrorCode: se.Code,
+				ErrorRef: se.Ref,
+				TplID:    id,
+				TplName:  r.FormValue("tpl_name"),
 			}))
 		}
 
@@ -2667,6 +2670,7 @@ func renderEventFormError(w http.ResponseWriter, r *http.Request, cfg *Config, t
 		UserOrgs:           userOrgs,
 		ErrorKey:           se.Key,
 		ErrorDetail:        se.Detail,
+		ErrorField:         se.Field, ErrorCode: se.Code,
 		ErrorRef:           se.Ref,
 		ErrorExistingID:    se.ExistingID,
 		ErrorExistingStart: se.ExistingStart,

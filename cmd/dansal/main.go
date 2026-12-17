@@ -5207,6 +5207,7 @@ func main() {
 		log.Fatal(err)
 	}
 	migrateDB()
+	logOrgSlugCollisions() // #2218: report orgs sharing a page URL
 	logUnmappedCountries()
 	initImageCache(config.Server.ImagesDir)
 	initMusicianImageCache(config.Server.ImagesDir + "/musicians")

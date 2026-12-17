@@ -594,11 +594,11 @@ func createLocation(w http.ResponseWriter, r *http.Request) {
 			normalizedMedia[i] = links
 		}
 		if req.Location == "" {
-			writeError(w, "location is required", http.StatusBadRequest)
+			writeFieldError(w, "location", fieldRequired, "location is required", http.StatusBadRequest)
 			return
 		}
 		if !validCountryCode(req.CountryCode) {
-			writeError(w, "country_code must be 2 uppercase letters (e.g. 'DE') or empty", http.StatusBadRequest)
+			writeFieldError(w, "country_code", fieldInvalid, "country_code must be 2 uppercase letters (e.g. 'DE') or empty", http.StatusBadRequest)
 			return
 		}
 		if !validParking(req.Parking) {
@@ -1047,11 +1047,11 @@ func putLocation(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if req.Location == "" {
-		writeError(w, "location is required", http.StatusBadRequest)
+		writeFieldError(w, "location", fieldRequired, "location is required", http.StatusBadRequest)
 		return
 	}
 	if !validCountryCode(req.CountryCode) {
-		writeError(w, "country_code must be 2 uppercase letters (e.g. 'DE') or empty", http.StatusBadRequest)
+		writeFieldError(w, "country_code", fieldInvalid, "country_code must be 2 uppercase letters (e.g. 'DE') or empty", http.StatusBadRequest)
 		return
 	}
 	if !validParking(req.Parking) {
@@ -1170,7 +1170,7 @@ func patchLocation(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	if req.CountryCode != nil && !validCountryCode(*req.CountryCode) {
-		writeError(w, "country_code must be 2 uppercase letters (e.g. 'DE') or empty", http.StatusBadRequest)
+		writeFieldError(w, "country_code", fieldInvalid, "country_code must be 2 uppercase letters (e.g. 'DE') or empty", http.StatusBadRequest)
 		return
 	}
 	if req.Parking != nil && !validParking(*req.Parking) {
@@ -1697,7 +1697,7 @@ func createLocationChild(w http.ResponseWriter, r *http.Request) {
 	}
 	name := decodeHTMLEntities(strings.TrimSpace(req.Name))
 	if name == "" {
-		writeError(w, "name is required", http.StatusBadRequest)
+		writeFieldError(w, "name", fieldRequired, "name is required", http.StatusBadRequest)
 		return
 	}
 	if !validFloorCondition(req.FloorCondition) {

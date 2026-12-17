@@ -270,7 +270,8 @@ var DANSAL_TILE_TOKEN="{{$.TileToken}}";
 <div id="form-check-msgs" hidden
      data-missing="{{.Strings.T "sg_err_missing"}}" data-url="{{.Strings.T "sg_err_url"}}"
      data-email="{{.Strings.T "sg_err_email"}}" data-number="{{.Strings.T "sg_err_number"}}"
-     data-time="{{.Strings.T "sg_err_time"}}" data-list-title="{{.Strings.T "form_err_list_title"}}"></div>
+     data-time="{{.Strings.T "sg_err_time"}}" data-list-title="{{.Strings.T "form_err_list_title"}}"
+     data-required="{{.Strings.T "form_required"}}"></div>
 {{if .User}}
 <!-- #1413: shared "are you sure about this date?" dialog, driven by
      confirmUnusualDate() in base.js. %s placeholders are filled client-side. -->
@@ -337,10 +338,12 @@ var DANSAL_TILE_TOKEN="{{$.TileToken}}";
      musician.html. Call with {{template "event-attr-icons" (dict "Event" $ev "Strings" $.Strings)}}. */}}
 {{/* #1421: what follows an admin form's save-error text — the API's own
      validation message (English, as sent) and the error reference to quote.
-     Called with (dict "D" .ErrorDetail "R" .ErrorRef "S" $.Strings). */}}
+     Called with (dict "D" .ErrorDetail "R" .ErrorRef "F" .ErrorField "C" .ErrorCode "S" $.Strings). */}}
 {{define "password-attrs"}}minlength="{{.PasswordPolicy.MinLength}}"{{with .PasswordPolicy.MaxLength}} maxlength="{{.}}"{{end}}{{end}}
 {{define "password-rules"}}<p class="hint" id="pw-hint">{{.Strings.TF "pw_hint_min" .PasswordPolicy.MinLength}}{{with .PasswordPolicy.MaxLength}} {{$.Strings.TF "pw_hint_max" .}}{{end}}{{if .PasswordPolicy.RequireClasses}} {{.Strings.TF "pw_hint_classes" .PasswordPolicy.RequireClasses}}{{end}}{{if .PasswordPolicy.CheckBreached}} {{.Strings.T "pw_hint_breached"}}{{end}}</p>{{end}}
-{{define "save-error-extra"}}{{with .D}} {{.}}{{end}}{{with .R}} <small class="form-error-ref">({{$.S.T "admin_save_error_ref"}}: {{.}})</small>{{end}}{{end}}
+{{/* #2217: F/C name the field the API refused and why; base.js marks that
+     input (dansalServerField). "required" uses the field checks' own text. */}}
+{{define "save-error-extra"}}{{with .D}} {{.}}{{end}}{{with .R}} <small class="form-error-ref">({{$.S.T "admin_save_error_ref"}}: {{.}})</small>{{end}}{{with .F}}<span hidden data-server-field="{{.}}" data-server-code="{{$.C}}" data-server-msg="{{if eq $.C "duplicate"}}{{$.S.T "form_field_duplicate"}}{{else if ne $.C "required"}}{{$.D}}{{end}}"></span>{{end}}{{end}}
 {{define "event-attr-icons"}}
 {{- $ev := .Event}}{{$s := .Strings -}}
 {{- $ea := mergeAttrs (locAttrs $ev.Location) $ev.Attributes -}}

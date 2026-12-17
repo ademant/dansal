@@ -433,25 +433,14 @@ func createOrganization(w http.ResponseWriter, r *http.Request) {
 	if !decodeJSONBody(w, r, &req) {
 		return
 	}
-	if req.Name == "" {
-		writeError(w, "name is required", http.StatusBadRequest)
+	// #2218: trimmed name; no other org may share it or the page URL.
+	req.Name = strings.TrimSpace(decodeHTMLEntities(req.Name))
+	req.ActorName = strings.TrimSpace(req.ActorName)
+	if !checkOrgIdentity(w, 0, req.Name, req.ActorName) {
 		return
 	}
-	req.Name = decodeHTMLEntities(req.Name)
 	if !checkWebsite(w, "website", &req.Website) {
 		return
-	}
-	if req.ActorName != "" {
-		if req.ActorName == "relay" {
-			writeError(w, "actor_name 'relay' is reserved", http.StatusConflict)
-			return
-		}
-		var n int
-		db.QueryRow("SELECT COUNT(*) FROM organizations WHERE actor_name=?", req.ActorName).Scan(&n)
-		if n > 0 {
-			writeError(w, "actor_name already in use", http.StatusConflict)
-			return
-		}
 	}
 	var newMedia []MediaLink
 	if req.Media != nil {
@@ -469,7 +458,7 @@ func createOrganization(w http.ResponseWriter, r *http.Request) {
 	if err != nil {
 		var sqliteErr sqlite3.Error
 		if errors.As(err, &sqliteErr) && sqliteErr.ExtendedCode == sqlite3.ErrConstraintUnique {
-			writeError(w, "name already in use", http.StatusConflict)
+			writeFieldError(w, "name", fieldDuplicate, "name already in use", http.StatusConflict)
 			return
 		}
 		writeError(w, "Failed to create organization", http.StatusInternalServerError)
@@ -533,16 +522,36 @@ func getOrganization(w http.ResponseWriter, r *http.Request) {
 // has doesn't self-conflict.
 func checkActorNameAvailable(w http.ResponseWriter, actorName, excludeID string) bool {
 	if actorName == "relay" {
-		writeError(w, "actor_name 'relay' is reserved", http.StatusConflict)
+		writeFieldError(w, "actor_name", fieldReserved, "actor_name 'relay' is reserved", http.StatusConflict)
 		return false
 	}
 	var n int
 	db.QueryRow("SELECT COUNT(*) FROM organizations WHERE actor_name=? AND id!=?", actorName, excludeID).Scan(&n)
 	if n > 0 {
-		writeError(w, "actor_name already in use", http.StatusConflict)
+		writeFieldError(w, "actor_name", fieldDuplicate, "actor_name already in use", http.StatusConflict)
 		return false
 	}
 	return true
+}
+
+// checkOrgRename runs checkOrgIdentity when an update changes the name or
+// actor_name (#2218), so an old collision never blocks an unrelated edit.
+func checkOrgRename(w http.ResponseWriter, orgID int, before, after Organization) bool {
+	if before.Name == after.Name && before.ActorName == after.ActorName {
+		return true
+	}
+	return checkOrgIdentity(w, orgID, after.Name, after.ActorName)
+}
+
+// writeOrgUpdateError answers a failed writeOrganizationFields: a UNIQUE
+// violation (a race past checkOrgRename) is 409 on name, not 500.
+func writeOrgUpdateError(w http.ResponseWriter, err error) {
+	var sqliteErr sqlite3.Error
+	if errors.As(err, &sqliteErr) && sqliteErr.ExtendedCode == sqlite3.ErrConstraintUnique {
+		writeFieldError(w, "name", fieldDuplicate, "name already in use", http.StatusConflict)
+		return
+	}
+	writeError(w, "Failed to update organization", http.StatusInternalServerError)
 }
 
 // writeOrganizationFields runs the UPDATE shared by updateOrganization (PUT)
@@ -597,14 +606,18 @@ func updateOrganization(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
+	before := o
 	if callerRole == RoleAdmin {
-		if req.ActorName != "" && !checkActorNameAvailable(w, req.ActorName, id) {
+		if req.ActorName != "" && !checkActorNameAvailable(w, strings.TrimSpace(req.ActorName), id) {
 			return
 		}
-		if req.Name != "" {
-			o.Name = decodeHTMLEntities(req.Name)
+		if n := strings.TrimSpace(decodeHTMLEntities(req.Name)); n != "" {
+			o.Name = n
 		}
-		o.ActorName = req.ActorName
+		o.ActorName = strings.TrimSpace(req.ActorName)
+		if !checkOrgRename(w, orgID, before, o) {
+			return
+		}
 	}
 	o.Description = req.Description
 	if !checkWebsite(w, "website", &req.Website) {
@@ -624,7 +637,7 @@ func updateOrganization(w http.ResponseWriter, r *http.Request) {
 		o.RelayOptOut = *req.RelayOptOut
 	}
 	if err := writeOrganizationFields(id, o, resolveDisplayName(callerID)); err != nil {
-		writeError(w, "Failed to update organization", http.StatusInternalServerError)
+		writeOrgUpdateError(w, err)
 		return
 	}
 	if req.Media != nil {
@@ -684,14 +697,24 @@ func patchOrganization(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	if callerRole == RoleAdmin {
+		before := o
 		if req.ActorName != nil {
-			if !checkActorNameAvailable(w, *req.ActorName, id) {
+			a := strings.TrimSpace(*req.ActorName)
+			if a != "" && !checkActorNameAvailable(w, a, id) {
 				return
 			}
-			o.ActorName = *req.ActorName
+			o.ActorName = a
 		}
-		if req.Name != nil && *req.Name != "" {
-			o.Name = decodeHTMLEntities(*req.Name)
+		if req.Name != nil {
+			n := strings.TrimSpace(decodeHTMLEntities(*req.Name))
+			if n == "" {
+				writeFieldError(w, "name", fieldRequired, "name is required", http.StatusBadRequest)
+				return
+			}
+			o.Name = n
+		}
+		if !checkOrgRename(w, orgID, before, o) {
+			return
 		}
 	}
 	if req.Description != nil {
@@ -731,7 +754,7 @@ func patchOrganization(w http.ResponseWriter, r *http.Request) {
 		o.RelayOptOut = *req.RelayOptOut
 	}
 	if err := writeOrganizationFields(id, o, resolveDisplayName(callerID)); err != nil {
-		writeError(w, "Failed to update organization", http.StatusInternalServerError)
+		writeOrgUpdateError(w, err)
 		return
 	}
 	if req.Media != nil {

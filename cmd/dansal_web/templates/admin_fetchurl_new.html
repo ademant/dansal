@@ -6,7 +6,7 @@
 {{if .FromImport}}
 <p class="import-notice">{{$.Strings.T "fetch_from_import_notice"}}</p>
 {{end}}
-{{if .ErrorKey}}<p class="form-error">{{$.Strings.T .ErrorKey}}{{template "save-error-extra" (dict "D" .ErrorDetail "R" .ErrorRef "S" $.Strings)}}</p>{{end}}
+{{if .ErrorKey}}<p class="form-error">{{$.Strings.T .ErrorKey}}{{template "save-error-extra" (dict "D" .ErrorDetail "R" .ErrorRef "F" .ErrorField "C" .ErrorCode "S" $.Strings)}}</p>{{end}}
 
 <form method="post" action="/admin/fetchurls/new" class="edit-form">
   {{if .CreatedAfter}}<input type="hidden" name="created_after" value="{{.CreatedAfter}}">{{end}}
@@ -44,7 +44,7 @@
   </div>
   <div class="form-row">
     <label for="organization_id">{{$.Strings.T "fetch_org"}}</label>
-    <select id="organization_id" name="organization_id" data-on="change" data-fn="filterTemplates" data-args='["@value"]'>
+    <select id="organization_id" name="organization_id"{{if eq .Type "activitypub"}} required{{end}} data-on="change" data-fn="filterTemplates" data-args='["@value"]'>
       <option value="">— {{$.Strings.T "fetch_no_org"}} —</option>
       {{range .Orgs}}<option value="{{.ID}}"{{if eq .ID $.Data.OrgID}} selected{{end}}>{{.Name}}</option>{{end}}
     </select>

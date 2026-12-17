@@ -10,8 +10,8 @@
   {{range .EventIDs}}<input type="hidden" name="event_ids" value="{{.}}">{{end}}
 
   <div class="assign-section">
-    <label class="assign-label">{{$.Strings.T "admin_template_assign_select"}}</label>
-    <select name="template_id" required class="assign-select">
+    <label class="assign-label" for="assign-template">{{$.Strings.T "admin_template_assign_select"}}</label>
+    <select id="assign-template" name="template_id" required class="assign-select">
       <option value="">— {{$.Strings.T "admin_template_select_hint"}} —</option>
       {{range .Templates}}<option value="{{.ID}}">{{.Name}}</option>{{end}}
     </select>

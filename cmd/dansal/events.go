@@ -1772,13 +1772,15 @@ func createEventFromRequest(q querier, req EventCreateRequest, locationID int64,
 	}
 
 	for _, entry := range entries {
+		// #2215: a *fieldError, so the create handler answers 400 naming
+		// the field; imports log its text as before.
 		startTime, err := parseTimeToUnix(entry.startTime)
 		if err != nil {
-			return nil, counts, fmt.Errorf("start_time: %w", err)
+			return nil, counts, timeFieldError("start_time", entry.startTime, err)
 		}
 		endTime, err := parseTimeToUnix(entry.endTime)
 		if err != nil {
-			return nil, counts, fmt.Errorf("end_time: %w", err)
+			return nil, counts, timeFieldError("end_time", entry.endTime, err)
 		}
 
 		id, shortCode, outcome, err := insertEvent(q, EventInput{
@@ -2710,6 +2712,9 @@ func createEvent(w http.ResponseWriter, r *http.Request) {
 				writeDuplicateURLConflict(w, dup, callerID, callerRole)
 				return
 			}
+			if writeFieldErr(w, err) {
+				return
+			}
 			writeInternalError(w, err)
 			return
 		}
@@ -2927,7 +2932,7 @@ func updateEvent(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if req.Title == "" {
-		writeError(w, "title is required", http.StatusBadRequest)
+		writeFieldError(w, "title", fieldRequired, "title is required", http.StatusBadRequest)
 		return
 	}
 	req.Title = decodeHTMLEntities(req.Title)
@@ -2975,7 +2980,8 @@ func updateEvent(w http.ResponseWriter, r *http.Request) {
 
 	startTime, err := parseTimeToUnix(req.StartTime)
 	if err != nil {
-		writeError(w, "invalid start_time: "+err.Error(), http.StatusBadRequest)
+		fe := timeFieldError("start_time", req.StartTime, err)
+		writeFieldError(w, fe.Field, fe.Code, "invalid start_time: "+err.Error(), http.StatusBadRequest)
 		return
 	}
 	endTime, err := parseTimeToUnix(req.EndTime)
@@ -3160,7 +3166,7 @@ func patchEvent(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	if req.Title != nil && *req.Title == "" {
-		writeError(w, "title is required", http.StatusBadRequest)
+		writeFieldError(w, "title", fieldRequired, "title is required", http.StatusBadRequest)
 		return
 	}
 	if req.Tags != nil {
@@ -3252,7 +3258,8 @@ func patchEvent(w http.ResponseWriter, r *http.Request) {
 	if req.StartTime != nil {
 		startUnix, err = parseTimeToUnix(*req.StartTime)
 		if err != nil {
-			writeError(w, "invalid start_time: "+err.Error(), http.StatusBadRequest)
+			fe := timeFieldError("start_time", *req.StartTime, err)
+			writeFieldError(w, fe.Field, fe.Code, "invalid start_time: "+err.Error(), http.StatusBadRequest)
 			return
 		}
 	}

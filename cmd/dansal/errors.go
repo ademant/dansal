@@ -39,6 +39,50 @@ func writeErrorCode(w http.ResponseWriter, code string, msg string, status int) 
 	json.NewEncoder(w).Encode(map[string]string{"error": msg, "error_code": code})
 }
 
+// Field error codes (#2215, #2217): what is wrong with the named field.
+const (
+	fieldRequired  = "required"
+	fieldInvalid   = "invalid"
+	fieldDuplicate = "duplicate"
+	fieldReserved  = "reserved"
+)
+
+// fieldError is a refusal that concerns one request field. Code paths shared
+// with imports return it as an error; handlers answer it with
+// writeFieldError. Error() keeps the "field: message" text logs already show.
+type fieldError struct {
+	Field, Code, Msg string
+}
+
+func (e *fieldError) Error() string { return e.Field + ": " + e.Msg }
+
+// writeFieldError answers a refusal naming the field (its API property name)
+// next to "error" and "error_code", so a form can mark the input (#2215).
+func writeFieldError(w http.ResponseWriter, field, code, msg string, status int) {
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(status)
+	json.NewEncoder(w).Encode(map[string]string{"error": msg, "error_code": code, "field": field})
+}
+
+// writeFieldErr answers a *fieldError with 400 and reports true; any other
+// error is left to the caller.
+func writeFieldErr(w http.ResponseWriter, err error) bool {
+	var fe *fieldError
+	if !errors.As(err, &fe) {
+		return false
+	}
+	writeFieldError(w, fe.Field, fe.Code, fe.Msg, http.StatusBadRequest)
+	return true
+}
+
+// timeFieldError is the fieldError for an empty or unreadable time value.
+func timeFieldError(field, value string, err error) *fieldError {
+	if strings.TrimSpace(value) == "" {
+		return &fieldError{Field: field, Code: fieldRequired, Msg: field + " is required"}
+	}
+	return &fieldError{Field: field, Code: fieldInvalid, Msg: err.Error()}
+}
+
 // writeInternalError sends a generic 500 message to the client, preventing
 // internal DB/system details from leaking. The raw error goes to the
 // errorIDWriter, which logs it once as cause= on the same line as the

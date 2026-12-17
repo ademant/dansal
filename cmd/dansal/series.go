@@ -396,7 +396,7 @@ func createSeries(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if strings.TrimSpace(req.Title) == "" {
-		writeError(w, "title is required", http.StatusBadRequest)
+		writeFieldError(w, "title", fieldRequired, "title is required", http.StatusBadRequest)
 		return
 	}
 	templateDataStr := "{}"
@@ -795,7 +795,7 @@ func addSeriesDate(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if req.Date == "" {
-		writeError(w, "date is required", http.StatusBadRequest)
+		writeFieldError(w, "date", fieldRequired, "date is required", http.StatusBadRequest)
 		return
 	}
 	d, err := time.ParseInLocation("2006-01-02", req.Date, instanceTimezone)

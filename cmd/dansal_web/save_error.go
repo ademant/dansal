@@ -19,6 +19,10 @@ type SaveError struct {
 	// matching (#1637); zero when the admin may not see that event.
 	ExistingID    int
 	ExistingStart int64
+	// Field and Code name the refused field and why (#2215, #2217): the form
+	// marks that input (see the save-error-extra partial).
+	Field string
+	Code  string
 }
 
 // adminSaveError classifies a failed save: 429 and 403 get their own
@@ -41,6 +45,8 @@ func adminSaveError(err error) SaveError {
 	case http.StatusBadRequest, http.StatusConflict, http.StatusUnprocessableEntity:
 		se.Key = "admin_save_error_detail"
 		se.Detail = ae.Message
+		se.Field = ae.Field
+		se.Code = ae.ErrorCode
 	}
 	return se
 }

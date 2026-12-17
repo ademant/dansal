@@ -7,7 +7,8 @@
   {{with .Data}}
   {{if .Error}}<p class="form-error" role="alert">{{$.Strings.T .Error}}</p>{{end}}
 
-  <form method="post" action="{{if .PreviewEvents}}/feeds/suggest/submit{{else}}/feeds/suggest{{end}}" data-form-check>
+  <form method="post" action="{{if .PreviewEvents}}/feeds/suggest/submit{{else}}/feeds/suggest{{end}}" data-form-check data-field-map='{"url":["feed_url"],"org_id":["org_id","org_name"]}'>
+    {{with .ErrorField}}<span hidden data-server-field="{{.}}" data-server-msg="{{$.Strings.T $.Data.Error}}"></span>{{end}}
     <input type="hidden" name="_form_token" value="{{.FormToken}}">
     <input type="text" name="dansal_phone2" class="hp-field" style="display:none!important" tabindex="-1" autocomplete="off">
 
@@ -23,10 +24,12 @@
     </div>
     <input type="hidden" id="field-org-choice" name="org_choice" value="{{if eq .OrgChoice "new"}}new{{else}}existing{{end}}">
 
-    <div id="org-existing-fields"{{if eq .OrgChoice "new"}} hidden{{end}}>
+    {{/* #2216: the chosen tab's field is required; the other tab's block is
+         hidden and so taken out of the checks (data-disable-hidden). */}}
+    <div id="org-existing-fields" data-disable-hidden{{if eq .OrgChoice "new"}} hidden{{end}}>
       <div class="form-group">
         <label for="field-org-id">{{$.Strings.T "register_org"}}</label>
-        <select id="field-org-id" name="org_id" class="form-input">
+        <select id="field-org-id" name="org_id" class="form-input" required>
           <option value="">—</option>
           {{range .Orgs}}<option value="{{.ID}}"{{if eq .ID $.Data.OrgID}} selected{{end}}>{{.Name}}</option>{{end}}
         </select>
@@ -35,7 +38,7 @@
     <div id="org-new-fields" data-disable-hidden{{if ne .OrgChoice "new"}} hidden{{end}}>
       <div class="form-group">
         <label for="field-org-name">{{$.Strings.T "register_org_name"}}</label>
-        <input type="text" id="field-org-name" name="org_name" class="form-input" value="{{.OrgName}}">
+        <input type="text" id="field-org-name" name="org_name" class="form-input" required value="{{.OrgName}}">
       </div>
       <div class="form-group">
         <label for="field-org-actor-name">{{$.Strings.T "register_org_actor_name"}}</label>

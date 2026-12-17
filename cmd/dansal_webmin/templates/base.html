@@ -5,6 +5,8 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>{{.Title}} — {{.SiteName}}</title>
 <style>
+.req-mark{color:#b00020;font-weight:700}
+.req-mark-sr{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap;border:0}
 :root{
   --bg:#f5f7fa;--bg-card:#fff;--bg-subtle:#eef1f7;
   --fg:#222;--fg-dim:#555;--fg-muted:#777;
@@ -207,6 +209,40 @@ document.addEventListener('click',function(e){
   });
   window.addEventListener('beforeunload',function(e){
     if(gates.some(function(g){return g.dirty&&!g.leaving;})){ e.preventDefault(); e.returnValue=''; }
+  });
+})();
+// --- Required-field marker (#2216) ---
+// Same rule as dansalRequiredMarks in dansal-web's base.js: the label of
+// every [required] field that is not disabled gets "*" plus "required" for
+// screen readers; never write the asterisk in a template.
+(function(){
+  function label(el){
+    var l=el.id?document.querySelector('label[for="'+CSS.escape(el.id)+'"]'):null;
+    return l||el.closest('label');
+  }
+  function sync(){
+    var want=new Set();
+    document.querySelectorAll('input[required],select[required],textarea[required]').forEach(function(el){
+      if(el.disabled||el.type==='hidden') return;
+      var l=label(el); if(l) want.add(l);
+    });
+    document.querySelectorAll('.req-mark').forEach(function(m){ if(!want.has(m.parentElement)) m.remove(); });
+    want.forEach(function(l){
+      if(l.querySelector(':scope > .req-mark')) return;
+      var m=document.createElement('span'); m.className='req-mark';
+      m.innerHTML='<span aria-hidden="true"> *</span><span class="req-mark-sr"> (required)</span>';
+      var hint=l.querySelector(':scope > .hint');
+      if(hint) l.insertBefore(m,hint); else l.appendChild(m);
+    });
+  }
+  document.addEventListener('DOMContentLoaded',function(){
+    sync();
+    if(!window.MutationObserver) return;
+    var queued=false;
+    new MutationObserver(function(){
+      if(queued) return; queued=true;
+      requestAnimationFrame(function(){ queued=false; sync(); });
+    }).observe(document.body,{attributes:true,attributeFilter:['required','disabled'],subtree:true});
   });
 })();
 </script>

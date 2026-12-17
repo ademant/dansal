@@ -28,6 +28,8 @@ type FlashMsg struct {
 	BoardError        string // i18n key, shown when BoardErrorMsg is empty
 	BoardErrorMsg     string // detailed API/web message, when available (#973)
 	BoardErrorID      string // error_id to quote when reporting the problem
+	BoardErrorField   string // #2217: the post field the API refused
+	BoardErrorCode    string
 	BookingOK         bool
 	BookingError      string
 	BookingErrorMsg   string

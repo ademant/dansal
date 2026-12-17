@@ -80,9 +80,10 @@
         <label><input type="radio" name="contact_method" value="email" checked data-on="change" data-fn="bgcToggle" data-args="{{dargs .ID "email"}}"> Email</label>
         <label><input type="radio" name="contact_method" value="telegram" data-on="change" data-fn="bgcToggle" data-args="{{dargs .ID "telegram"}}"> Telegram</label>
       </div>
-      <div id="bgc-em-{{.ID}}"><input type="email" name="email" required placeholder="{{$.Strings.T "board_email_placeholder"}}"></div>
-      <div id="bgc-tg-{{.ID}}" style="display:none"><input type="text" name="telegram" disabled placeholder="{{$.Strings.T "board_telegram_placeholder"}}"></div>
-      <textarea name="message" required rows="3" placeholder="{{$.Strings.T "board_your_message"}}"></textarea>
+      <div id="bgc-em-{{.ID}}"><label class="board-field-label" for="bgc-email-{{.ID}}">{{$.Strings.T "board_email_label"}}</label><input type="email" id="bgc-email-{{.ID}}" name="email" required placeholder="{{$.Strings.T "board_email_placeholder"}}"></div>
+      <div id="bgc-tg-{{.ID}}" style="display:none"><label class="board-field-label" for="bgc-telegram-{{.ID}}">{{$.Strings.T "board_telegram_label"}}</label><input type="text" id="bgc-telegram-{{.ID}}" name="telegram" disabled placeholder="{{$.Strings.T "board_telegram_placeholder"}}"></div>
+      <label class="board-field-label" for="bgc-message-{{.ID}}">{{$.Strings.T "board_contact_message_label"}}</label>
+      <textarea id="bgc-message-{{.ID}}" name="message" required rows="3" placeholder="{{$.Strings.T "board_your_message"}}"></textarea>
       <p class="board-hint">{{$.Strings.T "board_contact_verify_hint"}}</p>
       <button type="submit">{{$.Strings.T "board_send_btn"}}</button>
     </form>

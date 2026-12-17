@@ -168,7 +168,7 @@ func createInstructor(w http.ResponseWriter, r *http.Request) {
 	}
 	var req InstructorRequest
 	if err := json.Unmarshal(body, &req); err != nil || strings.TrimSpace(req.Name) == "" {
-		writeError(w, "name is required", http.StatusBadRequest)
+		writeFieldError(w, "name", fieldRequired, "name is required", http.StatusBadRequest)
 		return
 	}
 	name := decodeHTMLEntities(strings.TrimSpace(req.Name))
@@ -283,7 +283,7 @@ func patchInstructor(w http.ResponseWriter, r *http.Request) {
 	}
 	if req.Name != nil {
 		if strings.TrimSpace(*req.Name) == "" {
-			writeError(w, "name is required", http.StatusBadRequest)
+			writeFieldError(w, "name", fieldRequired, "name is required", http.StatusBadRequest)
 			return
 		}
 		inst.Name = decodeHTMLEntities(strings.TrimSpace(*req.Name))

@@ -4113,6 +4113,14 @@ func adminMusicianQuickCreateHandler(client *DansalClient) http.HandlerFunc {
 				return
 			}
 		}
+		for _, m := range musicians { // #2202: a known name variant
+			for _, a := range m.Aliases {
+				if normalizeForMatch(a) == normName {
+					json.NewEncoder(w).Encode(map[string]any{"id": m.ID, "bandname": m.Bandname, "existing": true})
+					return
+				}
+			}
+		}
 
 		m, err := client.CreateMusician(r.Context(), Musician{Bandname: name}, getSessionToken(r))
 		if err != nil {

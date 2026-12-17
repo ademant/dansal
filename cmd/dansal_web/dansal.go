@@ -869,6 +869,9 @@ type Musician struct {
 	CreatedAt        string `json:"created_at,omitempty"`
 	UpdatedAt        int64  `json:"updated_at,omitempty"`
 	UpdatedBy        string `json:"updated_by,omitempty"`
+	// Aliases are other spellings of the name (#2202); in the list too, so
+	// the people search and import matching can use them.
+	Aliases []string `json:"aliases,omitempty"`
 	// Media is the external link list (#1360). Read from the single-musician
 	// GET; on writes see musicianWrite, which decides whether it is sent.
 	Media []MediaLink `json:"media,omitempty"`
@@ -911,7 +914,8 @@ func mediaPtr(links []MediaLink) *[]MediaLink {
 
 type musicianWrite struct {
 	Musician
-	Media *[]MediaLink `json:"media,omitempty"`
+	Media   *[]MediaLink `json:"media,omitempty"`
+	Aliases *[]string    `json:"aliases,omitempty"` // same rule as Media (#2202)
 }
 
 type Location struct {
@@ -1838,6 +1842,9 @@ func (c *DansalClient) CreateMusician(ctx context.Context, m Musician, token str
 	if m.Media != nil {
 		w.Media = &m.Media
 	}
+	if m.Aliases != nil {
+		w.Aliases = &m.Aliases
+	}
 	body, _ := json.Marshal(w)
 	var out []Musician
 	if err := c.do(ctx, http.MethodPost, "/api/v1/musicians", token, body, &out, http.StatusCreated); err != nil {
@@ -1856,7 +1863,12 @@ func (c *DansalClient) UpdateMusician(ctx context.Context, id int, m Musician, t
 	if links == nil {
 		links = []MediaLink{}
 	}
-	body, _ := json.Marshal(musicianWrite{Musician: m, Media: &links})
+	// Likewise the name variants (#2202).
+	aliases := m.Aliases
+	if aliases == nil {
+		aliases = []string{}
+	}
+	body, _ := json.Marshal(musicianWrite{Musician: m, Media: &links, Aliases: &aliases})
 	if err := c.do(ctx, http.MethodPut, fmt.Sprintf("/api/v1/musicians/%d", id), token, body, nil); err != nil {
 		return err
 	}

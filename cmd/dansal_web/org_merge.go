@@ -99,10 +99,17 @@ func (c *DansalClient) MergeOrganizations(ctx context.Context, keepID, mergeID i
 	return nil
 }
 
+// mergeOption is one entry of the "merge with" chooser.
+type mergeOption struct {
+	ID   int
+	Name string
+}
+
 // orgMergeRowView is one row of the comparison page.
 type orgMergeRowView struct {
 	Field     string
 	LabelKey  string
+	Label     string // literal label when there is no LabelKey (brand names)
 	Keep      string
 	Merge     string
 	Auto      bool   // no decision needed; Value is what the survivor gets
@@ -114,13 +121,22 @@ type orgMergeRowView struct {
 
 // AdminOrgMergeData feeds admin_org_merge.html.
 type AdminOrgMergeData struct {
+	// The page serves organisations and musicians (#2202): BasePath is the
+	// merge URL without the id ("/admin/organizations"), the keys name the
+	// texts that differ.
+	BasePath       string
+	TitleKey       string
+	IntroKey       string
+	ChooseKey      string
+	NoConflictsKey string
+
 	KeepID    int
 	KeepName  string
 	MergeID   int
 	MergeName string
 	Rows      []orgMergeRowView
-	Others    []Organization // chooser, when no other organisation is picked yet
-	Compare   bool           // the comparison is shown
+	Others    []mergeOption // chooser, when no other entry is picked yet
+	Compare   bool          // the comparison is shown
 	ErrorKey  string
 }
 
@@ -129,10 +145,19 @@ func orgMergeRowsFrom(p OrgMergePreview) []orgMergeRowView {
 	for _, f := range orgMergeWebFields {
 		labels[f.field] = f.labelKey
 	}
+	return mergeRowsFrom(p.Fields, labels, nil, "banner")
+}
+
+// mergeRowsFrom builds the comparison rows. labels maps a field to its i18n
+// key, literal to a fixed label; fileField is the yes/no picture field.
+func mergeRowsFrom(fields []orgMergeFieldDTO, labels, literal map[string]string, fileField string) []orgMergeRowView {
 	var rows []orgMergeRowView
-	for _, f := range p.Fields {
-		row := orgMergeRowView{Field: f.Field, LabelKey: labels[f.Field], Keep: f.Keep, Merge: f.Merge, Newer: f.Newer}
-		if f.Field == "banner" {
+	for _, f := range fields {
+		row := orgMergeRowView{Field: f.Field, LabelKey: labels[f.Field], Label: literal[f.Field], Keep: f.Keep, Merge: f.Merge, Newer: f.Newer}
+		if row.LabelKey == "" && row.Label == "" {
+			row.Label = f.Field
+		}
+		if f.Field == fileField {
 			row.Keep = yesNoText(f.Keep)
 			row.Merge = yesNoText(f.Merge)
 		}
@@ -142,7 +167,7 @@ func orgMergeRowsFrom(p OrgMergePreview) []orgMergeRowView {
 			if f.Choice == "merge" {
 				row.Value = f.Merge
 			}
-			if f.Field == "banner" {
+			if f.Field == fileField {
 				row.Value = yesNoText(row.Value)
 			}
 		} else {
@@ -194,7 +219,9 @@ func adminOrgMergePageHandler(cfg *Config, tmpls *Templates, client *DansalClien
 }
 
 func renderOrgMergePage(w http.ResponseWriter, r *http.Request, cfg *Config, tmpls *Templates, client *DansalClient, i18n *I18n, su *SessionUser, keepID, mergeID int, errKey string) {
-	data := AdminOrgMergeData{KeepID: keepID, MergeID: mergeID, ErrorKey: errKey}
+	data := AdminOrgMergeData{KeepID: keepID, MergeID: mergeID, ErrorKey: errKey,
+		BasePath: "/admin/organizations", TitleKey: "org_merge_title", IntroKey: "org_merge_intro",
+		ChooseKey: "org_merge_choose", NoConflictsKey: "org_merge_no_conflicts"}
 	orgs, err := client.GetOrganizations(r.Context())
 	if err != nil {
 		logging.Errorf("org merge: list organizations: %v", err)
@@ -202,7 +229,7 @@ func renderOrgMergePage(w http.ResponseWriter, r *http.Request, cfg *Config, tmp
 	if mergeID == 0 {
 		for _, o := range orgs {
 			if o.ID != keepID {
-				data.Others = append(data.Others, o)
+				data.Others = append(data.Others, mergeOption{ID: o.ID, Name: o.Name})
 			}
 		}
 		for _, o := range orgs {

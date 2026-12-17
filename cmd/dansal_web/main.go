@@ -595,6 +595,8 @@ func main() {
 		r.HandleFunc("GET /admin/musicians/{id}/edit", musicianEntity.EditPage(cfg, tmpls, client, i18n))
 		r.HandleFunc("POST /admin/musicians/{id}/edit", adminRateLimit(musicianEntity.Save(cfg, tmpls, client, i18n)))
 		r.HandleFunc("POST /admin/musicians/{id}/delete", adminRateLimit(musicianEntity.Delete(cfg, client)))
+		r.HandleFunc("GET /admin/musicians/{id}/merge", adminMusicianMergePageHandler(cfg, tmpls, client, i18n))                    // #2202
+		r.HandleFunc("POST /admin/musicians/{id}/merge", adminRateLimit(adminMusicianMergeSubmitHandler(cfg, tmpls, client, i18n))) // #2202
 
 		r.HandleFunc("GET /admin/instructors", instructorEntity.List(cfg, tmpls, client, i18n))
 		r.HandleFunc("GET /admin/instructors/new", instructorEntity.NewPage(cfg, tmpls, i18n))

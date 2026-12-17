@@ -330,6 +330,12 @@ func adminEnrichPreviewHandler(cfg *Config, tmpls *Templates, db *sql.DB, client
 		// Pre-build normalized musician name → ID map.
 		normMusician := make(map[string]int, len(musicians))
 		for _, m := range musicians {
+			// #2202: name variants first, so a real name wins a clash.
+			for _, a := range m.Aliases {
+				normMusician[normalizeForMatch(a)] = m.ID
+			}
+		}
+		for _, m := range musicians {
 			normMusician[normalizeForMatch(m.Bandname)] = m.ID
 		}
 

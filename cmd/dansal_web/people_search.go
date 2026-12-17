@@ -240,6 +240,10 @@ func peopleEntriesFrom(musicians []Musician, instructors []Instructor) []peopleE
 		if m.ShortName != "" {
 			e.keys = append(e.keys, strings.Join(normalizePersonName(m.ShortName), " "))
 		}
+		// #2202: a name variant matches like the name ("known" when equal).
+		for _, a := range m.Aliases {
+			e.keys = append(e.keys, strings.Join(normalizePersonName(a), " "))
+		}
 		entries = append(entries, e)
 	}
 	for _, in := range instructors {

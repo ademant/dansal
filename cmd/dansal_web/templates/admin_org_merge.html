@@ -15,20 +15,20 @@
 .org-merge-auto{color:var(--fg-dim)}
 </style>
 
-<h1>{{.Strings.T "org_merge_title"}}</h1>
-<p>{{.Strings.T "org_merge_intro"}}</p>
 {{with .Data}}
+<h1>{{$.Strings.T .TitleKey}}</h1>
+<p>{{$.Strings.T .IntroKey}}</p>
 {{if .ErrorKey}}<p class="form-error" role="alert">{{$.Strings.T .ErrorKey}}</p>{{end}}
 {{if not .Compare}}
-<form method="get" action="/admin/organizations/{{.KeepID}}/merge">
-  <p><strong>{{.KeepName}}</strong> ← <label for="merge-with">{{$.Strings.T "org_merge_choose"}}</label></p>
+<form method="get" action="{{.BasePath}}/{{.KeepID}}/merge">
+  <p><strong>{{.KeepName}}</strong> ← <label for="merge-with">{{$.Strings.T .ChooseKey}}</label></p>
   <select id="merge-with" name="with" required>
     {{range .Others}}<option value="{{.ID}}">{{.Name}}</option>{{end}}
   </select>
   <button type="submit" class="btn-primary">{{$.Strings.T "org_merge_compare"}}</button>
 </form>
 {{else}}
-<form method="post" action="/admin/organizations/{{.KeepID}}/merge">
+<form method="post" action="{{.BasePath}}/{{.KeepID}}/merge">
   <input type="hidden" name="merge_id" value="{{.MergeID}}">
   <p class="org-merge-legend">{{$.Strings.T "org_merge_legend"}}</p>
   <table class="org-merge-table">
@@ -40,7 +40,7 @@
     <tbody>
     {{range .Rows}}
       <tr>
-        <th scope="row">{{$.Strings.T .LabelKey}}</th>
+        <th scope="row">{{if .LabelKey}}{{$.Strings.T .LabelKey}}{{else}}{{.Label}}{{end}}</th>
         {{if .Auto}}
         <td colspan="2" class="org-merge-auto">{{.Value}} <small>({{$.Strings.T "org_merge_auto"}})</small></td>
         {{else}}
@@ -51,7 +51,7 @@
     {{end}}
     </tbody>
   </table>
-  {{if not .Rows}}<p>{{$.Strings.T "org_merge_no_conflicts"}}</p>{{end}}
+  {{if not .Rows}}<p>{{$.Strings.T .NoConflictsKey}}</p>{{end}}
   <button type="submit" class="btn-primary">{{$.Strings.T "org_merge_submit"}}</button>
 </form>
 {{end}}

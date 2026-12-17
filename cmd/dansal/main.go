@@ -3278,6 +3278,20 @@ func migrateDB() {
 		}
 	}
 
+	// v70: musician name variants (#2202), like location_aliases (#740).
+	if !applied(70) {
+		db.Exec(musicianAliasesSchema)
+		mark(70)
+	}
+	{ // safety net: createTables may have pre-marked 70 on an old DB
+		var n int
+		db.QueryRow("SELECT COUNT(*) FROM sqlite_master WHERE type='table' AND name='musician_aliases'").Scan(&n)
+		if n == 0 {
+			db.Exec(musicianAliasesSchema)
+		}
+		db.Exec("CREATE INDEX IF NOT EXISTS idx_musician_aliases_alias ON musician_aliases(alias)")
+	}
+
 	// #2189: keep this last — every block above has run by now.
 	if legacyMigrations {
 		convertLegacySchemaMigrations(seenVersions)
@@ -4492,6 +4506,12 @@ func createTables() error {
 		PRIMARY KEY (location_id, alias)
 	);
 	CREATE INDEX IF NOT EXISTS idx_location_aliases_alias ON location_aliases(alias);
+	CREATE TABLE IF NOT EXISTS musician_aliases (
+		musician_id INTEGER NOT NULL REFERENCES musicians(id) ON DELETE CASCADE,
+		alias TEXT NOT NULL,
+		PRIMARY KEY (musician_id, alias)
+	);
+	CREATE INDEX IF NOT EXISTS idx_musician_aliases_alias ON musician_aliases(alias);
 	CREATE TABLE IF NOT EXISTS musicians (
 		id INTEGER PRIMARY KEY AUTOINCREMENT,
 		bandname TEXT NOT NULL,
@@ -5057,6 +5077,7 @@ func createTables() error {
 	db.Exec("INSERT OR IGNORE INTO schema_migrations(version) VALUES(67)")
 	db.Exec("INSERT OR IGNORE INTO schema_migrations(version) VALUES(68)") // #2187: data backfill only
 	db.Exec("INSERT OR IGNORE INTO schema_migrations(version) VALUES(69)")
+	db.Exec("INSERT OR IGNORE INTO schema_migrations(version) VALUES(70)")
 	db.Exec(`CREATE UNIQUE INDEX IF NOT EXISTS idx_users_display_name_unique
 		ON users(display_name COLLATE NOCASE)
 		WHERE display_name IS NOT NULL AND display_name != ''`)
@@ -5553,6 +5574,8 @@ func registerAPIRoutes(smux routeMux) {
 	smux.Handle("PUT /api/v1/musicians/{id}", auth(accountMutationLimit(updateMusician)))
 	smux.Handle("PATCH /api/v1/musicians/{id}", auth(accountMutationLimit(patchMusician)))
 	smux.Handle("DELETE /api/v1/musicians/{id}", auth(deleteMusician))
+	smux.Handle("GET /api/v1/musicians/{id}/merge-preview", auth(getMusicianMergePreview)) // #2202
+	smux.Handle("POST /api/v1/musicians/{id}/merge", auth(mergeMusicians))                 // #2202
 
 	// Instructor endpoints
 	smux.Handle("POST /api/v1/instructors", auth(accountMutationLimit(createInstructor)))

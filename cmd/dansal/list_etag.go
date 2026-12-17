@@ -25,7 +25,7 @@ import (
 // versionedTables are the tables whose writes change a list payload.
 var versionedTables = []string{
 	"locations", "location_aliases", "location_organizations",
-	"organizations", "musicians", "event_musicians", "timetable_entries",
+	"organizations", "musicians", "musician_aliases", "event_musicians", "timetable_entries",
 	"tags", "event_tags", "dances", "events",
 }
 

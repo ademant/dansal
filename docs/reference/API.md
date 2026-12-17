@@ -922,6 +922,8 @@ POST   /api/v1/musicians              # auth required
 PUT    /api/v1/musicians/{id}         # auth required — full replace
 PATCH  /api/v1/musicians/{id}         # auth required — partial merge
 DELETE /api/v1/musicians/{id}         # auth required
+GET    /api/v1/musicians/{id}/merge-preview?merge_id=N   # admin: per-field comparison
+POST   /api/v1/musicians/{id}/merge   # admin: {"merge_id": N, "choices": {...}} — fold N into {id}
 
 GET    /api/v1/instructors            # paginated, see Pagination
 GET    /api/v1/instructors/{id}
@@ -941,8 +943,12 @@ Musicians are performers linked to events; instructors are teachers linked to wo
 
 **Picture gallery (#1362).** A musician can have a gallery of uploaded pictures, returned as `gallery: [{"id","caption","ai_generated","url","thumb_url"}]` plus `gallery_max` (the configured limit) on `GET /api/v1/musicians/{id}` only. The endpoints (role admin or user, like the musician image) are listed under [Images](#images). Uploads go through the regular image pipeline (resized to the configured maximum, re-encoded as AVIF/JPEG — which drops EXIF/GPS metadata — plus a square thumbnail served with `?thumb=sq`). At most `server.gallery_max_images` pictures (default 8) per musician; an upload beyond that is rejected with `409`. Deleting a musician deletes its gallery.
 
+**Name variants (#2202).** `aliases: ["…"]` lists other spellings of the name ("Foo and Bar" for "Foo & Bar"). They are returned in list and single results and used only for matching: the suggest form's people search treats an exact variant as known, imports and the event form's musician picker find the musician by them, and `name=` searches them. `POST`/`PUT`/`PATCH` accept `aliases` with the same rule as `media`: present replaces the list (`[]` clears it), omitted leaves it. Variants are trimmed, case-insensitive duplicates and the musician's own name are dropped; at most 50, each up to 200 characters (else `400`). Renaming a musician to one of its variants removes that variant.
+
+**Merge (#2202).** `POST /api/v1/musicians/{id}/merge` folds the musician `merge_id` into `{id}` and deletes it, like the organisation merge: event links (without duplicate pairs), timetable entries, series, media links, gallery and variants move over; both names become variants of the survivor. Fields where both sides hold different values need a choice (`"keep"` or `"merge"`, also `image` when both have a picture) — a missing one returns `422` with `missing: [...]`; `GET …/merge-preview` lists the differing fields with the automatic choice where none is needed. The avatar is taken over only when the survivor has none.
+
 **Query parameters for GET /api/v1/musicians:**
-- `name=` — substring match on bandname
+- `name=` — substring match on bandname or a name variant
 - `organization_id=N` — musicians linked to events of this org
 - `country=` — filter by country code
 - `mbid=` — MusicBrainz ID exact match

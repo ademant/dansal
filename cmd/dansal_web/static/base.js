@@ -1830,6 +1830,12 @@ window.addEventListener('storage',function(e){
 // input/change event; code making them calls _markDirty(), which re-checks
 // every gate on the page.
 var _formDirty = false;
+// #2206: set once a form submit is under way (not cancelled). A check that
+// runs after the submit listener -- the #2164 click backstop queues one --
+// sets _formDirty again because nothing is stored yet; without this flag the
+// beforeunload guard then asked "leave page?" and dismissing it cancelled
+// the save. Reset when a page comes back from the back/forward cache.
+var _formSubmitting = false;
 var _saveGates = [];
 function _markDirty(){
   if(!_saveGates.length){ _formDirty = true; return; }
@@ -1861,10 +1867,192 @@ function dansalSetValue(el, v){
   document.addEventListener('pointerup', recheck, true);
 })();
 window.addEventListener('beforeunload', function(e){
-  if(!_formDirty) return;
+  if(!_formDirty || _formSubmitting) return;
   e.preventDefault();
   e.returnValue = '';
 });
+window.addEventListener('pageshow', function(){ _formSubmitting = false; });
+// dansalSubmit submits a form from script (#2206): form.submit() fires no
+// submit event, so the gate's listener cannot mark the save as under way.
+function dansalSubmit(form){
+  _formDirty = false;
+  _formSubmitting = true;
+  form.submit();
+}
+
+// ── Form checks (#2198, #2199) ──────────────────────────────────────────────
+// Shared by every gated form: what is wrong with a field, where it is, how it
+// is marked. Messages come from #form-check-msgs in base.html (this file has
+// no i18n of its own).
+function _fcMsg(key){
+  var box = document.getElementById('form-check-msgs');
+  return (box && box.getAttribute('data-' + key)) || '';
+}
+// dansalFieldProblem returns the message for a field that would make the
+// browser refuse the submit, or '' when it is fine. Disabled fields and
+// fields the browser does not validate never count. A required field holding
+// only spaces counts as empty, as the save gate always did.
+function dansalFieldProblem(el){
+  if(!el || el.disabled || !el.willValidate) return '';
+  var t = el.type;
+  if(t === 'hidden' || t === 'submit' || t === 'button' || t === 'reset' || t === 'image') return '';
+  var v = el.validity;
+  // Typed but unreadable ("10€" in a number field): say so, not "missing".
+  if(v.badInput && t === 'number') return _fcMsg('number') || el.validationMessage;
+  if(v.badInput && t === 'time') return _fcMsg('time') || el.validationMessage;
+  if(el.required && t !== 'checkbox' && t !== 'radio' && t !== 'file' && String(el.value).trim() === '') return _fcMsg('missing') || el.validationMessage;
+  if(v.valid) return '';
+  if(v.valueMissing) return _fcMsg('missing') || el.validationMessage;
+  if(t === 'url' && (v.typeMismatch || v.patternMismatch)) return _fcMsg('url') || el.validationMessage;
+  if(t === 'email' && (v.typeMismatch || v.patternMismatch)) return _fcMsg('email') || el.validationMessage;
+  // Range/step and the rest: the browser's own text says exactly what it wants.
+  return el.validationMessage || _fcMsg('missing');
+}
+// dansalFieldLabel: the visible name of a field, for the problem lists.
+function dansalFieldLabel(el){
+  var lab = null;
+  if(el.id){
+    try { lab = document.querySelector('label[for="' + CSS.escape(el.id) + '"]'); } catch(e) {}
+  }
+  if(!lab) lab = el.closest('label');
+  var txt = '';
+  if(lab){
+    var c = lab.cloneNode(true);
+    Array.prototype.forEach.call(c.querySelectorAll('input,select,textarea,button,.field-hint,[aria-hidden="true"]'), function(n){ n.remove(); });
+    txt = c.textContent;
+  }
+  if(!txt.trim()) txt = el.getAttribute('aria-label') || el.title || '';
+  if(!txt.trim()){
+    // A cell in a growing table: the column heading.
+    var td = el.closest('td'), table = td && td.closest('table');
+    var th = table && table.tHead && table.tHead.rows[0] && table.tHead.rows[0].cells[td.cellIndex];
+    if(th) txt = th.textContent;
+  }
+  txt = txt.replace(/\s+/g, ' ').replace(/[\s*:]+$/, '').trim();
+  return txt || el.placeholder || el.name || '';
+}
+// dansalRevealField opens what hides a field: <details>, and a collapsed
+// section of the section-nav edit forms (via its nav button, so the nav
+// state stays right).
+function dansalRevealField(el){
+  for(var n = el.parentElement; n; n = n.parentElement){
+    if(n.tagName === 'DETAILS' && !n.open) n.open = true;
+    if(n.classList && n.classList.contains('form-section') && n.id && !n.getClientRects().length){
+      var b = document.querySelector('[data-target="' + n.id + '"]');
+      if(b) b.click();
+    }
+  }
+}
+var _fcSeq = 0;
+function _fcMark(el, msg){
+  var box = document.getElementById(el.getAttribute('data-fc-msg') || '');
+  if(!box){
+    box = document.createElement('small');
+    box.className = 'fc-err-msg';
+    box.id = 'fc-err-' + (++_fcSeq);
+    el.setAttribute('data-fc-msg', box.id);
+    el.insertAdjacentElement('afterend', box);
+    var d = (el.getAttribute('aria-describedby') || '').split(' ').filter(Boolean);
+    d.push(box.id);
+    el.setAttribute('aria-describedby', d.join(' '));
+  }
+  if(box.textContent !== msg) box.textContent = msg;
+  el.classList.add('fc-field-err');
+  el.setAttribute('aria-invalid', 'true');
+}
+function _fcUnmark(el){
+  var id = el.getAttribute('data-fc-msg');
+  if(!id) return;
+  var box = document.getElementById(id);
+  if(box) box.remove();
+  var d = (el.getAttribute('aria-describedby') || '').split(' ').filter(function(x){ return x && x !== id; });
+  if(d.length) el.setAttribute('aria-describedby', d.join(' ')); else el.removeAttribute('aria-describedby');
+  el.removeAttribute('data-fc-msg');
+  el.classList.remove('fc-field-err');
+  el.removeAttribute('aria-invalid');
+}
+// dansalShowProblem takes the user to a field: opens what hides it, scrolls,
+// focuses, flashes it.
+function dansalShowProblem(el){
+  dansalRevealField(el);
+  el.scrollIntoView({block: 'center'});
+  try { el.focus({preventScroll: true}); } catch(e) { el.focus(); }
+  el.classList.add('fc-err-flash');
+  setTimeout(function(){ el.classList.remove('fc-err-flash'); }, 1600);
+}
+
+// #2198: a block a toggle hides (a price type not chosen, the online link of
+// an in-person event) keeps its fields and their constraints; an invalid
+// leftover there made the browser refuse the submit without being able to
+// show why. Blocks marked data-disable-hidden disable their fields while
+// hidden (not validated, not sent -- the server ignores them anyway) and
+// enable them again when shown. Only fields disabled here are re-enabled.
+function _syncDisableHidden(){
+  document.querySelectorAll('[data-disable-hidden]').forEach(function(block){
+    block.querySelectorAll('input,select,textarea').forEach(function(el){
+      var off = false;
+      for(var n = el; n && n !== document.body; n = n.parentElement){
+        if(n.hidden && n.hasAttribute('data-disable-hidden')){ off = true; break; }
+      }
+      if(off && !el.disabled){ el.disabled = true; el.setAttribute('data-auto-disabled', ''); }
+      else if(!off && el.hasAttribute('data-auto-disabled')){ el.disabled = false; el.removeAttribute('data-auto-disabled'); }
+    });
+  });
+}
+// Runs while base.js loads (deferred: after parsing, before DOMContentLoaded),
+// so gates snapshot the form with hidden blocks already disabled.
+(function(){
+  if(!document.querySelector('[data-disable-hidden]')) return;
+  _syncDisableHidden();
+  if(!window.MutationObserver) return;
+  new MutationObserver(function(muts){
+    var ours = muts.some(function(m){ return m.target.closest && m.target.closest('[data-disable-hidden]'); });
+    if(!ours) return;
+    _syncDisableHidden();
+    // Re-check the gates only: _markDirty() on a page without one would
+    // flag it unsaved.
+    _saveGates.forEach(function(g){ g.check(); });
+  }).observe(document.body, {attributes: true, attributeFilter: ['hidden'], subtree: true});
+})();
+// #2199: a website is assumed to be on https. "www.example.org" without a
+// scheme fails type=url; add the scheme when the field is left. Capture phase,
+// registered before any gate, so every other change listener sees the result.
+document.addEventListener('change', function(e){
+  var t = e.target;
+  if(!t || t.tagName !== 'INPUT' || t.type !== 'url') return;
+  var u = t.value.trim();
+  if(u && !/^[a-z][a-z0-9+.-]*:\/\//i.test(u)) t.value = 'https://' + u.replace(/^\/+/, '');
+}, true);
+// #2198 safety net: when the browser refuses a submit because of a field it
+// cannot show (collapsed section, <details>, hidden block), open what hides
+// it so the browser can point at it; if it stays hidden, say which field in
+// the form's error area. Once per submit attempt. Forms with their own
+// handling (the suggest wizard) opt out with data-own-checks.
+(function(){
+  var busy = false;
+  document.addEventListener('invalid', function(e){
+    var el = e.target, form = el.form;
+    if(busy || !form || form.hasAttribute('data-own-checks')) return;
+    if(el.getClientRects().length) return; // visible: the browser shows it
+    busy = true;
+    setTimeout(function(){ busy = false; }, 0);
+    dansalRevealField(el);
+    if(el.getClientRects().length){
+      setTimeout(function(){ dansalShowProblem(el); try { el.reportValidity(); } catch(_) {} }, 0);
+      return;
+    }
+    var note = form.querySelector('.fc-net-error');
+    if(!note){
+      note = document.createElement('p');
+      note.className = 'fc-net-error';
+      note.setAttribute('role', 'alert');
+      form.insertBefore(note, form.firstChild);
+    }
+    note.textContent = dansalFieldLabel(el) + ': ' + (dansalFieldProblem(el) || el.validationMessage);
+    note.scrollIntoView({block: 'center'});
+  }, true);
+})();
+
 function dansalSaveGate(form, btn, opts){
   opts = opts || {};
   function fields(){
@@ -1892,10 +2080,72 @@ function dansalSaveGate(form, btn, opts){
     if(opts.state) parts.push('#state=' + (stateValue !== undefined ? stateValue : opts.state()));
     return parts.join('\n');
   }
-  function requiredOk(){
-    return fields().every(function(el){
-      return !el.required || el.disabled || String(el.value).trim() !== '';
+  // problems(): every field that would block the submit (#2199) -- required
+  // and empty, or not a valid web address/email/number/time. One list behind
+  // Save's state, the marks on the fields and the list next to Save.
+  function problems(){
+    var out = [];
+    fields().forEach(function(el){
+      if(!el.name) return;
+      var msg = dansalFieldProblem(el);
+      if(msg) out.push({el: el, msg: msg});
     });
+    return out;
+  }
+  var touched = new Set(), leftEl = null, listBox = null, listSig = null;
+  // A field gets its mark when it is left (or reached via the list); the field
+  // being edited gets no new one from a check something else started (#2191).
+  // A mark goes away as soon as the value is fine.
+  function markFields(list){
+    var bad = new Map();
+    list.forEach(function(p){ bad.set(p.el, p.msg); });
+    fields().forEach(function(el){
+      if(el.hasAttribute('data-fc-msg') && !bad.has(el)) _fcUnmark(el);
+    });
+    bad.forEach(function(msg, el){
+      if(el.hasAttribute('data-fc-msg')){ _fcMark(el, msg); return; }
+      if(!touched.has(el)) return;
+      if(el === document.activeElement && el !== leftEl) return;
+      _fcMark(el, msg);
+    });
+  }
+  // Why Save is off: a list next to it, once something was changed, with
+  // every open problem; each entry leads to its field. Below the header bar
+  // when the button sits outside the form (form=""), else after the button.
+  function renderList(list, show){
+    if(!btn || !form) return;
+    var sig = show ? list.map(function(p){ return (p.el.id || p.el.name) + '\u0001' + p.msg; }).join('\u0002') : '';
+    if(sig === listSig) return;
+    listSig = sig;
+    if(!listBox){
+      if(!show) return;
+      listBox = document.createElement('div');
+      listBox.className = 'save-problems';
+      listBox.setAttribute('role', 'status');
+      listBox.setAttribute('aria-live', 'polite');
+      var title = document.createElement('p');
+      title.className = 'save-problems-title';
+      title.textContent = _fcMsg('list-title');
+      listBox.appendChild(title);
+      listBox.appendChild(document.createElement('ul'));
+      if(form.contains(btn)) btn.insertAdjacentElement('afterend', listBox);
+      else btn.parentElement.insertAdjacentElement('afterend', listBox);
+    }
+    var ul = listBox.querySelector('ul');
+    ul.innerHTML = '';
+    if(show) list.forEach(function(p){
+      var li = document.createElement('li'), b = document.createElement('button');
+      b.type = 'button';
+      b.textContent = dansalFieldLabel(p.el) + ': ' + p.msg;
+      b.addEventListener('click', function(){
+        touched.add(p.el);
+        dansalShowProblem(p.el);
+        _fcMark(p.el, dansalFieldProblem(p.el) || p.msg);
+      });
+      li.appendChild(b);
+      ul.appendChild(li);
+    });
+    listBox.hidden = !show;
   }
   // A page re-rendered after a failed save shows the submitted values with
   // an error -- they differ from what's stored, so they count as unsaved:
@@ -1907,10 +2157,13 @@ function dansalSaveGate(form, btn, opts){
     dirty: false,
     check: function(){
       gate.dirty = snapshot === null ? true : serialize() !== snapshot;
-      var ok = gate.dirty && requiredOk() && (!opts.extraCheck || opts.extraCheck());
+      var list = problems();
+      var ok = gate.dirty && list.length === 0 && (!opts.extraCheck || opts.extraCheck());
       if(btn) btn.disabled = !ok;
       // A new record counts as unsaved once anything was entered.
       _formDirty = _saveGates.some(function(g){ return g.unsaved(); });
+      markFields(list);
+      renderList(list, list.length > 0 && gate.unsaved());
       return ok;
     },
     // A new record is unsaved once its fields differ from how the page
@@ -1947,8 +2200,24 @@ function dansalSaveGate(form, btn, opts){
       new MutationObserver(function(){ gate.check(); })
         .observe(form, {childList: true, subtree: true});
     }
-    // Submitting navigates away on purpose: don't ask.
-    form.addEventListener('submit', function(){ _formDirty = false; });
+    // A field left is checked (and marked when wrong).
+    document.addEventListener('focusout', function(e){
+      var t = e.target;
+      if(!t || !t.name || (t.form !== form && !form.contains(t))) return;
+      touched.add(t);
+      leftEl = t;
+      try { gate.check(); } finally { leftEl = null; }
+    }, true);
+    // Submitting navigates away on purpose: don't ask (#2206: not even when a
+    // later check marks the form dirty again). A listener after this one may
+    // still cancel the submit (a confirm dialog); then guard again.
+    form.addEventListener('submit', function(e){
+      _formDirty = false;
+      _formSubmitting = true;
+      setTimeout(function(){
+        if(e.defaultPrevented){ _formSubmitting = false; gate.check(); }
+      }, 0);
+    });
   }
   gate.check();
   return gate;

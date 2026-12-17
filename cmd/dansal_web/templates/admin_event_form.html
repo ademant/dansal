@@ -274,7 +274,7 @@
         <option value="mixed"{{if eq $am "mixed"}} selected{{end}}>{{$.Strings.T "evt_attendance_mixed"}}</option>
       </select>
     </div>
-    <div id="online-url-wrap" class="attendance-row"{{if not (onlineAttendance $am)}} hidden{{end}}>
+    <div id="online-url-wrap" class="attendance-row" data-disable-hidden{{if not (onlineAttendance $am)}} hidden{{end}}>
       <label for="online_url">{{$.Strings.T "evt_online_url"}}</label>
       <input type="url" id="online_url" name="online_url" value="{{.Event.OnlineURL}}" placeholder="https://…" pattern="https://.+" maxlength="2000">
       <p class="field-hint">{{$.Strings.T "evt_online_url_hint"}}</p>
@@ -511,7 +511,7 @@
       <option value="multiple"{{if and .Event.Pricing (eq .Event.Pricing.Type "multiple")}} selected{{end}}>{{$.Strings.T "evt_pricing_multiple"}}</option>
     </select>
 
-    <div id="pricing-single"{{if not (and .Event.Pricing (or (eq .Event.Pricing.Type "single") (eq .Event.Pricing.Type "donation")))}} hidden{{end}} class="field-row">
+    <div id="pricing-single" data-disable-hidden{{if not (and .Event.Pricing (or (eq .Event.Pricing.Type "single") (eq .Event.Pricing.Type "donation")))}} hidden{{end}} class="field-row">
       <div>
         <label for="pricing_amount">{{$.Strings.T "evt_pricing_amount"}}</label>
         <input id="pricing_amount" type="number" name="pricing_amount" min="0" step="0.01" value="{{with .Event.Pricing}}{{if or (eq .Type "single") (eq .Type "donation")}}{{.Amount}}{{end}}{{end}}" placeholder="10.00">
@@ -522,7 +522,7 @@
       </div>
     </div>
 
-    <div id="pricing-multiple"{{if not (and .Event.Pricing (eq .Event.Pricing.Type "multiple"))}} hidden{{end}}>
+    <div id="pricing-multiple" data-disable-hidden{{if not (and .Event.Pricing (eq .Event.Pricing.Type "multiple"))}} hidden{{end}}>
       <table class="growing-table" id="pricing-table">
         <thead><tr><th>{{$.Strings.T "evt_pricing_label"}}</th><th>{{$.Strings.T "evt_pricing_amount"}}</th></tr></thead>
         <tbody id="pricing-body">
@@ -2394,7 +2394,7 @@ document.querySelector('.evt-form').addEventListener('submit',function(){
     }).then(function(r){
       if(!r.ok) throw new Error(r.statusText);
       _pendingTTShift=null;
-      evtForm.submit();
+      dansalSubmit(evtForm); // #2206: no submit event, so mark the save as under way
     }).catch(function(err){
       alert('Failed to shift timetable: '+err.message+'\nEvent was not saved.');
     });

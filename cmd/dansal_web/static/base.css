@@ -404,3 +404,18 @@ footer{color:var(--fg-hint);font-size:.8rem;padding:.75rem 1rem;border-top:1px s
 .evt-online{display:flex;flex-wrap:wrap;align-items:center;gap:.5rem}
 .btn-join-online{display:inline-block;background:#1a6eb5;color:#fff;border-radius:4px;padding:.3rem .8rem;text-decoration:none;font-weight:600}
 .btn-join-online:hover,.btn-join-online:focus-visible{background:#155a94;color:#fff}
+
+/* #2199: shared form checks (base.js dansalFieldProblem/_fcMark): a field
+   left with a problem, the text under it, the list next to a disabled Save.
+   Same look as the suggest wizard's (#2181). */
+.fc-field-err{border-color:#dc3545!important;background:var(--badge-danger-bg)}
+.fc-err-msg{display:block;margin-top:.2rem;color:var(--badge-danger-fg);font-size:.85rem;font-weight:400}
+.fc-err-flash{outline:3px solid #dc3545;outline-offset:2px}
+.save-problems{margin:.5rem 0 1rem;padding:.6rem .9rem;border-left:4px solid #dc3545;border-radius:4px;background:var(--badge-danger-bg);color:var(--badge-danger-fg)}
+.save-problems[hidden]{display:none}
+.save-problems-title{margin:0 0 .3rem;font-weight:700}
+.save-problems ul{margin:0;padding:0;list-style:none}
+.save-problems li+li{margin-top:.3rem}
+.save-problems button{display:block;width:100%;padding:.1rem 0;border:0;background:none;color:inherit;font:inherit;text-align:left;text-decoration:underline;cursor:pointer}
+/* #2198: the browser refused a submit because of a field it cannot show. */
+.fc-net-error{margin:0 0 1rem;padding:.6rem .9rem;border:1px solid #f5c6cb;border-radius:4px;background:var(--badge-danger-bg);color:var(--badge-danger-fg);font-size:.9rem}

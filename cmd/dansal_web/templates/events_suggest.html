@@ -7,6 +7,23 @@
 {{define "sg-help-text"}}<small id="sg-help-{{.id}}" class="field-help" hidden>{{.S.T (printf "sg_help_%s" .id)}}</small>{{end}}
 {{define "sg-help"}}{{template "sg-help-btn" .}}{{template "sg-help-text" .}}{{end}}
 {{define "content"}}
+{{if .HelpEmail}}<script nonce="{{.Nonce}}">
+// #2201: the last JS errors on this page (also scripts that failed to load),
+// for the "Ask for help" mail. First script of the page, so it sees the rest.
+window.sgJSErrors = [];
+(function(){
+  function keep(m, l){ var a = window.sgJSErrors; a.push({m: String(m).slice(0, 200), l: l}); if (a.length > 5) a.shift(); }
+  window.addEventListener('error', function(e){
+    var t = e.target;
+    if (t && t !== window && (t.src || t.href)) { keep('load failed: ' + String(t.src || t.href).replace(/^.*\//, ''), ''); return; }
+    keep(e.message || 'error', (e.filename || '').replace(/^.*\//, '') + ':' + (e.lineno || 0));
+  }, true);
+  window.addEventListener('unhandledrejection', function(e){
+    var r = e.reason;
+    keep('unhandled rejection: ' + (r && r.message ? r.message : r), '');
+  });
+})();
+</script>{{end}}
 <div class="suggest-wrap">
   <h1>{{if .Data.ManageToken}}{{.Strings.T "suggest_manage_title"}}{{else}}{{.Strings.T "suggest_event_title"}}{{end}}</h1>
 
@@ -439,6 +456,11 @@
       </div>
     </div>
 
+    {{/* #2201: below every step. The visitor's own mail program opens; the
+         body (form state as JSON) is built when the link is used. */}}
+    {{with $.HelpEmail}}
+    <p class="sg-help-mail"><a id="sg-help-mail" href="mailto:{{.}}?subject={{$.Strings.T "sg_help_subject"}}%20%28dansal%20{{$.AppVersion}}%29" data-to="{{.}}" data-subject="{{$.Strings.T "sg_help_subject"}} (dansal {{$.AppVersion}})">{{$.Strings.T "sg_help_link"}}</a></p>
+    {{end}}
   </form>
   </div>
 
@@ -615,6 +637,7 @@
 #wiz-form button[type="submit"]:disabled{opacity:.45;cursor:not-allowed}
 .sg-err-list{margin-top:1rem;padding:.6rem .9rem;border-left:4px solid #dc3545;border-radius:4px;background:var(--badge-danger-bg);color:var(--badge-danger-fg)}
 .sg-err-list[hidden]{display:none}
+.sg-help-mail{margin:1.5rem 0 0;padding-top:.6rem;border-top:1px solid var(--border);font-size:.88rem;color:var(--fg-muted)}
 .sg-err-list-title{margin:0 0 .3rem;font-weight:700}
 .sg-err-list ul{margin:0;padding:0;list-style:none}
 .sg-err-list li+li{margin-top:.3rem}
@@ -632,6 +655,8 @@
 </style>
 
 <script nonce="{{$.Nonce}}">
+// #2201: what the helper lookups answered, for the "Ask for help" mail.
+var sgDiag = {url: '', geocode: ''};
 function switchTab(btn, id) {
   document.querySelectorAll('.tab-btn').forEach(b => b.classList.remove('active'));
   btn.classList.add('active');
@@ -722,6 +747,12 @@ document.addEventListener('click', function(e){
   var dialogBody = document.getElementById('sg-people-dialog-body');
   if (!fields.musician.input || !fields.instructor.input || !dialog) return;
   var dialogQueue = [], dialogCtx = null;
+  // #2201: per name only its status (known/similar/new/unchecked/pending).
+  window.sgPeopleStatus = function(){
+    var o = {};
+    Object.keys(fields).forEach(function(k){ o[k] = fields[k].results.map(function(r){ return r.status || 'pending'; }); });
+    return o;
+  };
 
   function splitNames(s) {
     var seen = {}, out = [];
@@ -1310,15 +1341,20 @@ function applyTimeDefaults(dateFrom, dateTo) {
     if (!/^https?:\/\//i.test(u)) { lastURL = ''; showUrlNote(''); return; }
     if (u === lastURL) return;
     fetch('/events/suggest/url-dates?url=' + encodeURIComponent(u))
-      .then(function(r){ return r.ok ? r.json() : {status: 'unreachable', dates: []}; })
+      .then(function(r){
+        if (r.ok) return r.json();
+        sgDiag.url = 'http ' + r.status;
+        return {status: 'unreachable', dates: [], http: true};
+      })
       .then(function(res){
+        if (!res.http) sgDiag.url = res.status;
         if (urlInp.value.trim() !== u || res.status === 'skipped') { showUrlNote(''); return; }
         // An unreachable page is retried on the next blur; the rest is final.
         lastURL = res.status === 'unreachable' ? '' : u;
         showUrlNote(res.status === 'ok' ? '' : res.status);
         window.sgSetSourceDates(res.dates || []);
       })
-      .catch(function(){ lastURL = ''; showUrlNote('unreachable'); });
+      .catch(function(){ sgDiag.url = 'network error'; lastURL = ''; showUrlNote('unreachable'); });
   });
 })();
 
@@ -1471,7 +1507,9 @@ function applyTimeDefaults(dateFrom, dateTo) {
     var parts = [val('sg-address'), (val('sg-zipcode') + ' ' + val('sg-town')).trim(), val('sg-country')].filter(Boolean);
     if (!parts.length || gb.disabled) return;
     gb.disabled = true;
+    sgDiag.geocode = 'pending';
     nominatimSearch(parts.join(', '), document.documentElement.lang || 'en', 1, function(res){
+      sgDiag.geocode = res && res[0] ? 'found' : 'not found';
       if (res && res[0]) { val('sg-lat', res[0].lat); val('sg-lon', res[0].lon); }
       updatePos();
       setTimeout(function(){ gb.disabled = false; }, 2000);
@@ -2069,6 +2107,71 @@ document.addEventListener('DOMContentLoaded', function(){
     var bot = honeypot && honeypot.value !== '';
     submitBtn.disabled = !(bot || (requiredValid() && list.length === 0));
   }
+  // ── #2201: "Ask for help" mail ──────────────────────────────────────────
+  // The link opens the visitor's mail program with the form state as compact
+  // JSON: what the form thinks is wrong (the same list as under Send), what
+  // the lookups answered, JS errors, and the typed event data -- never the
+  // suggester's email (the sender anyway) or the honeypot. Nothing is stored
+  // or sent by dansal. Capped (mailto: links have length limits): typed
+  // values are shortened first.
+  var HELP_CAP = 1500;
+  function helpState(){
+    var list = problems();
+    function v(id){ var el = byId(id); return el ? el.value.trim() : ''; }
+    var bjs = document.querySelector('script[src*="/static/base.js"]');
+    var vm = window.sgVenueMode ? window.sgVenueMode() : '';
+    return {
+      v: bjs ? (bjs.getAttribute('src').split('v=')[1] || '') : '',
+      lang: document.documentElement.lang,
+      ua: navigator.userAgent,
+      t: new Date().toISOString(),
+      manage: /\/manage\//.test(location.pathname),
+      step: current,
+      steps: {1: stepValid(1), 2: stepValid(2), 3: stepValid(3)},
+      send_disabled: !!(submitBtn && submitBtn.disabled),
+      problems: list.map(function(p){
+        var o = {step: p.step, field: p.el.id || p.el.name, msg: p.msg};
+        if (p.el.validationMessage && p.el.validationMessage !== p.msg) o.vm = p.el.validationMessage;
+        return o;
+      }),
+      url_check: sgDiag.url,
+      people: window.sgPeopleStatus ? window.sgPeopleStatus() : {},
+      venue: {mode: vm, position: v('sg-lat') !== '' && v('sg-lon') !== '', geocode: sgDiag.geocode},
+      errors: (window.sgJSErrors || []).slice(),
+      values: {
+        title: v('wiz-title'), date: v('sg-date-text'), from: v('sg-date-from'), to: v('sg-date-to'),
+        start: v('sg-start-time'), end: v('sg-end-time'),
+        venue: vm === 'known' ? v('nominatim-q') || v('sg-location') : v('sg-location'), town: v('sg-town'),
+        musicians: v('sg-musicians'), instructors: v('sg-instructors'), url: v('sg-url')
+      }
+    };
+  }
+  function helpJSON(){
+    var st = helpState(), json = JSON.stringify(st);
+    // Shorten typed values, then drop them; then the rest.
+    [200, 60, 25, 0].forEach(function(n){
+      if (json.length <= HELP_CAP) return;
+      if (n === 0) delete st.values;
+      else Object.keys(st.values).forEach(function(k){ if (st.values[k].length > n) st.values[k] = st.values[k].slice(0, n) + '…'; });
+      json = JSON.stringify(st);
+    });
+    if (json.length > HELP_CAP) { st.ua = st.ua.slice(0, 60); st.errors.forEach(function(e){ e.m = e.m.slice(0, 60); }); json = JSON.stringify(st); }
+    if (json.length > HELP_CAP) { st.problems = st.problems.slice(0, 6).map(function(p){ delete p.vm; return p; }); json = JSON.stringify(st); }
+    if (json.length > HELP_CAP) json = json.slice(0, HELP_CAP);
+    return json;
+  }
+  var helpLink = byId('sg-help-mail');
+  if (helpLink) {
+    // Built when the link is used (pointer, keyboard, context menu), so it
+    // describes the form as it is at that moment.
+    var setHelpHref = function(){
+      helpLink.href = 'mailto:' + helpLink.dataset.to +
+        '?subject=' + encodeURIComponent(helpLink.dataset.subject) +
+        '&body=' + encodeURIComponent('\n\n---\n' + helpJSON());
+    };
+    ['pointerdown', 'focus', 'click', 'contextmenu'].forEach(function(ev){ helpLink.addEventListener(ev, setHelpHref); });
+  }
+  window.sgHelpJSON = helpJSON; // e2e and console
   function updateMtabs(){
     mtabBtns.forEach(function(btn){
       var n = parseInt(btn.dataset.step, 10);

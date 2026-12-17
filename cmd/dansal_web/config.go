@@ -69,6 +69,10 @@ type Config struct {
 	NodeInfoRepository      string `yaml:"nodeinfo_repository"` // defaults to the dansal GitHub repo
 	NodeInfoHomepage        string `yaml:"nodeinfo_homepage"`   // defaults to the instance base URL
 
+	// WebmasterEmail (#2201): where the suggest wizard's "Ask for help" link
+	// sends its mail. Empty: nodeinfo_maintainer_email; both empty: no link.
+	WebmasterEmail string `yaml:"webmaster_email"`
+
 	// Security contact (served at /.well-known/security.txt per RFC 9116)
 	SecurityContact string `yaml:"security_contact"` // mailto: or https: URL
 	SecurityPolicy  string `yaml:"security_policy"`  // optional URL to security policy page
@@ -508,4 +512,13 @@ func reloadConfig(path string) *Config {
 	cfg.pagesContent = loadPagesContent(cfg.PagesFile)
 	cfg.configPath = path
 	return cfg
+}
+
+// helpEmail is the address for visitors stuck in a form (#2201):
+// webmaster_email, else nodeinfo_maintainer_email, else "" (no help link).
+func (c *Config) helpEmail() string {
+	if e := strings.TrimSpace(c.WebmasterEmail); e != "" {
+		return e
+	}
+	return strings.TrimSpace(c.NodeInfoMaintainerEmail)
 }

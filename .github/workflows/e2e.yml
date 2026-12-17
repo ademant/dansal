@@ -130,6 +130,11 @@ jobs:
           # and fails with "Too many login attempts" (#2128).
           sudo sed -i 's/^  login_rate_limit: 5$/  login_rate_limit: 600/' /etc/dansal/e2e/config.yaml
           grep -q '^  login_rate_limit: 600$' /etc/dansal/e2e/config.yaml
+          # Anonymous suggestions per IP per 10 min (default 3): every spec
+          # suggests from the same address; the website checks (#2203) submit
+          # several suggestions in a row.
+          sudo sed -i 's/^server:$/server:\n  suggest_rate_limit: 600/' /etc/dansal/e2e/config.yaml
+          grep -q '^  suggest_rate_limit: 600$' /etc/dansal/e2e/config.yaml
           # dansal-web reaches the API from loopback too; without a shared
           # secret its calls count against the same per-IP budget as the
           # specs' own seed calls, and a busy run gets 429 on form saves
@@ -165,6 +170,9 @@ jobs:
             | sudo tee -a /etc/dansal/e2e/web.yaml >/dev/null
           grep -q '^user_rate_limit_global: 2000$' /etc/dansal/e2e/web.yaml
           grep -q '^  admin_orgs_create: 600$' /etc/dansal/e2e/web.yaml
+          # #2201: the suggest wizard's "Ask for help" link needs an address.
+          echo 'webmaster_email: "e2e-help@example.test"' | sudo tee -a /etc/dansal/e2e/web.yaml >/dev/null
+          grep -q '^webmaster_email: "e2e-help@example.test"$' /etc/dansal/e2e/web.yaml
           sudo sed -i 's/listen: "127.0.0.1:8090"/listen: "127.0.0.1:18090"/' /etc/dansal/e2e/webmin.yaml
           grep -q 'listen: "127.0.0.1:18090"' /etc/dansal/e2e/webmin.yaml
           # web.yaml's dansal_url is a separate field from its own listen:
@@ -334,6 +342,11 @@ jobs:
           # and fails with "Too many login attempts" (#2128).
           sudo sed -i 's/^  login_rate_limit: 5$/  login_rate_limit: 600/' /etc/dansal/e2e/config.yaml
           grep -q '^  login_rate_limit: 600$' /etc/dansal/e2e/config.yaml
+          # Anonymous suggestions per IP per 10 min (default 3): every spec
+          # suggests from the same address; the website checks (#2203) submit
+          # several suggestions in a row.
+          sudo sed -i 's/^server:$/server:\n  suggest_rate_limit: 600/' /etc/dansal/e2e/config.yaml
+          grep -q '^  suggest_rate_limit: 600$' /etc/dansal/e2e/config.yaml
           # dansal-web reaches the API from loopback too; without a shared
           # secret its calls count against the same per-IP budget as the
           # specs' own seed calls, and a busy run gets 429 on form saves
@@ -369,6 +382,9 @@ jobs:
             | sudo tee -a /etc/dansal/e2e/web.yaml >/dev/null
           grep -q '^user_rate_limit_global: 2000$' /etc/dansal/e2e/web.yaml
           grep -q '^  admin_orgs_create: 600$' /etc/dansal/e2e/web.yaml
+          # #2201: the suggest wizard's "Ask for help" link needs an address.
+          echo 'webmaster_email: "e2e-help@example.test"' | sudo tee -a /etc/dansal/e2e/web.yaml >/dev/null
+          grep -q '^webmaster_email: "e2e-help@example.test"$' /etc/dansal/e2e/web.yaml
           sudo sed -i 's/listen: "127.0.0.1:8090"/listen: "127.0.0.1:18090"/' /etc/dansal/e2e/webmin.yaml
           grep -q 'listen: "127.0.0.1:18090"' /etc/dansal/e2e/webmin.yaml
           # web.yaml's dansal_url is a separate field from its own listen:

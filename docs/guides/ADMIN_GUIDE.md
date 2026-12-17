@@ -162,6 +162,7 @@ Key settings (all others have sensible defaults):
 | `nodeinfo_description` | Instance description for fediverse crawlers |
 | `nodeinfo_maintainer_name` | Maintainer name for NodeInfo |
 | `nodeinfo_maintainer_email` | Maintainer email for NodeInfo |
+| `webmaster_email` | Address of the suggest form's "Ask for help" link: the visitor's mail program opens with the form state (steps, problems, typed values) as JSON; nothing is sent by dansal. Empty: `nodeinfo_maintainer_email`; both empty: no link |
 | `security_contact` | `mailto:` or `https:` URL for `/.well-known/security.txt` |
 | `site_name` | Display name in navigation header (can also be set in the webmin UI) |
 | `banner_height_main` | Banner height in pixels on the main page (0 to hide) |

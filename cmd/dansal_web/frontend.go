@@ -60,6 +60,7 @@ type TemplateData struct {
 	DateFormat             string // "de" for DD.MM.YYYY; "" for locale-based
 	AppVersion             string
 	AppBuildTime           string
+	HelpEmail              string // #2201: Config.helpEmail, "" = no "Ask for help" link
 	SuggestAvailable       bool
 	RegistrationEnabled    bool
 	SyndicationEnabled     bool // #1409: gates the org/event syndication admin UI, off by default (untested)
@@ -270,6 +271,7 @@ func tmplData(r *http.Request, cfg *Config, i18n *I18n, title string, data any) 
 		DateFormat:             siteCfg.DateFormat(),
 		AppVersion:             Version,
 		AppBuildTime:           BuildTime,
+		HelpEmail:              cfg.helpEmail(),
 		SuggestAvailable:       suggestAvailable(cfg),
 		RegistrationEnabled:    registrationEnabled(cfg),
 		SyndicationEnabled:     cfg.EnableSyndication,

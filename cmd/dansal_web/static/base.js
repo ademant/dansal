@@ -2272,10 +2272,42 @@ function dansalFormCheck(form, btn){
   var onEdit = function(e){ if(mine(e.target)) c.check(); };
   document.addEventListener('input', onEdit, true);
   document.addEventListener('change', onEdit, true);
+  // #2213: a field left because Send is being pressed must not disable Send
+  // under the click -- the click would be lost. Record the field as left and
+  // check once the press is over: the click has submitted by then (valid →
+  // sent, invalid → the 'invalid' handler below marks every problem).
+  // relatedTarget covers browsers that focus a pressed button, the pointer
+  // flag those that don't (Safari, Firefox on macOS).
+  var pressing = false, deferred = false, pressTimer = null;
+  function settle(){
+    if(!deferred) return;
+    deferred = false;
+    c.check();
+  }
+  function pressOver(delay){
+    if(!pressing) return;
+    clearTimeout(pressTimer);
+    pressTimer = setTimeout(function(){ pressing = false; settle(); }, delay);
+  }
+  if(btn){
+    btn.addEventListener('pointerdown', function(){ pressing = true; clearTimeout(pressTimer); });
+    // After the click (same task as mouseup) -- or, if the pointer was
+    // released elsewhere and no click comes, a little later. Touch fires
+    // its mouse/click events after pointerup, hence the margin.
+    btn.addEventListener('click', function(){ pressOver(0); });
+    document.addEventListener('pointerup', function(){ pressOver(500); }, true);
+    document.addEventListener('pointercancel', function(){ pressOver(0); }, true);
+    btn.addEventListener('blur', function(){ setTimeout(settle, 0); });
+  }
   document.addEventListener('focusout', function(e){
     var t = e.target;
     if(!t || !t.name || !mine(t)) return;
     engaged = true;
+    if(btn && (pressing || e.relatedTarget === btn)){
+      fc.touched.add(t);
+      deferred = true;
+      return;
+    }
     fc.leave(t, c.check);
   }, true);
   // Scripts switch fields on and off (required, disabled, hidden rows).

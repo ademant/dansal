@@ -266,6 +266,11 @@ var DANSAL_TILE_TOKEN="{{$.TileToken}}";
 {{block "breadcrumb" .}}{{end}}
 {{block "content" .}}{{end}}
 </main>
+{{/* #2199: texts for the shared form checks in base.js (no i18n of its own). */}}
+<div id="form-check-msgs" hidden
+     data-missing="{{.Strings.T "sg_err_missing"}}" data-url="{{.Strings.T "sg_err_url"}}"
+     data-email="{{.Strings.T "sg_err_email"}}" data-number="{{.Strings.T "sg_err_number"}}"
+     data-time="{{.Strings.T "sg_err_time"}}" data-list-title="{{.Strings.T "form_err_list_title"}}"></div>
 {{if .User}}
 <!-- #1413: shared "are you sure about this date?" dialog, driven by
      confirmUnusualDate() in base.js. %s placeholders are filled client-side. -->

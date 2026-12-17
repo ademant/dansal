@@ -88,7 +88,7 @@
     </div>
   </dialog>
   <div id="tab-manual" class="tab-panel">
-  <form method="post" action="{{if .ManageToken}}/events/suggest/manage/{{.ManageToken}}{{else}}/events/suggest/submit{{end}}" id="wiz-form"{{if or $.Data.ManageToken $.Data.CanUploadImageNow}} enctype="multipart/form-data"{{end}}>
+  <form method="post" action="{{if .ManageToken}}/events/suggest/manage/{{.ManageToken}}{{else}}/events/suggest/submit{{end}}" id="wiz-form"{{if or $.Data.ManageToken $.Data.CanUploadImageNow}} enctype="multipart/form-data"{{end}} data-own-checks>
     {{if not .ManageToken}}<input type="hidden" name="_form_token" value="{{$.Data.FormToken}}">{{end}}
 
     <!-- Step 1: What? -->
@@ -1304,11 +1304,9 @@ function applyTimeDefaults(dateFrom, dateTo) {
     urlNotes.forEach(function(p){ p.hidden = p.getAttribute('data-status') !== status; });
   }
   if (urlInp) urlInp.addEventListener('change', function(){
+    // #2180: "www.example.org" gets its "https://" from base.js's shared
+    // type=url handler (#2199), which runs before this one.
     var u = urlInp.value.trim();
-    // #2180: a website is assumed to be on https. "www.example.org" without a
-    // scheme fails type=url and used to block Send silently (the field sits
-    // on a hidden step), so add the scheme as soon as the field is left.
-    if (u && !/^[a-z][a-z0-9+.-]*:\/\//i.test(u)) { u = 'https://' + u.replace(/^\/+/, ''); urlInp.value = u; }
     if (!/^https?:\/\//i.test(u)) { lastURL = ''; showUrlNote(''); return; }
     if (u === lastURL) return;
     fetch('/events/suggest/url-dates?url=' + encodeURIComponent(u))

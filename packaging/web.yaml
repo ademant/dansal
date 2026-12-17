@@ -101,6 +101,11 @@ nodeinfo_maintainer_email: ""
 # nodeinfo_repository: ""   # defaults to https://github.com/ademant/dansal
 # nodeinfo_homepage: ""     # defaults to the instance base URL
 
+# Address for the suggest form's "Problems with the form? Ask for help" link:
+# the visitor's own mail program opens with a description of the form state.
+# Empty: nodeinfo_maintainer_email is used; both empty: no link.
+# webmaster_email: ""
+
 # Security contact served at /.well-known/security.txt (RFC 9116).
 # Use a mailto: or https: URL. Leave blank to disable the endpoint.
 # security_contact: ""

@@ -305,8 +305,16 @@ func safeDialContext(ctx context.Context, network, addr string) (net.Conn, error
 // ensureLocation returns the id of an existing location matching loc.Location,
 // or inserts a new one. Returns 0 with no error when loc.Location is empty.
 func ensureLocation(q querier, loc EventLocationRequest) (int64, error) {
+	id, _, err := ensureLocationCreated(q, loc)
+	return id, err
+}
+
+// ensureLocationCreated is ensureLocation that also reports whether the row
+// was inserted by this call (#2204: a suggestion remembers the venue it
+// created, for the approval form).
+func ensureLocationCreated(q querier, loc EventLocationRequest) (int64, bool, error) {
 	if loc.Location == "" {
-		return 0, nil
+		return 0, false, nil
 	}
 	// #1405: decode HTML entities a producer may have mistakenly baked into
 	// plain-text fields (e.g. a WordPress get_the_title()-style filter run
@@ -344,7 +352,7 @@ func ensureLocation(q querier, loc EventLocationRequest) (int64, error) {
 	}
 
 	if !matchedByOSM && err == sql.ErrNoRows && loc.matchOnly {
-		return 0, nil // #2003: a description hint never creates a venue
+		return 0, false, nil // #2003: a description hint never creates a venue
 	}
 	if matchedByOSM || err == nil {
 		// Update coordinates whenever the feed supplies them — not only when
@@ -376,10 +384,10 @@ func ensureLocation(q querier, loc EventLocationRequest) (int64, error) {
 			q.Exec("UPDATE locations SET osm_id=?, osm_type=? WHERE id=? AND osm_id IS NULL",
 				*loc.OsmID, loc.OsmType, id)
 		}
-		return id, nil
+		return id, false, nil
 	}
 	if err != sql.ErrNoRows {
-		return 0, err
+		return 0, false, err
 	}
 	gh := ""
 	if loc.Latitude != nil && loc.Longitude != nil {
@@ -393,9 +401,10 @@ func ensureLocation(q querier, loc EventLocationRequest) (int64, error) {
 		loc.Location, loc.ShortName, loc.Address, loc.Zipcode, loc.Town, loc.Country, loc.CountryCode, loc.Region, loc.Latitude, loc.Longitude, loc.Eventsite, loc.OsmID, loc.OsmType, nullIfEmpty(gh),
 	)
 	if err != nil {
-		return 0, err
+		return 0, false, err
 	}
-	return result.LastInsertId()
+	newID, err := result.LastInsertId()
+	return newID, err == nil, err
 }
 
 // parseICalGeo splits a GEO property value ("lat;lon") into its components.

@@ -1629,67 +1629,10 @@ func mergeLocations(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	defer tx.Rollback()
-
-	// Fill missing fields on keep from merge.
-	if keep.Address == "" && merge.Address != "" {
-		tx.Exec("UPDATE locations SET address=? WHERE id=?", merge.Address, keep.ID)
-	}
-	if keep.Zipcode == "" && merge.Zipcode != "" {
-		tx.Exec("UPDATE locations SET zipcode=? WHERE id=?", merge.Zipcode, keep.ID)
-	}
-	if keep.Town == "" && merge.Town != "" {
-		tx.Exec("UPDATE locations SET town=? WHERE id=?", merge.Town, keep.ID)
-	}
-	if keep.AccessibilityNote == "" && merge.AccessibilityNote != "" {
-		tx.Exec("UPDATE locations SET accessibility_note=? WHERE id=?", merge.AccessibilityNote, keep.ID)
-	}
-	if keep.Country == "" && merge.Country != "" {
-		tx.Exec("UPDATE locations SET country=? WHERE id=?", merge.Country, keep.ID)
-	}
-	if keep.Latitude == nil && merge.Latitude != nil {
-		tx.Exec("UPDATE locations SET latitude=?, longitude=? WHERE id=?", merge.Latitude, merge.Longitude, keep.ID)
-	}
-	if keep.Internetsite == "" && merge.Internetsite != "" {
-		tx.Exec("UPDATE locations SET internetsite=? WHERE id=?", merge.Internetsite, keep.ID)
-	}
-
-	// Migrate events.
-	tx.Exec("UPDATE events SET location_id=? WHERE location_id=?", keep.ID, merge.ID)
-
-	// Copy org links from merge to keep.
-	rows, err := tx.Query("SELECT organization_id FROM location_organizations WHERE location_id=?", merge.ID)
-	if err == nil {
-		var orgIDs []int
-		for rows.Next() {
-			var oid int
-			rows.Scan(&oid)
-			orgIDs = append(orgIDs, oid)
-		}
-		rows.Close()
-		for _, oid := range orgIDs {
-			insertJunctionRow(tx, "location_organizations", "location_id", "organization_id", keep.ID, oid)
-		}
-	}
-
-	// Copy aliases from merged location to keep (junction table; ON DELETE CASCADE handles cleanup).
-	tx.Exec("INSERT OR IGNORE INTO location_aliases (location_id, alias) SELECT ?, alias FROM location_aliases WHERE location_id=?", keep.ID, merge.ID)
-
-	// Fold the merged location's media links into the survivor, then delete it.
-	if err := mergeOwnerMedia(tx, ownerTypeLocation, keep.ID, merge.ID); err != nil {
+	if err := mergeLocationInto(tx, keep, merge); err != nil {
 		writeInternalError(w, err)
 		return
 	}
-	// Keep the old public location URL useful after this hard delete. The
-	// forwarding record is transactional with the merge, so it can never point
-	// at a survivor that failed to receive the merged data (#1433).
-	if _, err := tx.Exec(`INSERT INTO entity_redirects(entity,old_id,new_id,created_at)
-		VALUES('location',?,?,unixepoch())
-		ON CONFLICT(entity,old_id) DO UPDATE SET new_id=excluded.new_id, created_at=excluded.created_at`, merge.ID, keep.ID); err != nil {
-		writeInternalError(w, err)
-		return
-	}
-	tx.Exec("DELETE FROM locations WHERE id=?", merge.ID)
-
 	if err := tx.Commit(); err != nil {
 		writeInternalError(w, err)
 		return
@@ -2013,4 +1956,70 @@ func mergeAttributes(stored map[string]bool, patch map[string]*bool) map[string]
 		}
 	}
 	return out
+}
+
+// mergeLocationInto folds merge into keep inside tx (#2204: shared by
+// POST /api/v1/locations/merge and the suggestion venue check): fills keep's
+// empty fields, moves events, org links, aliases and media, leaves a redirect
+// for the old URL and deletes merge. The caller checks permission and
+// similarity, commits, and re-syncs the geohash of keep's events.
+func mergeLocationInto(tx *sql.Tx, keep, merge Location) error {
+	// Fill missing fields on keep from merge.
+	if keep.Address == "" && merge.Address != "" {
+		tx.Exec("UPDATE locations SET address=? WHERE id=?", merge.Address, keep.ID)
+	}
+	if keep.Zipcode == "" && merge.Zipcode != "" {
+		tx.Exec("UPDATE locations SET zipcode=? WHERE id=?", merge.Zipcode, keep.ID)
+	}
+	if keep.Town == "" && merge.Town != "" {
+		tx.Exec("UPDATE locations SET town=? WHERE id=?", merge.Town, keep.ID)
+	}
+	if keep.AccessibilityNote == "" && merge.AccessibilityNote != "" {
+		tx.Exec("UPDATE locations SET accessibility_note=? WHERE id=?", merge.AccessibilityNote, keep.ID)
+	}
+	if keep.Country == "" && merge.Country != "" {
+		tx.Exec("UPDATE locations SET country=? WHERE id=?", merge.Country, keep.ID)
+	}
+	if keep.Latitude == nil && merge.Latitude != nil {
+		tx.Exec("UPDATE locations SET latitude=?, longitude=? WHERE id=?", merge.Latitude, merge.Longitude, keep.ID)
+	}
+	if keep.Internetsite == "" && merge.Internetsite != "" {
+		tx.Exec("UPDATE locations SET internetsite=? WHERE id=?", merge.Internetsite, keep.ID)
+	}
+
+	// Migrate events.
+	tx.Exec("UPDATE events SET location_id=? WHERE location_id=?", keep.ID, merge.ID)
+
+	// Copy org links from merge to keep.
+	rows, err := tx.Query("SELECT organization_id FROM location_organizations WHERE location_id=?", merge.ID)
+	if err == nil {
+		var orgIDs []int
+		for rows.Next() {
+			var oid int
+			rows.Scan(&oid)
+			orgIDs = append(orgIDs, oid)
+		}
+		rows.Close()
+		for _, oid := range orgIDs {
+			insertJunctionRow(tx, "location_organizations", "location_id", "organization_id", keep.ID, oid)
+		}
+	}
+
+	// Copy aliases from merged location to keep (junction table; ON DELETE CASCADE handles cleanup).
+	tx.Exec("INSERT OR IGNORE INTO location_aliases (location_id, alias) SELECT ?, alias FROM location_aliases WHERE location_id=?", keep.ID, merge.ID)
+
+	// Fold the merged location's media links into the survivor, then delete it.
+	if err := mergeOwnerMedia(tx, ownerTypeLocation, keep.ID, merge.ID); err != nil {
+		return err
+	}
+	// Keep the old public location URL useful after this hard delete. The
+	// forwarding record is transactional with the merge, so it can never point
+	// at a survivor that failed to receive the merged data (#1433).
+	if _, err := tx.Exec(`INSERT INTO entity_redirects(entity,old_id,new_id,created_at)
+		VALUES('location',?,?,unixepoch())
+		ON CONFLICT(entity,old_id) DO UPDATE SET new_id=excluded.new_id, created_at=excluded.created_at`, merge.ID, keep.ID); err != nil {
+		return err
+	}
+	_, err = tx.Exec("DELETE FROM locations WHERE id=?", merge.ID)
+	return err
 }

@@ -1020,6 +1020,8 @@ POST   /api/v1/events/{id}/recheck-source   # admin/org member: re-fetch and mer
 POST   /api/v1/events/{id}/decline          # admin/org member: decline an unpublished suggestion (reason required)
 GET    /api/v1/events/{id}/duplicate-check  # admin: run the 5-tier duplicate check for one event
 POST   /api/v1/events/{id}/duplicate-resolve # admin: clear a duplicate-review flag ("accept" or "resolved")
+GET    /api/v1/events/{id}/venue-check  # admin/org member: is the venue new from the suggestion; existing venues it may be (?q=, ?lat=&lon=)
+POST   /api/v1/events/{id}/venue-check  # admin/org member: {"use_location_id": N} merges the new venue into N (name kept as alias), or {"keep": true}
 GET    /api/v1/events/nearby-counts         # public: event counts per radius ring around a point
 POST   /api/v1/events/preview               # admin/user: preview-parse a feed without saving (multipart form)
 POST   /api/v1/events/bulk-set-attributes   # admin/user: bulk-apply org/tags/dances/musicians/instructors/amenities to event IDs

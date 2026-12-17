@@ -262,6 +262,45 @@
   <section class="form-section" id="sec-location">
     <h2>{{$.Strings.T "evt_location"}} <a href="/help#location-form" class="help-badge" title="{{$.Strings.T "nav_help"}}">?</a></h2>
 
+    {{/* #2204: the venue was created by this event's suggestion and nothing
+         else uses it. Offer existing venues (nearby, similar name/alias) so
+         approving doesn't leave a duplicate; the decision posts
+         #venue-check-form (after this form). */}}
+    {{with .VenueOutcome}}<p class="venue-check-outcome{{if eq . "error"}} is-error{{end}}" role="{{if eq . "error"}}alert{{else}}status{{end}}">{{if eq . "used"}}{{$.Strings.T "evt_venue_check_used"}}{{else if eq . "kept"}}{{$.Strings.T "evt_venue_check_kept"}}{{else}}{{$.Strings.T "evt_venue_check_error"}}{{end}}</p>{{end}}
+    {{with .VenueCheck}}
+    <div class="venue-check" id="venue-check" role="region" aria-labelledby="venue-check-title"
+         data-url="/admin/events/{{$.Data.Event.ID}}/venue-candidates"
+         data-use="{{$.Strings.T "evt_venue_check_use"}}"
+         data-confirm-tpl="{{$.Strings.T "evt_venue_check_use_confirm"}}"
+         data-dist="{{$.Strings.T "evt_venue_check_distance"}}"
+         data-none="{{$.Strings.T "evt_venue_check_none"}}"
+         data-m-nearby="{{$.Strings.T "evt_venue_check_m_nearby"}}"
+         data-m-name="{{$.Strings.T "evt_venue_check_m_name"}}"
+         data-m-alias="{{$.Strings.T "evt_venue_check_m_alias"}}"
+         data-m-search="{{$.Strings.T "evt_venue_check_m_search"}}">
+      <p class="venue-check-title" id="venue-check-title"><strong>{{$.Strings.T "evt_venue_check_title"}}:</strong> {{.Location.Name}}{{with .Location.Town}}, {{.}}{{end}}</p>
+      <p class="field-hint">{{$.Strings.T "evt_venue_check_text"}}</p>
+      <div class="venue-check-search">
+        <input type="search" id="venue-check-q" aria-label="{{$.Strings.T "evt_venue_check_search_ph"}}" placeholder="{{$.Strings.T "evt_venue_check_search_ph"}}">
+        <button type="button" id="venue-check-search-btn" class="btn-secondary btn-sm-secondary">{{$.Strings.T "suggest_location_search_btn"}}</button>
+        <button type="button" id="venue-check-addr-btn" class="btn-secondary btn-sm-secondary">{{$.Strings.T "evt_venue_check_address_btn"}}</button>
+      </div>
+      <ul id="venue-check-list" class="venue-check-list" aria-live="polite">
+        {{range .Candidates}}
+        <li><span class="venue-check-name">{{.Name}}</span>{{with .Town}}, {{.}}{{end}}{{with .Address}} <span class="venue-check-meta">· {{.}}</span>{{end}}
+          <span class="venue-check-meta">· {{if eq .Match "nearby"}}{{$.Strings.T "evt_venue_check_m_nearby"}}{{else if eq .Match "alias"}}{{$.Strings.T "evt_venue_check_m_alias"}}{{else if eq .Match "search"}}{{$.Strings.T "evt_venue_check_m_search"}}{{else}}{{$.Strings.T "evt_venue_check_m_name"}}{{end}}{{if .DistanceM}} · {{$.Strings.TF "evt_venue_check_distance" .Dist}}{{end}}</span>
+          <button type="submit" form="venue-check-form" name="use_location_id" value="{{.ID}}" class="btn-secondary btn-sm-secondary" data-confirm="{{$.Strings.TF "evt_venue_check_use_confirm" .Name}}">{{$.Strings.T "evt_venue_check_use"}}</button></li>
+        {{else}}
+        <li class="venue-check-none">{{$.Strings.T "evt_venue_check_none"}}</li>
+        {{end}}
+      </ul>
+      <p class="venue-check-actions">
+        <button type="submit" form="venue-check-form" name="keep" value="1" class="btn-secondary btn-sm-secondary">{{$.Strings.T "evt_venue_check_keep"}}</button>
+        <a href="/admin/locations/{{.Location.ID}}/edit">{{$.Strings.T "evt_venue_check_edit"}}</a>
+      </p>
+    </div>
+    {{end}}
+
     {{/* #2044: in person / online / hybrid. Online-only hides the venue
          picker (its values are ignored on save); the link field shows for
          online and hybrid. */}}
@@ -953,6 +992,59 @@
   {{end}}
 
 </form>
+{{with .VenueCheck}}<form id="venue-check-form" method="post" action="/admin/events/{{$.Data.Event.ID}}/venue-check" hidden></form>
+<script nonce="{{$.Nonce}}">
+// #2204: search existing venues for the venue check — by name/alias/town, or
+// by an address (geocoded, then venues near that point).
+(function(){
+  var box = document.getElementById('venue-check');
+  if (!box) return;
+  var ds = box.dataset, list = document.getElementById('venue-check-list'), q = document.getElementById('venue-check-q');
+  var MATCH = {nearby: ds.mNearby, name: ds.mName, alias: ds.mAlias, search: ds.mSearch};
+  function span(cls, text){ var s = document.createElement('span'); if (cls) s.className = cls; s.textContent = text; return s; }
+  function render(vc){
+    list.innerHTML = '';
+    var cs = (vc && vc.candidates) || [];
+    if (!cs.length) { var li = document.createElement('li'); li.className = 'venue-check-none'; li.textContent = ds.none; list.appendChild(li); return; }
+    cs.forEach(function(c){
+      var li = document.createElement('li');
+      li.appendChild(span('venue-check-name', c.name));
+      if (c.town) li.appendChild(document.createTextNode(', ' + c.town));
+      if (c.address) li.appendChild(span('venue-check-meta', '· ' + c.address));
+      var meta = '· ' + (MATCH[c.match] || MATCH.name);
+      if (c.distance_m != null) meta += ' · ' + ds.dist.replace('%d', c.distance_m);
+      li.appendChild(span('venue-check-meta', meta));
+      var b = document.createElement('button');
+      b.type = 'submit'; b.className = 'btn-secondary btn-sm-secondary';
+      b.setAttribute('form', 'venue-check-form'); b.name = 'use_location_id'; b.value = c.id;
+      b.setAttribute('data-confirm', ds.confirmTpl.replace('%s', c.name));
+      b.textContent = ds.use;
+      li.appendChild(b);
+      list.appendChild(li);
+    });
+  }
+  function load(params){
+    fetch(ds.url + '?' + params, {credentials: 'same-origin'})
+      .then(function(r){ return r.ok ? r.json() : Promise.reject(r.status); })
+      .then(render)
+      .catch(function(){ render(null); });
+  }
+  function search(){ var v = q.value.trim(); if (v) load('q=' + encodeURIComponent(v)); }
+  document.getElementById('venue-check-search-btn').addEventListener('click', search);
+  // Enter would submit the event form: search instead.
+  q.addEventListener('keydown', function(e){ if (e.key === 'Enter') { e.preventDefault(); search(); } });
+  document.getElementById('venue-check-addr-btn').addEventListener('click', function(){
+    var v = q.value.trim(), btn = this;
+    if (!v || btn.disabled) return;
+    btn.disabled = true;
+    nominatimSearch(v, document.documentElement.lang || 'en', 1, function(res){
+      setTimeout(function(){ btn.disabled = false; }, 1500);
+      if (res && res[0]) load('lat=' + encodeURIComponent(res[0].lat) + '&lon=' + encodeURIComponent(res[0].lon));
+      else render(null);
+    });
+  });
+})();
+</script>{{end}}
 </div>
 </div>
 
@@ -1031,6 +1123,18 @@
 .evt-bar-form{margin:0}
 .social-dl{font-size:.9rem;margin:.6rem 0 0}
 .evt-edit-layout{display:grid;grid-template-columns:160px 1fr;gap:1.5rem;align-items:start;max-width:1500px}
+.venue-check{margin:0 0 1rem;padding:.7rem .9rem;border-left:4px solid var(--badge-warn-fg,#856404);border-radius:4px;background:var(--badge-warn-bg,#fff3cd);color:var(--fg)}
+.venue-check-title{margin:0 0 .3rem}
+.venue-check-search{display:flex;flex-wrap:wrap;gap:.4rem;margin:.5rem 0}
+.venue-check-search input{flex:1 1 14rem;min-width:0}
+.venue-check-list{margin:.4rem 0;padding:0;list-style:none}
+.venue-check-list li{display:flex;flex-wrap:wrap;align-items:center;gap:.3rem .5rem;padding:.35rem 0;border-top:1px solid var(--border)}
+.venue-check-list li button{margin-left:auto}
+.venue-check-name{font-weight:600}
+.venue-check-meta{color:var(--fg-muted);font-size:.85rem}
+.venue-check-actions{display:flex;flex-wrap:wrap;align-items:center;gap:.8rem;margin:.5rem 0 0}
+.venue-check-outcome{margin:0 0 1rem;padding:.5rem .8rem;border-radius:4px;background:var(--badge-ok-bg);color:var(--badge-ok-fg)}
+.venue-check-outcome.is-error{background:var(--badge-danger-bg);color:var(--badge-danger-fg)}
 .attendance-row{margin-bottom:.7rem;display:flex;flex-direction:column;gap:.2rem;max-width:32rem}
 .attendance-row label{font-weight:600;font-size:.9rem}
 .attendance-row .field-hint{margin:0}

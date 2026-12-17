@@ -3263,6 +3263,21 @@ func migrateDB() {
 		mark(68)
 	}
 
+	// v69: the venue a suggestion created (#2204), so the approval form can
+	// say "new venue" and offer existing ones instead. No FK: the row may be
+	// merged away; the check compares it with events.location_id.
+	if !applied(69) {
+		db.Exec("ALTER TABLE events ADD COLUMN suggested_location_id INTEGER")
+		mark(69)
+	}
+	{ // safety net: createTables may have pre-marked 69 on an old DB
+		var n int
+		db.QueryRow("SELECT COUNT(*) FROM pragma_table_info('events') WHERE name='suggested_location_id'").Scan(&n)
+		if n == 0 {
+			db.Exec("ALTER TABLE events ADD COLUMN suggested_location_id INTEGER")
+		}
+	}
+
 	// #2189: keep this last — every block above has run by now.
 	if legacyMigrations {
 		convertLegacySchemaMigrations(seenVersions)
@@ -4356,6 +4371,7 @@ func createTables() error {
 		contact_email TEXT,
 		suggester_email TEXT DEFAULT '', -- anonymous suggestions only (logged-in creates use created_by_id below); DSARs key on this, see dansal_admin export-user-by-email (#1480)
 		suggester_name TEXT DEFAULT '',
+		suggested_location_id INTEGER, -- venue created by this suggestion (#2204)
 		suggestion_token TEXT,
 		email_verified INTEGER DEFAULT 0,
 		suggestion_token_expires_at INTEGER,
@@ -5040,6 +5056,7 @@ func createTables() error {
 	db.Exec(matrixEventRoomsDDL)
 	db.Exec("INSERT OR IGNORE INTO schema_migrations(version) VALUES(67)")
 	db.Exec("INSERT OR IGNORE INTO schema_migrations(version) VALUES(68)") // #2187: data backfill only
+	db.Exec("INSERT OR IGNORE INTO schema_migrations(version) VALUES(69)")
 	db.Exec(`CREATE UNIQUE INDEX IF NOT EXISTS idx_users_display_name_unique
 		ON users(display_name COLLATE NOCASE)
 		WHERE display_name IS NOT NULL AND display_name != ''`)
@@ -5456,6 +5473,8 @@ func registerAPIRoutes(smux routeMux) {
 	smux.Handle("PUT /api/v1/events/{id}", auth(accountMutationLimit(updateEvent)))
 	smux.Handle("PATCH /api/v1/events/{id}", auth(accountMutationLimit(patchEvent)))
 	smux.Handle("POST /api/v1/events/{id}/publish", auth(publishEvent))
+	smux.Handle("GET /api/v1/events/{id}/venue-check", auth(getEventVenueCheck))           // #2204
+	smux.Handle("POST /api/v1/events/{id}/venue-check", auth(postEventVenueCheck))         // #2204
 	smux.Handle("POST /api/v1/events/{id}/reject", auth(rejectEventHandler))               // #2026
 	smux.Handle("DELETE /api/v1/events/{id}/reject", auth(rejectEventHandler))             // #2026
 	smux.Handle("GET /api/v1/remote-images", auth(listRemoteImagesHandler))                // #2034

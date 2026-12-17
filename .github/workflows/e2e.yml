@@ -130,6 +130,17 @@ jobs:
           # and fails with "Too many login attempts" (#2128).
           sudo sed -i 's/^  login_rate_limit: 5$/  login_rate_limit: 600/' /etc/dansal/e2e/config.yaml
           grep -q '^  login_rate_limit: 600$' /etc/dansal/e2e/config.yaml
+          # dansal-web reaches the API from loopback too; without a shared
+          # secret its calls count against the same per-IP budget as the
+          # specs' own seed calls, and a busy run gets 429 on form saves
+          # ("Too many changes in a short time", #2191). One random secret
+          # per run in both configs exempts them, as in production (#1118).
+          secret="$(openssl rand -hex 24)"
+          echo "::add-mask::$secret"
+          sudo sed -i "s/^  internal_shared_secret: \"\"$/  internal_shared_secret: \"$secret\"/" /etc/dansal/e2e/config.yaml
+          sudo sed -i "s/^internal_shared_secret: \"\"$/internal_shared_secret: \"$secret\"/" /etc/dansal/e2e/web.yaml
+          sudo grep -q "^  internal_shared_secret: \"$secret\"$" /etc/dansal/e2e/config.yaml
+          sudo grep -q "^internal_shared_secret: \"$secret\"$" /etc/dansal/e2e/web.yaml
           # packaging/web.yaml's actual format is `listen: "127.0.0.1:8080"`
           # (quoted, with a host) — the old bare `listen: :8080` pattern
           # never matched it, so this sed silently no-op'ed and dansal_web
@@ -323,6 +334,17 @@ jobs:
           # and fails with "Too many login attempts" (#2128).
           sudo sed -i 's/^  login_rate_limit: 5$/  login_rate_limit: 600/' /etc/dansal/e2e/config.yaml
           grep -q '^  login_rate_limit: 600$' /etc/dansal/e2e/config.yaml
+          # dansal-web reaches the API from loopback too; without a shared
+          # secret its calls count against the same per-IP budget as the
+          # specs' own seed calls, and a busy run gets 429 on form saves
+          # ("Too many changes in a short time", #2191). One random secret
+          # per run in both configs exempts them, as in production (#1118).
+          secret="$(openssl rand -hex 24)"
+          echo "::add-mask::$secret"
+          sudo sed -i "s/^  internal_shared_secret: \"\"$/  internal_shared_secret: \"$secret\"/" /etc/dansal/e2e/config.yaml
+          sudo sed -i "s/^internal_shared_secret: \"\"$/internal_shared_secret: \"$secret\"/" /etc/dansal/e2e/web.yaml
+          sudo grep -q "^  internal_shared_secret: \"$secret\"$" /etc/dansal/e2e/config.yaml
+          sudo grep -q "^internal_shared_secret: \"$secret\"$" /etc/dansal/e2e/web.yaml
           # packaging/web.yaml's actual format is `listen: "127.0.0.1:8080"`
           # (quoted, with a host) — the old bare `listen: :8080` pattern
           # never matched it, so this sed silently no-op'ed and dansal_web

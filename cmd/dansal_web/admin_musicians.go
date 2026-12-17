@@ -58,6 +58,7 @@ func musicianFromForm(r *http.Request) Musician {
 		Email:            strings.TrimSpace(r.FormValue("email")),
 		ImageAIGenerated: r.FormValue("image_ai_generated") == "1",
 		Media:            mediaLinksFromForm(r),
+		Aliases:          parseAliases(r.FormValue("aliases")),
 	}
 }
 

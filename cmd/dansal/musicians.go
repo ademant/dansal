@@ -34,6 +34,8 @@ type Musician struct {
 	ImageURL         string `json:"image_url,omitempty"`
 	ImageAIGenerated bool   `json:"image_ai_generated,omitempty"`
 	AvatarURL        string `json:"avatar_url,omitempty"`
+	// Aliases are other spellings of the name (#2202), used for matching.
+	Aliases []string `json:"aliases,omitempty"`
 	// Media is the musician's external link list (#1360). Filled only on the
 	// single-musician GET and on create/update responses, not in list results.
 	Media []MediaLink `json:"media,omitempty"`
@@ -72,6 +74,9 @@ type MusicianCreateRequest struct {
 	Genre            string `json:"genre"`
 	Email            string `json:"email"`
 	ImageAIGenerated bool   `json:"image_ai_generated,omitempty"`
+	// Aliases replaces the name variants when present ([] clears them;
+	// omitted leaves them untouched) (#2202).
+	Aliases *[]string `json:"aliases,omitempty"`
 	// Media replaces the musician's whole link list when present (order =
 	// display order; [] clears it). Omitted leaves the stored list untouched,
 	// so older clients that don't know the field never wipe it.
@@ -105,6 +110,8 @@ type MusicianMergePatchRequest struct {
 	Email        *string `json:"email,omitempty"`
 	// Media replaces the external link list when present (#1360).
 	Media *[]MediaLink `json:"media,omitempty"`
+	// Aliases replaces the name variants when present (#2202).
+	Aliases *[]string `json:"aliases,omitempty"`
 }
 
 const musicianCols = `id, bandname,
@@ -145,7 +152,7 @@ func getMusicians(w http.ResponseWriter, r *http.Request) {
 	q := r.URL.Query()
 	withCounts := q.Get("with_event_counts") == "true"
 	{ // #2145: list ETag over the tables this response reads
-		tables := []string{"musicians"}
+		tables := []string{"musicians", "musician_aliases"}
 		if withCounts {
 			tables = append(tables, "event_musicians", "timetable_entries", "events")
 		}
@@ -193,7 +200,9 @@ func getMusicians(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	if name := q.Get("name"); name != "" {
-		addWhere(`LOWER(bandname) LIKE LOWER(?) ESCAPE '\'`, "%"+escapeLike(name)+"%")
+		// #2202: a name variant matches too.
+		like := "%" + escapeLike(name) + "%"
+		addWhere(`(LOWER(bandname) LIKE LOWER(?) ESCAPE '\' OR id IN (SELECT musician_id FROM musician_aliases WHERE LOWER(alias) LIKE LOWER(?) ESCAPE '\'))`, like, like)
 	}
 	if mbid := q.Get("mbid"); mbid != "" {
 		addWhere("mbid=?", mbid)
@@ -241,6 +250,15 @@ func getMusicians(w http.ResponseWriter, r *http.Request) {
 			}
 		}
 		musicians = append(musicians, m)
+	}
+	if err := rows.Err(); err != nil {
+		writeInternalError(w, err)
+		return
+	}
+	rows.Close()
+	aliases := loadAllMusicianAliases(db, 0)
+	for i := range musicians {
+		musicians[i].Aliases = aliases[musicians[i].ID]
 	}
 
 	accept := r.Header.Get("Accept")
@@ -296,6 +314,7 @@ func getMusician(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	musician.Media = loadOwnerMedia(db, ownerTypeMusician, musician.ID)
+	musician.Aliases = loadMusicianAliases(db, musician.ID)
 	musician.Gallery = loadOwnerGallery(db, ownerTypeMusician, musician.ID)
 	musician.GalleryMax = galleryMaxImages()
 	writeJSON(w, musician)
@@ -345,6 +364,18 @@ func createMusician(w http.ResponseWriter, r *http.Request) {
 		}
 		normalizedMedia[i] = links
 	}
+	normalizedAliases := make([][]string, len(reqs))
+	for i, req := range reqs {
+		if req.Aliases == nil {
+			continue
+		}
+		a, err := normalizeMusicianAliases(decodeHTMLEntities(req.Bandname), *req.Aliases)
+		if err != nil {
+			writeError(w, err.Error(), http.StatusBadRequest)
+			return
+		}
+		normalizedAliases[i] = a
+	}
 
 	musicians := make([]Musician, 0, len(reqs))
 	for i, req := range reqs {
@@ -367,6 +398,13 @@ func createMusician(w http.ResponseWriter, r *http.Request) {
 				return
 			}
 			m.Media = normalizedMedia[i]
+		}
+		if reqs[i].Aliases != nil {
+			if err := replaceMusicianAliases(db, m.ID, normalizedAliases[i]); err != nil {
+				writeInternalError(w, err)
+				return
+			}
+			m.Aliases = normalizedAliases[i]
 		}
 		musicians = append(musicians, m)
 	}
@@ -407,6 +445,14 @@ func updateMusician(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	req.Bandname = decodeHTMLEntities(req.Bandname)
+	var newAliases []string
+	if req.Aliases != nil {
+		var aerr error
+		if newAliases, aerr = normalizeMusicianAliases(req.Bandname, *req.Aliases); aerr != nil {
+			writeError(w, aerr.Error(), http.StatusBadRequest)
+			return
+		}
+	}
 
 	result, err := db.Exec(
 		`UPDATE musicians SET bandname=?, short_name=?, internetsite=?, description=?, mbid=?,
@@ -436,6 +482,11 @@ func updateMusician(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
+	mid, _ := strconv.Atoi(id)
+	if err := saveMusicianAliasesAfterWrite(mid, req.Bandname, req.Aliases != nil, newAliases); err != nil {
+		writeInternalError(w, err)
+		return
+	}
 
 	musician, err := getMusicianByID(db, id)
 	if err != nil {
@@ -443,6 +494,7 @@ func updateMusician(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	musician.Media = loadOwnerMedia(db, ownerTypeMusician, musician.ID)
+	musician.Aliases = loadMusicianAliases(db, musician.ID)
 
 	json.NewEncoder(w).Encode(musician)
 }
@@ -541,6 +593,14 @@ func patchMusician(w http.ResponseWriter, r *http.Request) {
 	if req.Email != nil {
 		m.Email = *req.Email
 	}
+	var patchAliases []string
+	if req.Aliases != nil {
+		var aerr error
+		if patchAliases, aerr = normalizeMusicianAliases(m.Bandname, *req.Aliases); aerr != nil {
+			writeError(w, aerr.Error(), http.StatusBadRequest)
+			return
+		}
+	}
 
 	callerID, _ := callerFromRequest(r)
 	if _, err := db.Exec(
@@ -563,6 +623,10 @@ func patchMusician(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
+	if err := saveMusicianAliasesAfterWrite(m.ID, m.Bandname, req.Aliases != nil, patchAliases); err != nil {
+		writeInternalError(w, err)
+		return
+	}
 
 	musician, err := getMusicianByID(db, id)
 	if err != nil {
@@ -570,6 +634,7 @@ func patchMusician(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	musician.Media = loadOwnerMedia(db, ownerTypeMusician, musician.ID)
+	musician.Aliases = loadMusicianAliases(db, musician.ID)
 	json.NewEncoder(w).Encode(musician)
 }
 

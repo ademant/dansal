@@ -7402,6 +7402,97 @@ paths:
           description: OK
         '401':
           $ref: '#/components/responses/Unauthorized'
+  /api/v1/musicians/{id}/merge-preview:
+    get:
+      operationId: getMusicianMergePreview
+      summary: Preview merging another musician into this one
+      description: Admin. Lists every field whose values differ; `choice` is empty where the admin must
+        decide (#2202).
+      tags:
+      - musicians
+      security:
+      - bearerAuth: []
+      parameters:
+      - $ref: '#/components/parameters/path_id'
+      - in: query
+        name: merge_id
+        required: true
+        schema:
+          type: integer
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                properties:
+                  fields:
+                    items:
+                      $ref: '#/components/schemas/OrgMergeField'
+                    type: array
+                  keep:
+                    $ref: '#/components/schemas/MusicianMergeSummary'
+                  merge:
+                    $ref: '#/components/schemas/MusicianMergeSummary'
+                type: object
+          description: OK
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+  /api/v1/musicians/{id}/merge:
+    post:
+      operationId: mergeMusicians
+      summary: Merge another musician into this one
+      description: 'Admin. Body: {"merge_id": M, "choices": {"<field>": "keep"|"merge"}}. Event links
+        (without duplicate pairs), timetable entries, series, links, gallery and name variants move to
+        this musician; both names become name variants; the other musician is deleted. Every conflicting
+        field (and "image" when both have one) needs a choice; a missing one returns 422 with the fields
+        still to decide (#2202).'
+      tags:
+      - musicians
+      security:
+      - bearerAuth: []
+      parameters:
+      - $ref: '#/components/parameters/path_id'
+      requestBody:
+        content:
+          application/json:
+            schema:
+              properties:
+                choices:
+                  additionalProperties:
+                    type: string
+                  type: object
+                merge_id:
+                  type: integer
+              required:
+              - merge_id
+              type: object
+        required: true
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                properties:
+                  id:
+                    type: integer
+                type: object
+          description: OK
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '422':
+          $ref: '#/components/responses/UnprocessableEntity'
   /api/v1/musicians/{id}/image:
     post:
       operationId: postMusiciansByIdImage
@@ -12647,6 +12738,11 @@ components:
       properties:
         albums_json:
           type: string
+        aliases:
+          description: Other spellings of the name, used for matching (#2202).
+          items:
+            type: string
+          type: array
         avatar_url:
           type: string
         bandname:
@@ -12724,6 +12820,12 @@ components:
       properties:
         albums_json:
           type: string
+        aliases:
+          description: Replaces the name variants when present ([] clears them, omitted leaves them unchanged);
+            at most 50, each up to 200 characters (#2202).
+          items:
+            type: string
+          type: array
         bandname:
           type: string
         begin_year:
@@ -12855,6 +12957,17 @@ components:
           type: string
         newer:
           description: '"keep" or "merge": the side with the later change'
+          type: string
+      type: object
+    MusicianMergeSummary:
+      properties:
+        aliases:
+          items:
+            type: string
+          type: array
+        id:
+          type: integer
+        name:
           type: string
       type: object
     OrgMergeSummary:

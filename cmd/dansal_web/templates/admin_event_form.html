@@ -706,7 +706,7 @@
     })();
     </script>
     <script nonce="{{$.Nonce}}">
-    var allMusicians = [{{range .Musicians}}{id:{{.ID}},name:{{jsStr .Bandname}}},{{end}}];
+    var allMusicians = [{{range .Musicians}}{id:{{.ID}},name:{{jsStr .Bandname}},al:[{{range .Aliases}}{{jsStr .}},{{end}}]},{{end}}];
     function _musNorm(s){
       return s.toLowerCase().trim().replace(/&/g,' and ').replace(/\s+/g,' ')
         .normalize('NFD').replace(/[̀-ͯ]/g,'');
@@ -720,7 +720,9 @@
       if(!q){list.hidden=true;return;}
       var sel=selectedIDs();
       var results=allMusicians.filter(function(m){
-        return m.name.toLowerCase().indexOf(q.toLowerCase())>=0 && sel.indexOf(m.id)<0;
+        // #2202: a name variant finds the musician too.
+        var lq=q.toLowerCase();
+        return sel.indexOf(m.id)<0 && (m.name.toLowerCase().indexOf(lq)>=0 || m.al.some(function(a){return a.toLowerCase().indexOf(lq)>=0;}));
       }).slice(0,8);
       var html=results.map(function(m){
         var esc=m.name.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
@@ -728,7 +730,7 @@
       }).join('');
       if(q.length>=3){
         var normQ=_musNorm(q);
-        var hasMatch=allMusicians.some(function(m){return _musNorm(m.name)===normQ;});
+        var hasMatch=allMusicians.some(function(m){return _musNorm(m.name)===normQ || m.al.some(function(a){return _musNorm(a)===normQ;});});
         if(!hasMatch){
           var escQ=q.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
           html+='<div class="ac-item ac-create" data-name="'+escQ+'" tabindex="0">➕ '+escQ+'</div>';

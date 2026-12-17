@@ -144,6 +144,7 @@ var writeSchemaExemptions = map[string]string{
 	"/api/v1/locations/merge":           "locations-admin",
 	// orgs-admin: admin organisation merge (#1644); driven from the admin merge page, no integration target
 	"/api/v1/organizations/merge":       "orgs-admin",
+	"/api/v1/musicians/{id}/merge":      "orgs-admin", // #2202: admin merge, same as the org merge
 	"/api/v1/locations/unassign-org":    "locations-admin",
 	"/api/v1/locations/{id}/assign-org": "locations-admin",
 	"/api/v1/locations/{id}/children":   "locations-admin",

@@ -133,6 +133,9 @@ function toggleKuferFields(val) {
     u.type = ap ? 'text' : 'url';
     u.placeholder = ap ? u.dataset.phAp : u.dataset.phFeed;
     if (hint) hint.hidden = !ap;
+    // #2216: a fediverse source needs an organisation (fetch_ap_org_required).
+    var org = document.getElementById('organization_id');
+    if (org) org.required = ap;
   }
 }
 function closeWindow() { window.close(); }
@@ -1921,7 +1924,7 @@ function dansalFieldLabel(el){
   var txt = '';
   if(lab){
     var c = lab.cloneNode(true);
-    Array.prototype.forEach.call(c.querySelectorAll('input,select,textarea,button,.field-hint,[aria-hidden="true"]'), function(n){ n.remove(); });
+    Array.prototype.forEach.call(c.querySelectorAll('input,select,textarea,button,.field-hint,.req-mark,[aria-hidden="true"]'), function(n){ n.remove(); });
     txt = c.textContent;
   }
   if(!txt.trim()) txt = el.getAttribute('aria-label') || el.title || '';
@@ -2058,6 +2061,131 @@ document.addEventListener('change', function(e){
   }, true);
 })();
 
+// ── Required-field marker (#2216) ───────────────────────────────────────────
+// Every field that blocks Save/Send shows "*" on its label, with "required"
+// for screen readers -- set here for every [required] field that is not
+// disabled, and kept in step when a script switches required/disabled (the
+// board's contact method, a new organisation, timetable rows). Templates never
+// write the asterisk themselves. A field without a label (a single-field add
+// row) gets none; it carries an aria-label instead.
+function _reqLabel(el){
+  var lab = null;
+  if(el.id){
+    try { lab = document.querySelector('label[for="' + CSS.escape(el.id) + '"]'); } catch(e) {}
+  }
+  return lab || el.closest('label');
+}
+function dansalRequiredMarks(){
+  var want = new Set();
+  document.querySelectorAll('input[required],select[required],textarea[required]').forEach(function(el){
+    if(el.disabled || el.type === 'hidden') return;
+    var lab = _reqLabel(el);
+    if(lab) want.add(lab);
+  });
+  // Only write what changes: form checks observe the DOM too.
+  document.querySelectorAll('.req-mark').forEach(function(m){
+    if(!want.has(m.parentElement)) m.remove();
+  });
+  var sr = _fcMsg('required') || 'required';
+  want.forEach(function(lab){
+    if(lab.querySelector(':scope > .req-mark')) return;
+    var m = document.createElement('span');
+    m.className = 'req-mark';
+    var star = document.createElement('span');
+    star.setAttribute('aria-hidden', 'true');
+    star.textContent = ' *';
+    var txt = document.createElement('span');
+    txt.className = 'req-mark-sr';
+    txt.textContent = ' (' + sr + ')';
+    m.appendChild(star);
+    m.appendChild(txt);
+    // Before a hint in the label ("(one per line)"), else at its end.
+    var hint = lab.querySelector(':scope > .field-hint');
+    if(hint) lab.insertBefore(m, hint); else lab.appendChild(m);
+  });
+}
+(function(){
+  dansalRequiredMarks();
+  if(!window.MutationObserver) return;
+  var queued = false;
+  new MutationObserver(function(muts){
+    // Our own marker spans don't need another pass.
+    var relevant = muts.some(function(m){
+      if(m.type === 'attributes') return true;
+      return Array.prototype.some.call(m.addedNodes, function(n){ return n.nodeType === 1 && !(n.classList && n.classList.contains('req-mark')); }) ||
+        Array.prototype.some.call(m.removedNodes, function(n){ return n.nodeType === 1 && !(n.classList && n.classList.contains('req-mark')); });
+    });
+    if(!relevant || queued) return;
+    queued = true;
+    requestAnimationFrame(function(){ queued = false; dansalRequiredMarks(); });
+  }).observe(document.body, {attributes: true, attributeFilter: ['required', 'disabled'], childList: true, subtree: true});
+})();
+
+// ── Fields the server refused (#2215, #2217) ────────────────────────────────
+// A form re-rendered after an API refusal carries
+//   <span hidden data-server-field="name" data-server-msg="…">
+// (save-error-extra partial, or inside a public form, which then names a field
+// of that form). The input of
+// that name is marked like a field-check problem -- red, message under it, in
+// the list next to Save -- and focused, until it is edited. A form whose
+// inputs are named differently maps the API field in data-field-map:
+//   data-field-map='{"start_time":["date","start_time"]}'
+// The first empty candidate wins, else the last one.
+var _fcServer = new Map();
+function _serverFieldTarget(field, scope){
+  // A marker inside a form names a field of that form (a page with several
+  // forms using the same names, e.g. the event page's board and booking).
+  var forms = scope ? [scope] : Array.prototype.slice.call(document.forms);
+  // Gated forms first: the page's main form, not a search box.
+  forms.sort(function(a, b){
+    var g = function(f){ return f.hasAttribute('data-save-gate') || f.hasAttribute('data-form-check') || f.hasAttribute('data-field-map') ? 0 : 1; };
+    return g(a) - g(b);
+  });
+  for(var i = 0; i < forms.length; i++){
+    var form = forms[i], names = [field];
+    try {
+      var map = JSON.parse(form.getAttribute('data-field-map') || '{}');
+      if(map[field]) names = map[field];
+    } catch(e) {}
+    var els = [];
+    names.forEach(function(n){
+      var el = form.elements[n];
+      if(el && el.length !== undefined && !el.tagName) el = el[0]; // radio group
+      if(el && !el.disabled && el.type !== 'hidden') els.push(el);
+    });
+    if(!els.length) continue;
+    for(var j = 0; j < els.length; j++){
+      if(String(els[j].value).trim() === '') return els[j];
+    }
+    return els[els.length - 1];
+  }
+  return null;
+}
+(function(){
+  var marks = document.querySelectorAll('[data-server-field]');
+  if(!marks.length) return;
+  var first = null;
+  marks.forEach(function(m){
+    var el = _serverFieldTarget(m.getAttribute('data-server-field'), m.closest('form'));
+    if(!el) return;
+    var msg = m.getAttribute('data-server-msg') || _fcMsg('missing');
+    _fcServer.set(el, msg);
+    _fcMark(el, msg);
+    if(!first) first = el;
+  });
+  var clear = function(e){
+    if(!_fcServer.has(e.target)) return;
+    _fcServer.delete(e.target);
+    _fcUnmark(e.target);
+  };
+  // Capture, registered before any gate: the gate's check sees it cleared.
+  document.addEventListener('input', clear, true);
+  document.addEventListener('change', clear, true);
+  if(first) document.addEventListener('DOMContentLoaded', function(){
+    setTimeout(function(){ dansalShowProblem(first); }, 0);
+  });
+})();
+
 // _fcChecker (#2199, #2200): the field checks shared by the save gate and
 // dansalFormCheck -- what is wrong (problems), the marks on the fields, the
 // list next to the submit button. The caller decides when to show the list
@@ -2079,6 +2207,13 @@ function _fcChecker(form, btn){
       if(!el.name) return;
       var msg = dansalFieldProblem(el);
       if(msg) out.push({el: el, msg: msg});
+    });
+    // A field the server refused (#2217) stays a problem until it is edited.
+    _fcServer.forEach(function(msg, el){
+      if(!form || !(el.form === form || form.contains(el))) return;
+      if(out.some(function(p){ return p.el === el; })) return;
+      touched.add(el);
+      out.push({el: el, msg: msg});
     });
     return out;
   }

@@ -84,8 +84,8 @@
 <!-- Header form -->
 <form id="series-header-form" data-save-gate method="post" action="/admin/series/{{.Series.ID}}/edit" class="evt-form" style="margin-bottom:0">
   <section class="form-section">
-    <label>{{$.Strings.T "col_title"}}</label>
-    <input type="text" name="title" value="{{.Series.Title}}" required style="width:100%">
+    <label for="series-title">{{$.Strings.T "col_title"}}</label>
+    <input type="text" id="series-title" name="title" value="{{.Series.Title}}" required style="width:100%">
   </section>
   <section class="form-section">
     <label>{{$.Strings.T "series_description"}}</label>
@@ -417,8 +417,8 @@
 <!-- Add date form -->
 <form method="post" action="/admin/series/{{.Series.ID}}/add-date" class="add-date-form" style="margin-top:1rem;display:flex;gap:.5rem;align-items:flex-end;flex-wrap:wrap">
   <div>
-    <label style="font-size:.85rem">{{$.Strings.T "series_date"}}</label>
-    <input type="date" name="date" required>
+    <label for="series-add-date" class="series-add-date-label">{{$.Strings.T "series_date"}}</label>
+    <input type="date" id="series-add-date" name="date" required>
   </div>
   <div>
     <label style="font-size:.85rem">{{$.Strings.T "series_start_time"}}</label>
@@ -517,6 +517,7 @@ input[type=text],input[type=time],input[type=date],select,textarea{
   body.series-actions-open .series-overlay-backdrop{display:block;position:fixed;inset:0;z-index:215;background:rgba(0,0,0,.35)}
   body.series-ms-active .event-table .cell-cb{display:block}
 }
+.series-add-date-label{font-size:.85rem}
 </style>
 <script nonce="{{$.Nonce}}">
 function previewSeriesImage(input) {

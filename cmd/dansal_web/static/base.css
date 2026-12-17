@@ -409,6 +409,11 @@ footer{color:var(--fg-hint);font-size:.8rem;padding:.75rem 1rem;border-top:1px s
    left with a problem, the text under it, the list next to a disabled Save.
    Same look as the suggest wizard's (#2181). */
 .fc-field-err{border-color:#dc3545!important;background:var(--badge-danger-bg)}
+/* #2216: required-field marker, added by base.js to the label of every
+   required field; never write the asterisk by hand. */
+.board-field-label{display:block;font-size:.85rem;font-weight:600;margin:.3rem 0 .15rem}
+.req-mark{color:var(--badge-danger-fg,#b00020);font-weight:700}
+.req-mark-sr{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap;border:0}
 .fc-err-msg{display:block;margin-top:.2rem;color:var(--badge-danger-fg);font-size:.85rem;font-weight:400}
 .fc-err-flash{outline:3px solid #dc3545;outline-offset:2px}
 .save-problems{margin:.5rem 0 1rem;padding:.6rem .9rem;border-left:4px solid #dc3545;border-radius:4px;background:var(--badge-danger-bg);color:var(--badge-danger-fg)}

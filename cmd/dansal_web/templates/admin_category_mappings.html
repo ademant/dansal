@@ -35,8 +35,8 @@
 <div class="add-section">
   <h2>{{$.Strings.T "admin_category_mappings_add_title"}}</h2>
   <form method="post" action="/admin/category-mappings" class="add-form">
-    <input type="text" name="category" placeholder="{{$.Strings.T "admin_import_col_feed_cat"}}" required>
-    <select name="tag_slug" required>
+    <input type="text" name="category" placeholder="{{$.Strings.T "admin_import_col_feed_cat"}}" aria-label="{{$.Strings.T "admin_import_col_feed_cat"}}" required>
+    <select name="tag_slug" required aria-label="{{$.Strings.T "admin_import_col_tag"}}">
       <option value="">{{$.Strings.T "admin_import_col_tag"}}</option>
       {{range .Tags}}<option value="{{.Slug}}">{{.Name}}</option>{{end}}
     </select>

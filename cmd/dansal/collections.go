@@ -365,7 +365,7 @@ func createCollection(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if collectionSlugTaken(req.Slug, 0) {
-		writeError(w, "slug already in use", http.StatusConflict)
+		writeFieldError(w, "slug", fieldDuplicate, "slug already in use", http.StatusConflict)
 		return
 	}
 	fj, _ := json.Marshal(req.Filter)
@@ -403,7 +403,7 @@ func updateCollection(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if collectionSlugTaken(req.Slug, id) {
-		writeError(w, "slug already in use", http.StatusConflict)
+		writeFieldError(w, "slug", fieldDuplicate, "slug already in use", http.StatusConflict)
 		return
 	}
 	fj, _ := json.Marshal(req.Filter)

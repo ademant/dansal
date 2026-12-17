@@ -12,8 +12,8 @@
   <input type="hidden" name="prefill_count" value="{{.PrefillDateCount}}">
 
   <section class="form-section">
-    <h2>{{$.Strings.T "col_title"}}</h2>
-    <input type="text" name="title" required placeholder="{{$.Strings.T "col_title"}}" value="{{.PrefillTitle}}" style="width:100%">
+    <h2><label for="series-new-title">{{$.Strings.T "col_title"}}</label></h2>
+    <input type="text" id="series-new-title" name="title" required placeholder="{{$.Strings.T "col_title"}}" value="{{.PrefillTitle}}" style="width:100%">
   </section>
 
   <section class="form-section">

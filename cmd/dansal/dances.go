@@ -49,7 +49,7 @@ func createDance(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if req.Name == "" {
-		writeError(w, "name is required", http.StatusBadRequest)
+		writeFieldError(w, "name", fieldRequired, "name is required", http.StatusBadRequest)
 		return
 	}
 	var d Dance
@@ -77,7 +77,7 @@ func updateDance(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if req.Name == "" {
-		writeError(w, "name is required", http.StatusBadRequest)
+		writeFieldError(w, "name", fieldRequired, "name is required", http.StatusBadRequest)
 		return
 	}
 	result, err := db.Exec(

@@ -28,21 +28,22 @@ type AdminLocationsData struct {
 }
 
 type AdminLocationEditData struct {
-	Location         Location
-	Parent           *Location // set when Location.ParentID is set — the building this room belongs to
-	UserOrgs         []Organization
-	PreselectOrgID   int // pre-checks this org's checkbox in UserOrgs on the "new location" form (?org_id=, #1302)
-	AssignedOrgs     []Organization
-	AvailableOrgs    []Organization
-	ReadOnly         bool
-	ErrorKey         string
-	ErrorDetail      string // #1421: API validation message / reference
-	ErrorRef         string
-	ConflictID       int      // set when API returns 409: location with same OSM ID or geohash already exists
-	ConflictLocation Location // best-effort lookup of ConflictID, for showing its name (#1302)
-	ReturnURL        string
-	From             string
-	Saved            bool
+	Location              Location
+	Parent                *Location // set when Location.ParentID is set — the building this room belongs to
+	UserOrgs              []Organization
+	PreselectOrgID        int // pre-checks this org's checkbox in UserOrgs on the "new location" form (?org_id=, #1302)
+	AssignedOrgs          []Organization
+	AvailableOrgs         []Organization
+	ReadOnly              bool
+	ErrorKey              string
+	ErrorDetail           string // #1421: API validation message / reference
+	ErrorField, ErrorCode string // #2217: the field the API refused, marked by base.js
+	ErrorRef              string
+	ConflictID            int      // set when API returns 409: location with same OSM ID or geohash already exists
+	ConflictLocation      Location // best-effort lookup of ConflictID, for showing its name (#1302)
+	ReturnURL             string
+	From                  string
+	Saved                 bool
 }
 
 // safeLocationsReturnURL validates that raw is a same-site path under
@@ -359,7 +360,8 @@ func adminLocationCreateHandler(cfg *Config, tmpls *Templates, client *DansalCli
 				UserOrgs:    newLocationUserOrgs(r, user, client),
 				ErrorKey:    se.Key,
 				ErrorDetail: se.Detail,
-				ErrorRef:    se.Ref,
+				ErrorField:  se.Field, ErrorCode: se.Code,
+				ErrorRef: se.Ref,
 			}
 			var conflictErr *LocationConflictError
 			if errors.As(err, &conflictErr) {
@@ -510,9 +512,10 @@ func adminLocationSaveHandler(cfg *Config, tmpls *Templates, client *DansalClien
 				Location:    loc,
 				ErrorKey:    se.Key,
 				ErrorDetail: se.Detail,
-				ErrorRef:    se.Ref,
-				ReturnURL:   returnURL,
-				From:        from,
+				ErrorField:  se.Field, ErrorCode: se.Code,
+				ErrorRef:  se.Ref,
+				ReturnURL: returnURL,
+				From:      from,
 			}
 			var conflictErr *LocationConflictError
 			if errors.As(err, &conflictErr) {

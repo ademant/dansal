@@ -133,9 +133,9 @@
     </tbody>
   </table>
   <form method="post" action="/admin/enrich/city-aliases/new" class="alias-add-form">
-    <input name="alias" placeholder="External name (e.g. Cologne)" required class="alias-input">
+    <input name="alias" placeholder="External name (e.g. Cologne)" aria-label="External name (e.g. Cologne)" required class="alias-input">
     <span class="alias-arrow">→</span>
-    <input name="canonical" placeholder="Dansal name (e.g. Köln)" required class="alias-input">
+    <input name="canonical" placeholder="Dansal name (e.g. Köln)" aria-label="Dansal name (e.g. Köln)" required class="alias-input">
     <button type="submit" class="btn-primary">Add</button>
   </form>
 </div>
@@ -166,9 +166,9 @@
     </tbody>
   </table>
   <form method="post" action="/admin/enrich/country-aliases/new" class="alias-add-form">
-    <input name="alias" placeholder="Raw spelling (e.g. Deutschland)" required class="alias-input">
+    <input name="alias" placeholder="Raw spelling (e.g. Deutschland)" aria-label="Raw spelling (e.g. Deutschland)" required class="alias-input">
     <span class="alias-arrow">→</span>
-    <input name="canonical" placeholder="Canonical name (e.g. Germany)" required class="alias-input">
+    <input name="canonical" placeholder="Canonical name (e.g. Germany)" aria-label="Canonical name (e.g. Germany)" required class="alias-input">
     <button type="submit" class="btn-primary">Add</button>
   </form>
 </div>
@@ -200,10 +200,10 @@
     </tbody>
   </table>
   <form method="post" action="/admin/enrich/region-aliases/new" class="alias-add-form">
-    <input name="country_code" placeholder="Country code (e.g. DE)" required class="alias-input" style="width:8rem">
-    <input name="alias" placeholder="Raw spelling (e.g. Bayern)" required class="alias-input">
+    <input name="country_code" placeholder="Country code (e.g. DE)" aria-label="Country code (e.g. DE)" required class="alias-input" style="width:8rem">
+    <input name="alias" placeholder="Raw spelling (e.g. Bayern)" aria-label="Raw spelling (e.g. Bayern)" required class="alias-input">
     <span class="alias-arrow">→</span>
-    <input name="canonical" placeholder="Canonical name (e.g. Bavaria)" required class="alias-input">
+    <input name="canonical" placeholder="Canonical name (e.g. Bavaria)" aria-label="Canonical name (e.g. Bavaria)" required class="alias-input">
     <button type="submit" class="btn-primary">Add</button>
   </form>
 </div>

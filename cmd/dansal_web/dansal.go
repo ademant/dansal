@@ -276,6 +276,9 @@ type apiHTTPError struct {
 	// for an anonymous submitter instead of passing the API's English
 	// Message straight through. Empty when the API used plain writeError.
 	ErrorCode string
+	// Field is the request property a refusal concerns (#2215, #2217), e.g.
+	// "name" or "start_time"; empty when the API named none.
+	Field string
 }
 
 func (e *apiHTTPError) Error() string {
@@ -322,15 +325,34 @@ func apiErrUserMessageT(r *http.Request, i18n *I18n, err error) string {
 	return apiErrUserMessage(err)
 }
 
+// apiErrField / apiErrCode: the refused field and its error_code (#2217),
+// "" for other errors.
+func apiErrField(err error) string {
+	var ae *apiHTTPError
+	if errors.As(err, &ae) {
+		return ae.Field
+	}
+	return ""
+}
+
+func apiErrCode(err error) string {
+	var ae *apiHTTPError
+	if errors.As(err, &ae) {
+		return ae.ErrorCode
+	}
+	return ""
+}
+
 func apiErr(resp *http.Response) error {
 	b, _ := io.ReadAll(io.LimitReader(resp.Body, 4096))
 	var body struct {
 		Error     string `json:"error"`
 		ErrorID   string `json:"error_id"`
 		ErrorCode string `json:"error_code"`
+		Field     string `json:"field"`
 	}
 	if json.Unmarshal(b, &body) == nil && body.Error != "" {
-		return &apiHTTPError{StatusCode: resp.StatusCode, Message: body.Error, ErrorID: body.ErrorID, ErrorCode: body.ErrorCode}
+		return &apiHTTPError{StatusCode: resp.StatusCode, Message: body.Error, ErrorID: body.ErrorID, ErrorCode: body.ErrorCode, Field: body.Field}
 	}
 	if msg := strings.TrimSpace(string(b)); msg != "" {
 		return &apiHTTPError{StatusCode: resp.StatusCode, Message: msg}

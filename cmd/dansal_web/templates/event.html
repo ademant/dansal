@@ -293,7 +293,7 @@
       </form>
       {{else if $.Data.UserOrgs}}
       <form method="post" action="/events/{{.ID}}/assign-org" class="evt-assign-form">
-        <select name="org_id" required class="evt-assign-select">
+        <select name="org_id" required class="evt-assign-select" aria-label="{{$.Strings.T "evt_assign_org_label"}}">
           <option value="">{{$.Strings.T "evt_assign_org_label"}}</option>
           {{range $.Data.UserOrgs}}
           <option value="{{.ID}}">{{.Name}}</option>
@@ -1008,12 +1008,15 @@
           </label>
         </div>
         <div class="board-contact-email-row">
-          <input type="email" name="email" required placeholder="{{$.Strings.T "board_your_email"}}">
+          <label class="board-field-label" for="cf-email-{{.ID}}">{{$.Strings.T "board_email_label"}}</label>
+          <input type="email" id="cf-email-{{.ID}}" name="email" required placeholder="{{$.Strings.T "board_your_email"}}">
         </div>
         <div class="board-contact-tg-row" style="display:none">
-          <input type="text" name="telegram" disabled placeholder="{{$.Strings.T "board_telegram_placeholder"}}">
+          <label class="board-field-label" for="cf-telegram-{{.ID}}">{{$.Strings.T "board_telegram_label"}}</label>
+          <input type="text" id="cf-telegram-{{.ID}}" name="telegram" disabled placeholder="{{$.Strings.T "board_telegram_placeholder"}}">
         </div>
-        <textarea name="message" required rows="3" placeholder="{{$.Strings.T "board_your_message"}}"></textarea>
+        <label class="board-field-label" for="cf-message-{{.ID}}">{{$.Strings.T "board_contact_message_label"}}</label>
+        <textarea id="cf-message-{{.ID}}" name="message" required rows="3" placeholder="{{$.Strings.T "board_your_message"}}"></textarea>
         <p class="board-hint board-verify-hint">{{$.Strings.T "board_contact_verify_hint"}}</p>
         <input type="text" name="dansal_phone2" style="display:none" tabindex="-1" autocomplete="off">
         <button type="submit">{{$.Strings.T "board_send_btn"}}</button>
@@ -1033,7 +1036,8 @@
 
   <details class="board-post-details">
     <summary>{{$.Strings.T "board_post_summary"}}</summary>
-    <form class="board-post-form" method="post" action="/events/{{.Event.ID}}/board" data-form-check>
+    <form class="board-post-form" method="post" action="/events/{{.Event.ID}}/board" data-form-check data-field-map='{"email":["email","telegram"]}'>
+    {{with .BoardErrorField}}<span hidden data-server-field="{{.}}" data-server-msg="{{if eq $.Data.BoardErrorCode "required"}}{{else if eq $.Data.BoardErrorCode "duplicate"}}{{$.Strings.T "form_field_duplicate"}}{{else}}{{$.Data.BoardErrorMsg}}{{end}}"></span>{{end}}
       <input type="hidden" name="_form_token" value="{{$.Data.BoardFormToken}}">
       <div class="board-form-row">
         <label>{{$.Strings.T "board_type_label"}}</label>
@@ -1090,12 +1094,14 @@
         {{if .BoardSessionEmail}}
         <input type="email" name="email" value="{{.BoardSessionEmail}}" readonly>
         {{else}}
-        <input type="email" name="email" required placeholder="{{$.Strings.T "board_email_placeholder"}}">
+        <label class="board-field-label" for="board-post-email">{{$.Strings.T "board_email_label"}}</label>
+        <input type="email" id="board-post-email" name="email" required placeholder="{{$.Strings.T "board_email_placeholder"}}">
         <span class="board-hint">{{$.Strings.T "board_email_hint"}}</span>
         {{end}}
       </div>
       <div class="board-form-row" id="board-telegram-row" style="display:none">
-        <input type="text" name="telegram" disabled placeholder="{{$.Strings.T "board_telegram_placeholder"}}">
+        <label class="board-field-label" for="board-post-telegram">{{$.Strings.T "board_telegram_label"}}</label>
+        <input type="text" id="board-post-telegram" name="telegram" disabled placeholder="{{$.Strings.T "board_telegram_placeholder"}}">
         <span class="board-hint">{{$.Strings.T "board_telegram_hint"}}</span>
       </div>
       <input type="text" name="dansal_phone2" style="display:none" tabindex="-1" autocomplete="off">

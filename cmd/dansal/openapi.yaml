@@ -11550,11 +11550,16 @@ components:
           description: Human-readable message (English).
           type: string
         error_code:
-          description: Stable machine-readable code, only for conditions a client must react to specifically.
+          description: Stable machine-readable code, only for conditions a client must react to specifically
+            (with `field`, one of required, invalid, duplicate, reserved).
           type: string
         error_id:
           description: Random per-request id, also logged server-side; quote it in support requests. Added
             to 5xx and selected 4xx responses.
+          type: string
+        field:
+          description: 'The request property the refusal concerns (e.g. `start_time`, `name`), with error_code
+            `required`, `invalid`, `duplicate` or `reserved` — so a form can mark that input (#2215, #2217).'
           type: string
       required:
       - error

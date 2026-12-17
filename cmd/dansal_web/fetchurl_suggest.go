@@ -15,9 +15,10 @@ import (
 // form, preview + location mapping, and re-displaying either on error),
 // mirroring SuggestPageData's own single-template-multiple-states shape.
 type FetchSuggestPageData struct {
-	Error     string
-	FormToken string
-	Orgs      []Organization
+	ErrorField string // #2217: the field the API refused, marked in the form
+	Error      string
+	FormToken  string
+	Orgs       []Organization
 
 	// Fields carried through from the previous step so the form doesn't lose
 	// what the visitor already typed.
@@ -136,12 +137,14 @@ func fetchSuggestPreviewPageHandler(cfg *Config, tmpls *Templates, client *Dansa
 		}
 		ip := getClientIP(r)
 
+		errField := "" // #2217: the field the API refused
 		renderErr := func(msg string, fields fetchSuggestFormFields) {
 			orgs, _ := client.GetOrganizations(r.Context())
 			sort.Slice(orgs, func(i, j int) bool { return strings.ToLower(orgs[i].Name) < strings.ToLower(orgs[j].Name) })
 			title := i18n.T(r, "fetch_suggest_title")
 			renderTemplate(w, tmpls.suggestFetch, tmplData(r, cfg, i18n, title, FetchSuggestPageData{
 				Error:           msg,
+				ErrorField:      errField,
 				Orgs:            orgs,
 				FormToken:       issueFormToken(ip),
 				Email:           fields.Email,
@@ -189,6 +192,7 @@ func fetchSuggestPreviewPageHandler(cfg *Config, tmpls *Templates, client *Dansa
 			if msg == "" {
 				msg = i18n.T(r, "suggest_error_parse")
 			}
+			errField = apiErrField(err)
 			renderErr(msg, fields)
 			return
 		}
@@ -237,12 +241,14 @@ func fetchSuggestSubmitPageHandler(cfg *Config, tmpls *Templates, client *Dansal
 		}
 		ip := getClientIP(r)
 
+		errField := "" // #2217: the field the API refused
 		renderErr := func(msg string, fields fetchSuggestFormFields) {
 			orgs, _ := client.GetOrganizations(r.Context())
 			sort.Slice(orgs, func(i, j int) bool { return strings.ToLower(orgs[i].Name) < strings.ToLower(orgs[j].Name) })
 			title := i18n.T(r, "fetch_suggest_title")
 			renderTemplate(w, tmpls.suggestFetch, tmplData(r, cfg, i18n, title, FetchSuggestPageData{
 				Error:           msg,
+				ErrorField:      errField,
 				Orgs:            orgs,
 				FormToken:       issueFormToken(ip),
 				Email:           fields.Email,
@@ -346,6 +352,7 @@ func fetchSuggestSubmitPageHandler(cfg *Config, tmpls *Templates, client *Dansal
 			if msg == "" {
 				msg = i18n.T(r, "suggest_error_parse")
 			}
+			errField = apiErrField(err)
 			renderErr(msg, fields)
 			return
 		}

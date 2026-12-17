@@ -38,7 +38,7 @@
 <div class="add-section">
   <h2>{{$.Strings.T "admin_dance_add_title"}}</h2>
   <form method="post" action="/admin/dances" class="add-form">
-    <input type="text" name="name" placeholder="{{$.Strings.T "admin_dance_name_placeholder"}}" required>
+    <input type="text" name="name" placeholder="{{$.Strings.T "admin_dance_name_placeholder"}}" aria-label="{{$.Strings.T "admin_dance_name_placeholder"}}" required>
     <button type="submit" class="btn-primary">{{$.Strings.T "admin_dance_add_btn"}}</button>
   </form>
 </div>

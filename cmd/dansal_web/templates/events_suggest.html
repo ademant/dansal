@@ -1905,7 +1905,7 @@ document.addEventListener('DOMContentLoaded', function(){
   };
   var errList = document.getElementById('sg-err-list');
   var touched = new Set(), marked = new Map(); // field -> its message element
-  var showAll = false, typingEl = null, errSeq = 0, listSig = null;
+  var showAll = false, typingEl = null, leftEl = null, errSeq = 0, listSig = null;
   function byId(id){ return document.getElementById(id); }
   function hasValue(el){ return el.type !== 'checkbox' && el.type !== 'radio' && el.value !== ''; }
   // False inside a block the step hides (e.g. the pricing rows not chosen).
@@ -2047,6 +2047,10 @@ document.addEventListener('DOMContentLoaded', function(){
     list.forEach(function(p){
       if (marked.has(p.el)) { mark(p); return; }
       if (p.el === typingEl) return;
+      // #2191: the field being edited gets no new mark from a check something
+      // else started (a deferred post-click check, an async refresh) — only
+      // when it is left, or once every problem is shown.
+      if (!showAll && p.el === document.activeElement && p.el !== leftEl) return;
       if (showAll || touched.has(p.el) || hasValue(p.el)) mark(p);
     });
     var bad = {};
@@ -2107,7 +2111,10 @@ document.addEventListener('DOMContentLoaded', function(){
     var t = e.target;
     if (!t.matches || !t.matches('input,select,textarea')) return;
     touched.add(t);
-    if (pointerDown) checkAfterPointer = true; else updateMtabs();
+    if (pointerDown) { checkAfterPointer = true; return; }
+    // Browsers differ in what activeElement is during focusout; name it.
+    leftEl = t;
+    try { updateMtabs(); } finally { leftEl = null; }
   });
   // #2180 fallback: a field the checks above skip (one in a hidden block) can
   // still make the browser refuse the submit. Open its step and let the

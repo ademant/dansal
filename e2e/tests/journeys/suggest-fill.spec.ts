@@ -81,7 +81,7 @@ test("admin list: an open suggestion with an unchecked new venue is red (#2221, 
       title,
       start_time: `${d}T20:00:00`,
       email: `e2e-fill-${Date.now()}@example.org`,
-      location: { location: `E2E Fill Venue ${Date.now()}`, town: "Testville", latitude: 47.3 + Math.random() / 10, longitude: 3.1 },
+      location: { location: `E2E Fill Venue ${Date.now()}`, town: "Testville", latitude: 47.3 + (Date.now() % 100000) / 1e6, longitude: 3.1 },
     },
   });
   expect(resp.status(), await resp.text()).toBe(202);

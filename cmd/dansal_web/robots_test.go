@@ -29,7 +29,7 @@ func TestRobotsTxtDisallowsWastedCrawlerPaths(t *testing.T) {
 	}
 }
 
-// TestRobotsTxtLangVariants covers #2133: SEO tools and AI training crawlers
+// TestRobotsTxtLangVariants covers #2133 and #2224: SEO tools and AI training crawlers
 // get a named group that repeats every base disallow plus the ?lang= rules;
 // the "*" group (search engines, AI search bots) keeps the language versions.
 func TestRobotsTxtLangVariants(t *testing.T) {
@@ -40,7 +40,7 @@ func TestRobotsTxtLangVariants(t *testing.T) {
 		if !ok {
 			t.Fatalf("noindex=%v: no \"User-agent: *\" group:\n%s", noIndex, rec.Body.String())
 		}
-		for _, ua := range robotsLangBots {
+		for _, ua := range append([]string{"PetalBot", "meta-webindexer"}, robotsLangBots...) { // #2224
 			if !strings.Contains(named, "User-agent: "+ua+"\n") {
 				t.Errorf("noindex=%v: named group missing %s", noIndex, ua)
 			}

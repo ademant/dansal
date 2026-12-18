@@ -42,7 +42,13 @@ LAYOUT: CSS `@media` only. Never UA sniffing (server or JS).
 
 DRAG-TO-REORDER: pointer events, not HTML5 DnD. Reuse/generalize `setupDragReorder(handle, dragEl, item, itemMap, targetSel, axis, onDrop)` + `moveInArray` (`admin_timetable.html`): setPointerCapture, ~4px threshold, dim dragEl, WeakMap el→item rebuilt per render, before/after by target midpoint. Durable order → save from `onDrop` immediately (#1278).
 
-SAVE ERRORS (#1421): `adminSaveError(err)` (`save_error.go`) → `ErrorKey/ErrorDetail/ErrorRef` in page data; template `{{$.Strings.T .ErrorKey}}{{template "save-error-extra" (dict "D" .ErrorDetail "R" .ErrorRef "S" $.Strings)}}`. Never a bare "Save failed".
+SAVE ERRORS (#1421, #2217): `adminSaveError(err)` (`save_error.go`) → `ErrorKey/ErrorDetail/ErrorRef/ErrorField/ErrorCode` in page data; template `{{$.Strings.T .ErrorKey}}{{template "save-error-extra" (dict "D" .ErrorDetail "R" .ErrorRef "F" .ErrorField "C" .ErrorCode "S" $.Strings)}}`. Never a bare "Save failed". The F/C span makes base.js mark the refused input; input named differently from the API field → `data-field-map='{"api_field":["input","fallback"]}'` on the form. Public forms: put `<span hidden data-server-field data-server-msg>` inside the form.
+
+FORM CHECKS (rules in CLAUDE.md "Required fields…" / "Blocked-form reports…")
+- Required = `required` attribute (or toggled by script / `data-disable-hidden` block); never type `*` — `dansalRequiredMarks` adds it. Label must be findable (`label for=id` / wrapping label); single-field add row → `aria-label`. `TestRequiredFieldsHaveLabels` enforces both.
+- New gated form (`data-save-gate`, `data-form-check`, scripted gate with `{name:'x'}`) → `data-form-name` (or id) in `blockedFormNames` (`form_blocked.go`); token-edit form → `data-form-ref="<record id>"`. `TestBlockedFormNamesCoverTemplates` enforces it.
+- Suggestion completeness → `{{template "fill-meter" (dict "F" .Fill "S" $.Strings)}}`; rule in `fill_indicator.go` + `SG_FILL_ITEMS` (wizard) — change both.
+- A script writing text into the DOM on every refresh can loop with MutationObservers (save gate, form check, required marks): write only when the value changed.
 
 DIALOGS
 - Destructive: `<form data-on="submit" data-confirm="…">` (native confirm); buttons elsewhere via `form="id"`.

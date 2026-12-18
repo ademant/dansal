@@ -54,16 +54,24 @@ sed -i -e 's|^  port: 8000|  port: 18000|' -e 's|^  listen: "127.0.0.1:8000"|  l
 sed -i -e 's|^listen: "127.0.0.1:8080"|listen: "127.0.0.1:18080"|' -e 's|^domain: "events.example.com"|domain: "localhost"|' \
   -e 's|^dansal_url: "http://127.0.0.1:8000"|dansal_url: "http://127.0.0.1:18000"|' -e "s|/var/lib/dansal-web/web.db|$S/web.db|" $S/web.yaml
 printf '%s\n' 'user_rate_limit_global: 2000' 'user_rate_limits:' '  admin_events_create: 600' '  admin_events_edit: 600' '  admin_orgs_create: 600' '  admin_orgs_edit: 600' '  admin_musicians_create: 600' '  admin_musicians_edit: 600' '  admin_instructors_create: 600' '  admin_locations_new: 600' '  admin_locations_edit: 600' >> $S/web.yaml
-export BASE_URL=http://localhost:18080 API_URL=http://localhost:18000 ADMIN_CLI=$S/dansal_admin ADMIN_SOCKET=$S/dansal.sock ADMIN_NO_SUDO=1
-$S/dansal_admin --socket $S/dansal.sock create-user --email admin@example.com --password TestPass123! --role admin
-TOKEN=$(curl -s -X POST localhost:18000/api/v1/login -H 'Content-Type: application/json' -d '{"email":"admin@example.com","password":"TestPass123!"}' | python3 -c 'import sys,json;print(json.load(sys.stdin)["token"])')
-curl -s -b "dsw_token=$TOKEN" http://localhost:18080/admin/...   # dsw_user re-derived by authRefreshMiddleware
+sed -i -e 's|^  rate_limit: 100$|  rate_limit: 1000\n  suggest_rate_limit: 1000\n  suggest_preview_rate_limit: 1000|' \
+  -e 's|^  login_rate_limit: 5|  login_rate_limit: 600|' -e 's|^  account_mutation_rate_limit: 0|  account_mutation_rate_limit: 600|' $S/config.yaml
+printf '#!/bin/sh\n{ echo "From e2e $(date)"; cat; echo; } >> %s/mail.mbox\n' $S > $S/fake-sendmail; chmod +x $S/fake-sendmail
+echo "smtp_sendmail: \"$S/fake-sendmail\"" >> $S/web.yaml   # /events/suggest is 404 without mail or Telegram (suggestAvailable)
+cd $S && (nohup ./dansal -config config.yaml > api.log 2>&1 & echo $! > api.pid); sleep 2; (nohup ./dansal_web -config web.yaml > web.log 2>&1 & echo $! > web.pid)
+$S/dansal_admin --socket $S/dansal.sock create-user --email admin@example.com --password '<long, not breached>' --role admin   # password only satisfies the policy; it is never used for login
+export BASE_URL=http://localhost:18080 API_URL=http://localhost:18000 ADMIN_CLI=$S/dansal_admin ADMIN_SOCKET=$S/dansal.sock ADMIN_NO_SUDO=1 AUTH_FILE=$S/admin.json DANSAL_MAIL_FILE=$S/mail.mbox
 ```
+- Admin password login is disabled: the suite's global setup logs in by magic link through `ADMIN_CLI`. Own `AUTH_FILE` per instance, so dev's `.auth/admin.json` stays valid. For curl, take `dsw_token` from that file after a run.
+- API mail (`smtp.sendmail` in config.yaml) makes the suggester email required (`email is required`): specs that POST `/api/v1/events/suggest` without `email` (venue-check) fail, while manage-link/per-address-cap specs (suggest-wizard lifecycle, #1468) need it. Pick per run; say which failed for that reason.
+- Known scratch-only failures (also on main, Dec 2026): form-checks #2206 (venue picker empty for the seeded venue) and the org-form #2199 test on mobile. Compare with a `main` build (`git worktree add`, same instance) before blaming the branch.
+- Logs: the services write to the journal, not stderr — web.log/api.log stay empty; check log lines in Go tests (`logtest.Capture`).
 - Use `localhost` not 127.0.0.1 (origin must equal web.yaml `domain`; else bare "Forbidden" on POSTs).
 - Target needs `rate_limit: 1000`, `account_mutation_rate_limit: 600` and `login_rate_limit: 600` in config.yaml, the web form limits in web.yaml (both in e2e/README.md), fake-sendmail mbox for mail specs. A bare "Rate limit exceeded. Please slow down." page = dansal-web's per-user form limiter.
 - Stop by PID (`pgrep -af`, `kill`); NEVER `pkill -f <path>` (matches the tool's own shell → exit 144).
 - `sudo -n` allowed only for `/usr/lib/dansal/dev/dansal_admin` → other binaries need `ADMIN_NO_SUDO=1`.
 - Single request/response question → curl on scratch instance. Multi-step journey or permanent regression → spec.
+- A wizard spec timing out with "Test ended" on the first click: check the page exists (`curl -o /dev/null -w '%{http_code}' …/events/suggest`) before suspecting a JS hang.
 
 AUTH
 - Admin: suite logs in once (`global-setup.ts` → `.auth/admin.json` = `AUTH_FILE`); never `loginAs()` for admin.
@@ -113,3 +121,9 @@ MOBILE
 - Section nav items TOGGLE; sections with data start open → open only if not visible (`openSection`).
 - Date picker reopens on the previously selected month → step either direction (`showMonthOf`).
 - `data-confirm` → `page.once("dialog",d=>d.accept())` before click.
+
+TECHNIQUES
+- Press a DISABLED button (blocked-Send reports, #2220): `locator.click()` waits for enabled → `page.mouse.click()` at its `boundingBox()` centre after `scrollIntoViewIfNeeded()`.
+- `navigator.sendBeacon` bodies (Blob) are invisible to Playwright (`postData()` null): wrap `sendBeacon` in `page.addInitScript` and push `await data.text()` to a window array (form-blocked.spec.ts `recordBeacons`).
+- Admin UI language is not English on every instance (default `de`): assert ids, classes, `data-*` (e.g. `data-fill-level`), not translated text.
+- No `Math.random()` in request payloads or fixture data: CodeQL's `js/insecure-randomness` fails the PR's CodeQL check. Unique values from `Date.now()` (e.g. coordinate jitter `(Date.now() % 100000) / 1e6`).

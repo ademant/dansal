@@ -46,10 +46,11 @@ BRANCH / PR (how the user works)
 - "push and open pr": `git push -u origin <branch>` + `gh pr create --base main`; body = Summary bullets, Test plan checkboxes (unchecked = still open, e.g. needs full E2E/device), one `Closes #N` line each, attribution line from the system instructions.
 - "pr merged and branch removed": `gh pr view <n> --json state` = MERGED → `git switch main && git pull --prune && git branch -D <branch>` → check each issue closed.
 - CI-only changes (workflows, e2e specs) can't be fully verified by the PR's smoke run: say so, name the run that proves it.
+- "PR has failing <check>": `gh pr checks <n>`; a failing `CodeQL` with passing `Analyze (*)` = new alerts on changed lines → `gh api repos/ademant/dansal/check-runs/<id>/annotations` (id from the checks URL). Fix on the PR branch, commit (no issue: follow-up of the PR), push, wait for the check to go green and report.
 
 COMMIT
 ```bash
-git add <files by name>   # never -A: tree has untracked WIP (scripts/__pycache__/, .claude/skills/log-analysis/ — never commit the latter)
+git add <files by name>   # never a bare `git add -A`: untracked WIP may lie around (scripts/__pycache__/); check `git status --short` first
 git commit -m "$(cat <<'EOF'
 <type>: <summary>
 

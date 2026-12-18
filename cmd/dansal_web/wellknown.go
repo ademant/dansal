@@ -149,9 +149,12 @@ const robotsDisallowBlock = "Disallow: /admin/\n" +
 // language variants (#2133): each page links its 12 translations, which only
 // search engines (they index each language) benefit from. AI search bots
 // (OAI-SearchBot, PerplexityBot, Claude-SearchBot) are deliberately not listed.
+// PetalBot and meta-webindexer (#2224) index for search, but ignore hreflang and
+// crawl every page in all 12 languages; they keep the canonical pages.
 var robotsLangBots = []string{
 	"SemrushBot", "AhrefsBot", "MJ12bot", "DataForSeoBot", "DotBot",
 	"Amazonbot", "GPTBot", "CCBot", "Bytespider", "meta-externalagent",
+	"PetalBot", "meta-webindexer",
 }
 
 // robotsLangBotsGroup is the named group for robotsLangBots. A crawler that

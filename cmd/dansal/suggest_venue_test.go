@@ -163,12 +163,27 @@ func TestEventVenueCheck(t *testing.T) {
 	if len(vc.Candidates) == 0 || vc.Candidates[0].ID != existing || vc.Candidates[0].Match != "nearby" {
 		t.Errorf("the close existing venue should come first: %+v", vc.Candidates)
 	}
+	// #2221: the list column says the same as the check.
+	listFlag := func(id int) bool {
+		t.Helper()
+		e, err := scanEventRow(db.QueryRow(eventListSelect+" WHERE e.id=?", id))
+		if err != nil {
+			t.Fatal(err)
+		}
+		return e.VenueUnchecked
+	}
+	if !listFlag(ev) || listFlag(evOld) {
+		t.Errorf("venue_unchecked: new %v (want true), known %v (want false)", listFlag(ev), listFlag(evOld))
+	}
 
 	// Another event at the new venue: no longer "only this suggestion's".
 	res, _ = db.Exec(`INSERT INTO events (title, start_time, end_time, location_id) VALUES ('Other', 1, 2, ?)`, newLoc)
 	other, _ := res.LastInsertId()
 	if venueCheck(t, ev).NewVenue {
 		t.Errorf("a venue another event uses is still reported as new")
+	}
+	if listFlag(ev) {
+		t.Errorf("venue_unchecked still set while another event uses the venue")
 	}
 	if w := postVenueCheck(ev, `{"use_location_id":`+strconv.Itoa(existing)+`}`, RoleAdmin); w.Code != http.StatusConflict {
 		t.Errorf("use while not new: %d, want 409", w.Code)

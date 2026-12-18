@@ -7,7 +7,7 @@
   {{with .Data}}
   {{if .Error}}<p class="form-error" role="alert">{{$.Strings.T .Error}}</p>{{end}}
 
-  <form method="post" action="{{if .PreviewEvents}}/feeds/suggest/submit{{else}}/feeds/suggest{{end}}" data-form-check data-field-map='{"url":["feed_url"],"org_id":["org_id","org_name"]}'>
+  <form method="post" action="{{if .PreviewEvents}}/feeds/suggest/submit{{else}}/feeds/suggest{{end}}" data-form-name="feed-suggest" data-form-check data-field-map='{"url":["feed_url"],"org_id":["org_id","org_name"]}'>
     {{with .ErrorField}}<span hidden data-server-field="{{.}}" data-server-msg="{{$.Strings.T $.Data.Error}}"></span>{{end}}
     <input type="hidden" name="_form_token" value="{{.FormToken}}">
     <input type="text" name="dansal_phone2" class="hp-field" style="display:none!important" tabindex="-1" autocomplete="off">

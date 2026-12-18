@@ -164,7 +164,7 @@
     </tr>
   </thead>
   <tbody id="event-tbody">
-  {{range .Events}}{{template "admin-event-row" (dict "E" . "R" $ "Loc" true "Org" true "OrgMap" $.Data.OrgMap "LocMap" $.Data.LocationMap "NoVenue" $.Data.NoVenue "NewVenue" $.Data.NewVenueEventIDs "Review" $.Data.FilterImportReview)}}{{end}}
+  {{range .Events}}{{template "admin-event-row" (dict "E" . "R" $ "Loc" true "Org" true "OrgMap" $.Data.OrgMap "LocMap" $.Data.LocationMap "NoVenue" $.Data.NoVenue "NewVenue" $.Data.NewVenueEventIDs "Review" $.Data.FilterImportReview "Fill" $.Data.Fill)}}{{end}}
   </tbody>
 </table>
 </div>

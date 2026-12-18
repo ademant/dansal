@@ -105,7 +105,7 @@ window.sgJSErrors = [];
     </div>
   </dialog>
   <div id="tab-manual" class="tab-panel">
-  <form method="post" action="{{if .ManageToken}}/events/suggest/manage/{{.ManageToken}}{{else}}/events/suggest/submit{{end}}" id="wiz-form"{{if or $.Data.ManageToken $.Data.CanUploadImageNow}} enctype="multipart/form-data"{{end}} data-own-checks>
+  <form method="post" action="{{if .ManageToken}}/events/suggest/manage/{{.ManageToken}}{{else}}/events/suggest/submit{{end}}" id="wiz-form" data-form-name="suggest"{{if $.Data.ManageEventID}} data-form-ref="{{$.Data.ManageEventID}}"{{end}}{{if or $.Data.ManageToken $.Data.CanUploadImageNow}} enctype="multipart/form-data"{{end}} data-own-checks>
     {{if not .ManageToken}}<input type="hidden" name="_form_token" value="{{$.Data.FormToken}}">{{end}}
 
     <!-- Step 1: What? -->
@@ -448,6 +448,14 @@ window.sgJSErrors = [];
         <p class="hint">{{$.Strings.T "suggest_manage_image_hint"}}</p>
       </div>
       {{end}}
+      {{/* #2221: fill indicator, filled in by updateFill (same markup as the
+           fill-meter partial in base.html). */}}
+      <div id="sg-fill" class="fill-indicator" aria-live="polite"
+           data-blocking="{{$.Strings.T "fill_blocking"}}" data-missing="{{$.Strings.T "fill_missing"}}" data-ok="{{$.Strings.T "fill_ok"}}"
+           data-has-image="{{if $.Data.ExistingImageURL}}1{{end}}"
+           data-items='{"title":"{{$.Strings.T "fill_item_title"}}","date":"{{$.Strings.T "fill_item_date"}}","venue":"{{$.Strings.T "fill_item_venue"}}","description":"{{$.Strings.T "fill_item_description"}}","website":"{{$.Strings.T "fill_item_website"}}","contact":"{{$.Strings.T "fill_item_contact"}}"}'>
+        <meter class="fill-meter" min="0" max="100" value="0" aria-label="{{$.Strings.T "fill_label"}}"></meter> <span class="fill-text"></span>
+      </div>
       <button type="submit" class="btn-primary">{{if $.Data.ManageToken}}{{$.Strings.T "suggest_manage_submit_btn"}}{{else}}{{$.Strings.T "suggest_submit_btn"}}{{end}}</button>
       <!-- #2181: every open problem, each a button to its field. -->
       <div id="sg-err-list" class="sg-err-list" aria-live="polite" hidden>
@@ -2101,8 +2109,70 @@ document.addEventListener('DOMContentLoaded', function(){
   // The send button is active only with every required step valid and no
   // open problem. A filled honeypot still submits: the server accepts it
   // silently and stores nothing.
+  // ── #2221: fill indicator ───────────────────────────────────────────────
+  // SG_FILL_ITEMS mirrors fillItems in fill_indicator.go -- keep them in
+  // step. No organizer here: a suggester cannot set one. [key, key detail,
+  // filled?]
+  function fv(id){ var el = byId(id); return el ? el.value.trim() : ''; }
+  function anyChecked(sel){ return !!form.querySelector(sel); }
+  var SG_FILL_ITEMS = [
+    ['title', false, function(){ return stepValid(1); }],
+    ['date', false, function(){ return stepValid(2); }],
+    ['venue', false, function(){ return stepValid(3); }],
+    ['tags', false, function(){ return anyChecked('[name="dansal_tags"]:checked'); }],
+    ['description', true, function(){ return fv('sg-description') !== ''; }],
+    ['website', true, function(){ return fv('sg-url') !== ''; }],
+    ['contact', true, function(){ return fv('sg-contact-name') !== '' || fv('sg-contact-email') !== ''; }],
+    ['image', false, function(){
+      var f = byId('sg-image');
+      return !!(f && f.files && f.files.length) || (fillBox && fillBox.dataset.hasImage === '1');
+    }],
+    ['people', false, function(){
+      var nl = byId('sg-no-live-music');
+      return fv('sg-musicians') !== '' || fv('sg-instructors') !== '' || !!(nl && nl.checked);
+    }],
+    ['dances', false, function(){ return anyChecked('[name="dance_ids"]:checked'); }],
+    ['pricing', false, function(){ var p = fv('sg-pricing-type'); return p !== '' && p !== 'none'; }],
+    ['timetable', false, function(){
+      return Array.prototype.some.call(form.querySelectorAll('[name="tt_title"],[name="tt_start"]'), function(el){ return el.value.trim() !== ''; });
+    }],
+    ['food', false, function(){
+      return anyChecked('[name="food"]:checked:not([value="__unset__"])') || anyChecked('[name="drink"]:checked:not([value="__unset__"])');
+    }]
+  ];
+  var fillBox = byId('sg-fill');
+  var fillNames = {};
+  try { fillNames = JSON.parse(fillBox ? fillBox.dataset.items : '{}'); } catch (_) {}
+  function updateFill(list){
+    if (!fillBox || !SG_FILL_ITEMS) return; // not yet set up (an early refresh)
+    var filled = 0, missingKey = [];
+    SG_FILL_ITEMS.forEach(function(it){
+      if (it[2]()) filled++;
+      else if (it[1]) missingKey.push(fillNames[it[0]] || it[0]);
+    });
+    var pct = Math.floor(filled * 100 / SG_FILL_ITEMS.length);
+    // Red: what keeps Send off -- the open problems, else the required
+    // steps still missing.
+    var blocking = [];
+    list.forEach(function(p){
+      var n = window.dansalFieldLabel ? dansalFieldLabel(p.el) : (p.el.name || '');
+      if (n && blocking.indexOf(n) < 0) blocking.push(n);
+    });
+    if (!blocking.length) ['title', 'date', 'venue'].forEach(function(k, i){
+      if (!stepValid(i + 1)) blocking.push(fillNames[k] || k);
+    });
+    var level = blocking.length ? 'red' : (missingKey.length ? 'yellow' : 'green');
+    var notes = level === 'red' ? blocking : missingKey;
+    if (notes.length > 4) notes = notes.slice(0, 4).concat('…');
+    fillBox.className = 'fill-indicator fill-' + level;
+    fillBox.setAttribute('data-fill-level', level);
+    fillBox.querySelector('meter').value = pct;
+    fillBox.querySelector('.fill-text').textContent = pct + '% · ' + (level === 'green' ? fillBox.dataset.ok :
+      (level === 'red' ? fillBox.dataset.blocking : fillBox.dataset.missing) + ' ' + notes.join(', '));
+  }
   function updateSend(){
     var list = refreshErrors();
+    updateFill(list);
     if(!submitBtn) return;
     var bot = honeypot && honeypot.value !== '';
     submitBtn.disabled = !(bot || (requiredValid() && list.length === 0));
@@ -2221,10 +2291,18 @@ document.addEventListener('DOMContentLoaded', function(){
   // still make the browser refuse the submit. Open its step and let the
   // browser say why, instead of nothing happening at all.
   var reporting = false;
+  // #2220: a refused or blocked Send is reported (base.js, loaded deferred).
+  document.addEventListener('DOMContentLoaded', function(){
+    if (window.dansalWatchBlockedPress) dansalWatchBlockedPress(submitBtn, form, problems);
+  });
   form.addEventListener('invalid', function(e){
     if (reporting) return;
     reporting = true;
     var el = e.target;
+    if (window.dansalReportBlocked) {
+      var pl = problems();
+      dansalReportBlocked(form, pl.length ? pl : [{el: el}]);
+    }
     setTimeout(function(){
       showAll = true;
       showProblem(el);

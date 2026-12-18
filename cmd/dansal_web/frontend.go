@@ -8,6 +8,7 @@ import (
 	"errors"
 	"fmt"
 	"github.com/ademant/dansal/internal/logging"
+	"html"
 	"html/template"
 	"io"
 	"log"
@@ -2184,6 +2185,10 @@ func legalPageHandler(cfg *Config, tmpls *Templates, i18n *I18n, file, titleKey 
 		if body == "" {
 			http.NotFound(w, r)
 			return
+		}
+		// #2220: what the product itself sends, below the operator's text.
+		if file == "privacy" {
+			body += template.HTML(`<p class="legal-tech-note">` + html.EscapeString(i18n.T(r, "privacy_form_blocked")) + `</p>`)
 		}
 		title := i18n.T(r, titleKey)
 		renderTemplate(w, tmpls.impressum, tmplData(r, cfg, i18n, title, body))

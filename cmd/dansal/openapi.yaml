@@ -11704,6 +11704,10 @@ components:
           type: array
         needs_duplicate_review:
           type: boolean
+        venue_unchecked:
+          type: boolean
+          readOnly: true
+          description: Unpublished event whose venue was created by its suggestion and is not yet checked (#2204); the venue check on the approval form is open.
         no_live_music:
           type: boolean
         organization_id:

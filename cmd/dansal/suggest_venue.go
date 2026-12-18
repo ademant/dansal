@@ -230,19 +230,22 @@ func rankVenueCandidates(ref venueRef, rows []venueRow) []VenueCandidate {
 // event still points there and nothing else uses it (no other event, no
 // room). ok is false otherwise. orgID is the event's organization.
 func eventNewVenue(q querier, eventID int) (locID int, orgID sql.NullInt64, ok bool, err error) {
-	var loc, sugg sql.NullInt64
-	err = q.QueryRow("SELECT location_id, suggested_location_id, organization_id FROM events WHERE id=?", eventID).Scan(&loc, &sugg, &orgID)
+	var loc sql.NullInt64
+	var isNew int
+	err = q.QueryRow("SELECT e.location_id, e.organization_id, "+venueUncheckedSQL+" FROM events e WHERE e.id=?", eventID).Scan(&loc, &orgID, &isNew)
 	if err != nil {
 		return 0, orgID, false, err
 	}
-	if !loc.Valid || !sugg.Valid || loc.Int64 != sugg.Int64 {
-		return int(loc.Int64), orgID, false, nil
-	}
-	var others, rooms int
-	q.QueryRow("SELECT COUNT(*) FROM events WHERE location_id=? AND id!=?", loc.Int64, eventID).Scan(&others)
-	q.QueryRow("SELECT COUNT(*) FROM locations WHERE parent_id=?", loc.Int64).Scan(&rooms)
-	return int(loc.Int64), orgID, others == 0 && rooms == 0, nil
+	return int(loc.Int64), orgID, isNew == 1, nil
 }
+
+// venueUncheckedSQL (on events e): 1 while the event points at the venue its
+// suggestion created and no other event or room uses that venue -- the venue
+// check is open. Shared by eventNewVenue and eventListSelect
+// (Event.VenueUnchecked), so the approval form and the admin list agree.
+const venueUncheckedSQL = `CASE WHEN e.suggested_location_id IS NOT NULL AND e.suggested_location_id = e.location_id ` +
+	`THEN (NOT EXISTS (SELECT 1 FROM events ve WHERE ve.location_id = e.location_id AND ve.id != e.id) ` +
+	`AND NOT EXISTS (SELECT 1 FROM locations vr WHERE vr.parent_id = e.location_id)) ELSE 0 END`
 
 // loadVenueRows reads every location except skipID, with its aliases.
 func loadVenueRows(q querier, skipID int) ([]venueRow, error) {

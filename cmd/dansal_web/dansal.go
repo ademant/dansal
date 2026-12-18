@@ -629,6 +629,7 @@ type Event struct {
 	// (applySourceCredit).
 	SourceSyncedAt         string `json:"source_synced_at,omitempty"`
 	NeedsDuplicateReview   bool   `json:"needs_duplicate_review,omitempty"`
+	VenueUnchecked         bool   `json:"venue_unchecked,omitempty"` // #2204, #2221
 	DuplicateOfID          *int   `json:"duplicate_of_id,omitempty"`
 	PreviousStartTime      string `json:"previous_start_time,omitempty"`
 	SuggesterEmail         string `json:"suggester_email,omitempty"`

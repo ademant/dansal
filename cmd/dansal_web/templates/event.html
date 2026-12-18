@@ -895,7 +895,7 @@
   {{if not .BookingOK}}
   <details class="booking-details">
     <summary>{{$.Strings.T "book_summary"}}</summary>
-    <form class="booking-form" method="post" action="/events/{{.Event.ID}}/book" data-form-check>
+    <form class="booking-form" data-form-name="booking-form" method="post" action="/events/{{.Event.ID}}/book" data-form-check>
       <input type="hidden" name="_form_token" value="{{$.Data.BookFormToken}}">
       <div class="booking-form-row">
         <label for="book-name">{{$.Strings.T "book_name_label"}}</label>
@@ -1036,7 +1036,7 @@
 
   <details class="board-post-details">
     <summary>{{$.Strings.T "board_post_summary"}}</summary>
-    <form class="board-post-form" method="post" action="/events/{{.Event.ID}}/board" data-form-check data-field-map='{"email":["email","telegram"]}'>
+    <form class="board-post-form" data-form-name="board-post-form" method="post" action="/events/{{.Event.ID}}/board" data-form-check data-field-map='{"email":["email","telegram"]}'>
     {{with .BoardErrorField}}<span hidden data-server-field="{{.}}" data-server-msg="{{if eq $.Data.BoardErrorCode "required"}}{{else if eq $.Data.BoardErrorCode "duplicate"}}{{$.Strings.T "form_field_duplicate"}}{{else}}{{$.Data.BoardErrorMsg}}{{end}}"></span>{{end}}
       <input type="hidden" name="_form_token" value="{{$.Data.BoardFormToken}}">
       <div class="board-form-row">

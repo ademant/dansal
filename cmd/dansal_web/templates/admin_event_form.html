@@ -67,6 +67,8 @@
   {{end}}
 </div>
 
+{{/* #2221: how complete this suggestion is, before publishing. */}}
+{{with .Fill}}<div class="evt-fill">{{template "fill-meter" (dict "F" . "S" $.Strings)}}</div>{{end}}
 <div class="evt-edit-layout">
 <button type="button" class="evt-nav-toggle" id="evt-nav-toggle">☰ {{$.Strings.T "evt_sections"}}</button>
 <aside class="evt-nav" id="evt-nav">

@@ -393,7 +393,7 @@ function init(){
   recomputeRooms();
   renderAll();
   // #2102: Save is enabled only while the entries differ from the saved ones.
-  _ttGate = dansalSaveGate(null, document.getElementById('save-btn'), {state: function(){ return JSON.stringify(ttPayload()); }});
+  _ttGate = dansalSaveGate(null, document.getElementById('save-btn'), {name: 'timetable', state: function(){ return JSON.stringify(ttPayload()); }});
 }
 
 // ─── days ─────────────────────────────────────────────────────────────────────

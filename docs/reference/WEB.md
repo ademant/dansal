@@ -122,6 +122,10 @@ year, `?year=YYYY` (defaults to the current year), meant for an organizer
 scoping a new festival date to see the whole year's existing landscape at a
 glance.
 
+**Suggestion fill indicator (#2221).** The suggest wizard (next to Send, updated live) and, for open suggestions, the admin event list and the approval form show how complete an entry is: a percentage of 13 items (14 for admins: plus the organizer) — title, date, venue, type, description, website, contact, image, musicians/instructors, dances, prices, timetable, food/drink — and a colour: red when something blocks (wizard: a required field; admin: an open venue check, a duplicate review, a past date), yellow when description, website or contact (admins: also organizer) is missing, green otherwise. The text names what blocks or is missing. The rule lives in `fill_indicator.go` and, for the wizard, `SG_FILL_ITEMS` in `events_suggest.html`.
+
+**Blocked form reports (#2220).** `POST /api-internal/form-blocked` takes the beacon `base.js` sends when a Send/Save press is refused: `{"form","ref","build","fields":[{"name","problem","visible"}]}`, form names from `blockedFormNames` (`form_blocked.go`), at most 20 fields, 4 KiB, 10 reports per IP per 10 minutes (in memory). Answers 204, 400 for anything malformed, 429 over the limit; writes one `form-blocked:` log line per field (see the admin guide, Logs).
+
 ## Feeds
 
 ```

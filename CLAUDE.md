@@ -293,6 +293,11 @@ Every Save button that edits stored data goes through the save gate in `static/b
 - **Required marker**: every field that blocks Save/Send has `required` (or gets it from a script), and its label gets `*` + "required" for screen readers from `dansalRequiredMarks` in base.js (webmin: its own copy in `base.html`). Never write the asterisk in a template. The label must be findable: `label[for=id]` or a wrapping `<label>`; a single-field add row with no label gets an `aria-label` instead. Conditionally required fields: toggle `required`/`disabled` (or put them in a `data-disable-hidden` block) — the marker follows.
 - **API refusals naming a field**: answer with `writeFieldError(w, field, code, msg, status)` (`cmd/dansal/errors.go`; codes `required`, `invalid`, `duplicate`, `reserved`; `field` = API property name), or return a `*fieldError` from shared code and map it with `writeFieldErr`. dansal-web carries it as `apiHTTPError.Field` → `SaveError.Field`; the `save-error-extra` partial (pass `"F" .ErrorField "C" .ErrorCode`) or a `<span hidden data-server-field="…" data-server-msg="…">` inside a public form makes base.js mark that input until it is edited. Inputs named differently from the API field: `data-field-map` on the form.
 
+## Blocked-form reports and the fill indicator (#2220, #2221)
+
+- A Send/Save press the shared checks refuse is reported by `dansalReportBlocked` (base.js) to `POST /api-internal/form-blocked`, which only logs (`form_blocked.go`). A new gated form (`data-save-gate`, `data-form-check`, a scripted `dansalSaveGate`) needs a name the endpoint accepts: `data-form-name` (or an id) listed in `blockedFormNames` — `TestBlockedFormNamesCoverTemplates` fails otherwise. A form editing a record behind a token sets `data-form-ref` to the record id. Never put field values in the report.
+- The suggestion fill indicator's item list exists twice: `fillItems` (`fill_indicator.go`, admin side, plus organizer) and `SG_FILL_ITEMS` (`events_suggest.html`). Change both together; show it through the `fill-meter` partial.
+
 ## Parent-child locations (rooms / buildings)
 
 Locations can have a parent via `parent_id`. A child (room) inherits empty address, coordinates, and parking from its parent at read time via `inheritLocationFields()` in `cmd/dansal/locations.go`. Rules:

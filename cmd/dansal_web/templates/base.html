@@ -343,6 +343,10 @@ var DANSAL_TILE_TOKEN="{{$.TileToken}}";
 {{define "password-rules"}}<p class="hint" id="pw-hint">{{.Strings.TF "pw_hint_min" .PasswordPolicy.MinLength}}{{with .PasswordPolicy.MaxLength}} {{$.Strings.TF "pw_hint_max" .}}{{end}}{{if .PasswordPolicy.RequireClasses}} {{.Strings.TF "pw_hint_classes" .PasswordPolicy.RequireClasses}}{{end}}{{if .PasswordPolicy.CheckBreached}} {{.Strings.T "pw_hint_breached"}}{{end}}</p>{{end}}
 {{/* #2217: F/C name the field the API refused and why; base.js marks that
      input (dansalServerField). "required" uses the field checks' own text. */}}
+{{/* #2221: fill indicator of a suggestion. Dict: F (FillState), S (Strings).
+     Colour plus text: percentage, then what blocks (red) or which key
+     details are missing (yellow). The wizard builds the same markup in JS. */}}
+{{define "fill-meter"}}{{with .F}}<div class="fill-indicator fill-{{.Level}}" data-fill-level="{{.Level}}"><meter class="fill-meter" min="0" max="100" value="{{.Percent}}" aria-label="{{$.S.T "fill_label"}}"></meter> <span class="fill-text">{{.Percent}}% · {{if eq .Level "green"}}{{$.S.T "fill_ok"}}{{else}}{{if eq .Level "red"}}{{$.S.T "fill_blocking"}}{{else}}{{$.S.T "fill_missing"}}{{end}} {{range $i, $k := .Notes}}{{if $i}}, {{end}}{{$.S.T $k}}{{end}}{{end}}</span></div>{{end}}{{end}}
 {{define "save-error-extra"}}{{with .D}} {{.}}{{end}}{{with .R}} <small class="form-error-ref">({{$.S.T "admin_save_error_ref"}}: {{.}})</small>{{end}}{{with .F}}<span hidden data-server-field="{{.}}" data-server-code="{{$.C}}" data-server-msg="{{if eq $.C "duplicate"}}{{$.S.T "form_field_duplicate"}}{{else if ne $.C "required"}}{{$.D}}{{end}}"></span>{{end}}{{end}}
 {{define "event-attr-icons"}}
 {{- $ev := .Event}}{{$s := .Strings -}}

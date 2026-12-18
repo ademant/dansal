@@ -74,7 +74,7 @@
     <div class="bgc-actions">
       <button type="button" class="btn-contact-toggle" data-id="{{.ID}}">{{$.Strings.T "board_contact_btn"}}</button>
     </div>
-    <form id="bgc-cf-{{.ID}}" class="board-contact-form hidden" method="post" action="/events/{{.EventID}}/board/{{.ID}}/contact" data-form-check>
+    <form id="bgc-cf-{{.ID}}" data-form-name="board-contact" class="board-contact-form hidden" method="post" action="/events/{{.EventID}}/board/{{.ID}}/contact" data-form-check>
       <input type="hidden" name="_form_token" value="{{$.Data.FormToken}}">
       <div class="board-contact-method">
         <label><input type="radio" name="contact_method" value="email" checked data-on="change" data-fn="bgcToggle" data-args="{{dargs .ID "email"}}"> Email</label>

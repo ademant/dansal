@@ -207,6 +207,23 @@ a:hover{color:var(--link-h)}
 .badge.session{background:var(--badge-info-bg,#e0f0ff);color:var(--badge-info-fg,#0a5a9c)}
 .badge.concert{background:var(--badge-purple-bg,#f0e8ff);color:var(--badge-purple-fg,#5b21b6)}
 .detail-section{background:var(--bg-card);border:1px solid var(--border);border-radius:6px;padding:1.25rem;margin-bottom:1rem}
+/* #2221: fill indicator (fill-meter partial, wizard). Colour is never the
+   only signal: the text names the percentage and what blocks / is missing. */
+.fill-indicator{display:inline-flex;align-items:center;gap:.4rem;flex-wrap:wrap;font-size:.85rem;margin:.25rem 0}
+.fill-meter{width:5.5rem;height:.7rem;border-radius:4px;-webkit-appearance:none;appearance:none;border:1px solid var(--border-mid);background:var(--bg-subtle,#eee);overflow:hidden}
+.fill-meter::-webkit-meter-bar{background:var(--bg-subtle,#eee);border:0;border-radius:4px}
+.fill-red .fill-meter::-webkit-meter-optimum-value,.fill-red .fill-meter::-webkit-meter-suboptimum-value,.fill-red .fill-meter::-webkit-meter-even-less-good-value{background:#c62828}
+.fill-yellow .fill-meter::-webkit-meter-optimum-value,.fill-yellow .fill-meter::-webkit-meter-suboptimum-value,.fill-yellow .fill-meter::-webkit-meter-even-less-good-value{background:#e0a800}
+.fill-green .fill-meter::-webkit-meter-optimum-value,.fill-green .fill-meter::-webkit-meter-suboptimum-value,.fill-green .fill-meter::-webkit-meter-even-less-good-value{background:#2e7d32}
+.fill-red .fill-meter::-moz-meter-bar{background:#c62828}
+.fill-yellow .fill-meter::-moz-meter-bar{background:#e0a800}
+.fill-green .fill-meter::-moz-meter-bar{background:#2e7d32}
+.fill-red .fill-text{color:var(--badge-danger-fg)}
+.fill-yellow .fill-text{color:var(--badge-warn-fg)}
+.fill-green .fill-text{color:var(--badge-ok-fg)}
+.evt-fill{margin:.4rem 0 .6rem}
+.cell-status .fill-indicator{display:flex;font-size:.78rem}
+.legal-tech-note{margin-top:1.5rem;padding-top:.75rem;border-top:1px solid var(--border);font-size:.88rem;color:var(--fg-2)}
 .detail-row{margin-bottom:.5rem}
 .detail-label{font-weight:600;min-width:120px;display:inline-block;color:var(--fg-dim)}
 .fediverse{background:var(--fedi-bg);border:1px solid var(--fedi-border);border-radius:6px;padding:1rem;margin-bottom:1rem}

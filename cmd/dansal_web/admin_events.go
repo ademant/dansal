@@ -40,6 +40,8 @@ type AdminEventsData struct {
 	// together with the event — i.e. a suggestion that introduced a new
 	// venue, flagged so the admin can rename/merge it right away.
 	NewVenueEventIDs map[int]bool
+	// Fill (#2221): the fill indicator of each open suggestion in the list.
+	Fill map[int]FillState
 	// UnpublishedPastCount/URL (#1413): on the unfiltered default view only,
 	// how many unpublished events have a past date — the default view hides
 	// past events, so these would otherwise be invisible.
@@ -181,7 +183,9 @@ type AdminEventFormData struct {
 	// VenueCheck (#2204): set when the event's venue was created by its
 	// suggestion and nothing else uses it; VenueOutcome is the result of the
 	// last decision (used, kept, error) shown once after the redirect.
-	VenueCheck   *VenueCheck
+	VenueCheck *VenueCheck
+	// Fill (#2221): how complete an open suggestion is; nil otherwise.
+	Fill         *FillState
 	VenueOutcome string
 }
 
@@ -1747,6 +1751,7 @@ func adminEventsHandler(cfg *Config, tmpls *Templates, client *DansalClient, i18
 			}
 		}
 		renderTemplate(w, tmpls.adminEvents, tmplData(r, cfg, i18n, title, AdminEventsData{
+			Fill:                   listSuggestionFill(r.Context(), client, token, events),
 			NewVenueEventIDs:       newVenueEventIDs(events, locs),
 			UnpublishedPastCount:   unpublishedPast,
 			UnpublishedPastURL:     unpublishedPastURL,
@@ -3188,6 +3193,7 @@ func adminEventEditPageHandler(cfg *Config, tmpls *Templates, db *sql.DB, client
 			ImageUploadWidget:  flash.ImageUploadWidget,
 			VenueCheck:         venueCheck,
 			VenueOutcome:       venueOutcome(r.URL.Query().Get("venue")),
+			Fill:               suggestionFill(&event, time.Now()),
 		}))
 	}
 }

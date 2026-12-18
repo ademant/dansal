@@ -34,6 +34,7 @@ type SuggestPageData struct {
 	// wizard is loaded via the #928 magic link (/events/suggest/manage/{token}),
 	// pre-filling the same form instead of a separate simpler edit page.
 	ManageToken       string
+	ManageEventID     int // the event a manage link edits: blocked-Send reports name it (#2220)
 	PrefillJSON       template.JS
 	PrefillTags       map[string]bool // set of tags to pre-check in the template
 	PrefillDanceIDs   map[int]bool    // set of dance IDs to pre-check in the template
@@ -714,6 +715,7 @@ func suggestManagePageHandler(cfg *Config, tmpls *Templates, client *DansalClien
 			GeoToken:          newFormToken(),
 			Dances:            dances,
 			ManageToken:       token,
+			ManageEventID:     ev.ID,
 			PrefillJSON:       template.JS(b),
 			PrefillTags:       prefillTags,
 			PrefillDanceIDs:   prefillDanceIDs,

@@ -2213,7 +2213,7 @@ function _fcChecker(form, btn){
       if(!form || !(el.form === form || form.contains(el))) return;
       if(out.some(function(p){ return p.el === el; })) return;
       touched.add(el);
-      out.push({el: el, msg: msg});
+      out.push({el: el, msg: msg, server: true});
     });
     return out;
   }
@@ -2283,6 +2283,108 @@ function _fcChecker(form, btn){
   return fc;
 }
 
+// ── Blocked Send/Save reports (#2220) ────────────────────────────────────────
+// A press on Send/Save that the checks refuse leaves no request behind, so
+// form bugs (a field nobody can see that still blocks) went unnoticed. Such a
+// press sends one beacon: the form, the record it edits (if any) and, per
+// blocking field, its name, the kind of problem and whether it could be seen
+// -- never a value. The server writes it to its log (form_blocked.go, which
+// also lists the form names it accepts). One report per press; the same
+// blocking set is reported once per page view; nothing when a honeypot is
+// filled.
+var _fbSent = new Set();
+function _fbProblem(el, server){
+  if(server) return 'server';
+  var v = el.validity;
+  if(!v) return 'other';
+  if(v.valueMissing || (el.required && String(el.value).trim() === '')) return 'missing';
+  if(v.badInput || v.typeMismatch || v.patternMismatch) return 'format';
+  if(v.tooShort) return 'too_short';
+  if(v.tooLong) return 'too_long';
+  if(v.rangeUnderflow || v.rangeOverflow) return 'range';
+  if(v.stepMismatch) return 'step';
+  if(v.valid) return 'rule';
+  return 'other';
+}
+// 'true': on screen. 'section': hidden only by something the visitor opens
+// (a wizard step, a collapsed section of an edit form, a closed <details>).
+// 'false': hidden otherwise -- a field that blocks while nobody can reach it.
+function _fbVisible(el){
+  if(el.type === 'hidden') return 'false';
+  if(el.getClientRects().length && getComputedStyle(el).visibility !== 'hidden') return 'true';
+  var openable = false;
+  for(var n = el; n && n !== document.body; n = n.parentElement){
+    if(n !== el && n.tagName === 'DETAILS' && !n.open){ openable = true; continue; }
+    if(!(n.hidden || getComputedStyle(n).display === 'none')) continue;
+    if(n === el) return 'false';
+    var sec = n.classList.contains('wiz-step') ||
+      (n.classList.contains('form-section') && n.id && document.querySelector('[data-target="' + n.id + '"]'));
+    if(!sec) return 'false';
+    openable = true;
+  }
+  return openable ? 'section' : 'false';
+}
+function _fbFieldName(el){
+  var n = String(el.name || el.id || '').toLowerCase().replace(/[^a-z_]+/g, '_').replace(/_+/g, '_').replace(/^_|_$/g, '');
+  return n.slice(0, 40);
+}
+function _fbFormName(form){
+  if(!form) return '';
+  return form.getAttribute('data-form-name') || String(form.id || '').replace(/-\d+$/, '');
+}
+// The record the form edits: data-form-ref, else (opts.actionRef, the edit
+// forms) the first number in the form's action path.
+function _fbRef(form, actionRef){
+  if(!form) { var m0 = location.pathname.match(/\/(\d+)(?:\/|$)/); return m0 ? m0[1] : ''; }
+  var r = form.getAttribute('data-form-ref');
+  if(r !== null) return /^\d{1,12}$/.test(r) ? r : '';
+  if(!actionRef) return '';
+  // No action: the form posts to the page's own address.
+  var m = (form.getAttribute('action') || location.pathname).match(/\/(\d+)(?:\/|$)/);
+  return m ? m[1] : '';
+}
+function dansalReportBlocked(form, list, opts){
+  opts = opts || {};
+  if(!list || !list.length || !navigator.sendBeacon) return;
+  var name = opts.name || _fbFormName(form);
+  if(!name) return;
+  if(form && Array.prototype.some.call(form.querySelectorAll('input[name="dansal_phone2"],input[name="phone2"],input[name="_hp"]'), function(h){ return h.value !== ''; })) return;
+  var seen = {}, fields = [];
+  list.forEach(function(p){
+    var fname = _fbFieldName(p.el);
+    if(!fname || seen[fname] || fields.length >= 20) return;
+    seen[fname] = true;
+    fields.push({name: fname, problem: _fbProblem(p.el, p.server), visible: _fbVisible(p.el)});
+  });
+  if(!fields.length) return;
+  var sig = name + JSON.stringify(fields);
+  if(_fbSent.has(sig)) return;
+  _fbSent.add(sig);
+  var bjs = document.querySelector('script[src*="/static/base.js"]');
+  var build = bjs ? ((bjs.getAttribute('src').split('v=')[1] || '').split('&')[0]) : '';
+  var body = JSON.stringify({form: name, ref: opts.ref !== undefined ? opts.ref : _fbRef(form, opts.actionRef), build: build.slice(0, 40), fields: fields});
+  try { navigator.sendBeacon('/api-internal/form-blocked', new Blob([body], {type: 'text/plain;charset=UTF-8'})); } catch(e) {}
+}
+// dansalWatchBlockedPress: a press on btn while it is disabled -- a pointer
+// on its box (a disabled button gets no click), or Enter in one of the
+// form's fields -- reports list() (#2220).
+function dansalWatchBlockedPress(btn, form, list, opts){
+  if(!btn) return;
+  document.addEventListener('pointerdown', function(e){
+    if(!btn.disabled || e.isPrimary === false) return;
+    var r = btn.getBoundingClientRect();
+    if(!r.width || e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom) return;
+    dansalReportBlocked(form, list(), opts);
+  }, true);
+  if(form) document.addEventListener('keydown', function(e){
+    if(e.key !== 'Enter' || !btn.disabled) return;
+    var t = e.target;
+    if(!t || t.tagName !== 'INPUT' || !t.name || (t.form !== form && !form.contains(t))) return;
+    if(/^(button|submit|reset|image|checkbox|radio|file)$/.test(t.type)) return;
+    dansalReportBlocked(form, list(), opts);
+  }, true);
+}
+
 function dansalSaveGate(form, btn, opts){
   opts = opts || {};
   var fc = _fcChecker(form, btn), fields = fc.fields;
@@ -2342,6 +2444,9 @@ function dansalSaveGate(form, btn, opts){
     }
   };
   _saveGates.push(gate);
+  // #2220: Save pressed while unsaved changes are blocked by problems.
+  dansalWatchBlockedPress(btn, form, function(){ return gate.unsaved() ? fc.problems() : []; },
+    {name: opts.name, actionRef: true});
   if(form){
     // Capture phase on the document: pickers fire `new Event('change')`,
     // which doesn't bubble, and controls tied in via form="" sit outside
@@ -2403,6 +2508,10 @@ function dansalFormCheck(form, btn){
     }
   };
   _formChecks.push(c);
+  // #2220: Send pressed while it is off because of problems ...
+  dansalWatchBlockedPress(btn, form, function(){
+    return btn && btn.hasAttribute('data-fc-disabled') ? fc.problems() : [];
+  });
   var mine = function(t){ return t && (t === form || t.form === form || form.contains(t)); };
   var onEdit = function(e){ if(mine(e.target)) c.check(); };
   document.addEventListener('input', onEdit, true);
@@ -2463,6 +2572,8 @@ function dansalFormCheck(form, btn){
     list.forEach(function(p){ fc.touched.add(p.el); });
     var first = list.length ? list[0].el : e.target;
     fc.touched.add(first);
+    // ... or refused by the browser (one report per press: busy).
+    dansalReportBlocked(form, list.length ? list : [{el: e.target}]);
     c.check();
     dansalShowProblem(first);
   }, true);

@@ -497,6 +497,15 @@ journalctl -u dansal-web@prod -f
 journalctl -u dansal-webmin@prod -f
 ```
 
+**Blocked forms (#2220).** When a visitor presses Send or Save and the form checks refuse it, the browser reports it and dansal-web logs one line per blocking field — never what was typed, never the IP:
+
+```
+form-blocked: form=suggest ref=- field=url problem=format visible=false build=v1.8.8-53 os=Linux browser=Firefox/153
+form-blocked: form=evt-form ref=4711 field=start_time problem=missing visible=true build=v1.8.8-53
+```
+
+`ref` is the record the form edits (then no os/browser), `-` otherwise. `problem` is `missing`, `format`, `too_short`, `too_long`, `range`, `step`, `rule` (a wizard rule), `server` (a field the API refused) or `other`. `visible=false` means the field could not be seen or opened when Send was pressed — almost always a form bug worth an issue; `section` means it sat in a step, section or `<details>` the visitor can open. Find them with `journalctl -u dansal-web@prod --since today | grep form-blocked:`. The privacy page shows a sentence about these reports below your own text.
+
 ## Troubleshooting
 
 ### Service Won't Start

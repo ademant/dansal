@@ -133,7 +133,7 @@ renderDescPreview();
 // (formatting buttons, typing) re-checks it.
 var _descGate=null;
 document.addEventListener('DOMContentLoaded',function(){
-  _descGate=dansalSaveGate(null,document.getElementById('save-btn'),{state:function(){return _ta.value;}});
+  _descGate=dansalSaveGate(null,document.getElementById('save-btn'),{name:'description',state:function(){return _ta.value;}});
 });
 _ta.addEventListener('input',function(){renderDescPreview();_markDirty();});
 

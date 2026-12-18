@@ -27,6 +27,7 @@
       {{if .IsCancelled}}<span class="badge cancelled">{{$R.Strings.T "badge_cancelled"}}</span>
       {{else if .IsPublished}}<span class="badge pub" title="{{$R.Strings.T "evt_published"}}">✓</span>
       {{else}}<span class="badge unpub">{{$R.Strings.T "musician_unpublished"}}</span>{{if and $o.NewVenue (index $o.NewVenue .ID)}} <a class="badge-new-venue" href="/admin/locations/{{derefInt .LocationID}}/edit" title="{{$R.Strings.T "venue_new_badge_title"}}">🆕 {{$R.Strings.T "venue_new_badge"}}</a>{{end}}{{with unusualDate .StartTime}} <span class="badge-unusual-date" title="{{if eq . "past"}}{{$R.Strings.T "date_note_past"}}{{else}}{{$R.Strings.T "date_note_far"}}{{end}}">⚠ {{if eq . "past"}}{{$R.Strings.T "date_note_past"}}{{else}}{{$R.Strings.T "date_note_far"}}{{end}}</span>{{end}}{{end}}
+      {{if $o.Fill}}{{with index $o.Fill .ID}}{{if .Level}}{{template "fill-meter" (dict "F" . "S" $R.Strings)}}{{end}}{{end}}{{end}}
       {{if .ImportRejected}}<span class="badge unpub">{{$R.Strings.T "admin_import_rejected_badge"}}</span>{{end}}
       {{if .SourceMissing}}<a href="/admin/events?source_missing=1" class="badge unpub" title="{{$R.Strings.T "admin_source_missing_hint"}}">{{$R.Strings.T "admin_source_missing_badge"}}</a>{{end}}
       {{if .PendingEditJSON}}<span class="badge badge-warn" title="{{$R.Strings.T "badge_pending_edit"}}">✏</span>{{end}}

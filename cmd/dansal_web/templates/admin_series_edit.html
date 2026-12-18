@@ -58,7 +58,7 @@
 </div>
 
 <!-- Series banner image (separate multipart form) -->
-<form data-save-gate method="post" action="/admin/series/{{.Series.ID}}/image" enctype="multipart/form-data" class="evt-form" style="margin-bottom:0">
+<form data-save-gate data-form-name="series-image-form" method="post" action="/admin/series/{{.Series.ID}}/image" enctype="multipart/form-data" class="evt-form" style="margin-bottom:0">
   <fieldset class="image-fieldset">
     <legend>{{$.Strings.T "org_image"}}</legend>
     {{if and .ImageUploadError (eq .ImageUploadWidget "image")}}<p class="form-error" role="alert">{{$.Strings.T .ImageUploadError}}</p>{{end}}

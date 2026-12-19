@@ -242,7 +242,7 @@ func TestCityHubOrgFetchFailureIsLoggedPageStillRenders(t *testing.T) {
 	defer api.Close()
 
 	rec := logtest.Capture(t)
-	h := cityHubHandler(&Config{Domain: "example.test"}, loadTemplates(),
+	h := cityHubHandler(&Config{Domain: "example.test"}, loadTemplates(), nil,
 		&DansalClient{BaseURL: api.URL, HTTP: api.Client()}, loadI18n(""))
 	req := httptest.NewRequest(http.MethodGet, "/city/testville", nil)
 	req.SetPathValue("slug", "testville")
@@ -328,7 +328,7 @@ func TestCityHubOrgCountWithoutOrgIDs(t *testing.T) {
 	}))
 	defer api.Close()
 
-	h := cityHubHandler(&Config{Domain: "example.test"}, loadTemplates(),
+	h := cityHubHandler(&Config{Domain: "example.test"}, loadTemplates(), nil,
 		&DansalClient{BaseURL: api.URL, HTTP: api.Client()}, loadI18n(""))
 	req := httptest.NewRequest(http.MethodGet, "/city/testville", nil)
 	req.SetPathValue("slug", "testville")

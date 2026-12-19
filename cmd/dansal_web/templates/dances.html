@@ -1,0 +1,31 @@
+{{template "base" .}}
+{{define "head_extra"}}
+<script type="application/ld+json">
+{
+  "@context": "https://schema.org",
+  "@type": "BreadcrumbList",
+  "itemListElement": [
+    {"@type": "ListItem", "position": 1, "name": "{{$.Strings.T "nav_events"}}", "item": "https://{{$.Domain}}/"},
+    {"@type": "ListItem", "position": 2, "name": "{{$.Strings.T "dances_title"}}", "item": "{{$.CanonicalURL}}"}
+  ]
+}
+</script>
+{{with .Data.ItemListJSON}}<script type="application/ld+json">{{.}}</script>{{end}}
+{{end}}
+{{define "content"}}
+{{/* #2230: dance styles with published events; count = upcoming */}}
+<h1>{{$.Strings.T "dances_title"}}</h1>
+<p class="dances-intro">{{$.Strings.T "dances_intro"}}</p>
+<ul class="dance-style-list">
+  {{range .Data.Styles}}
+  <li><a href="/dances/{{.Slug}}" class="chip dance-chip">{{.Name}}{{if .Upcoming}} <span class="dance-count">{{$.Strings.TNF "dances_upcoming_n" .Upcoming .Upcoming}}</span>{{end}}</a></li>
+  {{end}}
+</ul>
+<style nonce="{{$.Nonce}}">
+.dances-intro{color:var(--fg-dim);margin:.25rem 0 1rem}
+.dance-style-list{list-style:none;padding:0;margin:0;display:flex;flex-wrap:wrap;gap:.5rem}
+.dance-chip{display:inline-flex;align-items:center;gap:.4rem;padding:.35rem .8rem;border:1px solid var(--border-mid);border-radius:999px;text-decoration:none;color:var(--fg)}
+.dance-chip:hover,.dance-chip:focus-visible{border-color:var(--fg-faint)}
+.dance-count{font-size:.8rem;color:var(--fg-dim)}
+</style>
+{{end}}

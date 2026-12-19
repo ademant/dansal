@@ -3292,6 +3292,21 @@ func migrateDB() {
 		db.Exec("CREATE INDEX IF NOT EXISTS idx_musician_aliases_alias ON musician_aliases(alias)")
 	}
 
+	// v71: dances.slug for the public /dances/{slug} pages (#2230).
+	if !applied(71) {
+		db.Exec("ALTER TABLE dances ADD COLUMN slug TEXT NOT NULL DEFAULT ''")
+		mark(71)
+	}
+	{ // safety net: createTables may have pre-marked 71 on an old DB
+		var n int
+		db.QueryRow("SELECT COUNT(*) FROM pragma_table_info('dances') WHERE name='slug'").Scan(&n)
+		if n == 0 {
+			db.Exec("ALTER TABLE dances ADD COLUMN slug TEXT NOT NULL DEFAULT ''")
+		}
+		backfillDanceSlugs()
+		db.Exec("CREATE UNIQUE INDEX IF NOT EXISTS idx_dances_slug ON dances(slug) WHERE slug != ''")
+	}
+
 	// #2189: keep this last — every block above has run by now.
 	if legacyMigrations {
 		convertLegacySchemaMigrations(seenVersions)
@@ -4543,6 +4558,7 @@ func createTables() error {
 	CREATE TABLE IF NOT EXISTS dances (
 		id INTEGER PRIMARY KEY AUTOINCREMENT,
 		name TEXT UNIQUE NOT NULL,
+		slug TEXT NOT NULL DEFAULT '',
 		description TEXT NOT NULL DEFAULT '',
 		created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
 		created_by_id INTEGER REFERENCES users(id),
@@ -5078,6 +5094,7 @@ func createTables() error {
 	db.Exec("INSERT OR IGNORE INTO schema_migrations(version) VALUES(68)") // #2187: data backfill only
 	db.Exec("INSERT OR IGNORE INTO schema_migrations(version) VALUES(69)")
 	db.Exec("INSERT OR IGNORE INTO schema_migrations(version) VALUES(70)")
+	db.Exec("INSERT OR IGNORE INTO schema_migrations(version) VALUES(71)")
 	db.Exec(`CREATE UNIQUE INDEX IF NOT EXISTS idx_users_display_name_unique
 		ON users(display_name COLLATE NOCASE)
 		WHERE display_name IS NOT NULL AND display_name != ''`)

@@ -7,6 +7,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"time"
 )
 
 // /event/{id} page assembly — the concurrent lookups, canManage logic, and
@@ -38,6 +39,9 @@ type eventPageData struct {
 	venueUpcomingCount int
 	showOrgUpcoming    bool
 	showVenueUpcoming  bool
+	// nextDate (#2228): on a past event's page, the next date to go to —
+	// see pickNextDate. Comes from calls the page makes anyway.
+	nextDate *Event
 }
 
 // fetchEventWithFallback fetches event id, preferring the authed endpoint when
@@ -117,6 +121,7 @@ func loadEventPageData(r *http.Request, client *DansalClient, event Event, su *S
 		}()
 	}
 	// Series siblings for prev/next navigation.
+	var seriesNext *Event // #2228: the series' first published date still ahead
 	if event.SeriesID != nil {
 		wg.Add(1)
 		go func() {
@@ -126,6 +131,7 @@ func loadEventPageData(r *http.Request, client *DansalClient, event Event, su *S
 				addErr("GetEventsBySeries", err)
 				return
 			}
+			seriesNext = firstUpcoming(siblings, time.Now())
 			for i, e := range siblings {
 				if e.ID == event.ID {
 					if i > 0 {
@@ -160,6 +166,7 @@ func loadEventPageData(r *http.Request, client *DansalClient, event Event, su *S
 	// existing location_id=a,b OR-list support, so the venue count is a
 	// single call either way.
 	var orgTotal, venueTotal, venueByOrgTotal int
+	var orgNext, venueNext, venueByOrgNext *Event
 	eventOver := eventIsOver(event.EndTime)
 	venueLocationIDs := ""
 	if eventOver && event.LocationID != nil {
@@ -172,18 +179,18 @@ func loadEventPageData(r *http.Request, client *DansalClient, event Event, su *S
 		wg.Add(1)
 		go func() {
 			defer wg.Done()
-			n, err := client.GetUpcomingEventCount(r.Context(), fmt.Sprintf("organization_id=%d", *event.OrganizationID))
-			addErr("GetUpcomingEventCount(org)", err)
-			orgTotal = n
+			next, n, err := client.GetNextEvent(r.Context(), fmt.Sprintf("organization_id=%d", *event.OrganizationID))
+			addErr("GetNextEvent(org)", err)
+			orgTotal, orgNext = n, next
 		}()
 	}
 	if eventOver && venueLocationIDs != "" {
 		wg.Add(1)
 		go func() {
 			defer wg.Done()
-			n, err := client.GetUpcomingEventCount(r.Context(), "location_id="+venueLocationIDs)
-			addErr("GetUpcomingEventCount(venue)", err)
-			venueTotal = n
+			next, n, err := client.GetNextEvent(r.Context(), "location_id="+venueLocationIDs)
+			addErr("GetNextEvent(venue)", err)
+			venueTotal, venueNext = n, next
 		}()
 		// Only needed to tell whether the venue's upcoming events are
 		// exactly the organiser's (same set, not just the same count) —
@@ -192,9 +199,9 @@ func loadEventPageData(r *http.Request, client *DansalClient, event Event, su *S
 			wg.Add(1)
 			go func() {
 				defer wg.Done()
-				n, err := client.GetUpcomingEventCount(r.Context(), fmt.Sprintf("location_id=%s&organization_id=%d", venueLocationIDs, *event.OrganizationID))
-				addErr("GetUpcomingEventCount(venueByOrg)", err)
-				venueByOrgTotal = n
+				next, n, err := client.GetNextEvent(r.Context(), fmt.Sprintf("location_id=%s&organization_id=%d", venueLocationIDs, *event.OrganizationID))
+				addErr("GetNextEvent(venueByOrg)", err)
+				venueByOrgTotal, venueByOrgNext = n, next
 			}()
 		}
 	}
@@ -264,8 +271,40 @@ func loadEventPageData(r *http.Request, client *DansalClient, event Event, su *S
 		sameSet := event.OrganizationID != nil && venueTotal > 0 &&
 			venueByOrgTotal == venueTotal && venueByOrgTotal == orgTotal
 		data.showVenueUpcoming = venueTotal > 0 && !sameSet
+		data.nextDate = pickNextDate(event.ID, time.Now(), seriesNext, venueByOrgNext, orgNext, venueNext)
 	}
 	return data
+}
+
+// firstUpcoming is the first published, non-cancelled event that starts
+// at or after now (events in start order).
+func firstUpcoming(events []Event, now time.Time) *Event {
+	for i := range events {
+		if startsAtOrAfter(events[i], now) {
+			return &events[i]
+		}
+	}
+	return nil
+}
+
+func startsAtOrAfter(e Event, now time.Time) bool {
+	if !e.IsPublished || e.IsCancelled {
+		return false
+	}
+	t, err := time.Parse(time.RFC3339, e.StartTime)
+	return err == nil && !t.Before(now)
+}
+
+// pickNextDate chooses the next date shown on a past event's page (#2228):
+// the first candidate, in the order given (series → organiser + venue →
+// organiser → venue), that is not this event and starts at or after now.
+func pickNextDate(eventID int, now time.Time, candidates ...*Event) *Event {
+	for _, c := range candidates {
+		if c != nil && c.ID != eventID && startsAtOrAfter(*c, now) {
+			return c
+		}
+	}
+	return nil
 }
 
 // eventCanManage reports whether su may manage event's board and bookings.
@@ -300,7 +339,9 @@ func eventPageTitle(event Event, lang string) string {
 		suffix = append(suffix, d)
 	}
 	if len(suffix) == 0 {
-		return event.Title
+		return truncate(event.Title, eventTitleMaxLen)
 	}
-	return event.Title + " – " + strings.Join(suffix, ", ")
+	tail := strings.Join(suffix, ", ")
+	// #2227: the event title is trimmed at a word boundary, town and date stay.
+	return shortEventTitle(event.Title, tail) + " – " + tail
 }

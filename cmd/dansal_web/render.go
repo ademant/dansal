@@ -5,6 +5,7 @@ import (
 	"html/template"
 	"net/http"
 	"strings"
+	"unicode/utf8"
 )
 
 // Page rendering — renderTemplate/renderEmbed share one execute path and
@@ -55,6 +56,15 @@ func renderEmbed(w http.ResponseWriter, tmpl *template.Template, data any) {
 
 // renderPage renders a full page template with the shared page tail: meta
 // description plus an absolute OG image URL ("" to keep the default banner).
+// DocTitle is the <title>: the page title plus " — <site name>", the
+// suffix dropped when the title alone exceeds titleSiteMaxLen (#2227).
+func (td TemplateData) DocTitle() string {
+	if td.SiteName == "" || utf8.RuneCountInString(td.Title) > titleSiteMaxLen {
+		return td.Title
+	}
+	return td.Title + " — " + td.SiteName
+}
+
 func renderPage(w http.ResponseWriter, cfg *Config, tmpl *template.Template, td TemplateData, metaDescription, ogImage string) {
 	td.MetaDescription = metaDescription
 	switch {

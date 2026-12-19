@@ -258,11 +258,35 @@ func groupFoldedFestivals(all []Event, year int) (yearEvents, folded []Event) {
 	return yearEvents, folded
 }
 
+// festivalSeasonEnd is the month from which /festivals shows next year by
+// default, even with festivals of this year still ahead (#2229).
+const festivalSeasonEnd = time.October
+
+// defaultFestivalYear is the year /festivals shows without ?year= (#2229):
+// next year from festivalSeasonEnd on, or as soon as none of this year's
+// published, non-cancelled festivals is still ahead; else this year.
+func defaultFestivalYear(now time.Time, festivals []Event) int {
+	year := now.Year()
+	if now.Month() >= festivalSeasonEnd {
+		return year + 1
+	}
+	for _, e := range festivals {
+		if e.IsCancelled {
+			continue
+		}
+		start, end, ok := eventSpan(e)
+		if ok && start.UTC().Year() == year && !end.Before(now) { // same year rule as groupFoldedFestivals
+			return year
+		}
+	}
+	return year + 1
+}
+
 // festivalsPageHandler serves GET /festivals?year=YYYY — a year-scoped
 // festival overview (map, 12-month calendar, list) — see #1144.
 func festivalsPageHandler(cfg *Config, tmpls *Templates, client *DansalClient, i18n *I18n) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		year := time.Now().UTC().Year()
+		year := 0
 		if v := r.URL.Query().Get("year"); v != "" {
 			if n, err := strconv.Atoi(v); err == nil && n >= 1970 && n <= 2100 {
 				year = n
@@ -310,6 +334,9 @@ func festivalsPageHandler(cfg *Config, tmpls *Templates, client *DansalClient, i
 			return
 		}
 
+		if year == 0 {
+			year = defaultFestivalYear(client.InstanceNow(r.Context()), all) // #2229
+		}
 		yearEvents, folded := groupFoldedFestivals(all, year)
 		mapEvents := make([]Event, 0, len(yearEvents)+len(folded))
 		mapEvents = append(mapEvents, yearEvents...)
@@ -319,8 +346,7 @@ func festivalsPageHandler(cfg *Config, tmpls *Templates, client *DansalClient, i
 		strs := i18n.Strings(lang)
 		// #1892/#1953: title and <h1> name the topic in the visitor's
 		// language ("Festivals de bal folk & bal trad 2026"); the description
-		// adds the "also known as" spellings. The content is i18n labels plus
-		// names/dates/towns, so the language versions get hreflang.
+		// adds the "also known as" spellings.
 		title, heading := festivalsHeading(strs, lang, year)
 		desc := strs.TF("meta_desc_festivals", len(yearEvents), year, year+1)
 		if line := siteSynonymsLine(strs, lang); line != "" {
@@ -328,7 +354,6 @@ func festivalsPageHandler(cfg *Config, tmpls *Templates, client *DansalClient, i
 		}
 		td := tmplData(r, cfg, i18n, title, FestivalsData{})
 		td.MetaDescription = metaDesc(desc, metaDescMaxLen)
-		td.Hreflang = true
 		rows, pastCount, hasUpcoming := festivalRows(yearEvents, client.InstanceNow(r.Context()), strs)
 		showPast := markPastRows(rows, pastCount, hasUpcoming)
 		td.Data = FestivalsData{

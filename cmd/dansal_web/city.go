@@ -5,6 +5,7 @@ package main
 
 import (
 	"context"
+	"database/sql"
 	"encoding/json"
 	"fmt"
 	"github.com/ademant/dansal/internal/logging"
@@ -148,6 +149,24 @@ type CityData struct {
 	NearbyHint      *NearbyHint // #1506: "no upcoming events here, but N within X km" fallback
 	Banner          string      // #1588: the single organisation's banner, else the site banner
 	Intro           CityIntro   // #1891: today / this weekend / generated intro
+	Aliases         []string    // #2231: the town's names in other languages (city_aliases, display = 1)
+	PlaceJSON       template.JS // #2231: schema.org Place with alternateName; empty without aliases
+}
+
+// cityPlaceJSON is a schema.org Place for the town with its other-language
+// names as alternateName (#2231); "" when there are none.
+func cityPlaceJSON(town, url string, aliases []string) template.JS {
+	if len(aliases) == 0 {
+		return ""
+	}
+	b, _ := json.Marshal(map[string]any{
+		"@context":      "https://schema.org",
+		"@type":         "Place",
+		"name":          town,
+		"alternateName": aliases,
+		"url":           url,
+	})
+	return template.JS(b)
 }
 
 type cityGeoEvent struct {
@@ -239,12 +258,11 @@ func citiesHandler(cfg *Config, tmpls *Templates, client *DansalClient, i18n *I1
 			ItemListJSON: itemListJSON(items),
 		})
 		td.MetaDescription = metaDesc(title, metaDescMaxLen)
-		td.Hreflang = true // #1953
 		renderTemplate(w, tmpls.cities, td)
 	}
 }
 
-func cityHubHandler(cfg *Config, tmpls *Templates, client *DansalClient, i18n *I18n) http.HandlerFunc {
+func cityHubHandler(cfg *Config, tmpls *Templates, db *sql.DB, client *DansalClient, i18n *I18n) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		slug := r.PathValue("slug")
 
@@ -314,7 +332,16 @@ func cityHubHandler(cfg *Config, tmpls *Templates, client *DansalClient, i18n *I
 		upcoming := notEndedEvents(events, now)
 		intro := buildCityIntro(upcoming, orgs, now)
 
-		title := i18n.T(r, "city_title_prefix") + city.Town
+		lang := i18n.detectLang(r)
+		strs := i18n.Strings(lang)
+		aliases := cityDisplayAliases(db, city.Town) // #2231
+		// #2227: the dance styles danced here lead the title
+		// ("Balfolk & Volkstanz in Nürnberg"); upcoming events win over past.
+		styles := danceStyles(strs, upcoming, pastEvents)
+		title := stylesTitle(strs, styles, city.Town)
+		if title == "" {
+			title = i18n.T(r, "city_title_prefix") + city.Town
+		}
 		td := tmplData(r, cfg, i18n, title, CityData{
 			City:            city,
 			Events:          events,
@@ -325,16 +352,17 @@ func cityHubHandler(cfg *Config, tmpls *Templates, client *DansalClient, i18n *I
 			NearbyHint:      hint,
 			Banner:          banner,
 			Intro:           intro,
+			Aliases:         aliases,
 		})
 		// #1891: the description names today's / this weekend's events or the
-		// next dates; without upcoming events it counts the city's
-		// organisations and locations (#1588).
-		lang := i18n.detectLang(r)
-		strs := i18n.Strings(lang)
-		td.MetaDescription = cityMetaDescription(strs, lang, siteCfg.DateFormat(), city, intro, orgs)
-		// #1953: page frame, intro and synonyms line are translated; event
-		// titles stay in the organizer's language.
-		td.Hreflang = true
+		// next dates; without upcoming events the last past date (#2227).
+		td.MetaDescription = cityMetaDescription(strs, lang, siteCfg.DateFormat(), city, intro, orgs, pastEvents, styles)
+		if len(aliases) > 0 { // #2231: when it still fits
+			td.MetaDescription = appendIfFits(td.MetaDescription, " · "+strs.TF("city_aka", joinList(strs, aliases)))
+			cd := td.Data.(CityData)
+			cd.PlaceJSON = cityPlaceJSON(city.Town, td.CanonicalURL, aliases)
+			td.Data = cd
+		}
 		if strings.HasPrefix(banner, "/") {
 			td.OGImage = "https://" + cfg.Domain + banner
 		} else {

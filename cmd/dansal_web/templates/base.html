@@ -12,7 +12,7 @@
 </script>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>{{.Title}} — {{.SiteName}}</title>
+<title>{{.DocTitle}}</title>
 {{- $desc := .MetaDescription}}{{if eq $desc ""}}{{$desc = .Strings.T "meta_description"}}{{end}}
 <meta name="description" content="{{$desc}}">
 <link rel="canonical" href="{{.CanonicalURL}}">
@@ -21,12 +21,6 @@
 {{- end}}
 {{- if .RelayActorURL}}
 <link rel="alternate" type="application/activity+json" href="{{.RelayActorURL}}">
-{{- end}}
-{{- if .Hreflang}}
-{{- range .Languages}}
-<link rel="alternate" hreflang="{{.Code}}" href="{{$.HreflangBaseURL}}?lang={{.Code}}">
-{{- end}}
-<link rel="alternate" hreflang="x-default" href="{{.HreflangBaseURL}}">
 {{- end}}
 <meta property="og:site_name" content="{{.SiteName}}">
 <meta property="og:title" content="{{.Title}}">
@@ -296,7 +290,7 @@ var DANSAL_TILE_TOKEN="{{$.TileToken}}";
   </div>
   {{/* #1953: crawlable language versions (the <select> above is JS-only).
        Always from HreflangBaseURL, so ?lang= never chains (#1089). */}}
-  {{if .Languages}}<nav class="footer-langs" aria-label="Language">{{range .Languages}}<a href="{{$.HreflangBaseURL}}?lang={{.Code}}" hreflang="{{.Code}}" lang="{{.Code}}"{{if .Active}} aria-current="true"{{end}}>{{.Name}}</a>{{end}}</nav>{{end}}
+  {{if .Languages}}<nav class="footer-langs" aria-label="Language">{{range .Languages}}<a href="{{$.HreflangBaseURL}}?lang={{.Code}}" rel="nofollow" hreflang="{{.Code}}" lang="{{.Code}}"{{if .Active}} aria-current="true"{{end}}>{{.Name}}</a>{{end}}</nav>{{end}}
 </footer>
 <div id="hm-backdrop" class="hm-backdrop" hidden data-self-only data-fn="closeHelpModal" data-args="[]">
   <div class="hm-box" role="dialog" aria-modal="true" aria-label="Quick help">

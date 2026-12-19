@@ -347,11 +347,13 @@ func main() {
 		handleConfirmLink(r, "/board/renew-session/{token}", cfg, tmpls, i18n, confirmBoardRenewPage, boardRenewUseHandler(client))
 		r.HandleFunc("GET /tags", tagsIndexHandler(cfg, tmpls, client, i18n))
 		r.HandleFunc("GET /tags/{slug}", tagHandler(cfg, tmpls, client, i18n))
+		r.HandleFunc("GET /dances", dancesIndexHandler(cfg, tmpls, client, i18n))       // #2230
+		r.HandleFunc("GET /dances/{slug}", danceStyleHandler(cfg, tmpls, client, i18n)) // #2230
 		r.HandleFunc("GET /tags/{slug}/followers", requireAPSignature(cfg, tagFollowersHandler(cfg, db, client)))
 		r.HandleFunc("POST /tags/{slug}/inbox", tagInboxHandler(cfg, db, client))
 		r.HandleFunc("GET /api/v1/tags/search", tagSearchHandler(client))
 		r.HandleFunc("GET /cities", citiesHandler(cfg, tmpls, client, i18n))
-		r.HandleFunc("GET /city/{slug}", cityHubHandler(cfg, tmpls, client, i18n))
+		r.HandleFunc("GET /city/{slug}", cityHubHandler(cfg, tmpls, db, client, i18n))
 		r.HandleFunc("GET /c/{slug}", collectionHandler(cfg, tmpls, db, client, i18n)) // #2043, also .ics/.rss/.json
 		r.HandleFunc("GET /city/{slug}/past-events", cityPastEventsHandler(tmpls, i18n, client))
 		r.HandleFunc("GET /search/people", peopleSearchHandler(client))
@@ -633,6 +635,7 @@ func main() {
 		r.HandleFunc("POST /admin/enrich/apply", adminRateLimit(adminEnrichApplyHandler(cfg, client)))
 		r.HandleFunc("POST /admin/enrich/city-aliases/new", adminRateLimit(adminEnrichAliasNewHandler(db)))
 		r.HandleFunc("POST /admin/enrich/city-aliases/{id}/delete", adminRateLimit(adminEnrichAliasDeleteHandler(db)))
+		r.HandleFunc("POST /admin/enrich/city-aliases/{id}/display", adminRateLimit(adminEnrichAliasDisplayHandler(db))) // #2231
 		r.HandleFunc("POST /admin/enrich/country-aliases/new", adminRateLimit(genericAliasNewHandler(db, "country_aliases", []string{"alias", "canonical"})))
 		r.HandleFunc("POST /admin/enrich/country-aliases/{id}/delete", adminRateLimit(genericAliasDeleteHandler(db, "country_aliases")))
 		r.HandleFunc("POST /admin/enrich/region-aliases/new", adminRateLimit(genericAliasNewHandler(db, "region_aliases", []string{"country_code", "alias", "canonical"})))

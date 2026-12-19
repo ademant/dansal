@@ -198,7 +198,9 @@ tr.fest-past td,tr.fest-past td a{color:var(--fg-muted)}
       if (mobile) {
         renderMiniCalendar('fest-calendar', calEvents, months, {
           carousel: true,
-          startMonth: new Date().getMonth() + 1,
+          // #2229: the current year opens on this month, another year
+          // (next year is the default from October) on January.
+          startMonth: year === new Date().getFullYear() ? new Date().getMonth() + 1 : 1,
           prevId: 'fest-cal-prev',
           nextId: 'fest-cal-next',
           wrapId: 'fest-cal-wrap'

@@ -6,7 +6,10 @@ package main
 
 import (
 	"net/http"
+	"sort"
+	"strings"
 	"time"
+	"unicode/utf8"
 )
 
 // nonCancelled returns the events that are not cancelled.
@@ -70,7 +73,7 @@ func entityDescription(strs I18nStrings, key, name string, upcoming []Event, lan
 	}
 	dates := nextDatesPhrase(strs, lang, dateFormat, active)
 	phrase := strs.TF("seo_next_dates", dates)
-	if town := singleTown(active); town != "" {
+	if town := singleTown(active); town != "" && !mentions(name, town) { // a venue name with its town needs no "in <town>"
 		phrase = strs.TF("seo_next_dates_town", dates, town)
 	}
 	s := strs.TF(key, name, phrase)
@@ -89,11 +92,12 @@ func orgSEOTitle(strs I18nStrings, name string, events []Event) string {
 	return strs.TF("seo_title_plain", name)
 }
 
-// venueSEOTitle is "<Name> <Town> – Balfolk" unless the name already names
-// the town.
+// venueSEOTitle is "<Name> (<Town>): events & dates" — the town left out
+// when the name already names it (#2227: searches are "<venue> <town>" and
+// "<venue> veranstaltungen").
 func venueSEOTitle(strs I18nStrings, name, town string) string {
 	if town == "" || mentions(name, town) {
-		return name
+		return strs.TF("seo_venue_title_plain", name)
 	}
 	return strs.TF("seo_venue_title", name, town)
 }
@@ -103,4 +107,157 @@ func venueSEOTitle(strs I18nStrings, name, town string) string {
 func entitySEOLang(i18n *I18n, r *http.Request) (I18nStrings, string, string) {
 	lang := i18n.detectLang(r)
 	return i18n.Strings(lang), lang, siteCfg.DateFormat()
+}
+
+// #2227: search engines flag meta descriptions under ~70 characters and
+// titles over ~60. These helpers lengthen short descriptions with real
+// page facts first (dance styles, last date, address) and a generic tail
+// last, and keep titles short.
+const (
+	metaDescMinLen   = 70 // below this a description is padded
+	titleSiteMaxLen  = 60 // longer titles drop the " — <site name>" suffix
+	eventTitleMaxLen = 65 // event page title cap (title – town, date)
+	maxSEOStyles     = 3  // dance styles named in a town/venue title
+)
+
+// padDescription appends parts (each joined with " – ") while desc is
+// shorter than metaDescMinLen, skipping empty parts and parts that would
+// push it past metaDescMaxLen.
+func padDescription(desc string, parts ...string) string {
+	for _, p := range parts {
+		if utf8.RuneCountInString(desc) >= metaDescMinLen {
+			break
+		}
+		if p == "" || strings.Contains(desc, p) {
+			continue
+		}
+		next := p
+		if desc != "" {
+			next = desc + " – " + p
+		}
+		if utf8.RuneCountInString(next) <= metaDescMaxLen {
+			desc = next
+		}
+	}
+	return desc
+}
+
+// danceStyles returns the dance style names of the events, most frequent
+// first (ties in name order), at most maxSEOStyles. Events that have not
+// ended win: past events count only when none of the upcoming ones names a
+// style. Cancelled events never count. Names are shown through
+// danceDisplayName.
+func danceStyles(strs I18nStrings, upcoming, past []Event) []string {
+	count := func(events []Event) map[string]int {
+		n := map[string]int{}
+		for _, e := range events {
+			if e.IsCancelled {
+				continue
+			}
+			for _, d := range e.DanceNames {
+				if d = strings.TrimSpace(d); d != "" {
+					n[d]++
+				}
+			}
+		}
+		return n
+	}
+	n := count(upcoming)
+	if len(n) == 0 {
+		n = count(past)
+	}
+	names := make([]string, 0, len(n))
+	for d := range n {
+		names = append(names, d)
+	}
+	sort.Slice(names, func(i, j int) bool {
+		if n[names[i]] != n[names[j]] {
+			return n[names[i]] > n[names[j]]
+		}
+		return names[i] < names[j]
+	})
+	if len(names) > maxSEOStyles {
+		names = names[:maxSEOStyles]
+	}
+	for i, d := range names {
+		names[i] = danceDisplayName(strs, d)
+	}
+	return names
+}
+
+// stylesTitle is "Balfolk & Volkstanz in Nürnberg" — the dance styles
+// before a place; "" without styles so the caller keeps its own wording.
+func stylesTitle(strs I18nStrings, styles []string, place string) string {
+	if len(styles) == 0 {
+		return ""
+	}
+	return strs.TF("seo_styles_in", strings.Join(styles, " & "), place)
+}
+
+// shortEventTitle trims an event title at a word boundary so that
+// "<title> – <suffix>" stays within eventTitleMaxLen; the title keeps at
+// least 25 characters, the suffix (town, date) is never cut.
+func shortEventTitle(title, suffix string) string {
+	room := eventTitleMaxLen - utf8.RuneCountInString(suffix) - len([]rune(" – "))
+	if room < 25 {
+		room = 25
+	}
+	return truncate(title, room)
+}
+
+// lastEventPhrase names the newest start date of past (non-cancelled)
+// events: "last event on 12 Oct 2026"; "" when there is none.
+func lastEventPhrase(strs I18nStrings, lang, dateFormat string, past []Event) string {
+	last := ""
+	for _, e := range nonCancelled(past) {
+		if e.StartTime > last {
+			last = e.StartTime
+		}
+	}
+	if last == "" {
+		return ""
+	}
+	return strs.TF("seo_last_event", formatDateStr(lang, dateFormat, last))
+}
+
+// venueMetaDescription (#2227): next dates when there are any, else the
+// last past date; then the dance styles and the address, padded with a
+// generic tail. Never just "<name>, <town>, <country>".
+func venueMetaDescription(strs I18nStrings, lang, dateFormat, venueName string, loc Location, upcoming, past []Event) string {
+	desc := entityDescription(strs, "seo_venue_desc", venueName, upcoming, lang, dateFormat, "")
+	if desc == "" {
+		desc = strs.TF("seo_venue_desc", venueName, strs.T("seo_no_new_dates"))
+		if last := lastEventPhrase(strs, lang, dateFormat, past); last != "" {
+			desc += "; " + last
+		}
+	}
+	var styles, address string
+	if s := danceStyles(strs, upcoming, past); len(s) > 0 {
+		styles = strings.Join(s, ", ")
+	}
+	if loc.Address != "" {
+		address = strings.Join(strings.Fields(loc.Address), " ")
+		if place := strings.Join(strings.Fields(loc.Zipcode+" "+loc.Town), " "); place != "" {
+			address += ", " + place
+		}
+	}
+	return padDescription(desc, styles, address, strs.T("seo_tail_venue"))
+}
+
+// orName is desc, or name when desc is empty — padDescription then adds a
+// tail to a description that still names the page.
+func orName(desc, name string) string {
+	if desc == "" {
+		return name
+	}
+	return desc
+}
+
+// appendIfFits appends suffix to desc when the result stays within
+// metaDescMaxLen.
+func appendIfFits(desc, suffix string) string {
+	if utf8.RuneCountInString(desc+suffix) <= metaDescMaxLen {
+		return desc + suffix
+	}
+	return desc
 }

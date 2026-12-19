@@ -29,11 +29,13 @@ GET /musicians/{id}         # single musician profile + upcoming events
 GET /instructors            # instructor directory
 GET /instructors/{id}       # single instructor profile + upcoming events
 GET /tags/{slug}            # events carrying one tag (also serves as an ActivityPub OrderedCollection)
+GET /dances                 # dance styles with published events, upcoming count each (#2230); 404 when none
+GET /dances/{slug}          # one dance style: upcoming events (map + list), towns, past events when none upcoming; 404 for a style without events
 GET /organizations          # organization directory
 GET /board                  # community ride-share/ticket/lost-and-found board
 GET /search                 # search form
 GET /search/results         # search results (same query params as GET /api/v1/events, proxied)
-GET /festivals              # year-scoped festival planning view (map + calendar + list); ?year=YYYY, default current year
+GET /festivals              # year-scoped festival planning view (map + calendar + list); ?year=YYYY, default see below
 GET /agenda                 # printable, day-grouped next seven days (#1580); the embed filters plus ?tag=, see below
 GET /cities                 # city directory: every town with at least one geo-tagged venue with upcoming events
 GET /city/{slug}            # per-city hub: map + upcoming events in that town; "show past events" loads GET /city/{slug}/past-events on demand
@@ -118,9 +120,44 @@ indexed) unless a visitor actually asks for them.
 
 `/festivals` (#1144) is a year-scoped planning view over festival-tagged
 events specifically (not every event) — one map/calendar/list dataset per
-year, `?year=YYYY` (defaults to the current year), meant for an organizer
-scoping a new festival date to see the whole year's existing landscape at a
-glance.
+year, `?year=YYYY`, meant for an organizer scoping a new festival date to
+see the whole year's existing landscape at a glance. Without `?year=` it shows
+the current year until none of its festivals is still ahead, and next year from
+1 October on in any case (#2229); the canonical stays `/festivals`.
+
+**One indexed version per page (#2226).** The canonical URL is the bare path:
+no `?lang=` (only the frame is translated — event, venue and org texts are
+not) and no filter query (`/agenda?location=7` → `/agenda`). No `hreflang`
+alternates; the footer language links stay for visitors, `rel="nofollow"`.
+Exception: the guide (`/guide`) in a language other than the default has its
+own text, so `/guide?lang=xx` is its own canonical.
+
+**Titles and descriptions (#2227).** `<title>` drops the ` — <site name>`
+suffix when the page title is longer than 60 characters; event titles are
+trimmed at a word boundary so `<title> – <town>, <date>` stays within 65.
+Venue pages: `<venue> (<town>): events & dates`. Town pages lead with the dance
+styles danced there (`Balfolk & Volkstanz in Nürnberg`, from `event_dances`,
+upcoming events first, past ones otherwise, at most three). Descriptions under
+70 characters are padded with page facts (dance styles, last date, address)
+and then a generic tail per page type (`seo_tail_*`); a town or venue without
+dates says so with the last date, never "0 organisations".
+
+**Next date on past events (#2228).** A past event's page shows a "next date"
+box under the "this event took place on …" notice: the first published,
+non-cancelled date still ahead of the same series, else organiser + venue,
+else the organiser, else the venue. No extra API call: the candidates come
+from the calls the page already makes for the "N upcoming events" hints.
+
+**Dance-style pages (#2230).** `/dances/{slug}` uses `dances.slug` (set when
+a style is created, kept on rename). Shipped styles (balfolk, bretonic, …)
+show a translated name (`dance_style_<slug>` in i18n.yaml), custom ones their
+stored name. Event pages link their dance styles to these pages. The sitemap
+lists `/dances` and the styles with upcoming events.
+
+**Town names in other languages (#2231).** `city_aliases` rows (web.db,
+admin: Enrich → City name aliases) marked "shown" appear under the town's
+heading ("also known as: Ratisbonne") and as `Place.alternateName` in the
+city page's JSON-LD; hidden rows (spelling variants) only help matching.
 
 **Suggestion fill indicator (#2221).** The suggest wizard (next to Send, updated live) and, for open suggestions, the admin event list and the approval form show how complete an entry is: a percentage of 13 items (14 for admins: plus the organizer) — title, date, venue, type, description, website, contact, image, musicians/instructors, dances, prices, timetable, food/drink — and a colour: red when something blocks (wizard: a required field; admin: an open venue check, a duplicate review, a past date), yellow when description, website or contact (admins: also organizer) is missing, green otherwise. The text names what blocks or is missing. The rule lives in `fill_indicator.go` and, for the wizard, `SG_FILL_ITEMS` in `events_suggest.html`.
 
@@ -249,7 +286,9 @@ of waiting for their next crawl.
 
 `sitemap.xml` includes: the homepage, `/musicians`, `/instructors`,
 `/organizations`, all published events (past and future), all locations, all
-organizations (at their `effectiveSlug()`), all musicians, and all instructors.
+organizations (at their `effectiveSlug()`), all musicians, all instructors,
+all tags, the cities with upcoming events, and `/dances` plus every dance
+style with upcoming events (#2230).
 It does not include feed URLs, embeds, or the internal web-app flows excluded
 from this document.
 

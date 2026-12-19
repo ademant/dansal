@@ -109,10 +109,10 @@
 
 <div class="enrich-section" style="margin-top:2.5rem">
   <h2>City name aliases</h2>
-  <p class="enrich-desc">folkdance.page uses English city names. These aliases map them to the names stored in dansal locations.</p>
+  <p class="enrich-desc">folkdance.page uses English city names. These aliases map them to the names stored in dansal locations. Aliases marked "shown" are real names of the town in another language (Cologne, Ratisbonne): the city page lists them ("also known as") and in its JSON-LD. Spelling variants (Koeln) stay hidden and only help matching.</p>
   <table class="event-table alias-table">
     <thead>
-      <tr><th>External name</th><th>Dansal name</th><th></th></tr>
+      <tr><th>External name</th><th>Dansal name</th><th>City page</th><th></th></tr>
     </thead>
     <tbody>
       {{if .CityAliases}}
@@ -120,6 +120,11 @@
       <tr>
         <td>{{.Alias}}</td>
         <td>{{.Canonical}}</td>
+        <td>
+          <form method="post" action="/admin/enrich/city-aliases/{{.ID}}/display" class="alias-inline-form">
+            <button type="submit" class="btn-sm-secondary" aria-label="{{if .Display}}Hide {{.Alias}} on the city page{{else}}Show {{.Alias}} on the city page{{end}}">{{if .Display}}shown{{else}}hidden{{end}}</button>
+          </form>
+        </td>
         <td class="col-actions">
           <form method="post" action="/admin/enrich/city-aliases/{{.ID}}/delete" style="display:inline">
             <button type="submit" class="btn-icon btn-del" title="Delete alias" aria-label="Delete alias">🗑️</button>
@@ -128,7 +133,7 @@
       </tr>
       {{end}}
       {{else}}
-      <tr><td colspan="3" class="muted">No aliases yet.</td></tr>
+      <tr><td colspan="4" class="muted">No aliases yet.</td></tr>
       {{end}}
     </tbody>
   </table>
@@ -136,6 +141,7 @@
     <input name="alias" placeholder="External name (e.g. Cologne)" aria-label="External name (e.g. Cologne)" required class="alias-input">
     <span class="alias-arrow">→</span>
     <input name="canonical" placeholder="Dansal name (e.g. Köln)" aria-label="Dansal name (e.g. Köln)" required class="alias-input">
+    <label class="alias-display"><input type="checkbox" name="display" value="1" checked> show on city page</label>
     <button type="submit" class="btn-primary">Add</button>
   </form>
 </div>
@@ -238,6 +244,10 @@
 .btn-primary:hover{background:#0d4a80}
 .alias-table{max-width:30rem;margin-bottom:.75rem}
 .alias-add-form{display:flex;align-items:center;gap:.5rem;flex-wrap:wrap}
+.alias-inline-form{display:inline}
+.btn-sm-secondary{padding:.2rem .6rem;border:1px solid var(--border-mid);border-radius:3px;background:var(--btn-bg);color:var(--fg);font-size:.8rem;cursor:pointer}
+.btn-sm-secondary:hover,.btn-sm-secondary:focus-visible{background:var(--btn-bg-h)}
+.alias-display{display:inline-flex;align-items:center;gap:.3rem;font-size:.85rem}
 .alias-input{padding:.3rem .5rem;border:1px solid var(--border-mid);border-radius:3px;font-size:.9rem;width:12rem;background:var(--input-bg,#fff);color:var(--fg)}
 .alias-arrow{color:var(--fg-faint);font-size:1.1rem}
 .btn-icon{background:none;border:1px solid var(--border-mid);border-radius:4px;padding:.2rem .4rem;cursor:pointer;font-size:.85rem;color:var(--fg-dim)}

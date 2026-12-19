@@ -1,5 +1,12 @@
 .evt-draft-banner{display:flex;align-items:center;gap:1rem;margin:.5rem 0 .75rem;padding:.6rem 1rem;background:#fff3cd;color:#856404;border:1px solid #ffc107;border-radius:4px;font-size:.9rem;font-weight:600}
 .evt-over-notice{margin:.5rem 0;padding:.5rem .8rem;background:var(--badge-info-bg,#e0f0ff);color:var(--badge-info-fg,#004a77);border-radius:4px;font-size:.9rem;font-weight:600;display:inline-block}
+/* #2228: next date box on a past event's page */
+.evt-next-date{margin:.5rem 0 .75rem;padding:.75rem 1rem;border:2px solid var(--heading);border-radius:6px;max-width:36rem}
+.evt-next-date-h{margin:0 0 .25rem;font-size:.85rem;text-transform:uppercase;letter-spacing:.05em;color:var(--fg-dim)}
+.evt-next-date-title{margin:0;font-size:1.1rem;font-weight:600}
+.evt-next-date-meta{margin:.15rem 0 .6rem;color:var(--fg-dim)}
+.evt-next-date-btn{display:inline-block;padding:.45rem .9rem;border-radius:4px;background:var(--heading);color:var(--on-heading);text-decoration:none;font-weight:600}
+.evt-next-date-btn:hover,.evt-next-date-btn:focus-visible{text-decoration:underline;outline:2px solid var(--heading);outline-offset:2px}
 .evt-over-hints{margin:.4rem 0 .75rem;display:flex;flex-direction:column;gap:.2rem;font-size:.9rem}
 .evt-over-hints a{color:var(--link)}
 .btn-pub-event{padding:.3rem .8rem;background:#217a3c;color:#fff;border:none;border-radius:4px;font-size:.85rem;cursor:pointer;font-weight:600}

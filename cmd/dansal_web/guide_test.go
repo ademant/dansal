@@ -53,7 +53,7 @@ func TestGuidePage(t *testing.T) {
 	for _, want := range []string{
 		"<title>Balfolk für Einsteiger",
 		`<meta name="description" content="Beim Balfolk tanzen alle zu Live-Musik – Paar-, Kreis- und Kettentänze.">`,
-		`<link rel="canonical" href="https://example.test/guide?lang=de">`,
+		`<link rel="canonical" href="https://example.test/guide">`, // default language: bare path (#2226)
 		"<h2", "Was passiert auf einem Ball?",
 		`<a href="/guide">Neu hier?</a>`, // footer link
 	} {

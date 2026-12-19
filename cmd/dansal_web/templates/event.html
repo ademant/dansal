@@ -343,6 +343,16 @@
        page that explains itself instead of silently looking current. */}}
   {{if eventIsOver .EndTime}}
   <p class="evt-over-notice">{{$.Strings.TF "evt_over_notice" (formatDate $.LangCode $.DateFormat .StartTime)}}</p>
+  {{/* #2228: the next date (series → organiser + venue → organiser →
+       venue), one click from an old page reached by search. */}}
+  {{with $.Data.NextDate}}
+  <section class="evt-next-date" aria-labelledby="evt-next-date-h">
+    <h2 id="evt-next-date-h" class="evt-next-date-h">{{$.Strings.T "evt_next_date_heading"}}</h2>
+    <p class="evt-next-date-title"><a href="/events/{{.ID}}">{{.Title}}</a></p>
+    <p class="evt-next-date-meta">{{formatDate $.LangCode $.DateFormat .StartTime}}{{with .Location}}{{if .Location}} · {{.Location}}{{end}}{{if and .Town (ne .Town .Location)}}, {{.Town}}{{end}}{{end}}</p>
+    <a class="evt-next-date-btn" href="/events/{{.ID}}">{{$.Strings.T "evt_next_date_btn"}} →</a>
+  </section>
+  {{end}}
   {{if or $.Data.ShowOrgUpcoming $.Data.ShowVenueUpcoming}}
   <p class="evt-over-hints">
     {{if $.Data.ShowOrgUpcoming}}<a href="/org/{{$.Data.OrgSlug}}">{{$.Strings.TF "evt_over_hint_org" $.Data.OrgUpcomingCount $.Data.Org.Name}}</a>{{end}}
@@ -800,7 +810,7 @@
     {{if .DanceNames}}
     <div class="sidebar-block evt-panel" data-tab="details">
       <div class="sidebar-label">{{$.Strings.T "evt_dance_styles"}}</div>
-      <div>{{range .DanceNames}}<span class="tag">{{.}}</span>{{end}}</div>
+      <div>{{range $.Data.DanceLinks}}{{if .Slug}}<a href="/dances/{{.Slug}}" class="tag">{{.Name}}</a>{{else}}<span class="tag">{{.Name}}</span>{{end}}{{end}}</div>
     </div>
     {{end}}
 

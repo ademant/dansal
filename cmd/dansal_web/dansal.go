@@ -1903,6 +1903,20 @@ func (c *DansalClient) CreateMusician(ctx context.Context, m Musician, token str
 	return out[0], nil
 }
 
+// SetMusicianAliases replaces a musician's name variants via PATCH, leaving
+// every other field as it is (#2236).
+func (c *DansalClient) SetMusicianAliases(ctx context.Context, id int, aliases []string, token string) error {
+	if aliases == nil {
+		aliases = []string{}
+	}
+	body, _ := json.Marshal(map[string]any{"aliases": aliases})
+	if err := c.doMergePatch(ctx, fmt.Sprintf("/api/v1/musicians/%d", id), token, body, nil); err != nil {
+		return err
+	}
+	c.invalidateMusicians()
+	return nil
+}
+
 func (c *DansalClient) UpdateMusician(ctx context.Context, id int, m Musician, token string) error {
 	// The edit form always submits its full link list, so always send it.
 	links := m.Media

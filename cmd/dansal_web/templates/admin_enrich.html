@@ -11,7 +11,7 @@
   <form method="post" action="/admin/enrich/preview">
     <button type="submit" class="btn-primary">Fetch &amp; preview enrichments</button>
   </form>
-  <p class="enrich-desc">Fetches the folkdance.page balfolk feed and finds events that already exist in dansal. Review the proposals below before saving.</p>
+  <p class="enrich-desc">Fetches the folkdance.page balfolk feed and finds upcoming events that already exist in dansal. Review the proposals below before saving. Picking an existing musician for a different spelling saves that spelling as a name variant; every change is logged with source=folkdance.page.</p>
 </div>
 
 {{if .FeedFetched}}
@@ -68,14 +68,28 @@
           <td class="col-musicians">
             {{if $row.Musicians}}
             {{range $mi, $opt := $row.Musicians}}
+            {{if $opt.Linked}}
+            <div class="musician-select-row"><span class="muted">✓ {{$opt.Name}} (already linked)</span></div>
+            {{else}}
             <div class="musician-select-row">
-              <select name="musician_{{$row.Event.ID}}" class="enrich-sel">
+              <input type="hidden" name="fdpname_{{$row.Event.ID}}" value="{{$opt.Name}}">
+              <select name="musician_{{$row.Event.ID}}" class="enrich-sel" aria-label="Musician for {{$opt.Name}}">
+                <option value="">— skip: {{$opt.Name}} —</option>
+                {{if $opt.Similar}}
+                <optgroup label="Similar existing musicians">
+                  {{range $opt.Similar}}<option value="{{.ID}}">{{.Bandname}}</option>{{end}}
+                </optgroup>
+                {{end}}
                 <option value="new:{{$opt.Name}}" {{if eq $opt.SelectedID 0}}selected{{end}}>+ Create: {{$opt.Name}}</option>
+                <optgroup label="All musicians">
                 {{range $allMusicians}}
                 <option value="{{.ID}}" {{if eq .ID $opt.SelectedID}}selected{{end}}>{{.Bandname}}</option>
                 {{end}}
+                </optgroup>
               </select>
+              {{if $opt.Similar}}<br><small class="muted">similar: {{range $si, $s := $opt.Similar}}{{if $si}}, {{end}}{{$s.Bandname}}{{end}}</small>{{end}}
             </div>
+            {{end}}
             {{end}}
             {{else}}<span class="muted">—</span>{{end}}
           </td>
@@ -84,8 +98,9 @@
               <span class="muted">already set</span>
             {{else if $row.ProposedPricing}}
               <label>
-                <input type="checkbox" name="apply_pricing_{{$row.Event.ID}}" value="1" checked>
+                <input type="checkbox" name="apply_pricing_{{$row.Event.ID}}" value="1">
                 <span class="enrich-price">{{$row.PricingStr}}</span>
+                {{if $row.PricingGuess}}<small class="muted">(guess: reduced/normal)</small>{{end}}
               </label>
             {{else}}
               <span class="muted">—</span>

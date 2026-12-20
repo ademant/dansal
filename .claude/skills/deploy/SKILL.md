@@ -39,6 +39,13 @@ VERIFY AFTER DEPLOY
 - First-time instance: `sudo scripts/install-instance` (interactive).
 
 FEDERATION SMOKE TEST (#1950; after a deploy touching ActivityPub/delivery)
+- Discovery/transport headers (#2245–#2259), no account needed; D = the instance's public domain:
+  `curl -sI https://D/nodeinfo/2.1 | grep -iE 'access-control|cache-control'` → `*`, `max-age=1800`;
+  `curl -s https://D/nodeinfo/2.1 | jq '.software,.metadata.nodeName'` → version without `v`, homepage = repo, site name;
+  `curl -sI -H 'Accept: application/activity+json' https://D/org/relay | grep -i vary` → contains `Accept`;
+  `curl -sI https://D/inbox` → `405` + `Allow: POST`;
+  `curl -sI https://D/org/relay/outbox` (unsigned, authorized fetch on) → `401` + `WWW-Authenticate: Signature …`.
+  e2e `activitypub.spec.ts` "discovery headers…" asserts the same.
 - Delivery health without Mastodon: `journalctl -u dansal-web@<i> | grep 'delivery: '` — one line per poll cycle with attempts, e.g. `delivery: 5 sent, 1 failed (Announce 2, Create 4)`. Per host/type/outcome for 30 days: `sudo -n sqlite3 -readonly /var/lib/dansal-web/<i>/web.db "SELECT * FROM delivery_stats ORDER BY day DESC, count DESC LIMIT 30"`; webmin Bot & Traffic Stats → Fediverse shows the 7-day summary and failing hosts.
 - End to end (needs the user's test Mastodon account, e.g. on talk.balfolk.social, following the relay and one org on that instance; ask them, don't create accounts):
   1. Publish a test event for that org on the instance (the user, or via the API with their token).

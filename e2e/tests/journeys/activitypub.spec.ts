@@ -150,6 +150,37 @@ test.describe("ActivityPub + IndexNow (web)", () => {
       )}`
     );
     expect(unknown.status()).toBe(404);
+    // RFC 7033 §5: CORS on every WebFinger answer, errors included (#2250).
+    expect(unknown.headers()["access-control-allow-origin"]).toBe("*");
+  });
+
+  // #2245–#2251, #2259: discovery headers, NodeInfo fields, content
+  // negotiation and inbox methods as remote servers and crawlers see them.
+  test("discovery headers, nodeinfo fields, Vary and inbox methods", async ({ page }) => {
+    for (const path of ["/.well-known/nodeinfo", "/nodeinfo/2.0", "/nodeinfo/2.1"]) {
+      const resp = await page.request.fetch(path);
+      expect(resp.status(), path).toBe(200);
+      expect(resp.headers()["access-control-allow-origin"], path).toBe("*");
+      expect(resp.headers()["cache-control"], path).toContain("max-age=1800");
+    }
+    const ni = await (await page.request.fetch("/nodeinfo/2.1")).json();
+    expect(ni.software.version).not.toMatch(/^v/);
+
+    // Same URL, two representations → Vary: Accept on both answers.
+    const varyFields = (h: Record<string, string>) =>
+      (h["vary"] ?? "").split(/[,\n]/).map((f) => f.trim().toLowerCase());
+    for (const headers of [apHeaders(), { Accept: "text/html" }]) {
+      const resp = await page.request.fetch(`/org/${ORG_SLUG}`, { headers });
+      expect(resp.status()).toBe(200);
+      expect(varyFields(resp.headers())).toContain("accept");
+    }
+
+    // An inbox only takes POST.
+    for (const path of ["/inbox", `/org/${ORG_SLUG}/inbox`]) {
+      const resp = await page.request.fetch(path, { maxRedirects: 0 });
+      expect(resp.status(), path).toBe(405);
+      expect(resp.headers()["allow"], path).toBe("POST");
+    }
   });
 
   test("indexnow key file serves only the configured key", async ({ page }) => {

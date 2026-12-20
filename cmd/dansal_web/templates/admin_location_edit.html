@@ -39,6 +39,13 @@
     </form>
   </div>
   {{end}}
+  {{if .ConflictNearby}}
+  {{/* #2238: a geohash conflict only means "another venue within ~150 m" --
+       two real venues can share that, so offer to save this one anyway. */}}
+  <div class="loc-conflict-actions">
+    <button type="submit" form="loc-edit-form" name="allow_nearby" value="1" class="btn-secondary">{{$.Strings.T "loc_conflict_save_anyway"}}</button>
+  </div>
+  {{end}}
 </div>{{end}}
 {{if .ReadOnly}}<div class="readonly-notice">{{$.Strings.T "loc_readonly_notice"}}</div>{{end}}
 {{if .Location.ParentID}}

@@ -926,6 +926,9 @@ type orgWrite struct {
 type locationWrite struct {
 	Location
 	Media *[]MediaLink `json:"media,omitempty"`
+	// AllowNearby: save despite another venue in the same geohash cell
+	// (#2238). Write-only, from Location.AllowNearby.
+	AllowNearby bool `json:"allow_nearby,omitempty"`
 }
 
 // mediaPtr returns a pointer to links when the caller populated the list
@@ -946,6 +949,9 @@ type musicianWrite struct {
 }
 
 type Location struct {
+	// AllowNearby is write-only (sent via locationWrite, never decoded from
+	// the API): the admin chose "save anyway" on a geohash conflict (#2238).
+	AllowNearby     bool            `json:"-"`
 	ID              int             `json:"id"`
 	Location        string          `json:"location"`
 	ShortName       string          `json:"short_name,omitempty"`
@@ -2277,6 +2283,9 @@ func (c *DansalClient) GetLocation(ctx context.Context, id int) (Location, error
 // 409 because a location with the same OSM place already exists.
 type LocationConflictError struct {
 	ExistingID int
+	// Reason is the API's: "geohash" (another venue within ~150 m, may be
+	// saved anyway with AllowNearby, #2238) or "osm" (same OSM place).
+	Reason string
 }
 
 func (e *LocationConflictError) Error() string {
@@ -2284,7 +2293,7 @@ func (e *LocationConflictError) Error() string {
 }
 
 func (c *DansalClient) CreateLocation(ctx context.Context, loc Location, token string) (Location, error) {
-	body, _ := json.Marshal(locationWrite{Location: loc, Media: mediaPtr(loc.Media)})
+	body, _ := json.Marshal(locationWrite{Location: loc, Media: mediaPtr(loc.Media), AllowNearby: loc.AllowNearby})
 	resp, err := c.authed(ctx, http.MethodPost, "/api/v1/locations", token, body)
 	if err != nil {
 		return Location{}, err
@@ -2296,10 +2305,11 @@ func (c *DansalClient) CreateLocation(ctx context.Context, loc Location, token s
 	if resp.StatusCode == http.StatusConflict {
 		b, _ := io.ReadAll(io.LimitReader(resp.Body, maxAPIErrorBody))
 		var body struct {
-			ExistingID int `json:"existing_id"`
+			ExistingID int    `json:"existing_id"`
+			Reason     string `json:"reason"`
 		}
 		json.Unmarshal(b, &body)
-		return Location{}, &LocationConflictError{ExistingID: body.ExistingID}
+		return Location{}, &LocationConflictError{ExistingID: body.ExistingID, Reason: body.Reason}
 	}
 	if resp.StatusCode != http.StatusCreated {
 		return Location{}, apiErr(resp)
@@ -2320,7 +2330,7 @@ func (c *DansalClient) CreateLocation(ctx context.Context, loc Location, token s
 // clearing one back to "not specified" would be ignored. A nil map (caller
 // has no attribute information) is omitted and leaves the stored ones alone.
 func locationPatchBody(loc Location) []byte {
-	body, _ := json.Marshal(locationWrite{Location: loc, Media: mediaPtr(loc.Media)})
+	body, _ := json.Marshal(locationWrite{Location: loc, Media: mediaPtr(loc.Media), AllowNearby: loc.AllowNearby})
 	if loc.Attributes == nil {
 		return body
 	}
@@ -2364,10 +2374,11 @@ func (c *DansalClient) UpdateLocation(ctx context.Context, id int, loc Location,
 		// was silently unreachable from the edit form; only create hit it.
 		b, _ := io.ReadAll(io.LimitReader(resp.Body, maxAPIErrorBody))
 		var body struct {
-			ExistingID int `json:"existing_id"`
+			ExistingID int    `json:"existing_id"`
+			Reason     string `json:"reason"`
 		}
 		json.Unmarshal(b, &body)
-		return &LocationConflictError{ExistingID: body.ExistingID}
+		return &LocationConflictError{ExistingID: body.ExistingID, Reason: body.Reason}
 	}
 	if resp.StatusCode != http.StatusOK {
 		return apiErr(resp)

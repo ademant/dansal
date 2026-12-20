@@ -12610,6 +12610,12 @@ components:
           items:
             type: string
           type: array
+        allow_nearby:
+          description: 'Save even when another top-level venue lies in the same geohash-7 cell
+            (~150 m, #2238). Without it that answers 409 with existing_id and reason "geohash"
+            (an OSM place already stored answers reason "osm", which this does not override).
+            Write-only, never returned.'
+          type: boolean
         attributes:
           additionalProperties:
             type: boolean

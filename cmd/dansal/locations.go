@@ -102,6 +102,9 @@ func validPlanCoord(v *float64) bool {
 }
 
 type LocationCreateRequest struct {
+	// AllowNearby saves even when another top-level venue lies in the same
+	// geohash cell (#2238); without it that answers 409 reason "geohash".
+	AllowNearby       bool            `json:"allow_nearby,omitempty"`
 	Location          string          `json:"location"`
 	ShortName         string          `json:"short_name"`
 	Address           string          `json:"address"`
@@ -364,6 +367,7 @@ func similarLocations(name, street, town string) []Location {
 // a field that is itself optional at the domain level isn't distinguishable
 // from omitting it through a single pointer — send a full PUT for that case.
 type LocationMergePatchRequest struct {
+	AllowNearby     *bool    `json:"allow_nearby,omitempty"` // #2238, see LocationCreateRequest
 	Location        *string  `json:"location,omitempty"`
 	ShortName       *string  `json:"short_name,omitempty"`
 	Address         *string  `json:"address,omitempty"`
@@ -688,7 +692,7 @@ func createLocation(w http.ResponseWriter, r *http.Request) {
 			var existingID int
 			if db.QueryRow("SELECT id FROM locations WHERE osm_type=? AND osm_id=?", req.OsmType, *req.OsmID).Scan(&existingID) == nil {
 				w.WriteHeader(http.StatusConflict)
-				json.NewEncoder(w).Encode(map[string]any{"error": "location already exists", "existing_id": existingID})
+				json.NewEncoder(w).Encode(map[string]any{"error": "location already exists", "existing_id": existingID, "reason": "osm"})
 				return
 			}
 		}
@@ -699,14 +703,12 @@ func createLocation(w http.ResponseWriter, r *http.Request) {
 		if req.Latitude != nil && req.Longitude != nil {
 			insertGH = geohashEncode(*req.Latitude, *req.Longitude, 7)
 		}
-		if !checkGeohashAvailable(w, insertGH, req.ParentID, "0") {
+		if !checkGeohashAvailable(w, insertGH, req.ParentID, "0", req.AllowNearby) {
 			return
 		}
 		result, err := db.Exec(
 			"INSERT INTO locations (location, short_name, address, zipcode, town, country, country_code, region, latitude, longitude, internetsite, osm_id, osm_type, geohash, wikidata_id, mb_place_id, notes_md, attributes, parking, floor_condition, no_street_shoes, parent_id, capacity, size_sqm, plan_x, plan_y, accessibility_note, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, strftime('%s','now'))",
-			// nullIfEmpty(insertGH): the partial UNIQUE index on geohash only
-			// excludes NULL, so an empty string would collide across every
-			// geo-less location after the first (#1087).
+			// nullIfEmpty(insertGH): geo-less → NULL, not "" (#1087).
 			req.Location, req.ShortName, req.Address, req.Zipcode, req.Town, req.Country, req.CountryCode, req.Region, req.Latitude, req.Longitude, req.Internetsite, req.OsmID, req.OsmType, nullIfEmpty(insertGH), req.WikidataID, req.MBPlaceID, req.NotesMd, attrsJSON(req.Attributes), req.Parking, req.FloorCondition, req.NoStreetShoes, req.ParentID, req.Capacity, req.SizeSqm, req.PlanX, req.PlanY, req.AccessibilityNote,
 		)
 		if err != nil {
@@ -959,27 +961,27 @@ func checkOsmIDAvailable(w http.ResponseWriter, osmType string, osmID *int64, se
 	var existingID int
 	if db.QueryRow("SELECT id FROM locations WHERE osm_type=? AND osm_id=? AND id!=?", osmType, *osmID, selfID).Scan(&existingID) == nil {
 		w.WriteHeader(http.StatusConflict)
-		json.NewEncoder(w).Encode(map[string]any{"error": "location already exists", "existing_id": existingID})
+		json.NewEncoder(w).Encode(map[string]any{"error": "location already exists", "existing_id": existingID, "reason": "osm"})
 		return false
 	}
 	return true
 }
 
-// checkGeohashAvailable enforces the same top-level-geohash uniqueness that
-// idx_locations_geohash_toplevel (#687) already enforces at the DB level,
-// but with a friendly 409+existing_id response instead of a raw constraint
-// failure — mirroring checkOsmIDAvailable, used the same way by
-// createLocations, putLocation (PUT), and patchLocation (PATCH). Only
-// applies to top-level locations: a room's coordinates are always inherited
-// from its parent at read time (never stored), so a room can't collide.
-func checkGeohashAvailable(w http.ResponseWriter, geohash string, parentID *int, selfID string) bool {
-	if geohash == "" || parentID != nil {
+// checkGeohashAvailable answers 409 + existing_id + reason "geohash" when
+// another top-level venue lies in the same geohash-7 cell (~150 m), so the
+// admin sees "venue X is already here" (#1302) -- used by createLocations,
+// putLocation (PUT) and patchLocation (PATCH). It's a hint, not a rule: two
+// real venues can share a cell in a town, so allowNearby (request field
+// allow_nearby) saves anyway (#2238). There's no UNIQUE index behind it any
+// more. Rooms never collide: their coordinates come from the parent.
+func checkGeohashAvailable(w http.ResponseWriter, geohash string, parentID *int, selfID string, allowNearby bool) bool {
+	if geohash == "" || parentID != nil || allowNearby {
 		return true
 	}
 	var existingID int
-	if db.QueryRow("SELECT id FROM locations WHERE geohash=? AND parent_id IS NULL AND id!=?", geohash, selfID).Scan(&existingID) == nil {
+	if db.QueryRow("SELECT id FROM locations WHERE geohash=? AND parent_id IS NULL AND id!=? ORDER BY id LIMIT 1", geohash, selfID).Scan(&existingID) == nil {
 		w.WriteHeader(http.StatusConflict)
-		json.NewEncoder(w).Encode(map[string]any{"error": "location already exists", "existing_id": existingID})
+		json.NewEncoder(w).Encode(map[string]any{"error": "location already exists", "existing_id": existingID, "reason": "geohash"})
 		return false
 	}
 	return true
@@ -1002,9 +1004,8 @@ type locationUpdateFields struct {
 	AccessibilityNote                                                         string
 }
 
-// nullIfEmpty converts an empty string to a SQL NULL. Used for geohash: the
-// partial UNIQUE index on locations.geohash only excludes NULL, so writing
-// "" there would collide across every geo-less location after the first (#1087).
+// nullIfEmpty converts an empty string to a SQL NULL. Used for geohash: a
+// geo-less location stores NULL, not "" (#1087).
 func nullIfEmpty(s string) any {
 	if s == "" {
 		return nil
@@ -1106,7 +1107,7 @@ func putLocation(w http.ResponseWriter, r *http.Request) {
 	if req.Latitude != nil && req.Longitude != nil {
 		gh = geohashEncode(*req.Latitude, *req.Longitude, 7)
 	}
-	if !checkGeohashAvailable(w, gh, req.ParentID, id) {
+	if !checkGeohashAvailable(w, gh, req.ParentID, id, req.AllowNearby) {
 		return
 	}
 	if err := writeLocationFields(id, locationUpdateFields{
@@ -1297,7 +1298,7 @@ func patchLocation(w http.ResponseWriter, r *http.Request) {
 	if loc.Latitude != nil && loc.Longitude != nil {
 		gh = geohashEncode(*loc.Latitude, *loc.Longitude, 7)
 	}
-	if !checkGeohashAvailable(w, gh, loc.ParentID, id) {
+	if !checkGeohashAvailable(w, gh, loc.ParentID, id, req.AllowNearby != nil && *req.AllowNearby) {
 		return
 	}
 	if err := writeLocationFields(id, locationUpdateFields{

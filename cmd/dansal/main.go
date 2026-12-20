@@ -1664,8 +1664,7 @@ func migrateDB() {
 	if !applied(15) {
 		db.Exec(`ALTER TABLE locations ADD COLUMN parent_id INTEGER REFERENCES locations(id) ON DELETE CASCADE`)
 		db.Exec(`CREATE INDEX IF NOT EXISTS idx_locations_parent_id ON locations(parent_id)`)
-		db.Exec(`CREATE UNIQUE INDEX IF NOT EXISTS idx_locations_geohash_toplevel
-			ON locations(geohash) WHERE parent_id IS NULL AND geohash IS NOT NULL`)
+		// #2238: the geohash index is no longer UNIQUE (v72 below).
 		var hasRooms int
 		db.QueryRow("SELECT COUNT(*) FROM sqlite_master WHERE type='table' AND name='rooms'").Scan(&hasRooms)
 		if hasRooms > 0 {
@@ -1684,8 +1683,8 @@ func migrateDB() {
 		}
 		mark(15)
 	}
-	// Safety net: ensure locations.parent_id and the geohash partial-unique
-	// index exist even if v15 was pre-marked (legacy schema_migrations gap).
+	// Safety net: ensure locations.parent_id exists even if v15 was
+	// pre-marked (legacy schema_migrations gap). The geohash index is v72's.
 	{
 		var n int
 		db.QueryRow("SELECT COUNT(*) FROM pragma_table_info('locations') WHERE name='parent_id'").Scan(&n)
@@ -1693,8 +1692,6 @@ func migrateDB() {
 			db.Exec(`ALTER TABLE locations ADD COLUMN parent_id INTEGER REFERENCES locations(id) ON DELETE CASCADE`)
 		}
 		db.Exec(`CREATE INDEX IF NOT EXISTS idx_locations_parent_id ON locations(parent_id)`)
-		db.Exec(`CREATE UNIQUE INDEX IF NOT EXISTS idx_locations_geohash_toplevel
-			ON locations(geohash) WHERE parent_id IS NULL AND geohash IS NOT NULL`)
 	}
 	// Safety net: ensure the old rooms table/events.room_id are gone even if
 	// v15 was pre-marked without the DROP running (e.g. interrupted upgrade).
@@ -2526,10 +2523,8 @@ func migrateDB() {
 	}
 
 	// #1087: locations without coordinates used to get geohash='' instead of
-	// NULL, but the partial UNIQUE index on geohash only excludes NULL — so
-	// only the first geo-less top-level location ever inserted could keep
-	// that value; every subsequent one collided. Clear the empty-string rows
-	// left behind by the bug (safe to rerun: no-op once none remain).
+	// NULL. Clear the empty-string rows left behind (safe to rerun: no-op once
+	// none remain); geo-less venues keep NULL.
 	db.Exec("UPDATE locations SET geohash = NULL WHERE geohash = ''")
 
 	// #1092: when a duplicate-pair partner was deleted, the FK ON DELETE SET NULL
@@ -3305,6 +3300,23 @@ func migrateDB() {
 		}
 		backfillDanceSlugs()
 		db.Exec("CREATE UNIQUE INDEX IF NOT EXISTS idx_dances_slug ON dances(slug) WHERE slug != ''")
+	}
+
+	// v72 (#2238): the geohash index on locations is a plain lookup index.
+	// The old UNIQUE one (top-level venues, v15) only ever existed on fresh
+	// installs -- on older DBs its CREATE failed silently on duplicates --
+	// and it made a suggested venue next to an existing one fail with a raw
+	// SQL error, where #2204 wants it stored and flagged. Nearby venues are
+	// now caught by checkGeohashAvailable (API, 409 unless allow_nearby) and
+	// the venue check (suggestions, imports).
+	if !applied(72) {
+		db.Exec("DROP INDEX IF EXISTS idx_locations_geohash_toplevel")
+		db.Exec("CREATE INDEX IF NOT EXISTS idx_locations_geohash ON locations(geohash)")
+		mark(72)
+	}
+	{ // safety net: createTables may have pre-marked 72 on an old DB
+		db.Exec("DROP INDEX IF EXISTS idx_locations_geohash_toplevel")
+		db.Exec("CREATE INDEX IF NOT EXISTS idx_locations_geohash ON locations(geohash)")
 	}
 
 	// #2189: keep this last — every block above has run by now.
@@ -4478,7 +4490,7 @@ func createTables() error {
 		created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
 		FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
 	);
-	-- The parent_id/geohash-partial-unique and parent_id indexes are created by
+	-- The parent_id and geohash indexes are created by
 	-- migrateDB()'s unconditional safety net, not here: on an existing DB where
 	-- this CREATE TABLE is a no-op (table predates parent_id), an index on that
 	-- column here would fail before migrateDB() gets a chance to add it.
@@ -5095,6 +5107,7 @@ func createTables() error {
 	db.Exec("INSERT OR IGNORE INTO schema_migrations(version) VALUES(69)")
 	db.Exec("INSERT OR IGNORE INTO schema_migrations(version) VALUES(70)")
 	db.Exec("INSERT OR IGNORE INTO schema_migrations(version) VALUES(71)")
+	db.Exec("INSERT OR IGNORE INTO schema_migrations(version) VALUES(72)")
 	db.Exec(`CREATE UNIQUE INDEX IF NOT EXISTS idx_users_display_name_unique
 		ON users(display_name COLLATE NOCASE)
 		WHERE display_name IS NOT NULL AND display_name != ''`)

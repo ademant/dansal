@@ -25,21 +25,21 @@ func TestCheckGeohashAvailable(t *testing.T) {
 
 	t.Run("no collision: empty geohash is always available", func(t *testing.T) {
 		rec := httptest.NewRecorder()
-		if ok := checkGeohashAvailable(rec, "", nil, "0"); !ok {
+		if ok := checkGeohashAvailable(rec, "", nil, "0", false); !ok {
 			t.Errorf("expected true for an empty geohash, got false (body=%s)", rec.Body.String())
 		}
 	})
 
 	t.Run("no collision: a different geohash is available", func(t *testing.T) {
 		rec := httptest.NewRecorder()
-		if ok := checkGeohashAvailable(rec, "u0fghij", nil, "0"); !ok {
+		if ok := checkGeohashAvailable(rec, "u0fghij", nil, "0", false); !ok {
 			t.Errorf("expected true for a distinct geohash, got false (body=%s)", rec.Body.String())
 		}
 	})
 
 	t.Run("collision on create: same geohash, no self to exclude", func(t *testing.T) {
 		rec := httptest.NewRecorder()
-		ok := checkGeohashAvailable(rec, "u0abcde", nil, "0")
+		ok := checkGeohashAvailable(rec, "u0abcde", nil, "0", false)
 		if ok {
 			t.Fatal("expected false on exact geohash collision")
 		}
@@ -60,7 +60,7 @@ func TestCheckGeohashAvailable(t *testing.T) {
 	t.Run("no collision on update: excludes the location's own row", func(t *testing.T) {
 		rec := httptest.NewRecorder()
 		selfID := strconv.Itoa(existingID)
-		if ok := checkGeohashAvailable(rec, "u0abcde", nil, selfID); !ok {
+		if ok := checkGeohashAvailable(rec, "u0abcde", nil, selfID, false); !ok {
 			t.Errorf("expected true when the only match is the location's own row, got false (body=%s)", rec.Body.String())
 		}
 	})
@@ -68,7 +68,7 @@ func TestCheckGeohashAvailable(t *testing.T) {
 	t.Run("no collision: the new/edited location is itself a room (has a parent)", func(t *testing.T) {
 		rec := httptest.NewRecorder()
 		parentID := existingID
-		if ok := checkGeohashAvailable(rec, "u0abcde", &parentID, "0"); !ok {
+		if ok := checkGeohashAvailable(rec, "u0abcde", &parentID, "0", false); !ok {
 			t.Errorf("expected true for a room (parentID set) even on a colliding geohash, got false (body=%s)", rec.Body.String())
 		}
 	})

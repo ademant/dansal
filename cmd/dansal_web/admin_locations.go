@@ -40,6 +40,7 @@ type AdminLocationEditData struct {
 	ErrorField, ErrorCode string // #2217: the field the API refused, marked by base.js
 	ErrorRef              string
 	ConflictID            int      // set when API returns 409: location with same OSM ID or geohash already exists
+	ConflictNearby        bool     // #2238: the 409 was a geohash one (venue within ~150 m) -- "save anyway" is offered
 	ConflictLocation      Location // best-effort lookup of ConflictID, for showing its name (#1302)
 	ReturnURL             string
 	From                  string
@@ -323,6 +324,7 @@ func adminLocationCreateHandler(cfg *Config, tmpls *Templates, client *DansalCli
 			Internetsite:      strings.TrimSpace(r.FormValue("internetsite")),
 			OsmID:             parseOsmID(r.FormValue("osm_id")),
 			OsmType:           strings.TrimSpace(r.FormValue("osm_type")),
+			AllowNearby:       r.FormValue("allow_nearby") == "1", // #2238
 			Aliases:           parseAliases(r.FormValue("aliases")),
 			NotesMd:           strings.TrimSpace(r.FormValue("notes_md")),
 			Attributes:        locationAttrsFromForm(r),
@@ -367,6 +369,7 @@ func adminLocationCreateHandler(cfg *Config, tmpls *Templates, client *DansalCli
 			if errors.As(err, &conflictErr) {
 				data.ErrorKey = ""
 				data.ConflictID = conflictErr.ExistingID
+				data.ConflictNearby = conflictErr.Reason == "geohash"
 				if existing, gerr := client.GetLocation(r.Context(), conflictErr.ExistingID); gerr == nil {
 					data.ConflictLocation = existing
 				}
@@ -480,6 +483,7 @@ func adminLocationSaveHandler(cfg *Config, tmpls *Templates, client *DansalClien
 			Internetsite:      strings.TrimSpace(r.FormValue("internetsite")),
 			OsmID:             parseOsmID(r.FormValue("osm_id")),
 			OsmType:           strings.TrimSpace(r.FormValue("osm_type")),
+			AllowNearby:       r.FormValue("allow_nearby") == "1", // #2238
 			OrganizationIDs:   existing.OrganizationIDs,
 			NotesMd:           strings.TrimSpace(r.FormValue("notes_md")),
 			Attributes:        locationAttrsFromForm(r),
@@ -521,6 +525,7 @@ func adminLocationSaveHandler(cfg *Config, tmpls *Templates, client *DansalClien
 			if errors.As(err, &conflictErr) {
 				data.ErrorKey = ""
 				data.ConflictID = conflictErr.ExistingID
+				data.ConflictNearby = conflictErr.Reason == "geohash"
 				if existing, gerr := client.GetLocation(r.Context(), conflictErr.ExistingID); gerr == nil {
 					data.ConflictLocation = existing
 				}

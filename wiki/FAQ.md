@@ -25,6 +25,10 @@ Zum Finden und Ansehen von Veranstaltungen nicht. Ein kostenloses Konto brauchst
 
 Auf der Veranstaltungsseite öffnet das 📅-Symbol ein Menü: „Zum Kalender hinzufügen“ lädt die Veranstaltung als `.ics`-Datei, „Kalender abonnieren“ richtet ein Abo ein, das sich automatisch aktualisiert. Auch für die Startseite und die Seiten von Organisationen, Orten und Musikern gibt es solche Feeds; sie lassen sich mit `?days=N` oder `?count=N` eingrenzen (siehe [Besucher](Besucher)).
 
+### Wie finde ich alle Veranstaltungen zu einem bestimmten Tanzstil?
+
+Über die Seite **Tanzstile** (`/dances`). Dort siehst du alle Tanzstile mit veröffentlichten Veranstaltungen – von Bal Folk über Fest-noz bis Tango. Ein Klick auf einen Stil zeigt dir alle kommenden Veranstaltungen, die Städte, in denen er getanzt wird, und bei Bedarf auch vergangene Termine. Auch auf jeder Veranstaltungsseite sind die Tanzstile verlinkt.
+
 ### Warum fehlt eine Veranstaltung?
 
 Am wahrscheinlichsten ist sie noch nicht eingetragen oder ein eingereichter Vorschlag wurde noch nicht geprüft – erst freigegebene Veranstaltungen sind öffentlich sichtbar. Wurde sie abgesagt, erscheint sie weiterhin, aber mit „Abgesagt“-Hinweis. Du kannst fehlende Veranstaltungen selbst vorschlagen (siehe [Besucher-Empfehlen](Besucher-Empfehlen)).
@@ -50,3 +54,45 @@ Die Mitglieder deiner Organisation, die ein Administrator hinzugefügt hat – s
 ### Was passiert bei einer Absage?
 
 Du sagst eine Veranstaltung über das 🚫-Symbol „Veranstaltung absagen“ ab (oder setzt im Bearbeiten-Formular die Checkbox „Abgesagt“). Sie bleibt erhalten und wird auf der Veranstaltungsseite und auf der Karte mit einem „Abgesagt“-Hinweis angezeigt, damit Besucher nicht vergebens hinfahren (siehe [Benutzer-Veranstaltungen](Benutzer-Veranstaltungen)).
+
+## Webseiten einbinden
+
+### Wie binde ich dansal-Inhalte per iFrame in meine Webseite ein?
+
+dansal stellt fertige Widgets unter `/embed/…` bereit, die du per `<iframe>` in jede Webseite einbinden kannst – ohne Benutzerkonto, ohne API-Schlüssel:
+
+| Widget | URL | Beschreibung |
+|--------|-----|--------------|
+| Veranstaltungsliste | `/embed/events` | Filterbare Liste kommender Veranstaltungen (nach Organisation, Ort, Tags, Land, Umkreis) |
+| Einzelne Veranstaltung | `/embed/event/{id}` | Karte einer einzelnen Veranstaltung |
+| Stundenplan | `/embed/timetable/{id}` | Vollständiger Zeitplan (mehrere Räume/Tage) |
+| Organisation | `/embed/org/{slug}` | Profilkarte mit kommenden Veranstaltungen |
+| Ticker | `/embed/next` | Kompakter Ticker der nächsten Veranstaltungen |
+| Orte-Karte | `/embed/locations` | Karte aller Veranstaltungsorte |
+| Kalender | `/embed/calendar` | Karte + filterbare Liste mit Datumsbereich |
+| Monatskalender | `/embed/month` | Monatsraster (Montag zuerst) |
+| Sammlung | `/embed/collection/{slug}` | Events einer Sammlung |
+
+Beispiel:
+```html
+<iframe src="https://deine-instanz.de/embed/events?org=meine-org" width="100%" height="600"></iframe>
+```
+
+Alle Widgets unterstützen den Parameter `?lang=xx` für die Anzeigesprache. Die vollständige Liste der Parameter findest du maschinenlesbar unter `/embed/manifest.json`.
+
+### Wie aboniere ich Veranstaltungsdaten als Feed?
+
+dansal bietet offene Feeds in mehreren Formaten:
+- **iCal** (`.ics`) – für Kalender-Apps wie Apple Kalender, Google Kalender, Thunderbird
+- **RSS** – für Feed-Reader
+- **JSON** – für eigene Anwendungen
+
+Die Feeds sind auf allen Seiten verfügbar (Startseite, Organisationen, Orte, Musiker, Anleiter) über das 📅-Menü. Du kannst sie mit `?days=N` (nur nächste N Tage) oder `?count=N` (nur nächste N Veranstaltungen) eingrenzen.
+
+### Gibt es ein WordPress-Plugin?
+
+Ja, das Plugin **wp-dansal** ermöglicht es, Veranstaltungen und Orte direkt aus dem WordPress-Admin heraus in dansal zu pflegen. Es bietet auch Shortcodes (`[dansal_events]`, `[dansal_locations]`) und Vorlagen für die Darstellung. Details unter [Benutzer-WordPress](Benutzer-WordPress).
+
+### Was sind Sammlungen und wie binde ich sie ein?
+
+Sammlungen sind feste Auswahl von Veranstaltungen (z. B. „Balfolk im Rheinland"). Administratoren können Sammlungen anlegen; jede Sammlung bekommt eine eigene Seite mit **Einbettungscode** für andere Webseiten und einer **Bildschirmanzeige** (für Monitore/Displays). Details unter [Benutzer-Pflege](Benutzer-Pflege).

@@ -82,7 +82,7 @@ func musicianHandler(cfg *Config, tmpls *Templates, client *DansalClient, i18n *
 			desc = musician.Description
 		}
 		seoStrs, seoLang, seoDateFormat := entitySEOLang(i18n, r)
-		td.MetaDescription = entityDescription(seoStrs, "seo_entity_desc", musician.Bandname, upcoming, seoLang, seoDateFormat, desc)
+		td.MetaDescription = padDescription(orName(entityDescription(seoStrs, "seo_entity_desc", musician.Bandname, upcoming, seoLang, seoDateFormat, desc), musician.Bandname), lastEventPhrase(seoStrs, seoLang, seoDateFormat, past), seoStrs.T("seo_tail_musician")) // #2227
 		if musician.ImageURL != "" {
 			td.OGImage = "https://" + cfg.Domain + musician.ImageURL
 		}

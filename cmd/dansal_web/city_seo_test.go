@@ -5,6 +5,7 @@ import (
 	"strings"
 	"testing"
 	"time"
+	"unicode/utf8"
 
 	"github.com/ademant/dansal/internal/logging/logtest"
 )
@@ -82,9 +83,18 @@ func TestCityMetaDescriptionVariants(t *testing.T) {
 	city := City{Town: "Köln", OrgCount: 3, LocationCount: 5}
 	orgs := []cityOrgRef{{Name: "Alpha"}, {Name: "Beta"}, {Name: "Gamma"}}
 
-	// No upcoming events: the old count wording.
-	if got := cityMetaDescription(strs, "de", "de", city, CityIntro{}, orgs); !strings.Contains(got, "3 Organisationen") {
-		t.Errorf("no events: %q", got)
+	// No upcoming events: never a count (#2227), the last past date instead,
+	// padded to the minimum length.
+	pastEv := []Event{cityTestEvent(9, "Altes Ball", "Hall", at(10, 3), at(10, 3))}
+	got0 := cityMetaDescription(strs, "de", "de", city, CityIntro{}, orgs, pastEv, nil)
+	if strings.Contains(got0, "Organisationen") || !strings.Contains(got0, "noch keine neuen Termine") || !strings.Contains(got0, "letzte Veranstaltung am 03.10.2026") {
+		t.Errorf("no events: %q", got0)
+	}
+	if n := utf8.RuneCountInString(got0); n < metaDescMinLen || n > metaDescMaxLen {
+		t.Errorf("no events: length %d: %q", n, got0)
+	}
+	if got := cityMetaDescription(strs, "de", "de", City{Town: "Witten", LocationCount: 1}, CityIntro{}, nil, nil, nil); strings.Contains(got, "0 ") {
+		t.Errorf("empty city names a zero count: %q", got)
 	}
 
 	// Next dates, organisations named in front.
@@ -95,7 +105,7 @@ func TestCityMetaDescriptionVariants(t *testing.T) {
 		cityTestEvent(4, "Ball", "Hall", at(1, 9).AddDate(1, 0, 0), at(1, 9).AddDate(1, 0, 0)),
 		cityTestEvent(5, "Ball", "Hall", at(1, 16).AddDate(1, 0, 0), at(1, 16).AddDate(1, 0, 0)),
 	}
-	got := cityMetaDescription(strs, "de", "de", city, CityIntro{Upcoming: next}, orgs)
+	got := cityMetaDescription(strs, "de", "de", city, CityIntro{Upcoming: next}, orgs, nil, nil)
 	want := "Balfolk-Termine von Alpha, Beta und weitere in Köln: nächste Termine am 12.12.2026, 19.12.2026 und 09.01.2027"
 	if got != want {
 		t.Errorf("dates:\n got %q\nwant %q", got, want)
@@ -103,24 +113,25 @@ func TestCityMetaDescriptionVariants(t *testing.T) {
 
 	// Organisation names too long: dropped, the dates stay.
 	long := []cityOrgRef{{Name: strings.Repeat("Sehr langer Vereinsname ", 4)}, {Name: strings.Repeat("Noch ein langer Name ", 4)}}
-	got = cityMetaDescription(strs, "de", "de", city, CityIntro{Upcoming: next}, long)
+	got = cityMetaDescription(strs, "de", "de", city, CityIntro{Upcoming: next}, long, nil, nil)
 	if want := "Balfolk in Köln: nächste Termine am 12.12.2026, 19.12.2026 und 09.01.2027"; got != want {
 		t.Errorf("long orgs:\n got %q\nwant %q", got, want)
 	}
 
-	// Today first; a cancelled event is not advertised.
+	// Today first; a cancelled event is not advertised. Short texts are padded
+	// with the generic tail (#2227).
 	today := []Event{cityTestEvent(6, "Tanzabend", "Bürgerhaus", now, now)}
 	cancelled := cityTestEvent(7, "Abgesagt", "Saal", now, now)
 	cancelled.IsCancelled = true
-	got = cityMetaDescription(strs, "de", "de", city, CityIntro{Upcoming: next, Today: append(today, cancelled)}, orgs)
-	if want := "Heute Balfolk in Köln: Tanzabend, Bürgerhaus"; got != want {
+	got = cityMetaDescription(strs, "de", "de", city, CityIntro{Upcoming: next, Today: append(today, cancelled)}, orgs, nil, nil)
+	if want := "Heute Balfolk in Köln: Tanzabend, Bürgerhaus – Tanzabende, Festivals und Workshops – Orte, Veranstalter und Termine in der Nähe"; got != want {
 		t.Errorf("today:\n got %q\nwant %q", got, want)
 	}
 
 	// Only a cancelled event today: fall through to the weekend.
 	weekend := []Event{cityTestEvent(8, "Bal", "Saal", at(11, 28), at(11, 28)), cityTestEvent(9, "Session", "Kneipe", at(11, 29), at(11, 29))}
-	got = cityMetaDescription(strs, "de", "de", city, CityIntro{Upcoming: next, Today: []Event{cancelled}, Weekend: weekend}, orgs)
-	if want := "Dieses Wochenende Balfolk in Köln: Bal, Saal und Session, Kneipe"; got != want {
+	got = cityMetaDescription(strs, "de", "de", city, CityIntro{Upcoming: next, Today: []Event{cancelled}, Weekend: weekend}, orgs, nil, nil)
+	if want := "Dieses Wochenende Balfolk in Köln: Bal, Saal und Session, Kneipe – Tanzabende, Festivals und Workshops – Orte, Veranstalter und Termine in der Nähe"; got != want {
 		t.Errorf("weekend:\n got %q\nwant %q", got, want)
 	}
 }

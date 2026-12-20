@@ -39,10 +39,32 @@ type CityAlias struct {
 	ID        int
 	Alias     string
 	Canonical string
+	Display   bool // #2231: shown on the city page (a real name, not a spelling variant)
+}
+
+// cityDisplayAliases returns the names of town shown on its city page and in
+// its JSON-LD (#2231): city_aliases rows for that town with display = 1.
+func cityDisplayAliases(db *sql.DB, town string) []string {
+	if db == nil || town == "" {
+		return nil
+	}
+	rows, err := db.Query("SELECT alias FROM city_aliases WHERE canonical = ? COLLATE NOCASE AND display = 1 AND alias != canonical COLLATE NOCASE ORDER BY alias COLLATE NOCASE", town)
+	if err != nil {
+		return nil
+	}
+	defer rows.Close()
+	var out []string
+	for rows.Next() {
+		var a string
+		if rows.Scan(&a) == nil {
+			out = append(out, a)
+		}
+	}
+	return out
 }
 
 func listCityAliases(db *sql.DB) ([]CityAlias, error) {
-	rows, err := db.Query("SELECT id, alias, canonical FROM city_aliases ORDER BY alias COLLATE NOCASE")
+	rows, err := db.Query("SELECT id, alias, canonical, display FROM city_aliases ORDER BY alias COLLATE NOCASE")
 	if err != nil {
 		return nil, err
 	}
@@ -50,7 +72,7 @@ func listCityAliases(db *sql.DB) ([]CityAlias, error) {
 	var out []CityAlias
 	for rows.Next() {
 		var a CityAlias
-		if err := rows.Scan(&a.ID, &a.Alias, &a.Canonical); err != nil {
+		if err := rows.Scan(&a.ID, &a.Alias, &a.Canonical, &a.Display); err != nil {
 			return nil, err
 		}
 		out = append(out, a)
@@ -577,8 +599,29 @@ func adminEnrichAliasNewHandler(db *sql.DB) http.HandlerFunc {
 			http.Redirect(w, r, "/admin/enrich", http.StatusSeeOther)
 			return
 		}
-		if _, err := db.Exec("INSERT OR REPLACE INTO city_aliases(alias, canonical) VALUES(?,?)", alias, canonical); err != nil {
+		display := 0
+		if r.FormValue("display") == "1" {
+			display = 1
+		}
+		if _, err := db.Exec("INSERT OR REPLACE INTO city_aliases(alias, canonical, display) VALUES(?,?,?)", alias, canonical, display); err != nil {
 			logging.Errorf("could not insert city alias %q→%q: %v", alias, canonical, err)
+		}
+		http.Redirect(w, r, "/admin/enrich", http.StatusSeeOther)
+	}
+}
+
+// adminEnrichAliasDisplayHandler flips whether a city alias is shown on the
+// city page (#2231).
+func adminEnrichAliasDisplayHandler(db *sql.DB) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		if _, ok := requireLogin(w, r); !ok {
+			return
+		}
+		id, err := strconv.Atoi(r.PathValue("id"))
+		if err == nil && id > 0 {
+			if _, err := db.Exec("UPDATE city_aliases SET display = 1 - display WHERE id=?", id); err != nil {
+				logging.Errorf("could not toggle city alias %d: %v", id, err)
+			}
 		}
 		http.Redirect(w, r, "/admin/enrich", http.StatusSeeOther)
 	}

@@ -1,0 +1,102 @@
+{{template "base" .}}
+{{define "head_extra"}}
+<script type="application/ld+json">
+{
+  "@context": "https://schema.org",
+  "@type": "BreadcrumbList",
+  "itemListElement": [
+    {"@type": "ListItem", "position": 1, "name": "{{$.Strings.T "dances_title"}}", "item": "https://{{$.Domain}}/dances"},
+    {"@type": "ListItem", "position": 2, "name": "{{.Data.Name}}", "item": "{{$.CanonicalURL}}"}
+  ]
+}
+</script>
+{{end}}
+{{define "breadcrumb"}}
+<nav class="breadcrumb" aria-label="Breadcrumb">
+  <a href="/dances">{{$.Strings.T "dances_title"}}</a> › <span>{{.Data.Name}}</span>
+</nav>
+{{end}}
+{{define "content"}}
+{{/* #2230: one dance style — upcoming events (map + list), towns, past events as fallback */}}
+{{with .Data}}
+<h1>{{.Name}}</h1>
+{{with .Description}}<div class="dance-desc">{{markdownHTML .}}</div>{{end}}
+
+{{if .Towns}}
+<section class="dance-towns" aria-labelledby="dance-towns-h">
+  <h2 id="dance-towns-h">{{$.Strings.TF "dance_towns_heading" .Name}}</h2>
+  <ul class="dance-town-list">
+    {{range .Towns}}<li><a href="/city/{{.Slug}}">{{.Town}}</a> <span class="dance-count">({{.Count}})</span></li>{{end}}
+  </ul>
+</section>
+{{end}}
+
+<section aria-labelledby="dance-events-h">
+  <h2 id="dance-events-h">{{$.Strings.T "dance_upcoming_heading"}}</h2>
+  {{if .Events}}
+  {{/* The list below carries the same events: the map is hidden from screen readers, its markers not focusable (as on the home map). */}}
+  <div id="tmap-wrap" hidden aria-hidden="true"><div id="tmap"></div></div>
+  <script type="application/json" id="tmap-data">{{eventsGeoJSON .Events}}</script>
+  {{template "dance-event-list" (dict "Events" .Events "TagMap" .TagMap "S" $.Strings "Lang" $.LangCode "TF" $.TimeFormat "DF" $.DateFormat)}}
+  {{else}}
+  <p class="empty-msg">{{$.Strings.T "dance_no_upcoming"}}</p>
+  {{end}}
+</section>
+
+{{if .PastEvents}}
+<section aria-labelledby="dance-past-h">
+  <h2 id="dance-past-h">{{$.Strings.T "dance_past_heading"}}</h2>
+  {{template "dance-event-list" (dict "Events" .PastEvents "TagMap" .TagMap "S" $.Strings "Lang" $.LangCode "TF" $.TimeFormat "DF" $.DateFormat)}}
+</section>
+{{end}}
+{{end}}
+
+<style nonce="{{$.Nonce}}">
+.dance-desc{margin:.25rem 0 1rem;color:var(--fg-dim)}
+.dance-towns{margin:1rem 0}
+.dance-town-list{list-style:none;padding:0;margin:0;display:flex;flex-wrap:wrap;gap:.3rem 1rem}
+.dance-count{color:var(--fg-dim);font-size:.85rem}
+.empty-msg{color:var(--fg-faint);font-size:.9rem}
+#tmap{height:280px;border-radius:6px;border:1px solid var(--border);margin-bottom:1rem}
+</style>
+<script nonce="{{$.Nonce}}" defer src="/static/leaflet/leaflet.js"></script>
+<script nonce="{{$.Nonce}}">
+document.addEventListener('DOMContentLoaded', function(){
+  var raw = document.getElementById('tmap-data');
+  if(!raw || typeof L === 'undefined') return;
+  var geo;
+  try { geo = JSON.parse(raw.textContent); } catch(_){ return; }
+  if(!geo || !geo.length) return;
+  document.getElementById('tmap-wrap').hidden = false;
+  dansalLeafletCss();
+  var map = L.map('tmap',{maxZoom:18}).setView([50,10], 5);
+  attachTileLayer(map);
+  var bounds = [];
+  function esc(s){ return (s||'').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;'); }
+  geo.forEach(function(e){
+    var ll = [e.lat, e.lng]; bounds.push(ll);
+    var label = e.loc || e.town || '';
+    L.marker(ll,{title:e.t,keyboard:false}).bindPopup('<b><a href="/events/'+e.id+'">'+esc(e.t)+'</a></b>'+
+      (e.s ? '<br><small>'+esc((e.s||'').slice(0,10))+'</small>' : '')+(label ? '<br><small>'+esc(label)+'</small>' : ''),{maxWidth:240}).addTo(map);
+  });
+  if(bounds.length === 1){ map.setView(bounds[0], 12); }
+  else { try { map.fitBounds(L.latLngBounds(bounds), {padding:[30,30], maxZoom:10}); } catch(_){} }
+});
+</script>
+{{end}}
+
+{{define "dance-event-list"}}
+<ul class="event-list">
+{{range .Events}}
+<li class="event-item">
+  <h3><a href="/events/{{.ID}}">{{.Title}}</a></h3>
+  <div class="event-meta">
+    {{if .StartTime}}<span>{{formatTime $.Lang $.TF $.DF .StartTime}}</span>{{end}}
+    {{with .Location}}{{if .ShortName}} &mdash; {{.ShortName}}{{if .Town}}, {{.Town}}{{end}}{{else if .Location}} &mdash; {{.Location}}{{if .Town}}, {{.Town}}{{end}}{{else if .Town}} &mdash; {{.Town}}{{end}}{{end}}
+    {{if .IsCancelled}}<span class="badge cancelled">{{$.S.T "badge_cancelled"}}</span>{{end}}
+  </div>
+  {{if .Tags}}<div>{{range .Tags}}<a href="/tags/{{.}}" class="tag">#{{tagLabel $.S $.TagMap .}}</a>{{end}}</div>{{end}}
+</li>
+{{end}}
+</ul>
+{{end}}

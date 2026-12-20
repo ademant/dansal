@@ -84,10 +84,10 @@ func TestEntityTitlesAndDescriptions(t *testing.T) {
 	if got := orgSEOTitle(strs, "Folkclub XY", other); got != "Folkclub XY – Balfolk" {
 		t.Errorf("org title with two towns = %q", got)
 	}
-	if got := venueSEOTitle(strs, "KFZ", "Marburg"); got != "KFZ Marburg – Balfolk" {
+	if got := venueSEOTitle(strs, "KFZ", "Marburg"); got != "KFZ (Marburg): Veranstaltungen & Termine" {
 		t.Errorf("venue title = %q", got)
 	}
-	if got := venueSEOTitle(strs, "Kulturhaus Marburg", "Marburg"); got != "Kulturhaus Marburg" {
+	if got := venueSEOTitle(strs, "Kulturhaus Marburg", "Marburg"); got != "Kulturhaus Marburg: Veranstaltungen & Termine" {
 		t.Errorf("venue title repeats the town: %q", got)
 	}
 

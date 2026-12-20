@@ -256,10 +256,22 @@ func eventLabel(e Event) string {
 
 // cityMetaDescription builds the city page description (#1891). Order of
 // preference: today's events, this weekend's, the next dates (with the
-// organisations named in front when they fit), and finally the count of
-// organisations and venues for a city with no upcoming events. The events
-// come from intro (#1914).
-func cityMetaDescription(strs I18nStrings, lang, dateFormat string, city City, intro CityIntro, orgs []cityOrgRef) string {
+// organisations named in front when they fit), and for a city with no
+// upcoming events "no new dates yet" with the last past date — never a
+// "0 organisations" count (#2227). The events come from intro (#1914).
+// styles (#2227, danceStyles) are appended when they fit, and a short text
+// is padded to metaDescMinLen.
+func cityMetaDescription(strs I18nStrings, lang, dateFormat string, city City, intro CityIntro, orgs []cityOrgRef, past []Event, styles []string) string {
+	desc := cityMetaDescriptionBase(strs, lang, dateFormat, city, intro, orgs, past)
+	if len(styles) > 0 {
+		if s := desc + " · " + strings.Join(styles, ", "); utf8.RuneCountInString(s) <= metaDescMaxLen {
+			desc = s
+		}
+	}
+	return padDescription(desc, strs.T("seo_tail_city"))
+}
+
+func cityMetaDescriptionBase(strs I18nStrings, lang, dateFormat string, city City, intro CityIntro, orgs []cityOrgRef, past []Event) string {
 	fits := func(s string) bool { return utf8.RuneCountInString(s) <= metaDescMaxLen }
 	active := func(events []Event) []Event {
 		var out []Event
@@ -286,7 +298,11 @@ func cityMetaDescription(strs I18nStrings, lang, dateFormat string, city City, i
 	}
 	next := active(intro.Upcoming)
 	if len(next) == 0 {
-		return metaDesc(strs.TF("city_meta_desc", city.Town, city.OrgCount, city.LocationCount), metaDescMaxLen)
+		s := strs.TF("city_desc_none", city.Town)
+		if last := lastEventPhrase(strs, lang, dateFormat, past); last != "" {
+			s += "; " + last
+		}
+		return metaDesc(s, metaDescMaxLen)
 	}
 	var dates []string
 	seen := map[string]bool{}

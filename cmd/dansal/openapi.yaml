@@ -11472,10 +11472,19 @@ components:
       properties:
         description:
           type: string
+        event_count:
+          description: Published, non-cancelled events of this style (#2230). 0 = no public page.
+          type: integer
         id:
           type: integer
         name:
           type: string
+        slug:
+          description: URL slug of the public page /dances/{slug} (#2230); set on create, kept on rename.
+          type: string
+        upcoming_count:
+          description: Published, non-cancelled events of this style that have not ended (#2230).
+          type: integer
       type: object
     DuplicateCheck:
       description: DuplicateCheck is the result of GET /api/v1/events/{id}/duplicate-check.

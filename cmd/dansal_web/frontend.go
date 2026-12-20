@@ -72,15 +72,14 @@ type TemplateData struct {
 	PendingEditCount       int    // published events with a pending suggester edit awaiting review
 	NotVerifiedEventCount  int    // events with email_verified=0, invisible everywhere until verified/backfilled
 	Path                   string // current request path, for building "return to this page" links
-	CanonicalURL           string // absolute canonical URL for this page (may include ?lang=XX)
-	HreflangBaseURL        string // same as CanonicalURL but never includes ?lang= — used as the base for hreflang hrefs so bots don't accumulate ?lang=X?lang=Y chains (#1089)
+	CanonicalURL           string // absolute canonical URL: the path, no query — one indexed version per page (#2226)
+	HreflangBaseURL        string // the path without query, base of the footer language links so ?lang=X?lang=Y never chains (#1089)
 	// OGType overrides og:type (#1898); empty means "website". Event pages use "article".
 	OGType string
 	// OGImageAlt is the og:image:alt text for the page's social image (#1897).
 	OGImageAlt string
 	// OGLocale is the og:locale value (xx_XX) for the page language; empty omits it (#1898).
 	OGLocale               string
-	Hreflang               bool   // emit <link rel="alternate" hreflang> tags: pages whose frame/headings/intro are i18n-driven and whose organizer-entered parts are only names/dates/towns (lists, home, city, festivals — #1953); not event pages, whose body is organizer text
 	MetaDescription        string // page-specific meta description (falls back to i18n string in template)
 	OGImage                string // absolute URL of the primary image for OG/Twitter card
 	GoogleSiteVerification string
@@ -211,17 +210,15 @@ func tmplData(r *http.Request, cfg *Config, i18n *I18n, title string, data any) 
 	siteName := effectiveSiteName(cfg)
 	strs := i18n.Strings(lang)
 
-	hreflangBase := "https://" + cfg.Domain + r.URL.Path // never has ?lang=
+	// #2226: the canonical is the bare path. Only the frame is translated —
+	// event, venue and org texts, titles and the site name are not — so the
+	// ?lang= versions were near-duplicates that search engines flagged by the
+	// hundred; filter queries (/agenda?location=…) collapse onto the path too.
+	// No hreflang alternates either; the footer language links stay for
+	// visitors (rel=nofollow). HreflangBaseURL never carries ?lang= so the
+	// footer links never chain ?lang=X?lang=Y (#1089).
+	hreflangBase := "https://" + cfg.Domain + r.URL.Path
 	canonical := hreflangBase
-	// When a ?lang= override is in the URL, include it in the canonical so the
-	// hreflang self-reference is consistent and Google Search Console does not
-	// flag the page as "Alternate page with proper canonical tag" (#966).
-	// HreflangBaseURL intentionally omits ?lang= so hreflang hrefs in the
-	// template are always "basepath?lang=XX" — never "basepath?lang=YY?lang=XX"
-	// which bots would accumulate into infinite URL chains (#1089).
-	if l := r.URL.Query().Get("lang"); l != "" {
-		canonical += "?lang=" + l
-	}
 
 	var relayActorURL string
 	if cfg.RelayActorName != "" {
@@ -324,6 +321,7 @@ type IndexData struct {
 
 type EventData struct {
 	Event             Event
+	DanceLinks        []DanceLink // #2230: dance styles with their public pages
 	Org               *Organization
 	OrgSlug           string
 	TagMap            map[string]Tag
@@ -358,6 +356,8 @@ type EventData struct {
 	FediLikes  int
 	PrevEvent  *Event
 	NextEvent  *Event
+	// NextDate (#2228): the date to go to from a past event's page.
+	NextDate *Event
 	// Board session prefill (#1047): populated from dsw_board cookie when valid.
 	BoardSessionEmail    string
 	BoardSessionNickname string
@@ -868,6 +868,8 @@ type Templates struct {
 	musician                  *template.Template
 	tag                       *template.Template
 	tagsIndex                 *template.Template
+	dances                    *template.Template // #2230
+	dance                     *template.Template
 	cities                    *template.Template
 	city                      *template.Template
 	collection                *template.Template
@@ -988,6 +990,8 @@ func loadTemplates() *Templates {
 		musician:                  load("musician"),
 		tag:                       load("tag"),
 		tagsIndex:                 load("tags"),
+		dances:                    load("dances"),
+		dance:                     load("dance"),
 		cities:                    load("cities"),
 		city:                      load("city"),
 		collection:                load("collection"),
@@ -1203,7 +1207,6 @@ func indexHandler(cfg *Config, tmpls *Templates, db *sql.DB, client *DansalClien
 			}
 		}
 		homeIntro := HomeIntroHTML(siteCfg.HomeIntro(i18n.detectLang(r)), effectiveSiteName(cfg))
-		td.Hreflang = true // #1953: frame, intro and synonyms line are translated
 		td.Data = IndexData{Events: events, TotalEvents: client.EventsTotal(), OrgMap: orgMap, TagMap: tagMap, FederatedEvents: fedEvents, Dances: dances, HolidayDates: holidayDates, ExternalOverlayJSON: template.JS(currentExternalOverlayJSON()), HomeIntro: homeIntro, Collections: collections}
 		renderTemplate(w, tmpls.index, td)
 	}
@@ -1311,9 +1314,11 @@ func eventHandler(cfg *Config, db *sql.DB, tmpls *Templates, client *DansalClien
 		}
 
 		noIndex := eventIsStale(event, time.Now())
-		fediBoosts, fediLikes := eventReactionCounts(db, event.ID) // #2041
+		fediBoosts, fediLikes := eventReactionCounts(db, event.ID)                        // #2041
+		evDances := danceLinks(r.Context(), client, i18n.Strings(lang), event.DanceNames) // #2230
 		td := tmplData(r, cfg, i18n, pageTitle, EventData{
 			Event:                  event,
+			DanceLinks:             evDances,
 			Org:                    epd.org,
 			OrgSlug:                epd.slug,
 			TagMap:                 epd.tagMap,
@@ -1339,6 +1344,7 @@ func eventHandler(cfg *Config, db *sql.DB, tmpls *Templates, client *DansalClien
 			FediBoosts:             fediBoosts,
 			FediLikes:              fediLikes,
 			NextEvent:              epd.nextEvent,
+			NextDate:               epd.nextDate,
 			BoardSessionEmail:      bsEmail,
 			BoardSessionNickname:   bsNickname,
 			SeriesImageURL:         epd.seriesImageURL,
@@ -1380,7 +1386,13 @@ func eventHandler(cfg *Config, db *sql.DB, tmpls *Templates, client *DansalClien
 		}
 		td.OGType = "article"
 		td.OGLocale = ogLocale(lang)
-		renderPage(w, cfg, tmpls.event, td, eventMetaDesc(event, epd.posts, lang), ogImg)
+		// #2227: a short description gets the dance styles and a generic tail.
+		evStrs := i18n.Strings(lang)
+		var evStyles []string
+		for _, d := range evDances {
+			evStyles = append(evStyles, d.Name)
+		}
+		renderPage(w, cfg, tmpls.event, td, padDescription(eventMetaDesc(event, epd.posts, lang), strings.Join(evStyles, ", "), evStrs.T("seo_tail_event")), ogImg)
 	}
 }
 
@@ -1527,6 +1539,7 @@ func orgFrontendHandler(cfg *Config, tmpls *Templates, db *sql.DB, client *Dansa
 		if orgDesc == "" {
 			orgDesc = orgTitle
 		}
+		orgDesc = padDescription(orgDesc, lastEventPhrase(seoStrs, seoLang, seoDateFormat, past), seoStrs.T("seo_tail_org")) // #2227
 		renderPage(w, cfg, tmpls.org, td, orgDesc, org.ImageURL)
 	}
 }
@@ -1626,22 +1639,11 @@ func locationPageHandler(cfg *Config, tmpls *Templates, client *DansalClient, i1
 			PastEventsTotal: pastTotal,
 			NearbyHint:      hint,
 		})
-		parts := []string{title}
-		if loc.Town != "" && loc.Town != title {
-			parts = append(parts, loc.Town)
-		}
-		if loc.Country != "" {
-			parts = append(parts, loc.Country)
-		}
 		venueName := title
 		if loc.Town != "" && !mentions(title, loc.Town) {
 			venueName = title + ", " + loc.Town
 		}
-		locDesc := entityDescription(seoStrs, "seo_venue_desc", venueName, events, seoLang, seoDateFormat, "")
-		if locDesc == "" {
-			locDesc = strings.Join(parts, ", ")
-		}
-		renderPage(w, cfg, tmpls.location, td, locDesc, "")
+		renderPage(w, cfg, tmpls.location, td, venueMetaDescription(seoStrs, seoLang, seoDateFormat, venueName, loc, events, pastEvents), "")
 	}
 }
 
@@ -1730,7 +1732,6 @@ func orgsHandler(cfg *Config, tmpls *Templates, db *sql.DB, client *DansalClient
 		}
 		title := i18n.T(r, "orgs_title")
 		td := tmplData(r, cfg, i18n, title, OrgsListData{Items: items, MapPins: mapPins})
-		td.Hreflang = true
 		td.MetaDescription = i18n.Strings(i18n.detectLang(r)).TF("meta_desc_orgs", len(orgs))
 		renderTemplate(w, tmpls.orgs, td)
 	}
@@ -2125,8 +2126,9 @@ func impressumHandler(cfg *Config, tmpls *Templates, i18n *I18n) http.HandlerFun
 // so every instance — balfolk or another dance community — writes its own.
 // No shipped default: without text the page is a 404 and not linked. The
 // title is the text's first "# " heading, the description its first
-// paragraph. A language without its own text shows the fallback text with
-// the canonical pointing at that language's version.
+// paragraph. A language without its own text shows the fallback text. The
+// canonical is the bare path, except for a text in another language than
+// the default, which is a page of its own (#2226).
 func guideHandler(cfg *Config, tmpls *Templates, i18n *I18n) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		lang := i18n.detectLang(r)
@@ -2141,7 +2143,9 @@ func guideHandler(cfg *Config, tmpls *Templates, i18n *I18n) http.HandlerFunc {
 		}
 		td := tmplData(r, cfg, i18n, title, LegalMarkdownTextHTML("guide", text))
 		td.MetaDescription = metaDesc(desc, metaDescMaxLen)
-		if textLang != lang {
+		// #2226: one indexed version; only a guide text in another language
+		// than the default is a page of its own.
+		if textLang != i18n.DefaultLang {
 			td.CanonicalURL = td.HreflangBaseURL + "?lang=" + textLang
 		}
 		renderTemplate(w, tmpls.impressum, td)

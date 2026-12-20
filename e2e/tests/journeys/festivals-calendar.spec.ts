@@ -41,11 +41,17 @@ async function seedFestivalEvent(page: import("@playwright/test").Page) {
   return (Array.isArray(data) ? data[0] : data).id as number;
 }
 
+// #2229: /festivals defaults to next year from October, so the tests open the
+// seeded festival's year explicitly. The carousel opens on the current month
+// for the current year, on January for any other.
+const seededDate = () => new Date(Date.now() + 5 * 86400000);
+const festivalsURL = () => `/festivals?year=${seededDate().getFullYear()}`;
+
 test.describe("Festivals page month calendar (#1519)", () => {
   test("desktop shows the full 12-month grid, no carousel nav", async ({ page }, testInfo) => {
     test.skip(testInfo.project.name !== "desktop", "grid-vs-carousel split is viewport-driven");
     await seedFestivalEvent(page);
-    await page.goto("/festivals");
+    await page.goto(festivalsURL());
 
     const wrap = page.locator("#fest-cal-wrap");
     await expect(wrap).toBeVisible();
@@ -60,7 +66,7 @@ test.describe("Festivals page month calendar (#1519)", () => {
   }, testInfo) => {
     test.skip(testInfo.project.name !== "mobile", "grid-vs-carousel split is viewport-driven");
     await seedFestivalEvent(page);
-    await page.goto("/festivals");
+    await page.goto(festivalsURL());
     // Phones show only the active tab panel; the calendar is its own tab (#1816).
     await openMobileTab(page, "calendar");
 
@@ -81,7 +87,9 @@ test.describe("Festivals page month calendar (#1519)", () => {
         return Math.round(cal.scrollLeft / step);
       });
 
-    const expectedCurrent = new Date().getMonth(); // 0-based, matches the page's startMonth-1
+    const now = new Date();
+    // 0-based, matches the page's startMonth-1
+    const expectedCurrent = seededDate().getFullYear() === now.getFullYear() ? now.getMonth() : 0;
     await expect.poll(monthIndex).toBe(expectedCurrent);
 
     // The carousel holds January..December of the current year (#1938): in

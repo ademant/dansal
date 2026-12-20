@@ -380,6 +380,7 @@ footer{color:var(--fg-hint);font-size:.8rem;padding:.75rem 1rem;border-top:1px s
 
 /* #1943: the one visible mention of the site's keyword spellings (home, city pages). */
 .site-synonyms{margin:-.4rem 0 1rem;color:var(--fg-2);font-size:.95rem}
+.city-aka{margin:-.4rem 0 .75rem;color:var(--fg-dim);font-size:.95rem} /* #2231 */
 
 /* #2027: free-text accessibility notes on venue and event pages (shared "access-notes" partial). */
 .access-notes{margin:.6rem 0;font-size:.9rem;line-height:1.5}

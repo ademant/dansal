@@ -566,6 +566,21 @@ CREATE TABLE IF NOT EXISTS org_slug_redirects (
 	}
 	db.Exec("CREATE UNIQUE INDEX IF NOT EXISTS idx_watchlists_feed ON watchlists(feed_hash) WHERE feed_hash IS NOT NULL")
 
+	// v18 (#2231): city_aliases.display — 1 = a real name of the town in
+	// another language (shown on /city/{slug} and in its JSON-LD), 0 = a
+	// spelling variant only used for matching (e.g. "Koeln").
+	if !migrationApplied(db, 18) {
+		db.Exec("ALTER TABLE city_aliases ADD COLUMN display INTEGER NOT NULL DEFAULT 1")
+		db.Exec("INSERT OR IGNORE INTO schema_migrations VALUES (18)")
+	}
+	{ // safety net
+		var n int
+		db.QueryRow("SELECT COUNT(*) FROM pragma_table_info('city_aliases') WHERE name = 'display'").Scan(&n)
+		if n == 0 {
+			db.Exec("ALTER TABLE city_aliases ADD COLUMN display INTEGER NOT NULL DEFAULT 1")
+		}
+	}
+
 	return db
 }
 

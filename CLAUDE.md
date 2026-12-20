@@ -237,6 +237,13 @@ The `location_aliases` table (`location_id`, `alias`; replaced the old `location
 
 The full `Event` struct (with all API fields) is never sent to the browser — `eventsGeoJSON` deliberately strips fields like `geohash`, `osm_id`, `notes_md`, `aliases`, `contact_*`, `series_id`, etc.
 
+## SEO: canonical, titles, descriptions (#2226, #2227, #2230)
+
+- Canonical = bare path (`tmplData`), never `?lang=` or a filter query; no `hreflang` alternates. Only `guideHandler` sets another canonical (a guide text in a non-default language). Don't reintroduce per-language canonicals: only the frame is translated.
+- `<title>` comes from `TemplateData.DocTitle()` (drops ` — <site name>` past `titleSiteMaxLen`); event titles go through `eventPageTitle`/`shortEventTitle`.
+- Page descriptions: build from page facts, then `padDescription(desc, facts…, strs.T("seo_tail_<type>"))` (`entity_seo.go`) so short ones reach `metaDescMinLen`; never print a zero count. Dance styles of a town/venue: `danceStyles` (upcoming first, past fallback); display names only via `danceDisplayName` (`dance_style_<slug>` i18n for shipped styles).
+- Dance-style pages use `dances.slug` (API, set on create, kept on rename) and `event_count`/`upcoming_count` from `GET /api/v1/dances`.
+
 ## DansalClient (cmd/dansal_web/dansal.go)
 
 `DansalClient` proxies the REST API for the web frontend.

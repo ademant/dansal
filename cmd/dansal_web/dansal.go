@@ -645,7 +645,11 @@ type Event struct {
 type Dance struct {
 	ID          int    `json:"id"`
 	Name        string `json:"name"`
+	Slug        string `json:"slug,omitempty"` // #2230: /dances/{slug}
 	Description string `json:"description,omitempty"`
+	// #2230: published, non-cancelled events (all / not yet ended).
+	EventCount    int `json:"event_count,omitempty"`
+	UpcomingCount int `json:"upcoming_count,omitempty"`
 }
 
 type Tag struct {
@@ -1352,6 +1356,8 @@ type EventFilter struct {
 	Town            string
 	Tag             string
 	Title           string // substring match on the event title (API LIKE)
+	DanceID         int    // events of this dance style (#2230)
+	Order           string // "desc" = newest first (past lists)
 }
 
 // Values encodes the filter as API query parameters.
@@ -1386,6 +1392,12 @@ func (f EventFilter) Values() url.Values {
 	}
 	if f.Title != "" {
 		q.Set("title", f.Title)
+	}
+	if f.DanceID > 0 {
+		q.Set("dance_id", strconv.Itoa(f.DanceID))
+	}
+	if f.Order != "" {
+		q.Set("order", f.Order)
 	}
 	return q
 }
@@ -1464,9 +1476,20 @@ func (c *DansalClient) GetNearbyCounts(ctx context.Context, lat, lon float64, fr
 // X-Total-Count, which the API computes via a separate COUNT(*) unaffected
 // by limit.
 func (c *DansalClient) GetUpcomingEventCount(ctx context.Context, filterQuery string) (int, error) {
+	_, total, err := c.GetNextEvent(ctx, filterQuery)
+	return total, err
+}
+
+// GetNextEvent is GetUpcomingEventCount plus the soonest of those events
+// (the API lists upcoming events by start time) — nil when there is none
+// (#2228: the "next date" box on a past event's page).
+func (c *DansalClient) GetNextEvent(ctx context.Context, filterQuery string) (*Event, int, error) {
 	var events []Event
 	total, err := c.getWithTotal(ctx, "/api/v1/events?"+filterQuery+"&is_published=true&limit=1", &events)
-	return total, err
+	if err != nil || len(events) == 0 {
+		return nil, total, err
+	}
+	return &events[0], total, nil
 }
 
 func (c *DansalClient) GetEventsBySeries(ctx context.Context, seriesID int) ([]Event, error) {

@@ -292,6 +292,15 @@ func buildSitemaps(r *http.Request, cfg *Config, client *DansalClient) (map[stri
 		urls = append(urls, sitemapURL{Loc: base + "/tags/" + t.Slug, Priority: "0.6"})
 	}
 
+	// Dance styles with upcoming events (#2230); the index only when one has.
+	dances, err := client.GetDances(ctx)
+	if err != nil {
+		logging.Errorf("sitemap: could not load dances: %v", err)
+	}
+	if sm := sitemapDanceURLs(base, dances); len(sm) > 0 {
+		urls = append(urls, sm...)
+	}
+
 	// Cities — hub pages for each town with upcoming events.
 	cities, err := client.GetCities(ctx, false)
 	if err != nil {
@@ -410,4 +419,19 @@ func parseUnixOrRFC3339(s string) (time.Time, error) {
 		return time.Unix(sec, 0), nil
 	}
 	return time.Parse(time.RFC3339, s)
+}
+
+// sitemapDanceURLs lists /dances and every /dances/{slug} whose style has
+// upcoming events (#2230); nothing when none has.
+func sitemapDanceURLs(base string, dances []Dance) []sitemapURL {
+	var out []sitemapURL
+	for _, d := range dances {
+		if d.UpcomingCount > 0 && d.Slug != "" {
+			out = append(out, sitemapURL{Loc: base + "/dances/" + d.Slug, Priority: "0.6"})
+		}
+	}
+	if len(out) > 0 {
+		out = append([]sitemapURL{{Loc: base + "/dances", Priority: "0.5"}}, out...)
+	}
+	return out
 }

@@ -79,12 +79,13 @@ func TestItemListJSON(t *testing.T) {
 	}
 }
 
+// TestCityMetaDescription: a city without dates says so, never with a
+// count of organisations or venues (#2227).
 func TestCityMetaDescription(t *testing.T) {
 	i18n := loadI18n("")
-	got := i18n.Strings("de").TF("city_meta_desc", "Bonn", 3, 5)
-	want := "Balfolk in Bonn: 3 Organisationen und 5 Veranstaltungsorte"
-	if got != want {
-		t.Errorf("city_meta_desc = %q, want %q", got, want)
+	got := i18n.Strings("de").TF("city_desc_none", "Bonn")
+	if want := "Balfolk in Bonn: noch keine neuen Termine"; got != want {
+		t.Errorf("city_desc_none = %q, want %q", got, want)
 	}
 }
 

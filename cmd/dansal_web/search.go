@@ -131,7 +131,6 @@ func searchPageHandler(cfg *Config, tmpls *Templates, client *DansalClient, i18n
 			InitialRadius: validRadiusParam(q.Get("radius")),
 			InitialLabel:  q.Get("label"),
 		})
-		td.Hreflang = true
 		renderTemplate(w, tmpls.search, td)
 	}
 }

@@ -141,6 +141,34 @@ func TestTagHandlerActivityPubCollection(t *testing.T) {
 	}
 }
 
+// #2269: under authorized fetch the tag actor document is public like an org
+// actor; only the collection page with the Notes needs a signed GET.
+func TestTagActorPublicUnderAuthorizedFetch(t *testing.T) {
+	client, srv := tagsTestClient(t)
+	defer srv.Close()
+	cfg := &Config{Domain: "example.test", AuthorizedFetch: true}
+	handler := tagHandler(cfg, loadTemplates(), client, loadI18n(""))
+
+	get := func(target string) *httptest.ResponseRecorder {
+		req := httptest.NewRequest(http.MethodGet, target, nil)
+		req.SetPathValue("slug", "bal-folk")
+		req.Header.Set("Accept", "application/activity+json")
+		rec := httptest.NewRecorder()
+		handler(rec, req)
+		return rec
+	}
+	if rec := get("/tags/bal-folk"); rec.Code != http.StatusOK {
+		t.Errorf("unsigned actor GET: status=%d, want 200", rec.Code)
+	}
+	rec := get("/tags/bal-folk?page=true")
+	if rec.Code != http.StatusUnauthorized {
+		t.Fatalf("unsigned page GET: status=%d, want 401", rec.Code)
+	}
+	if rec.Header().Get("WWW-Authenticate") == "" {
+		t.Error("401 without WWW-Authenticate")
+	}
+}
+
 func TestTagAtomAndJSONFeed(t *testing.T) {
 	client, srv := tagsTestClient(t)
 	defer srv.Close()

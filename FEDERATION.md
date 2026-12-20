@@ -61,8 +61,9 @@ web tier (`dansal-web`); every instance runs on one domain, written as
   that tag as a `Create`.
 
 WebFinger also resolves an actor's `https://` URL as `resource`. The actor
-document is public; `outbox`, `followers`, `following`, the tag collections
-and the `Event` objects require a signed GET while authorized fetch is on
+document is public (an org's and a tag's alike); `outbox`, `followers`,
+`following`, a tag's collection page (`?page=true`) and followers, and the
+`Event` objects require a signed GET while authorized fetch is on
 (the default, `authorized_fetch` in `web.yaml`). WebFinger and NodeInfo are
 always unsigned. An unsigned or badly signed GET gets `401` with
 `WWW-Authenticate: Signature realm="example.org", headers="(request-target) host date"`;

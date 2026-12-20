@@ -110,6 +110,12 @@ func tagHandler(cfg *Config, tmpls *Templates, client *DansalClient, i18n *I18n)
 		}
 
 		if negotiateAP(w, r) {
+			// #2269: the base document is the tag's actor and public like an
+			// org actor; only the collection page (Notes) needs a signed GET.
+			if r.URL.Query().Get("page") != "true" {
+				serveTagCollection(w, r, cfg, client, slug, tag, events)
+				return
+			}
 			if err := requireAPSignatureErr(cfg, r); err != nil {
 				writeAuthorizedFetchRequired(w, r, cfg, err)
 				return

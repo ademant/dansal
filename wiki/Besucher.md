@@ -29,8 +29,11 @@ Jede Veranstaltungsseite kann folgende Infos enthalten:
 - **Veranstaltungsort**: Adresse, Barrierefreiheit, Parkplätze, Tanzboden-Infos
 - **Veranstalter**: Kontaktinformationen und Social-Media-Links
 - **Musiker**: Verlinkte Profile mit MusicBrainz-Links
+- **Tanzstile**: Verlinkte Tanzstil-Seiten (z. B. Bal Folk, Fest-noz) mit weiteren Veranstaltungen dieses Stils
 - **Community-Pinnwand**: Fahrten, Unterkünfte, Tickets und Fundsachen
 - **Anfahrt**: Kleine Karte und Link, um über Openstreetmap Fahrtrouten ermitteln zu lassen.
+
+**Bereits vergangene Veranstaltungen:** Auf der Seite einer vergangenen Veranstaltung erscheint ein Kasten **„Nächster Termin"**, der dich direkt zur nächsten kommenden Veranstaltung der Reihe, des Veranstalters oder des Ortes führt.
 
 ### Tabelle oder Karten
 Auf dem Computer kannst du die Liste unter der Karte mit **☰ Tabelle** und **▦ Karten** umschalten. Die Karten zeigen zu jeder Veranstaltung ein Bild und den Anfang der Beschreibung. Deine Wahl merkt sich der Browser. Auf dem Smartphone siehst du immer die Karten.
@@ -40,6 +43,17 @@ Auf dem Computer kannst du die Liste unter der Karte mit **☰ Tabelle** und **�
 - **Nach Ort**: Karte zoomen/verschieben oder nach Stadt filtern. Auf der Suchseite (`/search`) schlägt das Feld **Ort** schon beim Tippen passende Orte vor – auch bei Tippfehlern („Magdeburh“ findet Magdeburg). Orte mit 🌐 haben (noch) keine Veranstaltungen; wählst du einen davon, zeigt die Suche Veranstaltungen im gewählten Umkreis. Findet sich nichts, drücke **Enter**, um den vollständigen Namen online nachschlagen zu lassen.
 - **Nach Typ**: Filter nach Ball, Workshop, Festival usw.
 - **Eigener Standort**: Auf der Suchseite zeigt der Knopf „📍 Meinen Standort verwenden“ die Karte an deiner Position und setzt einen Punkt „Hier bin ich“. Die Position bleibt im Browser und wird nicht an den Server übertragen. Verweigerst du die Standortfreigabe, erscheint ein Hinweis.
+
+## 💃 Tanzstile entdecken
+
+Auf der Seite **Tanzstile** (`/dances`) findest du eine Übersicht aller Tanzstile, zu denen Veranstaltungen veröffentlicht wurden:
+- Jede Kachel zeigt den Tanzstil-Namen und die Anzahl kommender Veranstaltungen
+- Anklicken einer Kachel öffnet die Detailseite des Tanzstils mit:
+  - Karte und Liste aller kommenden Veranstaltungen dieses Stils
+  - Liste der Städte, in denen dieser Stil getanzt wird (mit Anzahl der Veranstaltungen)
+  - Bei keinen kommenden Veranstaltungen: die zuletzt vergangenen Termine
+
+Auf jeder Veranstaltungsseite sind die Tanzstile verlinkt – ein Klick führt dich zu allen Veranstaltungen desselben Stils.
 
 ## 🏛️ Organisationen entdecken
 
@@ -76,7 +90,8 @@ Jede Veranstaltung hat eine Pinnwand für:
 - **Zum Kalender hinzufügen:** Auf der Veranstaltungsseite öffnet das 📅-Symbol ein Menü. „Zum Kalender hinzufügen“ lädt die Veranstaltung als `.ics`-Datei herunter, die jedes Kalenderprogramm öffnet. „Kalender abonnieren“ richtet ein Abo ein, das sich automatisch aktualisiert.
 - **Feeds:** Auch auf der Startseite und auf den Organisations-, Orts-, Musiker- und Anleiterseiten gibt es ein 📅-Menü mit Abo-Link, Download und RSS/JSON. Die iCal-Feeds lassen sich mit `?days=N` (nur die nächsten N Tage) oder `?count=N` (nur die nächsten N Veranstaltungen) eingrenzen. Mit `?past_days=N` enthalten sie zusätzlich die Veranstaltungen der letzten N Tage, damit sie im abonnierten Kalender nicht sofort verschwinden.
 - **Agenda** (Menü ☰ → Agenda): die Veranstaltungen der nächsten sieben Tage, nach Tagen gruppiert. Mit „Drucken“ erhältst du eine übersichtliche Liste.
-- **Städte** (`/cities`): alle Orte mit einer Veranstaltung. Jede Kachel zeigt die nächste Veranstaltung („in X Tagen“) und die Zahl kommender Veranstaltungen. Standard ist die nächste Veranstaltung zuerst; „A–Z“ sortiert alphabetisch. Orte ohne kommende Veranstaltung sind ausgegraut. Deine Wahl bleibt im Browser gespeichert.
+- **Festivals** (`/festivals`): Übersicht aller Festivals. Die Seite zeigt standardmäßig das aktuelle Jahr – ab Oktober oder wenn alle Festivals des Jahres vorbei sind, automatisch das nächste Jahr. Über die Jahresauswahl kannst du andere Jahre ansehen.
+- **Städte** (`/cities`): alle Orte mit einer Veranstaltung. Jede Kachel zeigt die nächste Veranstaltung („in X Tagen“) und die Zahl kommender Veranstaltungen. Standard ist die nächste Veranstaltung zuerst; „A–Z“ sortiert alphabetisch. Orte ohne kommende Veranstaltung sind ausgegraut. Deine Wahl bleibt im Browser gespeichert. Auf den Ortsseiten erscheinen auch alternative Namen der Stadt in anderen Sprachen (z. B. „München" auch als „Munich").
 - **Drucken:** Im Benutzermenü (Symbol oben rechts) findest du „Drucken“. Die Druckansicht blendet Navigation, Karte und Filter aus. Auf Organisations- und Ortsseiten erscheint zusätzlich ein QR-Code zur Seite.
 
 ## ⭐ Merkliste

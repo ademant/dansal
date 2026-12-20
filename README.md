@@ -17,7 +17,9 @@ dansal helps dance communities organize, publish, and discover events — from b
 - Filter by type (ball, workshop, festival, concert, …), dance style, town, and date range
 - Phone layout: a bottom tab bar switches the homepage between map, calendar and list; swipe to change the day in the calendar
 - Synced mini-calendar
-- Structured data (JSON-LD Schema.org Event) for rich Google results
+- Search by country and region, pages per dance style (`/dances`), and a printable seven-day `/agenda`, filterable by organization or venue
+- "Navigate with…" links on event and venue pages (OpenStreetMap, Apple Maps, Google Maps, Android map apps)
+- Structured data (JSON-LD Schema.org Event) and per-page titles and descriptions for search engines
 - iCal export per event and per venue
 
 **Event management**
@@ -26,15 +28,22 @@ dansal helps dance communities organize, publish, and discover events — from b
 - Multi-location events (e.g. workshops and ball in different buildings) with a primary/extra location model
 - Image uploads (AVIF/JPEG) for events, series, organizations, musicians, venues, and instructors; AI-generated badge overlay when flagged
 - Suggest-an-event wizard for unauthenticated submissions (image upload and later amendments via a standing edit link; text edits on published suggestions go through admin review)
-- Multi-step duplicate detection (UID, URL, location+time, title+time, fuzzy)
+- Multi-step duplicate detection (UID, URL, location+time, title+time, fuzzy), with a side-by-side page to resolve flagged pairs
 - Timetable per event (schedule slots)
+- Venues with rooms and three-state accessibility attributes (yes / no / not specified: wheelchair, hearing loop, quiet room, smoke-free, …), editable per room and in bulk
+- Edit forms that only enable Save when something changed, mark required fields, and point at the field a refused save names
+- Musician name variants, and merging duplicate musicians
 
 **Feeds & import**
 - Automatic import from iCal, JSON (Gancio), and RSS feeds, attached to organizations
 - Import preview with duplicate detection before confirming
+- Fediverse accounts (Mobilizon groups, Gancio instances, …) as event sources: their events are imported like a feed
+- Per-source review mode: imported events wait for approval before they go public; events that vanish from a feed are detected
 - Imports respect robots.txt; title-only cancellations ("ABGESAGT …") are flagged to an admin instead of silently cancelling
+- The source of an imported event is credited on its page, in feeds and on the fediverse
 - Location alias matching so feed venue names auto-resolve across imports
 - Suggest-a-feed wizard for unauthenticated visitors: preview + location mapping up front, admin/org-member approval before the feed goes live
+- A venue created by a suggestion is flagged for review, with nearby existing venues offered instead
 
 **Organizations & musicians**
 - Organization pages with upcoming/past events and musician rosters
@@ -45,12 +54,21 @@ dansal helps dance communities organize, publish, and discover events — from b
 - Per-event bulletin board: ride-sharing, accommodation offers, ticket exchange, lost & found
 - Board posts with optional image attachments (up to 5)
 - Email, Telegram, and Matrix notifications for board activity
+- Optional public Matrix room per event that mirrors its board
+- Telegram group announcements: new, changed and cancelled events posted to an instance group and to each organization's own group
 - Verified board sessions (email confirmation, no account required)
 
 **Fediverse / ActivityPub**
 - Each organization has a fediverse actor (`@org@instance`); followers receive event announcements
-- Relay actor for cross-instance discovery
+- Relay actor for cross-instance discovery; organizations can opt out of relay sharing
+- `Event` objects for event platforms (Mobilizon, Gancio, Pavillion), `Note`s for microblogs; changes and deletions are sent as updates
+- Server directory with blocking of individual instances
 - IndexNow pings on publish for fast search-engine indexing
+
+**Embeds, displays & print**
+- Embeddable widgets for other websites: event list, next events, calendar, month grid, venue map, single event, organization, timetable (`/embed/…`), filterable by tags, country or distance from a point
+- `/display`: full-screen monitor mode for a venue or organization (single events or a list, cycling pages), plus a timetable screen
+- Image and poster of an organization's next events, and print/SVG export of timetables
 
 **Booking**
 - Optional per-event registration with ticket capacity, pricing (free / donation / fixed / tiered), and booking URL
@@ -70,6 +88,7 @@ dansal helps dance communities organize, publish, and discover events — from b
 **Operations**
 - SQLite databases; automatic schema migrations
 - Five binaries: API server, web frontend, admin CLI, web admin UI, docs server
+- Prebuilt `.deb` packages (amd64, arm64) attached to every [GitHub release](https://github.com/ademant/dansal/releases)
 - Multi-instance support (dev/test/prod) from one install
 - Runtime config without restarts (IndexNow key, site name, banner, board settings, …)
 - Automated SQLite backups
@@ -118,7 +137,7 @@ dansal helps dance communities organize, publish, and discover events — from b
 - **SQLite databases**: No external DB server required, easy backups
 
 ### Internationalization
-- **12 built-in languages**: Basque (br), Catalan (ca), Czech (cs), German (de), English (en), Spanish (es), French (fr), Italian (it), Dutch (nl), Polish (pl), Portuguese (pt), Ukrainian (uk)
+- **12 built-in languages**: Breton (br), Catalan (ca), Czech (cs), German (de), English (en), Spanish (es), French (fr), Italian (it), Dutch (nl), Polish (pl), Portuguese (pt), Ukrainian (uk)
 
 ## 📖 Documentation
 

@@ -66,19 +66,22 @@ test("event form: assigning a venue and saving asks nothing and stores it (#2206
   await page.goto("/admin/events");
   const token = await getTokenFromCookie(page);
   const ev = await seedBareEvent(page, token);
-  const locId = await seedLocation(page, token);
-  const loc = await apiGet(page, `/api/v1/locations/${locId}`);
+  // The picker lists a venue by its short name; a unique one finds this
+  // test's venue among all the identically named seeded ones.
+  const short = `E2E Picker ${Date.now()}${Math.floor(Math.random() * 1000)}`;
+  const locId = await seedLocation(page, token, { location: `${short} Hall`, short_name: short });
   const dialogs = recordDialogs(page);
 
-  await page.goto(`/admin/events/${ev.id}/edit`);
+  // dansal-web keeps its venue list for a couple of seconds, and the visit
+  // above has just filled it: reload until the new venue is listed.
+  const pick = page.locator("#loc-picker-table tr").filter({ hasText: short }).locator('button[data-fn="assignLoc"]');
+  await expect(async () => {
+    await page.goto(`/admin/events/${ev.id}/edit`);
+    await expect(pick).toHaveCount(1, { timeout: 1_000 });
+  }).toPass({ timeout: 20_000 });
   await page.locator("#loc-add-btn").click();
-  await page.locator("#loc-picker-filter").fill(loc.location);
-  await page
-    .locator("#loc-picker-table tr")
-    .filter({ hasText: loc.location })
-    .locator('button[data-fn="assignLoc"]')
-    .first()
-    .click();
+  await page.locator("#loc-picker-filter").fill(short);
+  await pick.click();
   const post = page.waitForRequest((r) => r.method() === "POST" && r.url().includes(`/admin/events/${ev.id}`));
   await saveAndWait(page, ev.id);
   await post;

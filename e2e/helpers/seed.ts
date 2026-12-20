@@ -340,15 +340,19 @@ function jitteredLocation() {
   };
 }
 
+// overrides: e.g. a unique location/short_name, for a test that has to find
+// its own venue by name on a shared DB where every seeded venue is otherwise
+// named LOCATION.location / LOCATION.short_name.
 export async function seedLocation(
   page: Page,
-  token: string
+  token: string,
+  overrides: Record<string, unknown> = {}
 ): Promise<number> {
   // POST /api/v1/locations always responds with an array of
   // {location, similar_locations} wrappers (it accepts bulk request
   // bodies too) — never a flat object with .id at the top level, even for
   // a single-location request.
-  const data = await apiPost(page, "/api/v1/locations", token, jitteredLocation());
+  const data = await apiPost(page, "/api/v1/locations", token, { ...jitteredLocation(), ...overrides });
   const id: number = data[0].location.id;
   recordCreated("location", id);
   return id;

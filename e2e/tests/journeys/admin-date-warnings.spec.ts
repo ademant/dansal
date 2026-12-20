@@ -49,7 +49,10 @@ test("admin form: past/far dates are flagged and saving asks first", async ({ pa
   await expect(note).toBeHidden();
 
   // Saving a past date opens the dialog; "back to edit" saves nothing.
+  // Start and end time are required on a new event (#2216).
   await page.fill("#title", `E2E unusual date ${Date.now()}`);
+  await page.fill("#start_time", "20:00");
+  await page.fill("#end_time", "23:00");
   await date.fill(daysFromNow(-20));
   await date.dispatchEvent("change");
   await expect(page.locator("#save-btn")).toBeEnabled();

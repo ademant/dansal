@@ -147,7 +147,9 @@ The relay's `profile-page` is the instance's home page.
 
 The shared inbox is `https://example.org/inbox`; every organization also
 has `{actor}/inbox`, every tag `{tag}/inbox`. Inboxes take `POST` only; a
-`GET` gets `405` with `Allow: POST`.
+`GET` gets `405` with `Allow: POST`. A POST that is unsigned or fails
+verification gets `401` with a JSON body (`error`, `error_id`) and
+`WWW-Authenticate: Signature realm="example.org", headers="(request-target) host date digest"`.
 
 ## NodeInfo
 

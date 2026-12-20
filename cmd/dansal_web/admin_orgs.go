@@ -562,13 +562,20 @@ func adminOrgSaveHandler(cfg *Config, tmpls *Templates, db *sql.DB, client *Dans
 		go notifyIndexNowPaths(cfg.publicBaseURL(), siteCfg.IndexNowKey(), []string{"/org/" + effectiveSlug(org)})
 
 		// Handle actor rename if actor name changed
+		renamed := false
 		if org.ActorName != originalOrg.ActorName {
 			newSlug := effectiveSlug(org)
 			if newSlug != effectiveSlug(originalOrg) {
+				renamed = true
 				if _, err := ensureActorWithMove(cfg, db, id, newSlug); err != nil {
 					logging.Errorf("actor rename for org %d: %v", id, err)
 				}
 			}
+		}
+		// #2258: followers refresh the profile (name, summary, fields,
+		// images). A rename already sent a Move.
+		if !renamed {
+			go deliverOrgProfileUpdate(cfg, db, client, originalOrg)
 		}
 
 		if flash.ImageUploadError != "" {

@@ -53,17 +53,20 @@ var tmplFuncsChat = template.FuncMap{
 	"websiteURL": weburl.Display,
 	// mastodonURL converts "@user@instance.tld" → "https://instance.tld/@user".
 	// If the value already starts with "http", it is returned unchanged.
-	"mastodonURL": func(handle string) string {
-		if strings.HasPrefix(handle, "http") {
-			return handle
-		}
-		// strip leading @
-		h := strings.TrimPrefix(handle, "@")
-		parts := strings.SplitN(h, "@", 2)
-		if len(parts) == 2 {
-			return "https://" + parts[1] + "/@" + parts[0]
-		}
-		return handle
-	},
+	"mastodonURL":   mastodonURL,
 	"validMatrixID": validMatrixID,
+}
+
+// mastodonURL converts "@user@instance.tld" → "https://instance.tld/@user".
+// If the value already starts with "http", it is returned unchanged.
+func mastodonURL(handle string) string {
+	if strings.HasPrefix(handle, "http") {
+		return handle
+	}
+	h := strings.TrimPrefix(handle, "@")
+	parts := strings.SplitN(h, "@", 2)
+	if len(parts) == 2 {
+		return "https://" + parts[1] + "/@" + parts[0]
+	}
+	return handle
 }

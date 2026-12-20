@@ -314,6 +314,41 @@ func deliverRelayProfileUpdate(cfg *Config, db *sql.DB) {
 	}
 }
 
+// deliverOrgProfileUpdate sends an Update of an org's actor to its
+// followers when the saved org changed the actor document (#2258). before is
+// the org as it was loaded ahead of the save.
+func deliverOrgProfileUpdate(cfg *Config, db *sql.DB, client *DansalClient, before Organization) {
+	ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
+	defer cancel()
+	actor, err := getActorByOrgID(db, before.ID)
+	if err != nil {
+		return // no actor yet: nobody follows it
+	}
+	after, err := client.GetOrganization(ctx, before.ID)
+	if err != nil {
+		logging.Errorf("org %d profile update: load org: %v", before.ID, err)
+		return
+	}
+	newDoc := actorFromOrg(cfg, after, actor)
+	oldJSON, _ := json.Marshal(actorFromOrg(cfg, before, actor))
+	newJSON, _ := json.Marshal(newDoc)
+	if bytes.Equal(oldJSON, newJSON) {
+		return
+	}
+	base := actorURL(cfg, actor.OrgSlug)
+	activity := Activity{
+		Type:   "Update",
+		ID:     base + "/activities/profile-" + strconv.FormatInt(time.Now().UnixNano(), 36),
+		Actor:  base,
+		Object: newDoc,
+		To:     []string{"https://www.w3.org/ns/activitystreams#Public"},
+		CC:     []string{base + "/followers"},
+	}
+	if err := deliverActivityToFollowers(cfg, db, actor, activity); err != nil {
+		logging.Errorf("org %d profile update: %v", before.ID, err)
+	}
+}
+
 // buildAnnounceActivity boosts the org's event Note from the relay actor.
 // The object is the Note itself (attributed to orgSlug), not the org's
 // Create: Mastodon only accepts an Announce of a status object and drops one

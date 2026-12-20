@@ -210,6 +210,9 @@ Outgoing: an org's events always go to its own followers; the relay `Announce` a
 - `writeAuthorizedFetchRequired(w, r, cfg, err)` for every authorized-fetch 401: adds `WWW-Authenticate`, keeps the greppable text.
 - A new inbox route gets a `GET` twin → `inboxMethodNotAllowed` (405, `Allow: POST`), else `GET /` answers 404.
 - Org actor images: `orgBannerForAP` (banner as `?format=jpeg`, `image/jpeg`); never declare a mediaType that isn't what the URL serves.
+- `isAPRequest` parses Accept with q-values (#2252); don't add another Accept check. `foldActorSlug` = the one case-insensitive actor lookup (#2253).
+- Venue names in public/AP texts: `Location.PublicName()` / `PublicLabel()` (short name, "Room — Building", town once; #2256); AP `Place` only via `apPlace`.
+- Language of Notes/Event objects: `langMap` (`contentMap`/`nameMap`, instance language, #2257).
 
 ## Fediverse server directory and blocks (#2031)
 

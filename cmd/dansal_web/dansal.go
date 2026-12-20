@@ -2,6 +2,7 @@ package main
 
 import (
 	"bytes"
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
@@ -1017,6 +1018,30 @@ type Location struct {
 // "de") got stored on this particular location. The raw Country/Region
 // fields are left untouched — admin_location_edit.html reads them directly
 // so admins still see/edit the actual stored text.
+// PublicName is the venue's name for public texts (#2256): the short name,
+// else the full name, and for a room "Room — Building".
+func (l Location) PublicName() string {
+	name := cmp.Or(l.ShortName, l.Location)
+	if l.ParentID != nil {
+		if parent := cmp.Or(l.ParentShortName, l.ParentName); parent != "" && name != "" && !strings.Contains(name, parent) {
+			name += " — " + parent
+		}
+	}
+	return name
+}
+
+// PublicLabel is PublicName plus the town, unless the name already holds it.
+func (l Location) PublicLabel() string {
+	name := l.PublicName()
+	switch {
+	case name == "":
+		return l.Town
+	case l.Town == "" || strings.Contains(strings.ToLower(name), strings.ToLower(l.Town)):
+		return name
+	}
+	return name + ", " + l.Town
+}
+
 func (l Location) DisplayCountry() string {
 	return canonicalCountry(l.Country)
 }

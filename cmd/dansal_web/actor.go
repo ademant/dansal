@@ -1,6 +1,7 @@
 package main
 
 import (
+	"cmp"
 	"context"
 	"database/sql"
 	"encoding/json"
@@ -8,6 +9,7 @@ import (
 	"fmt"
 	"github.com/ademant/dansal/internal/logging"
 	"github.com/ademant/dansal/internal/strutil"
+	"github.com/ademant/dansal/internal/weburl"
 	"html"
 	"io"
 	"net"
@@ -95,7 +97,7 @@ func actorFromOrg(cfg *Config, org Organization, actor *ActorRecord) Actor {
 		Type:                      "Service",
 		ID:                        base,
 		Name:                      org.Name,
-		Summary:                   org.Description,
+		Summary:                   strings.TrimSpace(markdownToAPHTML(org.Description)), // #2258: AS2 summary is HTML
 		URL:                       base,
 		PreferredUsername:         actor.OrgSlug,
 		Inbox:                     base + "/inbox",
@@ -115,6 +117,10 @@ func actorFromOrg(cfg *Config, org Organization, actor *ActorRecord) Actor {
 			PublicKeyPem: actor.PublicKeyPEM,
 		},
 	}
+	a.Attachment = orgProfileFields(org)
+	if t, ok := parseTime(org.CreatedAt); ok {
+		a.Published = t.UTC().Format(time.RFC3339)
+	}
 	// #2255: the avatar is always stored as JPEG; the banner is stored in
 	// the server image format (usually AVIF), so the actor points at its
 	// ?format=jpeg variant and declares image/jpeg honestly. The banner is
@@ -130,6 +136,37 @@ func actorFromOrg(cfg *Config, org Organization, actor *ActorRecord) Actor {
 		a.Icon = &icon
 	}
 	return a
+}
+
+// orgProfileFields lists the org's links as profile fields (#2258), shaped
+// like Mastodon's own: the value is an HTML link, rel="me" so a Mastodon
+// account linking back gets verified. Only usable addresses are listed.
+func orgProfileFields(org Organization) []APPropertyValue {
+	var out []APPropertyValue
+	add := func(name, href, text string) {
+		if href == "" || !strings.HasPrefix(href, "https://") && !strings.HasPrefix(href, "http://") {
+			return
+		}
+		out = append(out, APPropertyValue{Type: "PropertyValue", Name: name, Value: fmt.Sprintf(
+			`<a href="%s" rel="me nofollow noopener noreferrer" target="_blank">%s</a>`,
+			html.EscapeString(href), html.EscapeString(text))})
+	}
+	if u := weburl.Display(org.Website); u != "" {
+		add(cmp.Or(noteStrings()["org_website"], "Website"), u, displayHost(u))
+	}
+	if m := strings.TrimSpace(org.Mastodon); m != "" {
+		add("Mastodon", mastodonURL(m), m)
+	}
+	if ig := strings.TrimPrefix(strings.TrimSpace(org.Instagram), "@"); ig != "" {
+		add("Instagram", "https://instagram.com/"+url.PathEscape(ig), "@"+ig)
+	}
+	return out
+}
+
+// displayHost is a URL without scheme and trailing slash, as link text.
+func displayHost(u string) string {
+	s := strings.TrimPrefix(strings.TrimPrefix(u, "https://"), "http://")
+	return strings.TrimSuffix(s, "/")
 }
 
 // orgImagesPath is the API path of the organisation banners.
@@ -215,10 +252,47 @@ func relayActorFromRecord(cfg *Config, actor *ActorRecord) Actor {
 // AP-only — if standalone machine-readable JSON-LD endpoints are ever added,
 // give them their own path/media-type handling rather than widening this
 // branch (issue #1062).
+//
+// #2252: the header is parsed as media ranges with quality values; type and
+// subtype compare case-insensitively. The AP form is chosen when an AP type
+// has q > 0 and at least the q of HTML (text/html, application/xhtml+xml,
+// text/*, */*). Wildcards alone never select AP. On a tie AP wins, as before.
 func isAPRequest(r *http.Request) bool {
-	accept := r.Header.Get("Accept")
-	return strings.Contains(accept, "application/activity+json") ||
-		strings.Contains(accept, "application/ld+json")
+	apQ, htmlQ := acceptQualities(r.Header.Values("Accept"))
+	return apQ > 0 && apQ >= htmlQ
+}
+
+// acceptQualities returns the highest q given to an ActivityPub media type
+// and to an HTML-capable range in the Accept header values.
+func acceptQualities(values []string) (apQ, htmlQ float64) {
+	for _, v := range values {
+		for _, rng := range strings.Split(v, ",") {
+			params := strings.Split(rng, ";")
+			mt := strings.ToLower(strings.TrimSpace(params[0]))
+			if mt == "" {
+				continue
+			}
+			q := 1.0
+			for _, p := range params[1:] {
+				k, val, ok := strings.Cut(strings.TrimSpace(p), "=")
+				if !ok || !strings.EqualFold(strings.TrimSpace(k), "q") {
+					continue
+				}
+				f, err := strconv.ParseFloat(strings.TrimSpace(val), 64)
+				if err != nil || f < 0 {
+					f = 0
+				}
+				q = min(f, 1)
+			}
+			switch mt {
+			case "application/activity+json", "application/ld+json":
+				apQ = max(apQ, q)
+			case "text/html", "application/xhtml+xml", "text/*", "*/*":
+				htmlQ = max(htmlQ, q)
+			}
+		}
+	}
+	return apQ, htmlQ
 }
 
 // negotiateAP is isAPRequest for a route that serves both an ActivityPub and
@@ -303,14 +377,14 @@ func webfingerSlug(cfg *Config, resource string) (slug string, notFound, ok bool
 	if strings.HasPrefix(resource, "acct:") {
 		account := strings.TrimPrefix(resource, "acct:")
 		parts := strings.SplitN(account, "@", 2)
-		if len(parts) != 2 || parts[1] != cfg.Domain || parts[0] == "" {
+		if len(parts) != 2 || !strings.EqualFold(parts[1], cfg.Domain) || parts[0] == "" {
 			return "", true, false
 		}
 		return parts[0], false, true
 	}
 	orgPrefix := actorURL(cfg, "")
-	if strings.HasPrefix(resource, orgPrefix) {
-		slug := strings.TrimPrefix(resource, orgPrefix)
+	if len(resource) >= len(orgPrefix) && strings.EqualFold(resource[:len(orgPrefix)], orgPrefix) {
+		slug := resource[len(orgPrefix):]
 		if slug == "" {
 			return "", true, false
 		}
@@ -340,8 +414,19 @@ func webfingerHandler(cfg *Config, db *sql.DB, client *DansalClient) http.Handle
 		// admin@domain, info@domain) even without being told they exist.
 		// WebfingerAliases lets an admin route those to a real actor slug
 		// instead of a 404 (issue #947).
-		if target, aliased := cfg.WebfingerAliases[slug]; aliased && target != "" {
+		if target := webfingerAlias(cfg, slug); target != "" {
 			slug = target
+		}
+		// #2253: the localpart matches case-insensitively; the answer names
+		// the canonical slug.
+		if canon, ok := foldActorSlug(r.Context(), cfg, db, client, slug); ok {
+			slug = canon
+		} else if client != nil {
+			if tagMap, err := client.GetTagMap(r.Context()); err == nil {
+				if _, isTag := tagMap[strings.ToLower(slug)]; isTag {
+					slug = strings.ToLower(slug)
+				}
+			}
 		}
 		actor, err := getActorBySlug(db, slug)
 		if err == sql.ErrNoRows {
@@ -403,11 +488,16 @@ func webfingerHandler(cfg *Config, db *sql.DB, client *DansalClient) http.Handle
 			aliases = append(aliases, base)
 		} else {
 			aliases = []string{base}
+			// Advertise the HTML page so clients can show an "Open original"
+			// button (issue #1056): the org page, or for the relay, which has
+			// no page of its own, the home page its url names (#2254, #2262).
+			profile := base
+			if actor.OrgID == 0 {
+				profile = "https://" + cfg.Domain + "/"
+			}
 			links = []WebFingerLink{
 				{Rel: "self", Type: "application/activity+json", Href: base},
-				// Advertise the HTML org page (same URL) so clients can show an
-				// "Open original" button on org actor profiles (issue #1056).
-				{Rel: "http://webfinger.net/rel/profile-page", Type: "text/html", Href: base},
+				{Rel: "http://webfinger.net/rel/profile-page", Type: "text/html", Href: profile},
 			}
 		}
 		wf := WebFinger{
@@ -418,6 +508,55 @@ func webfingerHandler(cfg *Config, db *sql.DB, client *DansalClient) http.Handle
 		w.Header().Set("Content-Type", "application/jrd+json")
 		json.NewEncoder(w).Encode(wf)
 	}
+}
+
+// webfingerAlias returns the configured alias target for a localpart,
+// matched case-insensitively (#2253), or "".
+func webfingerAlias(cfg *Config, slug string) string {
+	if t := cfg.WebfingerAliases[slug]; t != "" {
+		return t
+	}
+	for k, t := range cfg.WebfingerAliases {
+		if strings.EqualFold(k, slug) && t != "" {
+			return t
+		}
+	}
+	return ""
+}
+
+// foldActorSlug finds the actor slug (relay, existing actor row, or live
+// org) that equals slug ignoring ASCII case (#2253). An exact match wins;
+// ok is false when nothing matches. client may be nil (tests).
+func foldActorSlug(ctx context.Context, cfg *Config, db *sql.DB, client *DansalClient, slug string) (string, bool) {
+	if slug == "" {
+		return "", false
+	}
+	var canon string
+	if err := db.QueryRow("SELECT org_slug FROM actors WHERE org_slug = ?", slug).Scan(&canon); err == nil {
+		return canon, true
+	}
+	if client != nil {
+		if _, found, err := client.OrgBySlug(ctx, slug); err == nil && found {
+			return slug, true
+		}
+	}
+	if cfg.RelayActorName != "" && strings.EqualFold(slug, cfg.RelayActorName) {
+		return cfg.RelayActorName, true
+	}
+	// Should two slugs differ only in case, the oldest actor wins.
+	if err := db.QueryRow("SELECT org_slug FROM actors WHERE org_slug = ? COLLATE NOCASE ORDER BY id LIMIT 1", slug).Scan(&canon); err == nil {
+		return canon, true
+	}
+	if client != nil {
+		if orgs, err := client.GetOrganizations(ctx); err == nil {
+			for _, o := range orgs {
+				if s := effectiveSlug(o); strings.EqualFold(s, slug) {
+					return s, true
+				}
+			}
+		}
+	}
+	return "", false
 }
 
 func nodeinfoIndexHandler(cfg *Config) http.HandlerFunc {
@@ -469,7 +608,7 @@ func buildNodeInfo(cfg *Config, schemaVersion string, info DansalInfo) NodeInfo 
 			Homepage:   homepage,
 		},
 		Protocols:         []string{"activitypub"},
-		Services:          NodeInfoServices{Inbound: []string{}, Outbound: []string{}},
+		Services:          NodeInfoServices{Inbound: []string{}, Outbound: []string{"atom1.0", "rss2.0"}},
 		OpenRegistrations: false,
 		Usage: NodeInfoUsage{
 			LocalPosts:    info.PublishedEvents,
@@ -1177,6 +1316,7 @@ func buildAPEvent(cfg *Config, slug string, e Event) APEvent {
 		Type:         "Event",
 		ID:           eventID,
 		Name:         e.Title,
+		NameMap:      langMap(e.Title),
 		Content:      apEventContent(e.Description) + noteSourceCredit(noteStrings(), e), // #2151
 		MediaType:    "text/html",
 		StartTime:    apEventTime(e.StartTime),
@@ -1196,26 +1336,8 @@ func buildAPEvent(cfg *Config, slug string, e Event) APEvent {
 		apEvent.Attachment = append(apEvent.Attachment,
 			APLink{Type: "Link", Rel: "via", Href: e.SourceURL, MediaType: "text/html", Name: e.SourceAttribution})
 	}
-	if l := e.Location; l != nil {
-		locationName := l.Location
-		if locationName == "" {
-			locationName = l.Town
-		}
-		if locationName != "" {
-			place := &APPlace{Type: "Place", Name: locationName}
-			place.Latitude = l.Latitude
-			place.Longitude = l.Longitude
-			if l.Address != "" || l.Zipcode != "" || l.Town != "" || l.Country != "" {
-				place.Address = &APPostalAddress{
-					Type:            "PostalAddress",
-					StreetAddress:   l.Address,
-					PostalCode:      l.Zipcode,
-					AddressLocality: l.Town,
-					AddressCountry:  l.Country,
-				}
-			}
-			apEvent.Location = place
-		}
+	if place := apPlace(e.Location); place != nil {
+		apEvent.Location = place
 	}
 	// #2044: online part. An online-only event has no place at all.
 	if onlineAttendance(e.AttendanceMode) {
@@ -1238,7 +1360,32 @@ func buildAPEvent(cfg *Config, slug string, e Event) APEvent {
 		apEvent.Attachment = append(apEvent.Attachment, doc)
 	}
 	addAPEventPlatformFields(cfg, &apEvent, e, pageURL)
+	apEvent.ContentMap = langMap(apEvent.Content)
 	return apEvent
+}
+
+// apPlace is the venue as an AS2 Place (Event object and Note, #2265): the
+// public venue name (#2256), coordinates, and the full address as a
+// PostalAddress. nil without a location.
+func apPlace(l *Location) *APPlace {
+	if l == nil {
+		return nil
+	}
+	name := cmp.Or(l.PublicName(), l.Town)
+	if name == "" {
+		return nil
+	}
+	place := &APPlace{Type: "Place", Name: name, Latitude: l.Latitude, Longitude: l.Longitude}
+	if l.Address != "" || l.Zipcode != "" || l.Town != "" || l.Country != "" {
+		place.Address = &APPostalAddress{
+			Type:            "PostalAddress",
+			StreetAddress:   l.Address,
+			PostalCode:      l.Zipcode,
+			AddressLocality: l.Town,
+			AddressCountry:  l.Country,
+		}
+	}
+	return place
 }
 
 // apImageURL returns the event image URL as an absolute https URL pointing at
@@ -1287,16 +1434,9 @@ func buildNoteContent(cfg *Config, e Event) string {
 			b.WriteString("</p>")
 		}
 	}
-	if l := e.Location; l != nil {
-		var parts []string
-		if l.Location != "" {
-			parts = append(parts, l.Location)
-		}
-		if l.Town != "" {
-			parts = append(parts, l.Town)
-		}
-		if len(parts) > 0 && e.AttendanceMode != "online" {
-			fmt.Fprintf(&b, "<p>📍 %s</p>", html.EscapeString(strings.Join(parts, ", ")))
+	if l := e.Location; l != nil && e.AttendanceMode != "online" {
+		if label := l.PublicLabel(); label != "" { // #2256
+			fmt.Fprintf(&b, "<p>📍 %s</p>", html.EscapeString(label))
 		}
 	}
 	// #2044: the online part, with its link when there is one.
@@ -1359,11 +1499,13 @@ func buildNoteFromEvent(cfg *Config, slug string, e Event) APNote {
 	} else {
 		updated = published
 	}
+	content := buildNoteContent(cfg, e)
 	note := APNote{
 		Type:         "Note",
 		ID:           eventID,
 		AttributedTo: base,
-		Content:      buildNoteContent(cfg, e),
+		Content:      content,
+		ContentMap:   langMap(content),
 		Published:    published,
 		Updated:      updated,
 		To:           []string{"https://www.w3.org/ns/activitystreams#Public"},
@@ -1376,6 +1518,9 @@ func buildNoteFromEvent(cfg *Config, slug string, e Event) APNote {
 	}
 	if doc, ok := apEventImage(cfg, e); ok {
 		note.Attachment = []APDocument{doc}
+	}
+	if e.AttendanceMode != "online" {
+		note.Location = apPlace(e.Location) // #2265
 	}
 	return note
 }

@@ -16,6 +16,9 @@ var APContext = []any{
 		"addressRegion":             "sc:addressRegion",
 		"addressCountry":            "sc:addressCountry",
 		"Hashtag":                   "as:Hashtag",
+		// #2258: profile fields, the terms Mastodon uses.
+		"PropertyValue": "sc:PropertyValue",
+		"value":         "sc:value",
 	},
 }
 
@@ -50,6 +53,9 @@ type Actor struct {
 	Icon                      *APDocument  `json:"icon,omitempty"`
 	Image                     *APDocument  `json:"image,omitempty"`
 	PublicKey                 PublicKey    `json:"publicKey"`
+	// #2258: org links as profile fields, and when the org was created.
+	Attachment []APPropertyValue `json:"attachment,omitempty"`
+	Published  string            `json:"published,omitempty"`
 }
 
 type Activity struct {
@@ -103,20 +109,22 @@ type APTombstone struct {
 }
 
 type APEvent struct {
-	Context      any      `json:"@context,omitempty"`
-	Type         string   `json:"type"`
-	ID           string   `json:"id"`
-	Name         string   `json:"name"`
-	Content      string   `json:"content,omitempty"`
-	MediaType    string   `json:"mediaType,omitempty"`
-	StartTime    string   `json:"startTime,omitempty"`
-	EndTime      string   `json:"endTime,omitempty"`
-	Published    string   `json:"published,omitempty"`
-	Updated      string   `json:"updated,omitempty"`
-	AttributedTo string   `json:"attributedTo,omitempty"`
-	Organizer    any      `json:"organizer,omitempty"`
-	To           []string `json:"to,omitempty"`
-	CC           []string `json:"cc,omitempty"`
+	Context      any               `json:"@context,omitempty"`
+	Type         string            `json:"type"`
+	ID           string            `json:"id"`
+	Name         string            `json:"name"`
+	NameMap      map[string]string `json:"nameMap,omitempty"` // #2257
+	Content      string            `json:"content,omitempty"`
+	ContentMap   map[string]string `json:"contentMap,omitempty"` // #2257
+	MediaType    string            `json:"mediaType,omitempty"`
+	StartTime    string            `json:"startTime,omitempty"`
+	EndTime      string            `json:"endTime,omitempty"`
+	Published    string            `json:"published,omitempty"`
+	Updated      string            `json:"updated,omitempty"`
+	AttributedTo string            `json:"attributedTo,omitempty"`
+	Organizer    any               `json:"organizer,omitempty"`
+	To           []string          `json:"to,omitempty"`
+	CC           []string          `json:"cc,omitempty"`
 	// Location is a *APPlace, an *APVirtualLocation (online event) or a
 	// []any of both (hybrid event, #2044).
 	Location any `json:"location,omitempty"`
@@ -171,18 +179,22 @@ type APVirtualLocation struct {
 }
 
 type APNote struct {
-	Context      any          `json:"@context,omitempty"`
-	Type         string       `json:"type"`
-	ID           string       `json:"id"`
-	AttributedTo string       `json:"attributedTo"`
-	Content      string       `json:"content"`
-	Published    string       `json:"published"`
-	Updated      string       `json:"updated,omitempty"`
-	To           []string     `json:"to"`
-	CC           []string     `json:"cc"`
-	URL          string       `json:"url,omitempty"`
-	Tag          []APHashtag  `json:"tag,omitempty"`
-	Attachment   []APDocument `json:"attachment,omitempty"`
+	Context      any               `json:"@context,omitempty"`
+	Type         string            `json:"type"`
+	ID           string            `json:"id"`
+	AttributedTo string            `json:"attributedTo"`
+	Content      string            `json:"content"`
+	ContentMap   map[string]string `json:"contentMap,omitempty"` // #2257
+	Published    string            `json:"published"`
+	Updated      string            `json:"updated,omitempty"`
+	To           []string          `json:"to"`
+	CC           []string          `json:"cc"`
+	URL          string            `json:"url,omitempty"`
+	Tag          []APHashtag       `json:"tag,omitempty"`
+	Attachment   []APDocument      `json:"attachment,omitempty"`
+	// Location (#2265): the venue as a Place, as on the Event object. Absent
+	// for online-only events.
+	Location *APPlace `json:"location,omitempty"`
 }
 
 type OrderedCollection struct {
@@ -226,8 +238,10 @@ type NodeInfoSoftware struct {
 	Homepage   string `json:"homepage,omitempty"`
 }
 
-// NodeInfoServices is required by both schemas (#2017); dansal has no
-// third-party service bridges, so both lists are empty.
+// NodeInfoServices is required by both schemas (#2017). Outbound lists the
+// feed formats the calendar is published in (#2247: Atom per tag, RSS);
+// inbound stays empty — feed import fills the calendar, it does not show a
+// third-party timeline next to the local one.
 type NodeInfoServices struct {
 	Inbound  []string `json:"inbound"`
 	Outbound []string `json:"outbound"`

@@ -19,15 +19,43 @@ import (
 // (they run in the delivery loop and the AP endpoints).
 var apNoteStrings atomic.Pointer[I18nStrings]
 
+// apNoteLang is the language code of those strings (#2257: contentMap).
+var apNoteLang atomic.Pointer[string]
+
 var apNoteStringsFallback = sync.OnceValue(func() I18nStrings {
 	i := loadI18n("")
 	return i.Strings(i.InstanceLang())
 })
 
+var apNoteLangFallback = sync.OnceValue(func() string {
+	return loadI18n("").InstanceLang()
+})
+
 // setAPNoteStrings publishes the instance-language strings for Notes.
 func setAPNoteStrings(i *I18n) {
-	s := i.Strings(i.InstanceLang())
+	lang := i.InstanceLang()
+	s := i.Strings(lang)
 	apNoteStrings.Store(&s)
+	apNoteLang.Store(&lang)
+}
+
+// noteLang is the language Notes and Event objects are declared in (#2257):
+// the instance language, which the Note frame is written in. Events have no
+// language of their own.
+func noteLang() string {
+	if l := apNoteLang.Load(); l != nil {
+		return *l
+	}
+	return apNoteLangFallback()
+}
+
+// langMap returns {lang: s}, or nil when s or the language is empty.
+func langMap(s string) map[string]string {
+	lang := noteLang()
+	if s == "" || lang == "" {
+		return nil
+	}
+	return map[string]string{lang: s}
 }
 
 func noteStrings() I18nStrings {

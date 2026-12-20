@@ -1,6 +1,7 @@
 package main
 
 import (
+	"cmp"
 	"encoding/json"
 	"fmt"
 	"github.com/ademant/dansal/internal/logging"
@@ -165,7 +166,7 @@ func festivalItemListJSON(domain string, events []Event) template.JS {
 			ev["eventStatus"] = "https://schema.org/EventCancelled"
 		}
 		if l := e.Location; l != nil {
-			place := map[string]any{"@type": "Place", "name": l.Location}
+			place := map[string]any{"@type": "Place", "name": cmp.Or(l.PublicName(), l.Town)} // #2256
 			addr := map[string]any{"@type": "PostalAddress"}
 			if l.Town != "" {
 				addr["addressLocality"] = l.Town

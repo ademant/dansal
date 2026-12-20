@@ -1744,6 +1744,18 @@ func actorOrFrontendHandler(cfg *Config, tmpls *Templates, db *sql.DB, client *D
 	// fetch from the sender's instance. Outbox, followers and inbox stay signed.
 	apH := apActorHandler(cfg, db, client)
 	return func(w http.ResponseWriter, r *http.Request) {
+		// #2253: /org/folksaar → 301 to the canonical /org/Folksaar, for the
+		// HTML page and the actor alike (the actor id stays canonical).
+		slug := r.PathValue("name")
+		if canon, ok := foldActorSlug(r.Context(), cfg, db, client, slug); ok && canon != slug {
+			target := "/org/" + url.PathEscape(canon)
+			if r.URL.RawQuery != "" {
+				target += "?" + r.URL.RawQuery
+			}
+			addVary(w.Header(), "Accept")
+			http.Redirect(w, r, target, http.StatusMovedPermanently)
+			return
+		}
 		if negotiateAP(w, r) {
 			apH(w, r)
 		} else {

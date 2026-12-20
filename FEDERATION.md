@@ -70,7 +70,10 @@ RFC 9421 signatures are accepted as well.
 
 URLs that serve both an ActivityPub and an HTML representation (actors,
 `/events/{id}`, `/tags`, `/tags/{slug}`) choose by `Accept` and send
-`Vary: Accept`.
+`Vary: Accept`. The ActivityPub form is served when
+`application/activity+json` or `application/ld+json` (any case, any
+profile) has a quality above 0 and at least that of `text/html`
+(`application/xhtml+xml`, `text/*`, `*/*`); `*/*` alone gets HTML.
 
 The relay's `url` is the instance's home page: it stands for the whole
 instance. An organization's `url` is its `/org/{slug}` page.
@@ -78,6 +81,69 @@ instance. An organization's `url` is its `/org/{slug}` page.
 An organization's `icon` is its avatar (JPEG), or its banner when it has no
 avatar; `image` is the banner. A banner is linked as its JPEG variant
 (`?format=jpeg`, `mediaType: image/jpeg`), as event images are.
+
+An organization's `summary` is its description rendered as HTML. Its
+website, Mastodon and Instagram links are profile fields (`attachment`,
+`PropertyValue`, the value an HTML link with `rel="me"`), and `published`
+is when it was created. When a saved organization changes its actor
+document, its followers get an `Update` of the actor.
+
+Example (organization with a description, a website and a Mastodon link):
+
+```json
+{
+  "@context": [
+    "https://www.w3.org/ns/activitystreams",
+    "https://w3id.org/security/v1",
+    "{ … Mastodon and schema.org terms, incl. PropertyValue … }"
+  ],
+  "type": "Service",
+  "id": "https://example.org/org/folk-koeln",
+  "name": "Folk Köln",
+  "summary": "<p>Bal folk in Köln.</p>\n<p>Every <strong>second Friday</strong>.</p>",
+  "url": "https://example.org/org/folk-koeln",
+  "preferredUsername": "folk-koeln",
+  "inbox": "https://example.org/org/folk-koeln/inbox",
+  "outbox": "https://example.org/org/folk-koeln/outbox",
+  "followers": "https://example.org/org/folk-koeln/followers",
+  "following": "https://example.org/org/folk-koeln/following",
+  "manuallyApprovesFollowers": false,
+  "discoverable": true,
+  "indexable": true,
+  "endpoints": {
+    "sharedInbox": "https://example.org/inbox",
+    "tags": "https://example.org/tags"
+  },
+  "icon": {
+    "type": "Image",
+    "mediaType": "image/jpeg",
+    "url": "https://example.org/api/v1/org-avatars/7"
+  },
+  "publicKey": {
+    "id": "https://example.org/org/folk-koeln#main-key",
+    "owner": "https://example.org/org/folk-koeln",
+    "publicKeyPem": "-----BEGIN PUBLIC KEY-----\n…\n-----END PUBLIC KEY-----\n"
+  },
+  "attachment": [
+    {
+      "type": "PropertyValue",
+      "name": "Website",
+      "value": "<a href=\"https://folk-koeln.example\" rel=\"me nofollow noopener noreferrer\" target=\"_blank\">folk-koeln.example</a>"
+    },
+    {
+      "type": "PropertyValue",
+      "name": "Mastodon",
+      "value": "<a href=\"https://social.example/@folkkoeln\" rel=\"me nofollow noopener noreferrer\" target=\"_blank\">@folkkoeln@social.example</a>"
+    }
+  ],
+  "published": "2024-05-01T10:00:00Z"
+}
+```
+
+WebFinger matches the account and the domain case-insensitively
+(`acct:Folksaar@…` = `acct:folksaar@…`) and answers with the canonical
+name; `/org/{name}` in another case redirects (301) to the canonical URL.
+The relay's `profile-page` is the instance's home page.
 
 The shared inbox is `https://example.org/inbox`; every organization also
 has `{actor}/inbox`, every tag `{tag}/inbox`. Inboxes take `POST` only; a
@@ -102,7 +168,10 @@ actor. Example (2.1, an empty instance):
   ],
   "services": {
     "inbound": [],
-    "outbound": []
+    "outbound": [
+      "atom1.0",
+      "rss2.0"
+    ]
   },
   "usage": {
     "users": {
@@ -121,7 +190,8 @@ actor. Example (2.1, an empty instance):
 ```
 
 `usage.users.activeMonth` / `activeHalfyear` count accounts active within
-the last 30 / 180 days.
+the last 30 / 180 days. `services.outbound` names the feed formats the
+calendar is published in (Atom per tag, RSS); `inbound` is empty.
 `software.version` is the release without the leading `v` (`1.8.9`; an
 untagged build `1.8.8-56-gd1d24073`). `software.homepage` is the software's
 homepage (the repository unless `nodeinfo_homepage` is set), not the
@@ -167,12 +237,20 @@ is no longer tracked. At most 50 such actions are sent per run.
 Every push is built in two forms:
 
 - a **`Note`** (id `https://example.org/events/{id}`), readable by
-  microblogging software: title link, date, venue, description, hashtags;
+  microblogging software: title link, date, venue, description, hashtags,
+  and the venue as a `location` `Place` with address and coordinates
+  (none for online-only events);
 - an **`Event`** (FEP-8a8e, id `https://example.org/events/{id}/ap-event`),
   with start/end time and time zone, a `Place` with address and
   coordinates, offers (prices) and a payment link (FEP-0ea0), the
   attendance mode, and Mobilizon's `joinMode: external` /
   `externalParticipationUrl`.
+
+The venue's name is its short name when it has one (a room:
+"Room — Building"); the full address is only in the `PostalAddress`. Both
+forms declare their language: the Note a `contentMap`, the Event a
+`nameMap` and `contentMap`, keyed by the instance language (the language
+the Note text is written in; events carry no language of their own).
 
 A recipient gets the `Event` form when its server's NodeInfo
 `software.name` is in the instance's `ap_event_software` list or its inbox
@@ -216,6 +294,7 @@ Produced by the real builders for a sample event:
     {
       "Hashtag": "as:Hashtag",
       "PostalAddress": "sc:PostalAddress",
+      "PropertyValue": "sc:PropertyValue",
       "addressCountry": "sc:addressCountry",
       "addressLocality": "sc:addressLocality",
       "addressRegion": "sc:addressRegion",
@@ -225,7 +304,8 @@ Produced by the real builders for a sample event:
       "postalCode": "sc:postalCode",
       "sc": "http://schema.org#",
       "streetAddress": "sc:streetAddress",
-      "toot": "http://joinmastodon.org/ns#"
+      "toot": "http://joinmastodon.org/ns#",
+      "value": "sc:value"
     }
   ],
   "type": "Create",
@@ -236,6 +316,9 @@ Produced by the real builders for a sample event:
     "id": "https://example.org/events/42",
     "attributedTo": "https://example.org/org/folk-koeln",
     "content": "<p><a href=\"https://example.org/events/42\">Bal folk with Duo Example</a></p><p>📅 13.03.2027 20:00–23:30</p><p>📍 Kulturhaus, Köln</p><p>An evening of <strong>bal folk</strong> with live music.</p>\n<p><a href=\"https://example.org/tags/bal-folk\" class=\"mention hashtag\" rel=\"tag\">#<span>BalFolk</span></a> <a href=\"https://example.org/tags/beginners\" class=\"mention hashtag\" rel=\"tag\">#<span>Beginners</span></a> <a href=\"https://example.org/events/42\" class=\"mention hashtag\" rel=\"tag\">#<span>dansal_a1b2c3d4</span></a></p>",
+    "contentMap": {
+      "en": "<p><a href=\"https://example.org/events/42\">Bal folk with Duo Example</a></p><p>📅 13.03.2027 20:00–23:30</p><p>📍 Kulturhaus, Köln</p><p>An evening of <strong>bal folk</strong> with live music.</p>\n<p><a href=\"https://example.org/tags/bal-folk\" class=\"mention hashtag\" rel=\"tag\">#<span>BalFolk</span></a> <a href=\"https://example.org/tags/beginners\" class=\"mention hashtag\" rel=\"tag\">#<span>Beginners</span></a> <a href=\"https://example.org/events/42\" class=\"mention hashtag\" rel=\"tag\">#<span>dansal_a1b2c3d4</span></a></p>"
+    },
     "published": "2027-02-01T10:00:00Z",
     "updated": "2027-02-01T10:00:00Z",
     "to": [
@@ -261,7 +344,20 @@ Produced by the real builders for a sample event:
         "name": "#dansal_a1b2c3d4",
         "href": "https://example.org/events/42"
       }
-    ]
+    ],
+    "location": {
+      "type": "Place",
+      "name": "Kulturhaus",
+      "latitude": 50.94,
+      "longitude": 6.96,
+      "address": {
+        "type": "PostalAddress",
+        "streetAddress": "Hauptstraße 1",
+        "postalCode": "50667",
+        "addressLocality": "Köln",
+        "addressCountry": "Deutschland"
+      }
+    }
   },
   "to": [
     "https://www.w3.org/ns/activitystreams#Public"
@@ -292,7 +388,13 @@ Same event; the long `@context` is shortened here:
     "type": "Event",
     "id": "https://example.org/events/42/ap-event",
     "name": "Bal folk with Duo Example",
+    "nameMap": {
+      "en": "Bal folk with Duo Example"
+    },
     "content": "<p>An evening of <strong>bal folk</strong> with live music.</p>\n",
+    "contentMap": {
+      "en": "<p>An evening of <strong>bal folk</strong> with live music.</p>\n"
+    },
     "mediaType": "text/html",
     "startTime": "2027-03-13T20:00:00+01:00",
     "endTime": "2027-03-13T23:30:00+01:00",

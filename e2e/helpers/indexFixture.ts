@@ -147,7 +147,22 @@ async function ensureNamedLocation(
   );
   if (Array.isArray(existing)) {
     const found = existing.find((l: any) => l.location === def.location);
-    if (found) return found.id;
+    if (found) {
+      // #2241: reused by name, so a venue that lost (or never had) the
+      // fixture's coordinates would keep the map empty for good — dev had
+      // "E2E Index Nearby" without any. Put them back.
+      if (found.latitude !== def.latitude || found.longitude !== def.longitude) {
+        const resp = await page.request.fetch(`${API_BASE}/api/v1/locations/${found.id}`, {
+          method: "PATCH",
+          headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/merge-patch+json" },
+          // allow_nearby (#2238): another venue may sit in the same cell.
+          data: { latitude: def.latitude, longitude: def.longitude, allow_nearby: true },
+        });
+        if (!resp.ok()) throw new Error(`ensureNamedLocation: repairing ${def.location} coordinates: ${resp.status()} ${await resp.text()}`);
+        console.log(`[index fixture] ${def.location} (#${found.id}): coordinates repaired`);
+      }
+      return found.id;
+    }
   }
   const data = await apiPost(page, "/api/v1/locations", token, def);
   return data[0].location.id;

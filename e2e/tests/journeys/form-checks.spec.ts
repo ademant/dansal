@@ -187,10 +187,14 @@ test("org form: the shared checks work on another gated form (#2199)", async ({ 
   await expect(save).toBeDisabled();
   await openSection(page, "org-nav-item", "org-nav-toggle", "sec-contact");
 
+  // #2241: seedOrg reuses one org; values from an earlier run must not
+  // equal this run's, or the form stays unchanged and Save rightly off.
+  const n = Date.now();
+  const host = `www.example-${n}.org`;
   const site = page.locator("#website");
-  await site.fill("www.example.org");
+  await site.fill(host);
   await site.press("Tab");
-  await expect(site).toHaveValue("https://www.example.org");
+  await expect(site).toHaveValue(`https://${host}`);
 
   const mail = page.locator("#contact_email");
   await mail.fill("x@");
@@ -199,12 +203,13 @@ test("org form: the shared checks work on another gated form (#2199)", async ({ 
   await expect(save).toBeDisabled();
   await expect(page.locator(".save-problems button")).toHaveCount(1);
 
-  await mail.fill("x@example.org");
+  await mail.fill(`x${n}@example.org`);
   await expect(page.locator(".save-problems")).toBeHidden();
   await expect(save).toBeEnabled();
   await save.click();
   await page.waitForURL("**/admin/organizations**");
   await expect
     .poll(async () => (await apiGet(page, `/api/v1/organizations/${orgId}`)).website, everySecond())
-    .toBe("https://www.example.org");
+    .toBe(`https://${host}`);
+  expect((await apiGet(page, `/api/v1/organizations/${orgId}`)).contact_email).toBe(`x${n}@example.org`);
 });

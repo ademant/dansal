@@ -757,7 +757,7 @@
       document.getElementById('ac-list').hidden=true;
       fetch('/admin/api/musician/quick-create',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({bandname:name})})
         .then(function(r){return r.ok?r.json():Promise.reject(r.status);})
-        .then(function(m){allMusicians.push({id:m.id,name:m.bandname});if(typeof _ttMusicians!=='undefined')_ttMusicians.push({id:m.id,name:m.bandname});addMusician(m.id,m.bandname);})
+        .then(function(m){allMusicians.push({id:m.id,name:m.bandname,al:[]});if(typeof _ttMusicians!=='undefined')_ttMusicians.push({id:m.id,name:m.bandname});addMusician(m.id,m.bandname);})
         .catch(function(){alert('Could not create musician');});
     }
     function addMusician(id,name){
@@ -2200,7 +2200,7 @@ function _ttMusCreate(inp,name){
     .then(function(r){return r.ok?r.json():Promise.reject(r.status);})
     .then(function(m){
       _ttMusicians.push({id:m.id,name:m.bandname});
-      allMusicians.push({id:m.id,name:m.bandname});
+      allMusicians.push({id:m.id,name:m.bandname,al:[]});
       inp.value=m.bandname;
       idInp.value=m.id;
       nameInp.value='';

@@ -202,6 +202,15 @@ Tier 4 fires as a fallback when tiers 1–3 all miss. This catches: (a) feeds us
 
 Outgoing: an org's events always go to its own followers; the relay `Announce` and the tag-follower `Create` are skipped when `organizations.relay_opt_out` is set (checked via `orgRelaySharing` in `cmd/dansal_web/relay_policy.go` — nothing is marked delivered, so opting back in catches up). Incoming event `Create`/`Announce`/`Update` go through `acceptsInboundEventsFrom`: dropped in `relay_mode: broadcast`, and in `bidirectional` only stored from accounts a local actor follows. Any new path that boosts or stores events must use these two helpers. Admin-facing description: docs/guides/ADMIN_GUIDE.md "ActivityPub relay".
 
+## AP transport helpers (#2248–#2259)
+
+`cmd/dansal_web/actor.go` / `httpsig.go` — use these, don't hand-set the headers:
+- `negotiateAP(w, r)` instead of `isAPRequest(r)` on any URL serving both AP JSON and HTML: adds `Vary: Accept`.
+- `discoveryHeaders(w, maxAge)` first thing in WebFinger/NodeInfo handlers: CORS `*` (errors too), optional Cache-Control.
+- `writeAuthorizedFetchRequired(w, r, cfg, err)` for every authorized-fetch 401: adds `WWW-Authenticate`, keeps the greppable text.
+- A new inbox route gets a `GET` twin → `inboxMethodNotAllowed` (405, `Allow: POST`), else `GET /` answers 404.
+- Org actor images: `orgBannerForAP` (banner as `?format=jpeg`, `image/jpeg`); never declare a mediaType that isn't what the URL serves.
+
 ## Fediverse server directory and blocks (#2031)
 
 `remote_instances` (web.db) is the directory of known servers (`instances.go`). `postToInbox` and `readInboxActivity` have no DB handle for this, so outcomes go through the in-memory `noteDelivery`/`noteHostSeen`/`noteHostKnown` and are flushed by `flushDeliveryStats`. `isHostBlocked`/`isURLBlocked` (cached, 30 s) is the single block check — inbox (403 after verification), `postToInbox` (`errHostBlocked`), the follower loop, the retry queue, outbox reads and the federated-event list/redirect all use it; a new inbound or outbound path must too. Webmin's `/fediverse` page only writes `blocked`/`blocked_reason` and `nodeinfo_fetched_at = 0`.

@@ -588,11 +588,21 @@ func requireAPSignature(cfg *Config, next http.HandlerFunc) http.HandlerFunc {
 	}
 	return func(w http.ResponseWriter, r *http.Request) {
 		if err := verifyGETRequest(r.Context(), fedHTTPClient, r); err != nil {
-			writeJSONError(w, r, http.StatusUnauthorized, "authorized fetch required: "+err.Error())
+			writeAuthorizedFetchRequired(w, r, cfg, err)
 			return
 		}
 		next(w, r)
 	}
+}
+
+// writeAuthorizedFetchRequired answers an unsigned or badly signed AP GET
+// with 401. RFC 9110 §15.5.2 requires a 401 to carry WWW-Authenticate
+// (#2259); it names the draft-cavage scheme and the headers a GET must sign.
+// RFC 9421 signatures are accepted as well (see verifyGETRequest). The error
+// text stays "authorized fetch required: …" — log analysis greps it.
+func writeAuthorizedFetchRequired(w http.ResponseWriter, r *http.Request, cfg *Config, err error) {
+	w.Header().Set("WWW-Authenticate", fmt.Sprintf(`Signature realm=%q, headers="(request-target) host date"`, cfg.Domain))
+	writeJSONError(w, r, http.StatusUnauthorized, "authorized fetch required: "+err.Error())
 }
 
 func parseSignatureHeader(header string) map[string]string {

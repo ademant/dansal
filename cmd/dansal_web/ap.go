@@ -249,6 +249,7 @@ type NodeInfoMaintainer struct {
 }
 
 type NodeInfoMetadata struct {
+	NodeName        string              `json:"nodeName,omitempty"` // #2246
 	NodeDescription string              `json:"nodeDescription,omitempty"`
 	Maintainer      *NodeInfoMaintainer `json:"maintainer,omitempty"`
 }

@@ -1238,7 +1238,7 @@ func eventHandler(cfg *Config, db *sql.DB, tmpls *Templates, client *DansalClien
 		// a genuine upstream error) — those fall through to the unchanged
 		// logic below, which also now populates the cache so a repeat of
 		// the same edge case within the TTL is cheap too.
-		if isAPRequest(r) {
+		if negotiateAP(w, r) {
 			if entry, cacheable := getAPEventResponse(cfg, client, id); cacheable {
 				serveAPEventEntry(w, r, entry)
 				return
@@ -1744,7 +1744,7 @@ func actorOrFrontendHandler(cfg *Config, tmpls *Templates, db *sql.DB, client *D
 	// fetch from the sender's instance. Outbox, followers and inbox stay signed.
 	apH := apActorHandler(cfg, db, client)
 	return func(w http.ResponseWriter, r *http.Request) {
-		if isAPRequest(r) {
+		if negotiateAP(w, r) {
 			apH(w, r)
 		} else {
 			frontendH(w, r)

@@ -64,10 +64,24 @@ WebFinger also resolves an actor's `https://` URL as `resource`. The actor
 document is public; `outbox`, `followers`, `following`, the tag collections
 and the `Event` objects require a signed GET while authorized fetch is on
 (the default, `authorized_fetch` in `web.yaml`). WebFinger and NodeInfo are
-always unsigned.
+always unsigned. An unsigned or badly signed GET gets `401` with
+`WWW-Authenticate: Signature realm="example.org", headers="(request-target) host date"`;
+RFC 9421 signatures are accepted as well.
+
+URLs that serve both an ActivityPub and an HTML representation (actors,
+`/events/{id}`, `/tags`, `/tags/{slug}`) choose by `Accept` and send
+`Vary: Accept`.
+
+The relay's `url` is the instance's home page: it stands for the whole
+instance. An organization's `url` is its `/org/{slug}` page.
+
+An organization's `icon` is its avatar (JPEG), or its banner when it has no
+avatar; `image` is the banner. A banner is linked as its JPEG variant
+(`?format=jpeg`, `mediaType: image/jpeg`), as event images are.
 
 The shared inbox is `https://example.org/inbox`; every organization also
-has `{actor}/inbox`, every tag `{tag}/inbox`.
+has `{actor}/inbox`, every tag `{tag}/inbox`. Inboxes take `POST` only; a
+`GET` gets `405` with `Allow: POST`.
 
 ## NodeInfo
 
@@ -81,7 +95,7 @@ actor. Example (2.1, an empty instance):
     "name": "dansal",
     "version": "dev",
     "repository": "https://github.com/ademant/dansal",
-    "homepage": "https://example.org"
+    "homepage": "https://github.com/ademant/dansal"
   },
   "protocols": [
     "activitypub"
@@ -100,13 +114,24 @@ actor. Example (2.1, an empty instance):
     "localComments": 0
   },
   "openRegistrations": false,
-  "metadata": {}
+  "metadata": {
+    "nodeName": "Example Calendar"
+  }
 }
 ```
 
 `usage.users.activeMonth` / `activeHalfyear` count accounts active within
 the last 30 / 180 days.
-`metadata` carries an optional description and maintainer set by the admin.
+`software.version` is the release without the leading `v` (`1.8.9`; an
+untagged build `1.8.8-56-gd1d24073`). `software.homepage` is the software's
+homepage (the repository unless `nodeinfo_homepage` is set), not the
+instance. `metadata.nodeName` is the instance's site name; `metadata` also
+carries an optional description and maintainer set by the admin.
+
+The discovery document and both NodeInfo documents are sent with
+`Access-Control-Allow-Origin: *` and `Cache-Control: public, max-age=1800`
+(counts may lag by 30 minutes). WebFinger answers, errors included, carry
+`Access-Control-Allow-Origin: *` too.
 
 ## Outgoing activities
 

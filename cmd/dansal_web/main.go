@@ -209,6 +209,11 @@ func main() {
 		r.HandleFunc("GET /org/{name}/following", requireAPSignature(cfg, followingHandler(cfg, db)))
 		r.HandleFunc("POST /org/{name}/inbox", inboxHandler(cfg, db, client))
 		r.HandleFunc("POST /inbox", sharedInboxHandler(cfg, db, client))
+		// #2259: an inbox only accepts POST. Without these, "GET /" catches
+		// a GET and answers a plain 404.
+		r.HandleFunc("GET /inbox", inboxMethodNotAllowed)
+		r.HandleFunc("GET /org/{name}/inbox", inboxMethodNotAllowed)
+		r.HandleFunc("GET /tags/{slug}/inbox", inboxMethodNotAllowed)
 		// Gancio's old inboxes (#1432): servers that still have the former
 		// Gancio relay/accounts subscribed keep delivering here. 202 and
 		// drop — a 405/410 is equally permanent for them and unsubscribes

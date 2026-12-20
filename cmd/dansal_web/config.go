@@ -67,7 +67,7 @@ type Config struct {
 	NodeInfoMaintainerName  string `yaml:"nodeinfo_maintainer_name"`
 	NodeInfoMaintainerEmail string `yaml:"nodeinfo_maintainer_email"`
 	NodeInfoRepository      string `yaml:"nodeinfo_repository"` // defaults to the dansal GitHub repo
-	NodeInfoHomepage        string `yaml:"nodeinfo_homepage"`   // defaults to the instance base URL
+	NodeInfoHomepage        string `yaml:"nodeinfo_homepage"`   // software homepage; defaults to nodeinfo_repository (#2245)
 
 	// WebmasterEmail (#2201): where the suggest wizard's "Ask for help" link
 	// sends its mail. Empty: nodeinfo_maintainer_email; both empty: no link.

@@ -7844,6 +7844,14 @@ paths:
       security: []
       parameters:
       - $ref: '#/components/parameters/path_id'
+      - in: query
+        name: format
+        required: false
+        description: '`jpeg` serves the JPEG variant (ActivityPub actor icon/image, #2255).'
+        schema:
+          type: string
+          enum:
+          - jpeg
       responses:
         '200':
           content:

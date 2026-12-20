@@ -31,7 +31,7 @@ func tagsIndexHandler(cfg *Config, tmpls *Templates, client *DansalClient, i18n 
 			return
 		}
 
-		if isAPRequest(r) {
+		if negotiateAP(w, r) {
 			items := make([]string, len(tags))
 			for i, t := range tags {
 				items[i] = fmt.Sprintf("https://%s/tags/%s", cfg.Domain, t.Slug)
@@ -109,9 +109,9 @@ func tagHandler(cfg *Config, tmpls *Templates, client *DansalClient, i18n *I18n)
 			events = []Event{}
 		}
 
-		if isAPRequest(r) {
+		if negotiateAP(w, r) {
 			if err := requireAPSignatureErr(cfg, r); err != nil {
-				writeJSONError(w, r, http.StatusUnauthorized, "authorized fetch required: "+err.Error())
+				writeAuthorizedFetchRequired(w, r, cfg, err)
 				return
 			}
 			serveTagCollection(w, r, cfg, client, slug, tag, events)

@@ -115,28 +115,52 @@ func actorFromOrg(cfg *Config, org Organization, actor *ActorRecord) Actor {
 			PublicKeyPem: actor.PublicKeyPEM,
 		},
 	}
-	iconURL := org.AvatarURL
-	if iconURL == "" {
-		iconURL = org.ImageURL
-	}
-	if iconURL != "" {
-		if iconURL[0] == '/' {
-			iconURL = "https://" + cfg.Domain + iconURL
-		}
-		a.Icon = &APDocument{Type: "Image", MediaType: "image/jpeg", URL: iconURL}
-	}
+	// #2255: the avatar is always stored as JPEG; the banner is stored in
+	// the server image format (usually AVIF), so the actor points at its
+	// ?format=jpeg variant and declares image/jpeg honestly. The banner is
+	// also the icon when there is no avatar.
 	if org.ImageURL != "" {
-		bannerURL := org.ImageURL
-		if bannerURL[0] == '/' {
-			bannerURL = "https://" + cfg.Domain + bannerURL
-		}
-		bannerMime := org.ImageMediaType
-		if bannerMime == "" {
-			bannerMime = "image/jpeg"
-		}
-		a.Image = &APDocument{Type: "Image", MediaType: bannerMime, URL: bannerURL}
+		u, mime := orgBannerForAP(cfg, org)
+		a.Image = &APDocument{Type: "Image", MediaType: mime, URL: u}
+	}
+	if org.AvatarURL != "" {
+		a.Icon = &APDocument{Type: "Image", MediaType: "image/jpeg", URL: absoluteURL(cfg, org.AvatarURL)}
+	} else if a.Image != nil {
+		icon := *a.Image
+		a.Icon = &icon
 	}
 	return a
+}
+
+// orgImagesPath is the API path of the organisation banners.
+const orgImagesPath = "/api/v1/org-images/"
+
+// orgBannerForAP returns the banner URL and media type for an org actor. A
+// banner served by the API gets its JPEG variant; any other URL keeps the
+// media type the API reported (JPEG when unknown).
+func orgBannerForAP(cfg *Config, org Organization) (string, string) {
+	if strings.HasPrefix(org.ImageURL, orgImagesPath) {
+		u := org.ImageURL
+		if strings.Contains(u, "?") {
+			u += "&format=jpeg"
+		} else {
+			u += "?format=jpeg"
+		}
+		return absoluteURL(cfg, u), "image/jpeg"
+	}
+	mime := org.ImageMediaType
+	if mime == "" {
+		mime = "image/jpeg"
+	}
+	return absoluteURL(cfg, org.ImageURL), mime
+}
+
+// absoluteURL prefixes a site-relative path with the instance origin.
+func absoluteURL(cfg *Config, u string) string {
+	if strings.HasPrefix(u, "/") {
+		return "https://" + cfg.Domain + u
+	}
+	return u
 }
 
 // relayActorFromRecord returns the synthetic, instance-wide ActivityPub actor.
@@ -149,11 +173,14 @@ func relayActorFromRecord(cfg *Config, actor *ActorRecord) Actor {
 		displayName = cfg.RelayActorName + "@" + cfg.Domain
 	}
 	a := Actor{
-		Context:                   APContext,
-		Type:                      "Application",
-		ID:                        base,
-		Name:                      displayName,
-		Summary:                   cfg.RelaySummary,
+		Context: APContext,
+		Type:    "Application",
+		ID:      base,
+		Name:    displayName,
+		Summary: cfg.RelaySummary,
+		// #2262: the relay stands for the whole instance, so its HTML
+		// representation is the instance's home page. Org actors point
+		// url at their own /org/{slug} page.
 		URL:                       "https://" + cfg.Domain,
 		PreferredUsername:         cfg.RelayActorName,
 		Inbox:                     base + "/inbox",
@@ -193,6 +220,49 @@ func isAPRequest(r *http.Request) bool {
 	return strings.Contains(accept, "application/activity+json") ||
 		strings.Contains(accept, "application/ld+json")
 }
+
+// negotiateAP is isAPRequest for a route that serves both an ActivityPub and
+// an HTML representation at the same URL: it adds "Vary: Accept" first, so a
+// shared cache keeps the two apart (#2251). Call it once per request, before
+// any response header is written.
+func negotiateAP(w http.ResponseWriter, r *http.Request) bool {
+	addVary(w.Header(), "Accept")
+	return isAPRequest(r)
+}
+
+// addVary adds field to the Vary header unless it is already listed.
+func addVary(h http.Header, field string) {
+	for _, v := range h.Values("Vary") {
+		for _, f := range strings.Split(v, ",") {
+			if strings.EqualFold(strings.TrimSpace(f), field) {
+				return
+			}
+		}
+	}
+	h.Add("Vary", field)
+}
+
+// discoveryHeaders sets the headers shared by the public discovery documents
+// (WebFinger, NodeInfo): any origin may read them (RFC 7033 §5 requires this
+// for WebFinger, #2250; #2248 for NodeInfo) and, when maxAge > 0, they may be
+// cached. Set before the status is written, so error answers carry them too.
+func discoveryHeaders(w http.ResponseWriter, maxAge int) {
+	w.Header().Set("Access-Control-Allow-Origin", "*")
+	if maxAge > 0 {
+		w.Header().Set("Cache-Control", fmt.Sprintf("public, max-age=%d", maxAge))
+	}
+}
+
+// inboxMethodNotAllowed answers a GET (or HEAD) on an inbox: the resource
+// exists but only takes POST (#2259).
+func inboxMethodNotAllowed(w http.ResponseWriter, r *http.Request) {
+	w.Header().Set("Allow", "POST")
+	writeJSONError(w, r, http.StatusMethodNotAllowed, "inbox accepts POST only")
+}
+
+// nodeinfoMaxAge is the NodeInfo cache lifetime (#2248): usage counts may lag
+// by this much.
+const nodeinfoMaxAge = 1800
 
 func writeJSON(w http.ResponseWriter, status int, v any) {
 	w.Header().Set("Content-Type", "application/activity+json")
@@ -251,6 +321,7 @@ func webfingerSlug(cfg *Config, resource string) (slug string, notFound, ok bool
 
 func webfingerHandler(cfg *Config, db *sql.DB, client *DansalClient) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
+		discoveryHeaders(w, 0)
 		resource := r.URL.Query().Get("resource")
 		if resource == "" {
 			writeJSONError(w, r, http.StatusBadRequest, "resource parameter required")
@@ -351,6 +422,7 @@ func webfingerHandler(cfg *Config, db *sql.DB, client *DansalClient) http.Handle
 
 func nodeinfoIndexHandler(cfg *Config) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
+		discoveryHeaders(w, nodeinfoMaxAge)
 		base := "https://" + cfg.Domain
 		links := []map[string]string{
 			{
@@ -382,15 +454,17 @@ func buildNodeInfo(cfg *Config, schemaVersion string, info DansalInfo) NodeInfo 
 	if repo == "" {
 		repo = "https://github.com/ademant/dansal"
 	}
+	// software.homepage is the homepage of the software, not of this
+	// instance (#2245); nodeinfo_homepage still overrides it.
 	homepage := cfg.NodeInfoHomepage
 	if homepage == "" {
-		homepage = cfg.publicBaseURL()
+		homepage = repo
 	}
 	ni := NodeInfo{
 		Version: schemaVersion,
 		Software: NodeInfoSoftware{
 			Name:       "dansal",
-			Version:    Version,
+			Version:    nodeinfoVersion(Version),
 			Repository: repo,
 			Homepage:   homepage,
 		},
@@ -407,7 +481,7 @@ func buildNodeInfo(cfg *Config, schemaVersion string, info DansalInfo) NodeInfo 
 	ni.Usage.Users.ActiveHalfyear = info.ActiveUsersHalfyear
 	// #2017: metadata is required by both schemas; it is a free-form object,
 	// so description and maintainer go into both versions.
-	ni.Metadata = &NodeInfoMetadata{NodeDescription: cfg.NodeInfoDescription}
+	ni.Metadata = &NodeInfoMetadata{NodeName: nodeinfoNodeName(cfg), NodeDescription: cfg.NodeInfoDescription}
 	if cfg.NodeInfoMaintainerName != "" || cfg.NodeInfoMaintainerEmail != "" {
 		ni.Metadata.Maintainer = &NodeInfoMaintainer{
 			Name:  cfg.NodeInfoMaintainerName,
@@ -422,6 +496,25 @@ func buildNodeInfo(cfg *Config, schemaVersion string, info DansalInfo) NodeInfo 
 	return ni
 }
 
+// nodeinfoVersion strips one leading "v" from the build version (#2249), so
+// tools comparing versions as semver read "1.8.9" / "1.8.8-56-gd1d24073".
+// Only NodeInfo does this; the footer and --version keep the tag.
+func nodeinfoVersion(v string) string {
+	return strings.TrimPrefix(v, "v")
+}
+
+// nodeinfoNodeName is the instance name for metadata.nodeName (#2246): the
+// site name from site_settings, else web.yaml site_name. The domain fallback
+// of effectiveSiteName is not a name, so it is left out.
+func nodeinfoNodeName(cfg *Config) string {
+	if siteCfg != nil {
+		if v := siteCfg.SiteName(); v != "" {
+			return v
+		}
+	}
+	return cfg.SiteName
+}
+
 func nodeinfoHandler(cfg *Config, client *DansalClient, schemaVersion string) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		info, err := client.GetServiceInfo(r.Context())
@@ -429,6 +522,7 @@ func nodeinfoHandler(cfg *Config, client *DansalClient, schemaVersion string) ht
 			logging.Errorf("nodeinfo: could not load service info: %v", err)
 		}
 		ni := buildNodeInfo(cfg, schemaVersion, info)
+		discoveryHeaders(w, nodeinfoMaxAge)
 		w.Header().Set("Content-Type", `application/json; profile="http://nodeinfo.diaspora.software/ns/schema/`+schemaVersion+`#"`)
 		json.NewEncoder(w).Encode(ni)
 	}

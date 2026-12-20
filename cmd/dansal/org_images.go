@@ -4,9 +4,12 @@ import (
 	"io"
 	"net/http"
 	"os"
+	"path/filepath"
 	"strconv"
 	"sync"
 	"time"
+
+	"github.com/ademant/dansal/internal/logging"
 )
 
 var orgImagesDir string
@@ -80,6 +83,12 @@ func getOrgImage(w http.ResponseWriter, r *http.Request) {
 		writeError(w, "Image not found", http.StatusNotFound)
 		return
 	}
+	// #2255: JPEG variant for ActivityPub actors (icon/image), as for event
+	// images (#1054).
+	if r.URL.Query().Get("format") == "jpeg" {
+		serveJpegVariant(w, r, imgPath, idStr)
+		return
+	}
 	w.Header().Set("Content-Type", contentType)
 	w.Header().Set("Cache-Control", "public, max-age=86400")
 	http.ServeFile(w, r, imgPath)
@@ -135,6 +144,13 @@ func deleteOrgImage(w http.ResponseWriter, r *http.Request) {
 	if err := os.Remove(imgPath); err != nil {
 		writeInternalError(w, err)
 		return
+	}
+	// The JPEG sibling (written next to an AVIF banner, or by ?format=jpeg)
+	// goes too; imagePathForID would otherwise still find it (#2255).
+	if jp := filepath.Join(orgImagesDir, idStr+".jpeg"); jp != imgPath {
+		if err := os.Remove(jp); err != nil && !os.IsNotExist(err) {
+			logging.Warnf("org image %s: remove jpeg sibling: %v", idStr, err)
+		}
 	}
 	orgImgCache.remove(id)
 	w.WriteHeader(http.StatusNoContent)

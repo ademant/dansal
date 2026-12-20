@@ -35,6 +35,8 @@ test("venue check: a suggested new venue next to an existing one → use the exi
     data: {
       title,
       start_time: `${d}T20:00:00`,
+      // Required whenever the instance sends mail (CI does).
+      email: `e2e-venue-check-${Date.now()}@example.com`,
       location: {
         location: newName,
         town: existing.town ?? "",

@@ -840,6 +840,9 @@ func readInboxActivity(w http.ResponseWriter, r *http.Request) (raw map[string]a
 			return nil, false
 		}
 		logging.Warnf("inbox: verification failed for %s (type=%s self=%t): %v", actorField, actType, selfDelete, err)
+		// RFC 9110 §15.5.2: a 401 names its challenge (#2259); nginx sends
+		// the same for an unsigned POST to the shared inbox (#2260).
+		w.Header().Set("WWW-Authenticate", fmt.Sprintf(`Signature realm=%q, headers="(request-target) host date digest"`, r.Host))
 		writeJSONError(w, r, http.StatusUnauthorized, "signature verification failed")
 		return nil, false
 	}

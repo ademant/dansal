@@ -19,6 +19,12 @@ dansal helps dance communities organize, publish and discover events — from ba
 - 🎟️ **Booking**: optional registration with capacity and pricing
 - 🌍 **12 languages**, mobile-friendly, privacy-friendly
 
+## 📐 Architecture
+
+![dansal architecture overview](docs/architecture.svg)
+
+The REST API (`dansal`) holds all data; the web frontend (`dansal-web`, also the fediverse side) and the web admin UI (`dansal-webmin`) are its clients, and `dansal-doc` serves each instance's help pages. Everything runs behind nginx on one host, with SQLite as the database.
+
 ## 📖 Learn more
 
 - **[GitHub wiki](https://github.com/ademant/dansal/wiki)** (German): how dansal works — architecture, data structure, import and export, spam protection, administration

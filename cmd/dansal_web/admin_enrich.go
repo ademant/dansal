@@ -1,12 +1,14 @@
 package main
 
 import (
+	"context"
 	"database/sql"
 	"encoding/json"
 	"fmt"
 	"github.com/ademant/dansal/internal/logging"
 	"io"
 	"net/http"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -294,7 +296,9 @@ func eventStartUnix(startTime string) int64 {
 
 type MusicianOption struct {
 	Name       string
-	SelectedID int // 0 = create new
+	SelectedID int        // 0 = create new
+	Linked     bool       // already linked to the event: nothing to do
+	Similar    []Musician // #2236: similar existing musicians when SelectedID == 0
 }
 
 type EnrichRow struct {
@@ -306,6 +310,7 @@ type EnrichRow struct {
 	HasPricing      bool
 	PricingStr      string
 	ProposedPricing *Pricing
+	PricingGuess    bool // #2236: a price range mapped to reduced/normal
 }
 
 type AdminEnrichData struct {
@@ -349,18 +354,6 @@ func adminEnrichPreviewHandler(cfg *Config, tmpls *Templates, db *sql.DB, client
 			logging.Errorf("admin enrich: could not load musicians: %v", err)
 		}
 
-		// Pre-build normalized musician name → ID map.
-		normMusician := make(map[string]int, len(musicians))
-		for _, m := range musicians {
-			// #2202: name variants first, so a real name wins a clash.
-			for _, a := range m.Aliases {
-				normMusician[normalizeForMatch(a)] = m.ID
-			}
-		}
-		for _, m := range musicians {
-			normMusician[normalizeForMatch(m.Bandname)] = m.ID
-		}
-
 		renderErr := func(msg string) {
 			renderTemplate(w, tmpls.adminEnrich, tmplData(r, cfg, i18n, "Enrich from folkdance.page", AdminEnrichData{
 				CityAliases:    aliases,
@@ -378,125 +371,14 @@ func adminEnrichPreviewHandler(cfg *Config, tmpls *Templates, db *sql.DB, client
 			return
 		}
 
-		// Fetch all published dansal events for matching.
-		dansalEvents, err := client.GetEventsFiltered(r.Context(), urlValues("is_published", "true", "include_past", "true", "limit", "5000"))
+		// #2235: every upcoming published event, paged (the API caps a page
+		// at apiListLimit), with its linked musicians.
+		dansalEvents, err := loadEnrichEvents(r.Context(), client, time.Now())
 		if err != nil {
 			renderErr("Failed to fetch dansal events: " + err.Error())
 			return
 		}
-
-		// Build lookup maps for fast matching.
-		byURL := make(map[string]Event, len(dansalEvents))
-		for _, ev := range dansalEvents {
-			if ev.URL != "" {
-				byURL[ev.URL] = ev
-			}
-		}
-
-		var rows []EnrichRow
-		seen := make(map[int]bool) // avoid duplicate dansal events in result
-
-		for _, fdp := range fdpEvents {
-			if len(fdp.Bands) == 0 && fdp.Price == "" {
-				continue // nothing to enrich
-			}
-			var matched *Event
-			matchType := ""
-
-			// Tier 1: URL match.
-			for _, link := range fdp.Links {
-				if ev, ok := byURL[link]; ok {
-					cp := ev
-					matched = &cp
-					matchType = "url"
-					break
-				}
-			}
-
-			// Tier 2: city + date match.
-			if matched == nil {
-				fdpStart := fdpStartUnix(fdp)
-				if fdpStart == 0 {
-					continue // can't match without a start time
-				}
-				canonical := translateCity(fdp.City, cityMap)
-				normCity := normalizeForMatch(canonical)
-
-				var candidates []Event
-				for _, ev := range dansalEvents {
-					if ev.Location == nil {
-						continue
-					}
-					if normalizeForMatch(ev.Location.Town) != normCity {
-						continue
-					}
-					evStart := eventStartUnix(ev.StartTime)
-					if evStart == 0 {
-						continue
-					}
-					diff := evStart - fdpStart
-					if diff < 0 {
-						diff = -diff
-					}
-					if diff <= fdpMatchWindow { // ±3 hours
-						candidates = append(candidates, ev)
-					}
-				}
-				if len(candidates) == 0 {
-					continue
-				}
-				if len(candidates) == 1 {
-					cp := candidates[0]
-					matched = &cp
-					matchType = "city+date"
-				} else {
-					// Multiple candidates: pick the one with highest title similarity.
-					best := candidates[0]
-					bestScore := titleSimilarity(fdp.Name, candidates[0].Title)
-					for _, c := range candidates[1:] {
-						if s := titleSimilarity(fdp.Name, c.Title); s > bestScore {
-							bestScore = s
-							best = c
-						}
-					}
-					cp := best
-					matched = &cp
-					matchType = "city+date"
-				}
-			}
-
-			if matched == nil || seen[matched.ID] {
-				continue
-			}
-			seen[matched.ID] = true
-
-			// Build musician options.
-			var opts []MusicianOption
-			for _, band := range fdp.Bands {
-				id := normMusician[normalizeForMatch(band)]
-				opts = append(opts, MusicianOption{Name: band, SelectedID: id})
-			}
-
-			// Pricing.
-			proposed := parseFDPPrice(fdp.Price)
-			hasPricing := matched.Pricing != nil
-
-			startDate := ""
-			if matched.StartTime != "" && len(matched.StartTime) >= 10 {
-				startDate = matched.StartTime[:10]
-			}
-
-			rows = append(rows, EnrichRow{
-				FDPEvent:        fdp,
-				Event:           *matched,
-				StartDate:       startDate,
-				MatchType:       matchType,
-				Musicians:       opts,
-				HasPricing:      hasPricing,
-				PricingStr:      fdp.Price,
-				ProposedPricing: proposed,
-			})
-		}
+		rows := buildEnrichRows(fdpEvents, dansalEvents, musicians, cityMap)
 
 		renderTemplate(w, tmpls.adminEnrich, tmplData(r, cfg, i18n, "Enrich from folkdance.page", AdminEnrichData{
 			CityAliases:    aliases,
@@ -509,6 +391,12 @@ func adminEnrichPreviewHandler(cfg *Config, tmpls *Templates, db *sql.DB, client
 	}
 }
 
+// adminEnrichApplyHandler links the chosen musicians and pricing. Each select
+// musician_<event> pairs by position with a hidden fdpname_<event> holding the
+// fd.p spelling: "" = skip, "new:<name>" = create, "<id>" = existing. An
+// existing musician picked for a spelling none of its names match gets that
+// spelling as a name variant (#2236), so the next run matches on its own.
+// Every link, creation and variant is logged with source=folkdance.page.
 func adminEnrichApplyHandler(cfg *Config, client *DansalClient) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		_, ok := requireLogin(w, r)
@@ -524,62 +412,105 @@ func adminEnrichApplyHandler(cfg *Config, client *DansalClient) http.HandlerFunc
 
 		// Cache of newly created musicians (name → id) to avoid duplicates.
 		created := make(map[string]int)
+		// Musicians whose variants changed in this run (id → current state).
+		touched := make(map[int]Musician)
 
 		for _, eventIDStr := range r.Form["include"] {
 			eventID, err := strconv.Atoi(eventIDStr)
 			if err != nil || eventID <= 0 {
 				continue
 			}
-
+			picks := r.Form["musician_"+eventIDStr]
+			names := r.Form["fdpname_"+eventIDStr]
 			var musicianIDs []int
-			for _, val := range r.Form["musician_"+eventIDStr] {
+			linkNames := make(map[int]string)
+			for i, val := range picks {
 				val = strings.TrimSpace(val)
-				if val == "" {
-					continue
+				fdpName := ""
+				if i < len(names) {
+					fdpName = strings.TrimSpace(names[i])
 				}
-				if strings.HasPrefix(val, "new:") {
-					name := strings.TrimPrefix(val, "new:")
-					name = strings.TrimSpace(name)
+				switch {
+				case val == "":
+					continue // skipped
+				case strings.HasPrefix(val, "new:"):
+					name := strings.TrimSpace(strings.TrimPrefix(val, "new:"))
 					if name == "" {
 						continue
 					}
-					if id, ok := created[name]; ok {
-						musicianIDs = append(musicianIDs, id)
+					id, ok := created[name]
+					if !ok {
+						m, err := client.CreateMusician(ctx, Musician{Bandname: name}, token)
+						if err != nil {
+							logging.Errorf("enrich: create musician %q: %v", name, err)
+							continue
+						}
+						id = m.ID
+						created[name] = id
+						logging.Infof("enrich: created musician=%d source=folkdance.page name=%q", id, name)
+					}
+					musicianIDs = append(musicianIDs, id)
+					linkNames[id] = name
+				default:
+					id, err := strconv.Atoi(val)
+					if err != nil || id <= 0 {
 						continue
 					}
-					m, err := client.CreateMusician(ctx, Musician{Bandname: name}, token)
-					if err != nil {
-						logging.Errorf("enrich: create musician %q: %v", name, err)
-						continue
-					}
-					created[name] = m.ID
-					musicianIDs = append(musicianIDs, m.ID)
-				} else {
-					if id, err := strconv.Atoi(val); err == nil && id > 0 {
-						musicianIDs = append(musicianIDs, id)
+					musicianIDs = append(musicianIDs, id)
+					linkNames[id] = fdpName
+					if fdpName != "" {
+						enrichRememberVariant(ctx, client, token, touched, id, fdpName)
 					}
 				}
 			}
-
 			var pricing *Pricing
 			if r.FormValue("apply_pricing_"+eventIDStr) == "1" {
 				if priceStr := r.FormValue("fdp_price_" + eventIDStr); priceStr != "" {
 					pricing = parseFDPPrice(priceStr)
 				}
 			}
-
 			if len(musicianIDs) == 0 && pricing == nil {
 				continue
 			}
-
 			req := EnrichEventReq{AddMusicianIDs: musicianIDs, Pricing: pricing}
 			if err := client.EnrichEvent(ctx, eventID, req, token); err != nil {
 				logging.Errorf("enrich event %d: %v", eventID, err)
+				continue
+			}
+			for _, id := range musicianIDs {
+				logging.Infof("enrich: event=%d musician=%d source=folkdance.page name=%q", eventID, id, linkNames[id])
+			}
+			if pricing != nil {
+				logging.Infof("enrich: event=%d pricing source=folkdance.page price=%q", eventID, r.FormValue("fdp_price_"+eventIDStr))
 			}
 		}
-
 		http.Redirect(w, r, "/admin/enrich?applied=1", http.StatusSeeOther)
 	}
+}
+
+// enrichRememberVariant adds fdpName as a name variant of musician id when
+// none of its names match it yet (#2236). touched carries the musician's state
+// across one apply run, so two spellings for the same musician both stay.
+func enrichRememberVariant(ctx context.Context, client *DansalClient, token string, touched map[int]Musician, id int, fdpName string) {
+	m, ok := touched[id]
+	if !ok {
+		var err error
+		if m, err = client.GetMusician(ctx, id); err != nil {
+			logging.Errorf("enrich: load musician %d: %v", id, err)
+			return
+		}
+	}
+	if !enrichAliasToAdd(m, fdpName) {
+		return
+	}
+	aliases := append(slices.Clone(m.Aliases), fdpName)
+	if err := client.SetMusicianAliases(ctx, id, aliases, token); err != nil {
+		logging.Errorf("enrich: add name variant %q to musician %d: %v", fdpName, id, err)
+		return
+	}
+	m.Aliases = aliases
+	touched[id] = m
+	logging.Infof("enrich: alias musician=%d source=folkdance.page name=%q", id, fdpName)
 }
 
 // adminEnrichAliasNewHandler adds a city alias to web.db.

@@ -207,6 +207,14 @@ class SlotAllocator {
   }
 }
 
+const FIXTURE_TITLE_PREFIX = "E2E Index Fixture ";
+
+// isFixtureEvent: created by createFixtureEvent (title prefix), not by
+// another spec that may delete it again mid-run (#2239).
+function isFixtureEvent(e: any): boolean {
+  return typeof e.title === "string" && e.title.startsWith(FIXTURE_TITLE_PREFIX);
+}
+
 async function createFixtureEvent(
   page: Page,
   token: string,
@@ -219,7 +227,7 @@ async function createFixtureEvent(
 ): Promise<string> {
   const hour = slots.nextHour(date, locationId);
   const pad = (n: number) => String(n).padStart(2, "0");
-  const title = `E2E Index Fixture ${date} ${pad(hour)}h ${tag} [${nonce}]`;
+  const title = `${FIXTURE_TITLE_PREFIX}${date} ${pad(hour)}h ${tag} [${nonce}]`;
   await apiPost(page, "/api/v1/events", token, {
     title,
     description: "E2E index-page fixture event — safe to ignore/delete.",
@@ -321,8 +329,18 @@ export async function ensureIndexWeekFixture(
   let nearbyCount = 0;
   let farCount = 0;
   let farEventTitle = "";
+  // #2239: only the fixture's own events satisfy an invariant. Other specs
+  // create events that can land in this week and then delete them mid-run
+  // (event-dedup, role-access, feed-import, …); counting those as "covered"
+  // left a Sunday run — today the only visible day — with no workshop event
+  // at all by the time the type-filter test looked. Every visible event
+  // still counts toward the *other* days' maxima (they are on the heatmap).
+  const ownCounts: Record<string, number> = {};
+  weekDates.forEach((d) => (ownCounts[d] = 0));
+  let created = 0;
   weekEvents.forEach((e: any) => {
     const d = (e.start_time || "").slice(0, 10);
+    const own = isFixtureEvent(e);
     // #1540: countsByDate (busiest-day invariant) and groupsCovered (home-
     // group invariant) decide what this fixture still needs to create —
     // an event on an already-past day is invisible on the public index
@@ -331,19 +349,23 @@ export async function ensureIndexWeekFixture(
     // creates nothing for a group/day only satisfied in the past.
     if (visibleDateSet.has(d)) {
       if (d in countsByDate) countsByDate[d]++;
-      const g = soleHomeGroup(e.tags || []);
-      if (g) groupsCovered.add(g);
+      if (own) {
+        ownCounts[d]++;
+        const g = soleHomeGroup(e.tags || []);
+        if (g) groupsCovered.add(g);
+      }
     }
     // Slot seeding stays whole-week regardless of visibility: it only
     // exists to keep a new fixture event outside dansal's own ±3h dedup
     // window of any EXISTING event at the same location+day — dedup
     // doesn't care whether that existing event is publicly visible.
     if (e.location_id) slots.seed(d, e.location_id);
-    if (e.location_id === nearbyLocationId) nearbyCount++;
+    // Only own events on a visible day are on the map for the cluster test.
+    if (own && e.location_id === nearbyLocationId && visibleDateSet.has(d)) nearbyCount++;
     // #2072: only far events on a visible day are on the map (the page
     // hides earlier days' rows from it), so only those count and only
     // their title is one the test can find there.
-    if (e.location_id === farLocationId && visibleDateSet.has(d)) {
+    if (own && e.location_id === farLocationId && visibleDateSet.has(d)) {
       farCount++;
       if (!farEventTitle) farEventTitle = e.title;
     }
@@ -355,21 +377,27 @@ export async function ensureIndexWeekFixture(
   // Re-checked after every later step, since topping up for the map/tag
   // invariants can itself push another visible day's count past
   // busiestDate's, quietly breaking invariant 2 again.
+  // busiestDate must lead on its own events alone (#2239): other specs'
+  // events there may be deleted before the heatmap test runs.
   async function enforceBusiestDayInvariant(): Promise<void> {
     let otherMax = Math.max(0, ...visibleDates.filter((d) => d !== busiestDate).map((d) => countsByDate[d]));
-    while (countsByDate[busiestDate] <= otherMax) {
-      await createFixtureEvent(page, token, orgId, nearbyLocationId, busiestDate, nextMissingTag(), nonce, slots);
-      countsByDate[busiestDate]++;
+    while (ownCounts[busiestDate] <= otherMax) {
+      await create(nearbyLocationId, busiestDate, nextMissingTag());
       otherMax = Math.max(0, ...visibleDates.filter((d) => d !== busiestDate).map((d) => countsByDate[d]));
     }
   }
 
-  // 1. every visible day >=1 event
+  async function create(locationId: number, date: string, tag: string): Promise<string> {
+    const title = await createFixtureEvent(page, token, orgId, locationId, date, tag, nonce, slots);
+    countsByDate[date]++;
+    ownCounts[date]++;
+    created++;
+    return title;
+  }
+
+  // 1. every visible day >=1 (own) event
   for (const d of visibleDates) {
-    if (countsByDate[d] === 0) {
-      await createFixtureEvent(page, token, orgId, nearbyLocationId, d, nextMissingTag(), nonce, slots);
-      countsByDate[d] = 1;
-    }
+    if (ownCounts[d] === 0) await create(nearbyLocationId, d, nextMissingTag());
   }
 
   // 2. busiestDate strictly the busiest among visible days
@@ -377,13 +405,11 @@ export async function ensureIndexWeekFixture(
 
   // 3. map fixtures — nearby pair + one far, both on stable visible dates
   while (nearbyCount < 2) {
-    await createFixtureEvent(page, token, orgId, nearbyLocationId, nearbyDate, nextMissingTag(), nonce, slots);
-    countsByDate[nearbyDate]++;
+    await create(nearbyLocationId, nearbyDate, nextMissingTag());
     nearbyCount++;
   }
   if (farCount < 1) {
-    farEventTitle = await createFixtureEvent(page, token, orgId, farLocationId, farDate, nextMissingTag(), nonce, slots);
-    countsByDate[farDate]++;
+    farEventTitle = await create(farLocationId, farDate, nextMissingTag());
     farCount++;
   }
   await enforceBusiestDayInvariant();
@@ -391,10 +417,14 @@ export async function ensureIndexWeekFixture(
   // 4. any home-group tags not already folded into steps 1-3
   for (const tag of [...missingTags]) {
     missingTags.shift();
-    await createFixtureEvent(page, token, orgId, nearbyLocationId, nearbyDate, tag, nonce, slots);
-    countsByDate[nearbyDate]++;
+    await create(nearbyLocationId, nearbyDate, tag);
   }
   await enforceBusiestDayInvariant();
+
+  // #2239: one line per ensure, so a later failure shows whether the
+  // fixture's events were there (created 0) and then went missing.
+  const ownTotal = visibleDates.reduce((n, d) => n + ownCounts[d], 0);
+  console.log(`[index fixture] week ${weekDates[0]}: visible ${visibleDates.join(",")}, own events ${ownTotal}, created ${created}`);
 
   return { weekDates, visibleDates, busiestDate, nearbyLocationId, farLocationId, countsByDate, farEventTitle };
 }

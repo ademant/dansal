@@ -27,11 +27,22 @@ test.describe("Index page: discovery mechanics", () => {
     await context.close();
   });
 
+  // #2239: other specs running in parallel create and delete events in this
+  // week; re-ensure (idempotent: creates only what is missing) right before
+  // each test so a test never depends on what beforeAll saw minutes ago.
+  test.beforeEach(async ({ page }) => {
+    await page.goto("/admin/events");
+    const token = await getTokenFromCookie(page);
+    fixture = await ensureIndexWeekFixture(page, token, seed.orgId);
+  });
+
   test("toggling a type filter narrows the week view", async ({ page }) => {
     await page.goto("/");
     const links = () => page.locator(".week-table a[href]");
+    // The week table is built by the page script; wait until it holds the
+    // fixture's events before taking the baseline (#2239).
+    await expect.poll(() => links().count(), { message: "week table filled" }).toBeGreaterThan(0);
     const before = await links().count();
-    expect(before).toBeGreaterThan(0);
 
     // "workshop" is one of the home-group tags ensureIndexWeekFixture()
     // guarantees at least one representative event for this week.
@@ -40,13 +51,12 @@ test.describe("Index page: discovery mechanics", () => {
     await workshopBtn.click();
     await expect(workshopBtn).not.toHaveClass(/type-active/);
 
-    const after = await links().count();
-    expect(after).toBeLessThan(before);
+    await expect.poll(() => links().count(), { message: "workshop rows hidden" }).toBeLessThan(before);
 
     // Toggling back on restores the original count.
     await workshopBtn.click();
     await expect(workshopBtn).toHaveClass(/type-active/);
-    expect(await links().count()).toBe(before);
+    await expect.poll(() => links().count(), { message: "rows restored" }).toBe(before);
   });
 
   test("each type filter button narrows results by its own tag", async ({ page }) => {
@@ -55,17 +65,17 @@ test.describe("Index page: discovery mechanics", () => {
     const buttons = await page.locator(".type-btn").all();
     expect(buttons.length).toBeGreaterThan(0);
 
+    await expect.poll(() => links().count(), { message: "week table filled" }).toBeGreaterThan(0);
     for (const btn of buttons) {
       const before = await links().count();
       await btn.click();
-      const after = await links().count();
       // Every home-group has >=1 seeded event this week (ensureIndexWeekFixture
       // invariant 4), so toggling any one of them off must remove >=1 row —
       // a button with no effect would mean either the fixture invariant or
       // the filter wiring itself is broken.
-      expect(after).toBeLessThan(before);
+      await expect.poll(() => links().count(), { message: `${await btn.textContent()} rows hidden` }).toBeLessThan(before);
       await btn.click(); // restore before testing the next button
-      expect(await links().count()).toBe(before);
+      await expect.poll(() => links().count()).toBe(before);
     }
   });
 

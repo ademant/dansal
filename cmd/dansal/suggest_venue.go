@@ -240,11 +240,16 @@ func eventNewVenue(q querier, eventID int) (locID int, orgID sql.NullInt64, ok b
 }
 
 // venueUncheckedSQL (on events e): 1 while the event points at the venue its
-// suggestion created and no other event or room uses that venue -- the venue
-// check is open. Shared by eventNewVenue and eventListSelect
-// (Event.VenueUnchecked), so the approval form and the admin list agree.
+// suggestion (or feed import, #2238) created and no other event or room uses
+// that venue -- the venue check is open. Other events count as "using" it
+// only when they don't carry the same flag: an imported series puts several
+// events at the new venue at once, and folding the venue into an existing
+// one moves them all (mergeLocationInto). Shared by eventNewVenue and
+// eventListSelect (Event.VenueUnchecked), so the approval form and the admin
+// list agree.
 const venueUncheckedSQL = `CASE WHEN e.suggested_location_id IS NOT NULL AND e.suggested_location_id = e.location_id ` +
-	`THEN (NOT EXISTS (SELECT 1 FROM events ve WHERE ve.location_id = e.location_id AND ve.id != e.id) ` +
+	`THEN (NOT EXISTS (SELECT 1 FROM events ve WHERE ve.location_id = e.location_id AND ve.id != e.id ` +
+	`AND ve.suggested_location_id IS NOT e.location_id) ` +
 	`AND NOT EXISTS (SELECT 1 FROM locations vr WHERE vr.parent_id = e.location_id)) ELSE 0 END`
 
 // loadVenueRows reads every location except skipID, with its aliases.
@@ -424,7 +429,9 @@ func postEventVenueCheck(w http.ResponseWriter, r *http.Request) {
 		}
 		target = keep.ID
 	}
-	if _, err := tx.Exec("UPDATE events SET suggested_location_id=NULL WHERE id=?", eventID); err != nil {
+	// Every event flagged for this venue is decided now (#2238: an imported
+	// series flags several).
+	if _, err := tx.Exec("UPDATE events SET suggested_location_id=NULL WHERE id=? OR suggested_location_id=?", eventID, locID); err != nil {
 		writeInternalError(w, err)
 		return
 	}

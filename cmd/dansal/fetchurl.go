@@ -395,9 +395,7 @@ func ensureLocationCreated(q querier, loc EventLocationRequest) (int64, bool, er
 	}
 	result, err := q.Exec(
 		"INSERT INTO locations (location, short_name, address, zipcode, town, country, country_code, region, latitude, longitude, internetsite, osm_id, osm_type, geohash) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
-		// nullIfEmpty(gh): the partial UNIQUE index on geohash only excludes
-		// NULL, so an empty string would collide across every geo-less
-		// location after the first (#1087).
+		// nullIfEmpty(gh): geo-less → NULL, not "" (#1087).
 		loc.Location, loc.ShortName, loc.Address, loc.Zipcode, loc.Town, loc.Country, loc.CountryCode, loc.Region, loc.Latitude, loc.Longitude, loc.Eventsite, loc.OsmID, loc.OsmType, nullIfEmpty(gh),
 	)
 	if err != nil {
@@ -1180,11 +1178,55 @@ func locationSimilar(a, b string) bool {
 // resolveTemplateLocation returns the template's loc_id when the feed location
 // string is similar enough (Jaccard ≥ 0.5), avoiding duplicate location records.
 // Falls back to ensureLocation otherwise.
-func resolveTemplateLocation(q querier, feedLoc EventLocationRequest, td *templateImportData) (int64, error) {
+// The bool reports whether the venue was created by this call (#2238).
+func resolveTemplateLocation(q querier, feedLoc EventLocationRequest, td *templateImportData) (int64, bool, error) {
 	if td != nil && td.LocID != 0 && locationSimilar(feedLoc.Location, td.LocName) {
-		return int64(td.LocID), nil
+		return int64(td.LocID), false, nil
 	}
-	return ensureLocation(q, feedLoc)
+	return ensureLocationCreated(q, feedLoc)
+}
+
+// nearbyVenue returns another top-level venue in the same geohash cell as
+// locID (~150 m), or 0 (#2238).
+func nearbyVenue(q querier, locID int64) int64 {
+	var other int64
+	q.QueryRow(`SELECT o.id FROM locations n JOIN locations o
+		ON o.geohash = n.geohash AND o.id != n.id AND o.parent_id IS NULL
+		WHERE n.id = ? AND n.geohash IS NOT NULL AND n.parent_id IS NULL
+		ORDER BY o.id LIMIT 1`, locID).Scan(&other)
+	return other
+}
+
+// flagImportedVenue: a feed import created venue locID next to an existing
+// one (same geohash cell). Nothing is merged -- two venues can share a cell
+// -- but the events get the venue check of #2204 (suggested_location_id), so
+// the approval/edit form offers "use the existing venue" (#2238). A feed
+// imports one event at a time, so the later events of a series find the
+// venue by name (created = false): while the venue's check is still open
+// (some event still carries the flag), they get it too.
+func flagImportedVenue(q querier, locID int64, created bool, evs []Event) {
+	if locID <= 0 {
+		return
+	}
+	var other int64
+	if created {
+		other = nearbyVenue(q, locID)
+	} else {
+		var open int
+		q.QueryRow("SELECT COUNT(*) FROM events WHERE suggested_location_id=? AND location_id=?", locID, locID).Scan(&open)
+		if open > 0 {
+			other = nearbyVenue(q, locID)
+		}
+	}
+	if other == 0 {
+		return
+	}
+	for _, ev := range evs {
+		if ev.LocationID != nil && int64(*ev.LocationID) == locID {
+			q.Exec("UPDATE events SET suggested_location_id=? WHERE id=? AND suggested_location_id IS NULL", locID, ev.ID)
+			logging.Infof("import: event=%d new venue=%d next to existing venue=%d, flagged for the venue check", ev.ID, locID, other)
+		}
+	}
 }
 
 // applyTemplateTimetable inserts template timetable entries for eventID.
@@ -1217,7 +1259,7 @@ func importSingleEvent(tx querier, req EventCreateRequest, td *templateImportDat
 		applyTemplateToRequest(&req, *td, mode)
 	}
 	req.Tags = resolveFeedTags(req.Tags)
-	locationID, err := resolveTemplateLocation(tx, req.Location, td)
+	locationID, locCreated, err := resolveTemplateLocation(tx, req.Location, td)
 	if err != nil {
 		return nil, err
 	}
@@ -1225,6 +1267,7 @@ func importSingleEvent(tx querier, req EventCreateRequest, td *templateImportDat
 	if err != nil {
 		return nil, err
 	}
+	flagImportedVenue(tx, locationID, locCreated, evs)
 	counts.Merge(evCounts)
 	if td != nil {
 		for _, ev := range evs {

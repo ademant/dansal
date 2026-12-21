@@ -1555,7 +1555,7 @@ document.addEventListener('DOMContentLoaded', function(){
   var map=L.map(el,{maxZoom:18,zoomControl:false,dragging:false,scrollWheelZoom:false,doubleClickZoom:false,boxZoom:false,keyboard:false,touchZoom:false}).setView([lat,lng],15);
   attachTileLayer(map);
   window.dansalEvtMap=map; // #1617: the location tab resizes it when it is shown
-  L.marker([lat,lng]).addTo(map);
+  L.marker([lat,lng],{title:{{jsStr .Event.Location.Location}},alt:{{jsStr .Event.Location.Location}},keyboard:false}).addTo(map);
   // Extra venue markers (festival additional buildings)
   {{$primID := derefInt .Event.LocationID}}
   {{$hasExtra := false}}
@@ -1596,7 +1596,7 @@ document.addEventListener('DOMContentLoaded', function(){
   var venue=window._boardMapVenue;
   if(venue){
     var vIcon=L.divIcon({className:'board-map-venue-icon',html:'📍',iconSize:[26,26]});
-    L.marker(venue,{icon:vIcon}).addTo(map).bindPopup('<b>'+esc(window._boardMapVenueLabel)+'</b>');
+    L.marker(venue,{icon:vIcon,title:window._boardMapVenueLabel||'',alt:window._boardMapVenueLabel||''}).addTo(map).bindPopup('<b>'+esc(window._boardMapVenueLabel)+'</b>');
     bounds.push(venue);
   }
   var typeMeta={
@@ -1608,7 +1608,7 @@ document.addEventListener('DOMContentLoaded', function(){
   posts.forEach(function(p){
     var meta=typeMeta[p.type]||{icon:'📌',color:'#888'};
     var icon=L.divIcon({className:'board-map-marker',html:'<span style="background:'+meta.color+'">'+meta.icon+'</span>',iconSize:[28,28]});
-    var mk=L.marker([p.lat,p.lon],{icon:icon}).addTo(map);
+    var mk=L.marker([p.lat,p.lon],{icon:icon,title:(p.nickname||p.city||''),alt:(p.nickname||p.city||'')}).addTo(map);
     var popupHtml='<b>'+esc(p.city)+'</b><br>'+esc(p.nickname)+
       '<br><a href="#board-post-'+p.id+'" class="board-map-goto" data-post-id="'+p.id+'">'+esc(window._boardMapViewLabel)+'</a>';
     mk.bindPopup(popupHtml);

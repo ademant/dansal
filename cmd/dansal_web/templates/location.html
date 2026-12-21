@@ -290,7 +290,7 @@ document.addEventListener('DOMContentLoaded', function(){
   dansalLeafletCss();
   var map = L.map('loc-map',{maxZoom:18}).setView([lat, lng], 15);
   attachTileLayer(map);
-  L.marker([lat, lng]).addTo(map);
+  L.marker([lat, lng],{title:{{jsStr .Data.Location.Location}},alt:{{jsStr .Data.Location.Location}},keyboard:false}).addTo(map);
   window.locMap = map;
 });
 // #1671: phone tab bar. The map is sized again when its tab opens, since it

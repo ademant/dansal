@@ -145,7 +145,7 @@ document.addEventListener('DOMContentLoaded', function(){
     var popup = '<strong>' + e.t + '</strong>';
     if (e.loc) popup += '<br>' + e.loc;
     else if (e.town) popup += '<br>' + e.town;
-    L.marker([e.lat, e.lng]).addTo(map).bindPopup(popup);
+    L.marker([e.lat, e.lng],{title:(e.loc||e.town||e.t||''),alt:(e.loc||e.town||e.t||'')}).addTo(map).bindPopup(popup);
     bounds.push([e.lat, e.lng]);
   });
   if (bounds.length === 1) map.setView(bounds[0], 12);

@@ -96,7 +96,11 @@ document.addEventListener('DOMContentLoaded', function(){
   dansalLeafletCss(true);
   var map = L.map('cities-map',{maxZoom:18});
   attachTileLayer(map);
-  var cluster = L.markerClusterGroup({maxClusterRadius:40});
+  var cluster = L.markerClusterGroup({maxClusterRadius:40,iconCreateFunction:function(c){
+    var count=c.getChildCount();
+    var label=count+' {{$.Strings.T "js_events"}}';
+    return L.divIcon({html:'<div aria-label="'+escHtml(label)+'"><span>'+count+'</span></div>',className:'marker-cluster marker-cluster-'+(count<10?'small':count<100?'medium':'large'),iconSize:new L.Point(40,40)});
+  }});
   map.addLayer(cluster);
 
   // Bucket relative to the busiest city among those shown, so a given color
@@ -124,7 +128,7 @@ document.addEventListener('DOMContentLoaded', function(){
   pins.forEach(function(p){
     var ll = [p.lat, p.lng];
     var popup = '<b><a href="/city/'+escHtml(p.slug)+'">'+escHtml(p.town)+'</a></b><br><small>'+p.count+'</small>';
-    cluster.addLayer(L.marker(ll, {icon: pinIcon(heatClass(p.count))}).bindPopup(popup));
+    cluster.addLayer(L.marker(ll, {icon: pinIcon(heatClass(p.count)), title: p.town, alt: p.town}).bindPopup(popup));
   });
 
   if(pins.length === 1){

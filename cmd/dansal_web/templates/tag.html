@@ -96,7 +96,7 @@ document.addEventListener('DOMContentLoaded', function(){
     var popup = '<b><a href="/events/'+e.id+'">'+escHtml(e.t)+'</a></b>'+
       (e.s ? '<br><small>'+(e.s||'').slice(0,10)+'</small>' : '')+
       (label ? '<br><small>'+escHtml(label)+'</small>' : '');
-    L.marker(ll).bindPopup(popup,{maxWidth:240}).addTo(map);
+    L.marker(ll,{title:(e.loc||e.town||e.t||''),alt:(e.loc||e.town||e.t||'')}).bindPopup(popup,{maxWidth:240}).addTo(map);
   });
 
   if(bounds.length === 1){

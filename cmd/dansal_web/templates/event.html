@@ -394,7 +394,7 @@
         <a href="/instructors/{{.ID}}" class="evt-instructor-tile">
           <span class="evt-instructor-name">{{.Name}}</span>
           {{if websiteURL .Website}}<span class="evt-instructor-link">↗</span>{{end}}
-          {{with .Bio}}<div class="evt-instructor-bio md-content">{{markdownHTML .}}</div>{{end}}
+          {{with .Bio}}<div class="evt-instructor-bio md-content">{{markdownPreviewHTML .}}</div>{{end}}
         </a>
         {{end}}
       </div>

@@ -213,7 +213,7 @@ document.addEventListener('DOMContentLoaded', function(){
   posts.forEach(function(p){
     var meta=typeMeta[p.type]||{icon:'📌',color:'#888'};
     var icon=L.divIcon({className:'board-map-marker',html:'<span style="background:'+meta.color+'">'+meta.icon+'</span>',iconSize:[28,28]});
-    var mk=L.marker([p.lat,p.lon],{icon:icon}).addTo(map);
+    var mk=L.marker([p.lat,p.lon],{icon:icon,title:(p.city||''),alt:(p.city||'')}).addTo(map);
     var popupHtml='<b>'+esc(p.city)+'</b>'+(p.event_title?'<br>'+esc(p.event_title):'')+
       '<br><a href="#board-post-'+p.id+'" class="board-map-goto" data-post-id="'+p.id+'">'+esc(window._boardMapViewLabel)+'</a>';
     mk.bindPopup(popupHtml);

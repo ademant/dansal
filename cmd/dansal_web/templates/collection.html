@@ -115,7 +115,7 @@
       attachTileLayer(map);
       var bounds = [];
       points.forEach(function(p){
-        var mk = L.marker([p.lat,p.lng]).addTo(map);
+        var mk = L.marker([p.lat,p.lng],{title:(p.venue||p.title||''),alt:(p.venue||p.title||'')}).addTo(map);
         var a = document.createElement('a'); a.href = '/events/'+p.id; a.textContent = p.title;
         var box = document.createElement('div'); box.appendChild(a);
         if(p.venue){ var s = document.createElement('small'); s.textContent = p.venue; box.appendChild(document.createElement('br')); box.appendChild(s); }

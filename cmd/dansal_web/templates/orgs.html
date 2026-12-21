@@ -63,7 +63,11 @@ document.addEventListener('DOMContentLoaded', function(){
   attachTileLayer(map);
   // Nearby orgs merge into a numbered cluster that expands as you zoom in,
   // same plugin/radius as /cities and the homepage map, for consistency.
-  var cluster = L.markerClusterGroup({maxClusterRadius:40});
+  var cluster = L.markerClusterGroup({maxClusterRadius:40,iconCreateFunction:function(c){
+    var count=c.getChildCount();
+    var label=count+' {{$.Strings.T "js_events"}}';
+    return L.divIcon({html:'<div aria-label="'+escHtml(label)+'"><span>'+count+'</span></div>',className:'marker-cluster marker-cluster-'+(count<10?'small':count<100?'medium':'large'),iconSize:new L.Point(40,40)});
+  }});
   map.addLayer(cluster);
 
   var bounds = [];
@@ -72,7 +76,7 @@ document.addEventListener('DOMContentLoaded', function(){
     bounds.push(ll);
     var popup = '<b><a href="/org/'+escHtml(p.slug)+'">'+escHtml(p.org)+'</a></b>'+
       (p.loc ? '<br><small>'+escHtml(p.loc)+'</small>' : '');
-    cluster.addLayer(L.marker(ll).bindPopup(popup,{maxWidth:220}));
+    cluster.addLayer(L.marker(ll,{title:p.org,alt:p.org}).bindPopup(popup,{maxWidth:220}));
   });
 
   if(bounds.length === 1){

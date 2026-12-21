@@ -282,6 +282,12 @@ footer{color:var(--fg-hint);font-size:.8rem;padding:.75rem 1rem;border-top:1px s
 @media(pointer:coarse){
   .nav-watchlist,.nav-hamburger,.nav-user-btn{min-width:44px;min-height:44px;display:inline-flex;align-items:center;justify-content:center}
   .lang-select{font-size:16px}
+  input:not([type=checkbox]):not([type=radio]):not([type=range]):not([type=color]):not([type=file]),select,textarea{font-size:max(16px,1em)!important}
+  .wl-row-star,.wl-tile-star{position:relative;min-width:44px;min-height:44px;display:inline-flex;align-items:center;justify-content:center}
+  .wl-tile-wrap>.wl-tile-star{position:absolute;top:0;right:0}
+  .wl-tile-wrap .ev-card-body{padding-right:2.6rem}
+  .help-btn,.desc-help-btn{position:relative}
+  .help-btn::before,.desc-help-btn::before{content:"";position:absolute;top:50%;left:50%;width:44px;height:44px;transform:translate(-50%,-50%)}
 }
 
 /* shared public page styles */

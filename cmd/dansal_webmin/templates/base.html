@@ -71,6 +71,9 @@ tr:hover td{background:var(--bg-subtle)}
 .badge-warn{background:var(--badge-warn-bg);color:var(--badge-warn-fg)}
 .badge-danger{background:var(--badge-danger-bg);color:var(--badge-danger-fg)}
 footer{text-align:center;color:var(--fg-muted);font-size:.8rem;padding:1rem;border-top:1px solid var(--border)}
+@media(pointer:coarse){
+  input:not([type=checkbox]):not([type=radio]):not([type=range]):not([type=color]):not([type=file]),select,textarea{font-size:max(16px,1em)!important}
+}
 </style>
 </head>
 <body>

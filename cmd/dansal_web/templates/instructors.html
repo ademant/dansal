@@ -9,7 +9,7 @@
 <a href="/instructors/{{.ID}}" class="musician-card">
   <div class="mcard-body">
     <div class="mcard-name">{{.Name}}</div>
-    {{if .Bio}}<div class="mcard-desc md-content">{{markdownHTML .Bio}}</div>{{end}}
+    {{if .Bio}}<div class="mcard-desc md-content">{{markdownPreviewHTML .Bio}}</div>{{end}}
   </div>
 </a>
 {{end}}

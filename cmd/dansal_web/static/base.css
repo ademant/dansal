@@ -167,10 +167,6 @@ html.offline body{filter:grayscale(.35)}
 .info-ver{margin-left:.35rem;color:#a0a4c0}
 .info-date{display:block;color:#7070a0;font-size:.78rem;margin-top:.15rem}
 
-@media(max-width:600px){
-  .footer-inner{display:flex;flex-direction:column;align-items:center;gap:.3rem;text-align:center}
-  .footer-left,.footer-right{text-align:center}
-}
 main{max-width:960px;margin:0 auto;padding-bottom:1.5rem;flex:1;width:100%}
 .breadcrumb{display:block;position:static;z-index:auto;font-size:.83rem;color:var(--fg-dim);
   /* Reset properties inherited from the global nav{} rule (background, padding, margin-inline) */
@@ -240,8 +236,16 @@ footer{color:var(--fg-hint);font-size:.8rem;padding:.75rem 1rem;border-top:1px s
 /* #1985: .footer-langs is a <nav>, so reset what the global nav{} rule (the
    top bar) sets -- its dark background put the grey links at 3.59:1. */
 .footer-langs{display:flex;flex-wrap:wrap;justify-content:center;gap:.2rem .7rem;margin:.45rem 0 0;padding:0;background:transparent;color:inherit;position:static;z-index:auto}
-.footer-langs a{color:var(--fg-hint);text-decoration:none}
+.footer-langs a{display:inline-block;padding:.2rem .1rem;color:var(--fg-hint);text-decoration:none}
 .footer-langs a:hover,.footer-langs a[aria-current]{color:var(--fg);text-decoration:underline}
+/* #2273: phone footer stacks. Must come after the base .footer-inner grid:
+   same specificity, so the later rule wins (it used to sit ~60 lines above,
+   the grid won, and 320px phones scrolled sideways). The padding above
+   gives the language links a >=24px hit area (WCAG 2.2 2.5.8). */
+@media(max-width:600px){
+  .footer-inner{display:flex;flex-direction:column;align-items:center;gap:.3rem;text-align:center}
+  .footer-left,.footer-right{text-align:center}
+}
 /* Phone bottom tab bar (#1613, #1616, #1617): the one component shared by the
    homepage, the suggest wizard and the event page. Hidden above 640px; each
    page decides which of its panels is visible. Icons and labels only, with
@@ -252,7 +256,7 @@ footer{color:var(--fg-hint);font-size:.8rem;padding:.75rem 1rem;border-top:1px s
   nav{margin-left:calc(-1 * max(1rem,env(safe-area-inset-left)));margin-right:calc(-1 * max(1rem,env(safe-area-inset-right)))}
   body.has-mtabs{padding-bottom:calc(4.5rem + env(safe-area-inset-bottom))}
   .mtabs{display:flex;position:fixed;left:0;right:0;bottom:0;z-index:1200;background:var(--bg-card);border-top:1px solid var(--border-mid);box-shadow:0 -2px 8px rgba(0,0,0,.12);padding:0 env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left)}
-  .mtab{flex:1 1 0;min-width:0;min-height:56px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:.1rem;padding:.3rem .2rem;border:none;background:none;color:var(--fg-2);font:inherit;font-size:.72rem;line-height:1.2;cursor:pointer}
+  .mtab{flex:1 1 0;min-width:0;min-height:56px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:.1rem;padding:.3rem .2rem;border:none;background:none;color:var(--fg-2);font:inherit;font-size:.75rem;line-height:1.2;cursor:pointer}
   .mtab[aria-selected="true"]{color:var(--link);font-weight:700;box-shadow:inset 0 3px 0 var(--link)}
   .mtab-ico{font-size:1.25rem;line-height:1}
   .mtabs-icons .mtab:not([aria-selected="true"]) .mtab-label{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}

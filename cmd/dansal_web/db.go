@@ -656,6 +656,9 @@ func addTagFollower(db *sql.DB, slug, actorURI, inboxURL, followActivityID strin
 		"INSERT OR IGNORE INTO tag_followers (tag_slug, actor_uri, inbox_url, follow_activity_id) VALUES (?, ?, ?, ?)",
 		slug, actorURI, inboxURL, followActivityID,
 	)
+	if err == nil {
+		noteActorKnown(actorURI) // #2296
+	}
 	return err
 }
 
@@ -893,6 +896,9 @@ func addFollower(db *sql.DB, orgID int, actorURI, inboxURL string) error {
 		"INSERT OR IGNORE INTO followers (org_id, actor_uri, inbox_url) VALUES (?, ?, ?)",
 		orgID, actorURI, inboxURL,
 	)
+	if err == nil {
+		noteActorKnown(actorURI) // #2296
+	}
 	return err
 }
 
@@ -1114,6 +1120,9 @@ func addFollow(db *sql.DB, actorID int, followeeAPID, followeeInbox, followActiv
 		"INSERT OR IGNORE INTO follows (actor_id, followee_ap_id, followee_inbox, follow_activity_id) VALUES (?, ?, ?, ?)",
 		actorID, followeeAPID, followeeInbox, followActivityID,
 	)
+	if err == nil {
+		noteActorKnown(followeeAPID) // #2296
+	}
 	return err
 }
 
@@ -1321,6 +1330,9 @@ func upsertFederatedEvent(db *sql.DB, fe FederatedEvent) error {
 		fe.APID, fe.ActorID, fe.Name, fe.StartTime, fe.EndTime, fe.URL, fe.LocationName,
 		fe.Description, fe.ImageURL, tagsStr, fe.RawJSON, fe.ReceivedAt,
 	)
+	if err == nil {
+		noteActorKnown(fe.ActorID) // #2296
+	}
 	return err
 }
 

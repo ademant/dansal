@@ -499,7 +499,10 @@ and host) **and** the key document's `owner` is that actor. `Date` /
 idempotent per activity and object id. A self-`Delete` whose key fetch
 returns `410 Gone` is processed only when the `keyId` is the actor's own key
 (`{actor}#…` or `{actor}/…`); if the key fetch is refused (401/403/404)
-the self-`Delete` is acknowledged but not processed.
+the self-`Delete` is acknowledged but not processed. A self-`Delete` from
+an actor the server keeps nothing about (no follow in either direction, no
+stored event or reaction) is acknowledged with `202` without verification
+or a key fetch: there is nothing to delete.
 
 Admins can block servers; a blocked server's requests are refused with
 `403` after verification, and nothing is delivered to it.

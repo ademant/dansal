@@ -209,12 +209,14 @@ func pruneInstances(db *sql.DB, now time.Time) int64 {
 }
 
 // startInstanceLoop runs the refresh/prune loop and keeps the block cache
-// current. Never in an HTTP handler.
+// and the known-actor set (#2296) current. Never in an HTTP handler.
 func startInstanceLoop(db *sql.DB) {
 	loadBlockedHosts(db)
+	loadKnownActors(db)
 	go func() {
 		for range time.Tick(blockCacheTTL) {
 			loadBlockedHosts(db)
+			loadKnownActors(db)
 		}
 	}()
 	go func() {

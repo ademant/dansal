@@ -26,7 +26,11 @@ func oidcStartHandler(cfg *Config, client *DansalClient) http.HandlerFunc {
 			return
 		}
 		invite := r.URL.Query().Get("invite")
-		redirectURI := cfg.publicBaseURL() + "/oidc/" + strconv.Itoa(providerID) + "/callback"
+		if !cfg.oidcProviderAllowed(r, providerID) {
+			http.NotFound(w, r)
+			return
+		}
+		redirectURI := cfg.requestBaseURL(r) + "/oidc/" + strconv.Itoa(providerID) + "/callback"
 
 		ctx, cancel := context.WithTimeout(r.Context(), 10*time.Second)
 		defer cancel()
@@ -113,7 +117,11 @@ func oidcLinkStartHandler(cfg *Config, client *DansalClient) http.HandlerFunc {
 		if !ok {
 			return
 		}
-		redirectURI := cfg.publicBaseURL() + "/settings/oidc/" + strconv.Itoa(providerID) + "/link-callback"
+		if !cfg.oidcProviderAllowed(r, providerID) {
+			http.NotFound(w, r)
+			return
+		}
+		redirectURI := cfg.requestBaseURL(r) + "/settings/oidc/" + strconv.Itoa(providerID) + "/link-callback"
 		token := getSessionToken(r)
 
 		ctx, cancel := context.WithTimeout(r.Context(), 10*time.Second)

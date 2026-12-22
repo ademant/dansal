@@ -258,6 +258,9 @@ func relayActorFromRecord(cfg *Config, actor *ActorRecord) Actor {
 // has q > 0 and at least the q of HTML (text/html, application/xhtml+xml,
 // text/*, */*). Wildcards alone never select AP. On a tie AP wins, as before.
 func isAPRequest(r *http.Request) bool {
+	if variantForRequest(r) != variantV1 {
+		return false
+	}
 	apQ, htmlQ := acceptQualities(r.Header.Values("Accept"))
 	return apQ > 0 && apQ >= htmlQ
 }
@@ -301,6 +304,9 @@ func acceptQualities(values []string) (apQ, htmlQ float64) {
 // any response header is written.
 func negotiateAP(w http.ResponseWriter, r *http.Request) bool {
 	addVary(w.Header(), "Accept")
+	if variantForRequest(r) != variantV1 {
+		return false
+	}
 	return isAPRequest(r)
 }
 

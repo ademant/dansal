@@ -112,7 +112,7 @@ func contactBoardPostHandler(cfg *Config, db *sql.DB, client *DansalClient, i18n
 		publicThrottle.record(ip + "|" + r.UserAgent())
 		setPendingSubmission(ip, r.UserAgent(), pendingScope, stdFormMaxAge(cfg))
 		globalEmailSendRate.record()
-		tgURL, firstPost, err := client.CreateContactPost(r.Context(), eventID, post, cfg.publicBaseURL(), getSessionToken(r), getBoardSessionToken(r))
+		tgURL, firstPost, err := client.CreateContactPost(r.Context(), eventID, post, cfg.requestBaseURL(r), getSessionToken(r), getBoardSessionToken(r))
 		if err != nil {
 			logging.Errorf("dansal-web: board post failed ip_hash=%s path=%s type=%q city=%q message_len=%d err=%v",
 				hashIP(ip), r.URL.Path, r.FormValue("type"), r.FormValue("city"), len(r.FormValue("message")), err)
@@ -216,7 +216,7 @@ func contactBoardContactHandler(cfg *Config, client *DansalClient) http.HandlerF
 
 		publicThrottle.record(ip + "|" + r.UserAgent())
 		globalEmailSendRate.record()
-		tgURL, err := client.ContactPoster(r.Context(), postID, email, telegram, message, cfg.publicBaseURL(), getSessionToken(r))
+		tgURL, err := client.ContactPoster(r.Context(), postID, email, telegram, message, cfg.requestBaseURL(r), getSessionToken(r))
 		if err != nil {
 			logging.Errorf("dansal-web: board contact failed post_id=%d ip_hash=%s path=%s err=%v", postID, hashIP(ip), r.URL.Path, err)
 			redirectBoardError(w, r, eventID, "board_contact_error", err)
@@ -459,7 +459,7 @@ func boardResendManageHandler(cfg *Config, client *DansalClient, i18n *I18n) htt
 		publicThrottle.record(ip + "|" + r.UserAgent())
 		globalEmailSendRate.record()
 
-		if err := client.ResendManage(r.Context(), email, cfg.publicBaseURL()); err != nil {
+		if err := client.ResendManage(r.Context(), email, cfg.requestBaseURL(r)); err != nil {
 			logging.Errorf("dansal-web: resend-manage failed ip_hash=%s err=%v", hashIP(ip), err)
 		}
 		http.Redirect(w, r, "/board?resend=1", http.StatusSeeOther)
@@ -546,7 +546,7 @@ func boardRenewRequestHandler(cfg *Config, client *DansalClient) http.HandlerFun
 		publicThrottle.record(ip + "|" + r.UserAgent())
 		globalEmailSendRate.record()
 
-		if err := client.RequestBoardSessionRenew(r.Context(), email, cfg.publicBaseURL()); err != nil {
+		if err := client.RequestBoardSessionRenew(r.Context(), email, cfg.requestBaseURL(r)); err != nil {
 			logging.Errorf("dansal-web: board session renew-request failed ip_hash=%s err=%v", hashIP(ip), err)
 		}
 		http.Redirect(w, r, "/board?renew=1", http.StatusSeeOther)

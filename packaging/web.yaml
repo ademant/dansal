@@ -12,6 +12,16 @@ domain: "events.example.com"
 # Set this if the web app is served under a sub-path or non-standard port.
 # base_url: "https://events.example.com"
 
+# Second domains serving another template variant of the same site (#2283):
+# same data and accounts, canonicals/feeds/ActivityPub stay on `domain`.
+# See docs/guides/ADMIN_GUIDE.md "Second domain (ui_variants)".
+# ui_variants:
+#   balfolk.today: v2
+# OIDC providers (IDs from webmin) whose redirect URI is registered for the
+# second domain; all others are hidden there.
+# ui_variant_oidc_providers:
+#   balfolk.today: [1]
+
 # Internal URL of the dansal REST API.
 dansal_url: "http://127.0.0.1:8000"
 

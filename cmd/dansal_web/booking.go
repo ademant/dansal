@@ -78,7 +78,7 @@ func bookingPostHandler(cfg *Config, client *DansalClient, i18n *I18n) http.Hand
 		publicThrottle.record(ip + "|" + r.UserAgent())
 		setPendingSubmission(ip, r.UserAgent(), pendingScope, stdFormMaxAge(cfg))
 		globalEmailSendRate.record()
-		if err := client.CreateBooking(r.Context(), eventID, fields, cfg.publicBaseURL()); err != nil {
+		if err := client.CreateBooking(r.Context(), eventID, fields, cfg.requestBaseURL(r)); err != nil {
 			clearPendingSubmission(ip, r.UserAgent(), pendingScope)
 			redirectBookingError(w, r, eventID, err)
 			return

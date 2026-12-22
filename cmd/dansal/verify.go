@@ -22,21 +22,23 @@ var baseURLHostFallbackWarn sync.Once
 // be attacker-controlled. Both the X-Base-URL header and the request Host are
 // client-settable, which lets a direct caller poison the host of an emailed
 // link (host-header poisoning). Priority is therefore:
-//  1. configured server.base_url — always trusted;
-//  2. X-Base-URL, but ONLY from an authenticated internal caller
+//  1. X-Base-URL, but ONLY from an authenticated internal caller
 //     (isInternalCaller: loopback + X-Dansal-Internal), i.e. dansal-web's
-//     own backend calls — a direct external caller's X-Base-URL is ignored;
+//     own backend calls — a direct external caller's X-Base-URL is ignored.
+//     dansal-web sends the domain the visitor is on, from its own allowlist
+//     (web.yaml domain + ui_variants, #2283), never a raw Host header;
+//  2. configured server.base_url;
 //  3. inference from the request Host — last resort, only reached on an
 //     instance with no base_url configured; logged once so the operator sets
 //     base_url, which is the correct fix.
 func buildBaseURL(r *http.Request) string {
-	if base := strings.TrimRight(config.Server.BaseURL, "/"); base != "" {
-		return base
-	}
 	if isInternalCaller(r) {
 		if base := strings.TrimRight(r.Header.Get("X-Base-URL"), "/"); base != "" {
 			return base
 		}
+	}
+	if base := strings.TrimRight(config.Server.BaseURL, "/"); base != "" {
+		return base
 	}
 	baseURLHostFallbackWarn.Do(func() {
 		logging.Warnf("buildBaseURL: server.base_url is not configured — token links fall back to the request Host, which is spoofable; set server.base_url (#1972)")

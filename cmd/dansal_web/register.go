@@ -346,7 +346,7 @@ func registerSubmitHandler(cfg *Config, tmpls *Templates, client *DansalClient, 
 		authThrottle.record(ip)
 		setPendingSubmission(ip, r.UserAgent(), "register", stdFormMaxAge(cfg))
 		globalEmailSendRate.record()
-		result, err := client.Register(r.Context(), req, cfg.publicBaseURL(), getBoardSessionToken(r))
+		result, err := client.Register(r.Context(), req, cfg.requestBaseURL(r), getBoardSessionToken(r))
 		if err != nil {
 			clearPendingSubmission(ip, r.UserAgent(), "register")
 			logging.Errorf("dansal-web: register submit failed ip_hash=%s err=%v", hashIP(ip), err)
@@ -537,7 +537,7 @@ func adminRegistrationResendInviteHandler(cfg *Config, client *DansalClient) htt
 			return
 		}
 		token := getSessionToken(r)
-		if err := client.ResendInvite(r.Context(), token, id, cfg.publicBaseURL()); err != nil {
+		if err := client.ResendInvite(r.Context(), token, id, cfg.requestBaseURL(r)); err != nil {
 			logging.Errorf("resend invite %d: %v", id, err)
 		}
 		http.Redirect(w, r, "/admin/registrations", http.StatusSeeOther)

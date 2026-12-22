@@ -189,7 +189,7 @@ func robotsTxtHandler(cfg *Config) http.HandlerFunc {
 		base := cfg.publicBaseURL()
 		w.Header().Set("Content-Type", "text/plain; charset=utf-8")
 		w.Header().Set("Cache-Control", "public, max-age=86400")
-		if cfg.NoIndex { // #1940: stay crawlable so noindex is seen, but announce nothing
+		if cfg.NoIndex || variantForRequest(r) != variantV1 {
 			fmt.Fprintf(w, "%sUser-agent: *\n%s", robotsLangBotsGroup(), robotsDisallowBlock)
 			return
 		}
@@ -217,6 +217,9 @@ func llmsTxtHandler(cfg *Config) http.HandlerFunc {
 		base := cfg.publicBaseURL()
 		w.Header().Set("Content-Type", "text/markdown; charset=utf-8")
 		w.Header().Set("Cache-Control", "public, max-age=86400")
+		if variantForRequest(r) != variantV1 {
+			fmt.Fprintf(w, `> Alternative view of %[1]s. Canonical pages and full LLM text live at %[1]s/llms.txt.`+"\n\n", base)
+		}
 		fmt.Fprintf(w, `# %[1]s
 
 > A community calendar for bal-folk, fest-noz, and folk dance/music events,

@@ -2,10 +2,14 @@ package main
 
 import (
 	"flag"
+	"fmt"
 	"github.com/ademant/dansal/internal/logging"
 	"log"
+	"net"
+	"net/http"
 	"os"
 	"path/filepath"
+	"sort"
 	"strings"
 	"time"
 
@@ -26,6 +30,14 @@ type Config struct {
 	LogLevel  string `yaml:"log_level"` // debug | info (default) | warning | error (#1645)
 	BaseURL   string `yaml:"base_url"`  // optional; defaults to https://{domain}
 	DansalURL string `yaml:"dansal_url"`
+
+	// UIVariants maps a second domain to the template variant it serves
+	// (#2283), e.g. {balfolk.today: v2}. Same data and accounts; canonicals,
+	// feeds and ActivityPub stay on Domain.
+	UIVariants map[string]string `yaml:"ui_variants"`
+	// UIVariantOIDCProviders lists, per ui_variants domain, the OIDC provider
+	// IDs whose redirect URI is registered for that domain; others are hidden.
+	UIVariantOIDCProviders map[string][]int `yaml:"ui_variant_oidc_providers"`
 	// DocURL is the base URL of the dansal-doc site that the "how to" links
 	// point at (#1881, #1882). Empty hides those links.
 	DocURL string `yaml:"doc_url"`
@@ -313,6 +325,122 @@ func (cfg *Config) publicBaseURL() string {
 	return "https://" + cfg.Domain
 }
 
+// normalizeHost lower-cases a host and drops a port and a trailing dot.
+func normalizeHost(host string) string {
+	if h, _, err := net.SplitHostPort(host); err == nil {
+		host = h
+	}
+	return strings.ToLower(strings.TrimSuffix(strings.TrimSpace(host), "."))
+}
+
+// allowedDomains lists the main domain first, then the ui_variants domains
+// sorted, normalized and deduplicated.
+func (cfg *Config) allowedDomains() []string {
+	hosts := make([]string, 0, len(cfg.UIVariants))
+	for h := range cfg.UIVariants {
+		hosts = append(hosts, h)
+	}
+	sort.Strings(hosts)
+	hosts = append([]string{cfg.Domain}, hosts...)
+	seen := map[string]bool{}
+	var out []string
+	for _, h := range hosts {
+		n := normalizeHost(h)
+		if n != "" && !seen[n] {
+			seen[n] = true
+			out = append(out, n)
+		}
+	}
+	return out
+}
+
+// uiVariantForHost returns the template variant for a request host: the
+// ui_variants value for a listed second domain, v1 for the main domain and
+// for any unlisted host.
+func (cfg *Config) uiVariantForHost(host string) templateVariant {
+	h := normalizeHost(host)
+	if h == normalizeHost(cfg.Domain) {
+		return variantV1
+	}
+	if v, ok := cfg.UIVariants[h]; ok {
+		return templateVariant(v)
+	}
+	return variantV1
+}
+
+// requestBaseURL is the base for links the visitor follows back to this
+// site (magic links, verification mails, OIDC redirect URIs): the request's
+// domain when it is a ui_variants domain, else publicBaseURL. Never a raw Host
+// header. Absolute URLs for feeds, ActivityPub and canonicals stay on
+// publicBaseURL.
+func (cfg *Config) requestBaseURL(r *http.Request) string {
+	h := normalizeHost(r.Host)
+	if h != normalizeHost(cfg.Domain) {
+		if _, ok := cfg.UIVariants[h]; ok {
+			return "https://" + h
+		}
+	}
+	return cfg.publicBaseURL()
+}
+
+// validateUIVariants checks and normalizes ui_variants and
+// ui_variant_oidc_providers.
+func (cfg *Config) validateUIVariants() error {
+	variants := map[string]string{}
+	for host, v := range cfg.UIVariants {
+		h := normalizeHost(host)
+		if h == "" || strings.ContainsAny(h, " /:@\\") || !strings.Contains(h, ".") {
+			return fmt.Errorf("ui_variants: invalid host %q", host)
+		}
+		if v != string(variantV1) && v != string(variantV2) {
+			return fmt.Errorf("ui_variants: %s: unknown variant %q (use v1 or v2)", host, v)
+		}
+		variants[h] = v
+	}
+	providers := map[string][]int{}
+	for host, ids := range cfg.UIVariantOIDCProviders {
+		h := normalizeHost(host)
+		if _, ok := variants[h]; !ok {
+			return fmt.Errorf("ui_variant_oidc_providers: host %q is not in ui_variants", host)
+		}
+		providers[h] = ids
+	}
+	cfg.UIVariants = variants
+	cfg.UIVariantOIDCProviders = providers
+	return nil
+}
+
+// oidcProviderAllowed reports whether providerID may be used on the
+// request's domain: always on the main domain, on a ui_variants domain only
+// when listed in ui_variant_oidc_providers (its redirect URI must be
+// registered with the provider).
+func (cfg *Config) oidcProviderAllowed(r *http.Request, providerID int) bool {
+	if cfg.uiVariantForHost(r.Host) == variantV1 {
+		return true
+	}
+	for _, id := range cfg.UIVariantOIDCProviders[normalizeHost(r.Host)] {
+		if id == providerID {
+			return true
+		}
+	}
+	return false
+}
+
+// filterOIDCProviders drops the providers not allowed on the request's
+// domain (see oidcProviderAllowed).
+func (cfg *Config) filterOIDCProviders(r *http.Request, providers []OIDCProvider) []OIDCProvider {
+	if cfg.uiVariantForHost(r.Host) == variantV1 {
+		return providers
+	}
+	out := make([]OIDCProvider, 0, len(providers))
+	for _, p := range providers {
+		if cfg.oidcProviderAllowed(r, p.ID) {
+			out = append(out, p)
+		}
+	}
+	return out
+}
+
 func loadConfig() *Config {
 	cfg := &Config{
 		Listen:                    "127.0.0.1:8080",
@@ -392,6 +520,9 @@ func loadConfig() *Config {
 	}
 	if cfg.DansalURL == "" {
 		log.Fatal("dansal_url is required (set via config file or DANSAL_WEB_DANSAL_URL / DANSAL_URL env var)")
+	}
+	if err := cfg.validateUIVariants(); err != nil {
+		log.Fatal(err)
 	}
 	if cfg.TileCacheDir == "" {
 		cfg.TileCacheDir = defaultTileCacheDir(cfg)
@@ -501,6 +632,10 @@ func reloadConfig(path string) *Config {
 	applyWebEnvOverrides(cfg)
 	if cfg.Domain == "" || cfg.DansalURL == "" {
 		logging.Warnf("reload: domain and dansal_url are required; keeping current config")
+		return nil
+	}
+	if err := cfg.validateUIVariants(); err != nil {
+		logging.Errorf("reload: %v; keeping current config", err)
 		return nil
 	}
 	if cfg.TileCacheDir == "" {

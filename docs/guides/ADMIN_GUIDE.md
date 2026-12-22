@@ -172,6 +172,27 @@ Key settings (all others have sensible defaults):
 | `telegram_bot_token` | Enable event suggestions with Telegram notification |
 | `smtp_host` / `smtp_sendmail` | Enable event suggestions with email verification |
 | `captcha_site_key` / `captcha_secret_key` | Cloudflare Turnstile for the suggestion form |
+| `ui_variants` | Second domains with another template variant, e.g. `{balfolk.today: v2}`. See [Second domain](#second-domain-ui_variants) |
+| `ui_variant_oidc_providers` | Per second domain, the OIDC provider IDs whose redirect URI is registered for it, e.g. `{balfolk.today: [1]}` |
+
+### Second domain (`ui_variants`)
+
+One dansal-web can serve a second domain with another design (#2283), on the same data and accounts:
+
+```yaml
+domain: balfolk.jetzt
+ui_variants:
+  balfolk.today: v2
+```
+
+On the second domain:
+
+- **Search engines**: every page has its `<link rel="canonical">` on the same path of `domain`; JSON-LD URLs point there too. `robots.txt` allows crawling but announces no sitemap; `/sitemap*.xml` redirects (301) to `domain`. `llms.txt` starts with a pointer to `domain`. The footer says "A new view of <domain>" and links to the same page there.
+- **No fediverse identity**: actors, inboxes, outboxes, Event objects, WebFinger, NodeInfo and host-meta answer 404; HTML URLs never return ActivityPub JSON. Handles and links in pages use `domain`.
+- **Login** works with its own session cookie. Magic links, verification and other mail links use the domain the visitor is on (only `domain` or a `ui_variants` key — never the raw Host header). Passkeys are hidden (the WebAuthn RP ID is `domain`). OIDC providers are hidden unless listed in `ui_variant_oidc_providers` — register `https://<second domain>/oidc/<id>/callback` and `/settings/oidc/<id>/link-callback` with the provider first. Telegram and Matrix magic links work. Admin forms accept the second domain as Origin.
+- Feeds, emails sent without a visitor (notifications), ActivityPub and IndexNow keep using `domain`.
+
+Hosts not listed get the default variant, as before. Until a variant has its own templates, its pages fall back to the default ones. nginx: add the second domain to the `server_name` of the HTTPS server blocks in `deploy/nginx/dansal.conf` and to the certificate (`certbot --expand -d balfolk.jetzt -d balfolk.today`); `proxy_set_header Host $host` must stay, since dansal-web picks the variant from it.
 
 ### ActivityPub relay
 

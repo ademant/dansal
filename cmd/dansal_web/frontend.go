@@ -25,7 +25,10 @@ import (
 
 type webContextKey int
 
-const ctxDashboardAttention webContextKey = 1
+const (
+	ctxDashboardAttention webContextKey = 1
+	ctxUIVariant          webContextKey = 2
+)
 
 type TemplateData struct {
 	// DocURL is the dansal-doc base for "how to" links; empty hides them (#1881).
@@ -87,11 +90,12 @@ type TemplateData struct {
 	BingSiteVerification   string
 	BannerAIGenerated      bool
 	LogoAIGenerated        bool
-	RelayActorURL          string         // absolute ActivityPub actor URL of the relay actor, for a site-wide discovery link (#951)
-	Nonce                  string         // per-request CSP nonce; every inline <script> must carry nonce="{{$.Nonce}}" (#1141)
-	TileToken              string         // #1269: instance's public tile-proxy token, appended to /tiles/... URLs by base.js's makeTileLayer
-	SiteSameAs             []string       // #1296: webmin-configured external profile URLs, emitted as the site-wide WebSite JSON-LD's sameAs
-	SitePublisher          *SitePublisher // #2109: the WebSite JSON-LD's publisher, nil when not configured
+	RelayActorURL          string          // absolute ActivityPub actor URL of the relay actor, for a site-wide discovery link (#951)
+	Nonce                  string          // per-request CSP nonce; every inline <script> must carry nonce="{{$.Nonce}}" (#1141)
+	TileToken              string          // #1269: instance's public tile-proxy token, appended to /tiles/... URLs by base.js's makeTileLayer
+	SiteSameAs             []string        // #1296: webmin-configured external profile URLs, emitted as the site-wide WebSite JSON-LD's sameAs
+	SitePublisher          *SitePublisher  // #2109: the WebSite JSON-LD's publisher, nil when not configured
+	UIVariant              templateVariant // #2283: v1 on the main domain, the ui_variants value on a second domain
 }
 
 // attentionCache serves the scoped "needs attention" counts from a short-TTL
@@ -218,8 +222,11 @@ func tmplData(r *http.Request, cfg *Config, i18n *I18n, title string, data any) 
 	// No hreflang alternates either; the footer language links stay for
 	// visitors (rel=nofollow). HreflangBaseURL never carries ?lang= so the
 	// footer links never chain ?lang=X?lang=Y (#1089).
-	hreflangBase := "https://" + cfg.Domain + r.URL.Path
-	canonical := hreflangBase
+	// #2283: on a ui_variants domain the canonical points at the same path on
+	// the main domain, while the footer language links stay on the domain the
+	// visitor is on.
+	hreflangBase := cfg.requestBaseURL(r) + r.URL.Path
+	canonical := cfg.publicBaseURL() + r.URL.Path
 
 	var relayActorURL string
 	if cfg.RelayActorName != "" {
@@ -293,6 +300,7 @@ func tmplData(r *http.Request, cfg *Config, i18n *I18n, title string, data any) 
 		TileToken:              siteCfg.TileToken(),
 		SiteSameAs:             siteCfg.SameAs(),
 		SitePublisher:          siteCfg.Publisher(),
+		UIVariant:              variantForRequest(r),
 	}
 }
 
@@ -851,14 +859,32 @@ const (
 
 type templateVariant string
 
-const variantV1 templateVariant = "v1"
+const (
+	variantV1 templateVariant = "v1"
+	variantV2 templateVariant = "v2"
+)
 
 var templateVariantDirs = map[templateFamily]map[templateVariant]string{
-	familyPages: {variantV1: "templates/v1"},
+	familyPages: {variantV1: "templates/v1"}, // v2 (#2283) has no own templates yet: it falls back to v1
 	familyEmbed: {variantV1: "templates/embed"},
 }
 
+func withUIVariant(r *http.Request, variant templateVariant) *http.Request {
+	return r.WithContext(context.WithValue(r.Context(), ctxUIVariant, variant))
+}
+
+func uiVariantMiddleware(cfg *Config) func(http.Handler) http.Handler {
+	return func(next http.Handler) http.Handler {
+		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			next.ServeHTTP(w, withUIVariant(r, cfg.uiVariantForHost(r.Host)))
+		})
+	}
+}
+
 func variantForRequest(r *http.Request) templateVariant {
+	if v, ok := r.Context().Value(ctxUIVariant).(templateVariant); ok {
+		return v
+	}
 	return variantV1
 }
 
@@ -2246,7 +2272,7 @@ func guideHandler(cfg *Config, tmpls *Templates, i18n *I18n) http.HandlerFunc {
 		// #2226: one indexed version; only a guide text in another language
 		// than the default is a page of its own.
 		if textLang != i18n.DefaultLang {
-			td.CanonicalURL = td.HreflangBaseURL + "?lang=" + textLang
+			td.CanonicalURL += "?lang=" + textLang
 		}
 		renderTemplate(w, tmpls.impressum, td)
 	}

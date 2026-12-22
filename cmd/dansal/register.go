@@ -1140,11 +1140,8 @@ func isInviteUsable(token string) bool {
 	return err == nil && !time.Now().After(exp)
 }
 
-// emailBaseURL is the site's address for links in registration emails:
-// base_url from the config, or the request's own host when none is set.
+// emailBaseURL is the site's address for links in registration emails;
+// see buildBaseURL for the order (#1972, #2283).
 func emailBaseURL(r *http.Request) string {
-	if config.Server.BaseURL != "" {
-		return strings.TrimSuffix(config.Server.BaseURL, "/")
-	}
 	return buildBaseURL(r)
 }

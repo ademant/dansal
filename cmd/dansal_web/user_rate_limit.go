@@ -4,8 +4,8 @@ import (
 	"github.com/ademant/dansal/internal/logging"
 	"net/http"
 	"net/url"
-	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 )
 
@@ -180,13 +180,30 @@ var routeEndpoint = map[string]string{
 
 var userRateLimiter *UserRateLimiter
 
-// adminAllowedHost is set at startup from cfg.Domain and used by adminRateLimit
-// to reject admin POST requests whose Origin/Referer header does not match.
-var adminAllowedHost string
+// adminAllowedHosts holds the hosts (map[string]bool) an admin POST's
+// Origin/Referer may name: the main domain and the ui_variants domains
+// (#2283). Set at startup and on config reload.
+var adminAllowedHosts atomic.Value
+
+// setAdminAllowedDomains publishes cfg's allowed domains to adminAllowedHosts.
+func setAdminAllowedDomains(cfg *Config) {
+	m := map[string]bool{}
+	for _, h := range cfg.allowedDomains() {
+		m[normalizeHost(h)] = true
+	}
+	adminAllowedHosts.Store(m)
+}
+
+func allowedAdminHosts() map[string]bool {
+	if v := adminAllowedHosts.Load(); v != nil {
+		return v.(map[string]bool)
+	}
+	return nil
+}
 
 // checkAdminOrigin implements Option B of the CSRF analysis (#748): when an
-// Origin or Referer header is present, reject unless its host matches
-// adminAllowedHost. Both headers absent is allowed — SameSite=Lax already
+// Origin or Referer header is present, reject unless its host is one of
+// adminAllowedHosts. Both headers absent is allowed — SameSite=Lax already
 // covers the primary browser CSRF vector in that case.
 //
 // Also reused (#1314) by the public geocode search proxy, where it plays a
@@ -196,10 +213,11 @@ var adminAllowedHost string
 // against casual/naive reuse — the geo_token check alongside it is the real
 // gate for that endpoint.
 func checkAdminOrigin(r *http.Request) bool {
+	hosts := allowedAdminHosts()
 	for _, h := range []string{"Origin", "Referer"} {
 		if v := r.Header.Get(h); v != "" {
 			u, err := url.Parse(v)
-			if err != nil || !strings.EqualFold(u.Hostname(), adminAllowedHost) {
+			if err != nil || !hosts[normalizeHost(u.Hostname())] {
 				return false
 			}
 			return true
@@ -210,7 +228,7 @@ func checkAdminOrigin(r *http.Request) bool {
 
 func adminRateLimit(next http.HandlerFunc) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		if adminAllowedHost != "" && !checkAdminOrigin(r) {
+		if allowedAdminHosts() != nil && !checkAdminOrigin(r) {
 			logging.Warnf("dansal-web: CSRF_BLOCK ip=%s origin=%q referer=%q", getClientIP(r), r.Header.Get("Origin"), r.Header.Get("Referer"))
 			htmlError(w, r, http.StatusForbidden)
 			return

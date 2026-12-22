@@ -40,7 +40,7 @@ func TestRobotsTxtLangVariants(t *testing.T) {
 		if !ok {
 			t.Fatalf("noindex=%v: no \"User-agent: *\" group:\n%s", noIndex, rec.Body.String())
 		}
-		for _, ua := range append([]string{"PetalBot", "meta-webindexer"}, robotsLangBots...) { // #2224
+		for _, ua := range append([]string{"PetalBot", "meta-webindexer", "ClaudeBot", "Amzn-SearchBot"}, robotsLangBots...) { // #2224, #2290
 			if !strings.Contains(named, "User-agent: "+ua+"\n") {
 				t.Errorf("noindex=%v: named group missing %s", noIndex, ua)
 			}

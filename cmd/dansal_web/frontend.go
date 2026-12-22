@@ -2136,12 +2136,13 @@ type BoardData struct {
 	ShowSleep     bool
 	ShowTickets   bool
 	ShowLostFound bool
-	FormToken     string // shared token for the per-post contact forms (one per page)
-	ResendToken   string // dedicated token for POST /board/resend-manage (#1303)
-	RenewToken    string // dedicated token for POST /board/renew-session (#1303)
-	ResendSent    bool   // true when redirected back from POST /board/resend-manage
-	RenewSent     bool   // true when redirected back from POST /board/renew-session
-	RenewDone     bool   // true when redirected back from GET /board/renew-session/{token} (session set)
+	FormToken     string  // shared token for the per-post contact forms (one per page)
+	ResendToken   string  // dedicated token for POST /board/resend-manage (#1303)
+	RenewToken    string  // dedicated token for POST /board/renew-session (#1303)
+	ResendSent    bool    // true when redirected back from POST /board/resend-manage
+	RenewSent     bool    // true when redirected back from POST /board/renew-session
+	RenewDone     bool    // true when redirected back from GET /board/renew-session/{token} (session set)
+	Events        []Event // v2 (#2288): upcoming events for the new-entry form's picker
 }
 
 func boardHandler(cfg *Config, tmpls *Templates, client *DansalClient, i18n *I18n) http.HandlerFunc {
@@ -2244,9 +2245,15 @@ func boardHandler(cfg *Config, tmpls *Templates, client *DansalClient, i18n *I18
 			RenewSent:  q.Get("renew") == "1",
 			RenewDone:  q.Get("renewed") == "1",
 		}
+		if variantForRequest(r) != variantV1 {
+			// The cached upcoming list; without it the form only lacks choices.
+			if evs, err := client.GetEvents(r.Context(), ""); err == nil {
+				data.Events = evs
+			}
+		}
 		td := tmplData(r, cfg, i18n, title, data)
 		td.MetaDescription = boardMetaDesc(allPosts, strs, i18n.detectLang(r))
-		renderTemplate(w, tmpls.board, td)
+		renderTemplate(w, tmpls.page(r, "board"), td)
 	}
 }
 

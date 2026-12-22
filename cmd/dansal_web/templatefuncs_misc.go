@@ -296,11 +296,14 @@ var tmplFuncsMisc = template.FuncMap{
 	"lower":     strings.ToLower,
 	"upper":     strings.ToUpper, // #2284: v2 language codes (DE, EN, …)
 	// #2285: v2 home page / event lists.
-	"v2Day":       v2Day,
-	"v2KindClass": v2KindClass,
-	"v2Kind":      v2Kind,
-	"v2Kicker":    v2Kicker,
-	"v2Towns":     v2Towns,
+	"v2Day":         v2Day,
+	"v2KindClass":   v2KindClass,
+	"v2Kind":        v2Kind,
+	"v2Kicker":      v2Kicker,
+	"v2Towns":       v2Towns,
+	"boardCategory": boardCategory,
+	"boardIsOffer":  boardIsOffer,
+	"boardCounts":   boardCounts,
 	"fmtBytes": func(b int64) string {
 		const unit = 1024
 		if b < unit {

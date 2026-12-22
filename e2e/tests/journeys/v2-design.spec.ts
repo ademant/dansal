@@ -123,4 +123,52 @@ test.describe("v2 design @public-smoke", () => {
     await expect(page.locator("#v2-list")).toBeVisible();
     await expect(page).not.toHaveURL(/view=calendar/);
   });
+
+  test("board: filters, reply form and new entry", async ({ page }) => {
+    await page.goto(V2 + "/board?lang=de");
+    await expect(page.locator(".v2-band-title")).toBeVisible();
+    const posts = page.locator(".v2-post");
+    const total = await posts.count();
+    if (total > 0) {
+      // Category chip: only that category stays visible.
+      const cat = (await posts.first().getAttribute("data-cat")) || "";
+      await page.locator(`[data-bcat="${cat}"]`).click();
+      await expect(page.locator(`.v2-post:visible:not([data-cat="${cat}"])`)).toHaveCount(0);
+      await page.locator('[data-bcat=""]').click();
+      await expect(page.locator(".v2-post:visible")).toHaveCount(total);
+      // Reply opens the contact form; Telegram swaps the required field.
+      const reply = page.locator("[data-reply]").first();
+      if ((await reply.count()) > 0) {
+        await reply.click();
+        const form = page.locator("form.v2-reply:visible").first();
+        await expect(form.locator('input[name="email"]')).toBeVisible();
+        await form.locator('input[value="telegram"]').check();
+        await expect(form.locator('input[name="email"]')).toBeHidden();
+        await expect(form.locator('input[name="telegram"]')).toBeVisible();
+        await expect(form.locator('input[name="email"]')).toBeDisabled();
+      }
+    }
+    // New entry: every required field is marked; the Telegram box swaps email.
+    const form = page.locator('form[data-form-name="board-new-post"]');
+    for (const id of ["bn-event_id", "bn-city", "bn-nickname", "bn-email"]) {
+      await expect(page.locator(`label[for="${id}"] .req-mark`)).toHaveCount(1);
+    }
+    await form.locator("[data-post-tg]").check();
+    await expect(form.locator("#bn-email")).toBeDisabled();
+    await expect(form.locator("#bn-telegram")).toBeVisible();
+    await form.locator("[data-post-tg]").uncheck();
+    const options = form.locator("#bn-event_id option");
+    test.skip((await options.count()) < 2, "no upcoming events to post on");
+    const eventID = await options.nth(1).getAttribute("value");
+    await form.locator("#bn-category").selectOption("sleep");
+    await form.locator("#bn-dir").selectOption("request");
+    await form.locator("#bn-event_id").selectOption(eventID || "");
+    await form.locator("#bn-city").fill("Teststadt");
+    await form.locator("#bn-nickname").fill("e2e-v2");
+    await form.locator("#bn-email").fill("e2e-v2-board@example.invalid");
+    await expect(form.locator('input[name="_form_token"]')).not.toHaveValue("");
+    await form.locator('button[type="submit"]').click();
+    // The per-event handler answers on the event page.
+    await expect(page).toHaveURL(new RegExp(`/events/${eventID}(\\?|#|$)`));
+  });
 });

@@ -27,6 +27,7 @@ import (
 // gated forms in the templates.
 var blockedFormNames = map[string]bool{
 	"board-contact":        true, // board.html bgc-cf-{id}
+	"board-new-post":       true, // v2/board.html (#2288)
 	"board-post-form":      true,
 	"booking-form":         true,
 	"ce-form":              true,

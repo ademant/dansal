@@ -583,3 +583,78 @@ V2.dayPlan = function (items, weekStart) {
 })();
 
 if (typeof module !== 'undefined' && module.exports) module.exports = V2;
+
+// ── Bulletin board (#2288) ──────────────────────────────────────────────
+(function () {
+  if (typeof document === 'undefined') return;
+  document.addEventListener('DOMContentLoaded', function () {
+    var board = document.querySelector('.v2-board');
+    if (!board) return;
+    var posts = board.querySelectorAll('.v2-post'), empty = document.getElementById('v2-board-empty');
+    var st = { cat: '', dir: '' };
+    function apply() {
+      var shown = 0;
+      Array.prototype.forEach.call(posts, function (p) {
+        var ok = (!st.cat || p.getAttribute('data-cat') === st.cat) && (!st.dir || p.getAttribute('data-dir') === st.dir);
+        p.hidden = !ok;
+        if (ok) shown++;
+      });
+      if (posts.length) empty.hidden = shown > 0;
+    }
+    function group(attr, key) {
+      board.querySelectorAll('[' + attr + ']').forEach(function (b) {
+        b.addEventListener('click', function () {
+          st[key] = b.getAttribute(attr);
+          board.querySelectorAll('[' + attr + ']').forEach(function (o) { o.setAttribute('aria-pressed', o === b ? 'true' : 'false'); });
+          apply();
+        });
+      });
+    }
+    group('data-bcat', 'cat');
+    group('data-bdir', 'dir');
+
+    // One-time form tokens are fetched when a form is first used (#1486)
+    // and kept fresh afterwards, as on the v1 board.
+    function token(form) {
+      var ti = form.querySelector('input[name="_form_token"]');
+      if (!ti || ti.value || ti.dataset.loading) return;
+      ti.dataset.loading = '1';
+      fetch('/api-internal/refresh-form-token', { credentials: 'same-origin' })
+        .then(function (r) { return r.ok ? r.json() : null; })
+        .then(function (d) {
+          if (d && d.token) ti.value = d.token;
+          if (typeof keepFormTokensFresh === 'function') keepFormTokensFresh([ti]);
+        })
+        .catch(function () {})
+        .then(function () { delete ti.dataset.loading; });
+    }
+    document.querySelectorAll('.v2-board form').forEach(function (f) {
+      f.addEventListener('focusin', function () { token(f); });
+    });
+    // Email or Telegram: the other field is hidden, and data-disable-hidden
+    // (base.js) switches it off so it is neither checked nor sent.
+    function way(form, w) {
+      form.querySelectorAll('[data-way]').forEach(function (el) { el.hidden = el.getAttribute('data-way') !== w; });
+    }
+    board.addEventListener('click', function (e) {
+      var b = e.target instanceof Element && e.target.closest('[data-reply]');
+      if (!b) return;
+      var f = document.getElementById('bgc-cf-' + b.getAttribute('data-reply'));
+      if (!f) return;
+      f.hidden = !f.hidden;
+      b.setAttribute('aria-expanded', f.hidden ? 'false' : 'true');
+      if (!f.hidden) { token(f); var first = f.querySelector('input:not([type=hidden]):not([type=radio]):not(:disabled), textarea'); if (first) first.focus(); }
+    });
+    board.addEventListener('change', function (e) {
+      var t = e.target;
+      if (!(t instanceof Element)) return;
+      if (t.matches('[data-reply-way]')) way(t.form, t.value);
+      if (t.matches('[data-post-tg]')) way(t.form, t.checked ? 'telegram' : 'email');
+    });
+    // A page restored from history keeps checked boxes without a change event.
+    window.addEventListener('pageshow', function () {
+      board.querySelectorAll('[data-reply-way]:checked').forEach(function (r) { way(r.form, r.value); });
+      board.querySelectorAll('[data-post-tg]').forEach(function (c) { way(c.form, c.checked ? 'telegram' : 'email'); });
+    });
+  });
+})();

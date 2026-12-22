@@ -96,6 +96,13 @@ type TemplateData struct {
 	SiteSameAs             []string        // #1296: webmin-configured external profile URLs, emitted as the site-wide WebSite JSON-LD's sameAs
 	SitePublisher          *SitePublisher  // #2109: the WebSite JSON-LD's publisher, nil when not configured
 	UIVariant              templateVariant // #2283: v1 on the main domain, the ui_variants value on a second domain
+	// #2284: v2 frame. WordmarkName/WordmarkTLD split the visitor's (allowlisted)
+	// domain at its first dot ("balfolk" + ".today"); CommunityURL/CommunityName feed the footer's
+	// "more community on …" line (empty URL hides it).
+	WordmarkName  string
+	WordmarkTLD   string
+	CommunityURL  string
+	CommunityName string
 }
 
 // attentionCache serves the scoped "needs attention" counts from a short-TTL
@@ -227,6 +234,7 @@ func tmplData(r *http.Request, cfg *Config, i18n *I18n, title string, data any) 
 	// visitor is on.
 	hreflangBase := cfg.requestBaseURL(r) + r.URL.Path
 	canonical := cfg.publicBaseURL() + r.URL.Path
+	wmName, wmTLD := wordmarkParts(cfg.requestBaseURL(r))
 
 	var relayActorURL string
 	if cfg.RelayActorName != "" {
@@ -301,6 +309,10 @@ func tmplData(r *http.Request, cfg *Config, i18n *I18n, title string, data any) 
 		SiteSameAs:             siteCfg.SameAs(),
 		SitePublisher:          siteCfg.Publisher(),
 		UIVariant:              variantForRequest(r),
+		WordmarkName:           wmName,
+		WordmarkTLD:            wmTLD,
+		CommunityURL:           cfg.CommunityURL,
+		CommunityName:          communityName(cfg),
 	}
 }
 
@@ -865,8 +877,21 @@ const (
 )
 
 var templateVariantDirs = map[templateFamily]map[templateVariant]string{
-	familyPages: {variantV1: "templates/v1"}, // v2 (#2283) has no own templates yet: it falls back to v1
+	familyPages: {variantV1: "templates/v1", variantV2: "templates/v2"},
 	familyEmbed: {variantV1: "templates/embed"},
+}
+
+// templateSharedFiles lists the files parsed before each page of a family and
+// variant, in order. A v2 page (#2284) parses the v1 shared partials first and
+// then v2/base.html, whose "base" replaces v1's; the v1 partials
+// (nav-links, event-attr-icons, …) stay available to v2 pages. Pages a
+// variant lacks fall back to v1 (resolvePage).
+var templateSharedFiles = map[templateFamily]map[templateVariant][]string{
+	familyPages: {
+		variantV1: {"templates/v1/base.html", "templates/v1/partials_admin_event_rows.html"},
+		variantV2: {"templates/v1/base.html", "templates/v1/partials_admin_event_rows.html", "templates/v2/base.html"},
+	},
+	familyEmbed: {variantV1: {"templates/embed/embed_tokens.html"}},
 }
 
 func withUIVariant(r *http.Request, variant templateVariant) *http.Request {
@@ -892,6 +917,12 @@ func (t *Templates) pageTemplate(r *http.Request, family templateFamily, page st
 	return t.resolvePage(variantForRequest(r), family, page)
 }
 
+// page is pageTemplate for the pages family: the request's variant of a
+// page (#2284), else the v1 page.
+func (t *Templates) page(r *http.Request, name string) *template.Template {
+	return t.pageTemplate(r, familyPages, name)
+}
+
 func (t *Templates) resolvePage(variant templateVariant, family templateFamily, page string) *template.Template {
 	if tpl := t.variantSets[variant][family][page]; tpl != nil {
 		return tpl
@@ -905,13 +936,7 @@ func loadVariantSet(family templateFamily, variant templateVariant) map[string]*
 	if err != nil {
 		log.Fatalf("read %s templates in %s: %v", family, dir, err)
 	}
-	var shared []string
-	switch family {
-	case familyPages:
-		shared = []string{dir + "/base.html", dir + "/partials_admin_event_rows.html"}
-	case familyEmbed:
-		shared = []string{dir + "/embed_tokens.html"}
-	}
+	shared := templateSharedFiles[family][variant]
 	set := map[string]*template.Template{}
 	for _, e := range entries {
 		name := e.Name()

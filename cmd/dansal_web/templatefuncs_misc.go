@@ -294,6 +294,7 @@ var tmplFuncsMisc = template.FuncMap{
 	},
 	"hasPrefix": strings.HasPrefix,
 	"lower":     strings.ToLower,
+	"upper":     strings.ToUpper, // #2284: v2 language codes (DE, EN, …)
 	"fmtBytes": func(b int64) string {
 		const unit = 1024
 		if b < unit {

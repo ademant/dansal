@@ -22,6 +22,11 @@ domain: "events.example.com"
 # ui_variant_oidc_providers:
 #   balfolk.today: [1]
 
+# Footer link of the v2 design: "More community on <name>" (#2284).
+# Empty URL hides it; empty name shows the URL's host.
+# community_url: "https://balfolk.social"
+# community_name: ""
+
 # Internal URL of the dansal REST API.
 dansal_url: "http://127.0.0.1:8000"
 

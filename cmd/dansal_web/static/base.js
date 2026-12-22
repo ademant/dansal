@@ -161,18 +161,21 @@ document.addEventListener('click',function(e){
   // dispatcher above for why (observed with <input type=color>'s native
   // picker); guard the same way here.
   if(!(e.target instanceof Element) || !e.target.closest('nav')){
-    document.getElementById('nav-dropdown').hidden=true;
-    document.getElementById('user-dropdown').hidden=true;
+    _hideById('nav-dropdown');
+    _hideById('user-dropdown');
   }
 });
 // Close on Escape key
 document.addEventListener('keydown',function(e){
   if(e.key==='Escape'){
-    document.getElementById('nav-dropdown').hidden=true;
-    document.getElementById('user-dropdown').hidden=true;
-    document.getElementById('info-popup').hidden=true;
+    _hideById('nav-dropdown');
+    _hideById('user-dropdown');
+    _hideById('info-popup');
   }
 });
+// _hideById hides an element if the page has it: the v2 frame (#2284) has
+// none of the v1 dropdowns these two listeners close.
+function _hideById(id){var el=document.getElementById(id);if(el)el.hidden=true;}
 
 function initSortable(tbl){
   var ths=tbl.querySelectorAll('thead th[data-sort]');

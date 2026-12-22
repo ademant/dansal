@@ -272,6 +272,7 @@ func registerStaticAssets(mux *http.ServeMux) {
 			w.Write(data)
 		})
 	}
+	mux.HandleFunc("GET /static/v2/{file...}", v2StaticHandler) // #2284
 	mux.HandleFunc("GET /static/display.js", func(w http.ResponseWriter, r *http.Request) {
 		serveNegotiatedStatic(w, r, "application/javascript", displayJSMin, displayJSMinGzip, displayJSMinBrotli)
 	})

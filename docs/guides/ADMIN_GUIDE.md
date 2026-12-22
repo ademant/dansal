@@ -173,6 +173,7 @@ Key settings (all others have sensible defaults):
 | `smtp_host` / `smtp_sendmail` | Enable event suggestions with email verification |
 | `captcha_site_key` / `captcha_secret_key` | Cloudflare Turnstile for the suggestion form |
 | `ui_variants` | Second domains with another template variant, e.g. `{balfolk.today: v2}`. See [Second domain](#second-domain-ui_variants) |
+| `community_url` / `community_name` | v2 design footer: "More community on <name>" link (e.g. a fediverse instance). Empty URL hides it; empty name shows the URL's host |
 | `ui_variant_oidc_providers` | Per second domain, the OIDC provider IDs whose redirect URI is registered for it, e.g. `{balfolk.today: [1]}` |
 
 ### Second domain (`ui_variants`)

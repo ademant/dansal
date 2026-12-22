@@ -1,0 +1,2153 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<script nonce="fixed-nonce-for-golden-test">
+(function(){
+  var s=localStorage.getItem('colorScheme');
+  var h=document.documentElement;
+  if(s==='dark'){h.classList.add('dark');h.classList.remove('light')}
+  else if(s==='light'){h.classList.add('light');h.classList.remove('dark')}
+  else if(s==='auto'){h.classList.remove('dark');h.classList.remove('light')}
+})();
+</script>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Test — Example</title>
+<meta name="description" content="Community calendar for bal-folk, fest-noz, and folk dance events.">
+<link rel="canonical" href="https://example.test/">
+<meta property="og:site_name" content="Example">
+<meta property="og:title" content="Test">
+<meta property="og:description" content="Community calendar for bal-folk, fest-noz, and folk dance events.">
+<meta property="og:url" content="https://example.test/">
+<meta property="og:type" content="website"><meta property="og:image" content="https://example.test/banner.avif">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="Test">
+<meta name="twitter:description" content="Community calendar for bal-folk, fest-noz, and folk dance events."><meta name="twitter:image" content="https://example.test/banner.avif">
+
+<link rel="icon" href="/favicon.svg">
+<link rel="apple-touch-icon" href="/apple-touch-icon.png">
+<link rel="manifest" href="/manifest.json">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta name="apple-mobile-web-app-title" content="Example">
+<link rel="search" type="application/opensearchdescription+xml" href="/opensearch.xml" title="Example">
+<meta name="rating" content="general">
+<meta name="theme-color" content="#1a6eb5">
+<link rel="stylesheet" href="/static/base.css?v=dev">
+
+
+<style>
+.feed-section{margin-top:1.5rem;font-size:.85rem;color:var(--fg-muted)}
+.feed-link{display:inline-block;margin-left:.3rem;padding:.15rem .5rem;border:1px solid var(--border-mid);border-radius:3px;font-size:.8rem;color:var(--fg-dim);text-decoration:none}
+.feed-link:hover{border-color:var(--fg-faint);color:var(--fg)}
+.feed-hint{color:var(--fg-hint)}
+.fed-source{font-size:.75rem;color:var(--fg-muted);margin-left:.35rem;white-space:nowrap}
+.federated-event td{color:var(--fg-2)}
+.nav-info-btn{flex:none;width:2rem;height:2rem;border-radius:50%;border:1px solid #7a7a9a;background:#2a2a4a;color:#fff;font:600 1rem/1 Georgia,serif;cursor:pointer;padding:0;margin-left:auto}
+.nav-info-btn:hover{background:#3a3a5a;border-color:#c0c8ff}
+.nav-info-btn:focus-visible{outline:2px solid #c0c8ff;outline-offset:2px}
+.home-intro-dialog{max-width:36rem;width:calc(100% - 2rem);border:none;border-radius:8px;padding:1.25rem 1.25rem 1rem;background:var(--bg-card);color:var(--fg);box-shadow:0 8px 32px rgba(0,0,0,.35)}
+.home-intro-dialog::backdrop{background:rgba(0,0,0,.45)}
+.home-intro-dialog h2{font-size:1.1rem;margin:0 0 .6rem;color:var(--heading)}
+.home-intro-dialog p{font-size:.95rem;color:var(--fg-2);line-height:1.6;margin:0 0 .75rem}
+.home-intro-text ul,.home-intro-text ol{font-size:.95rem;color:var(--fg-2);margin:0 0 .75rem 1.25rem}
+@media(pointer:coarse){.nav-info-btn{width:44px;height:44px}}
+.travel-notice{font-size:.82rem;color:var(--fg-muted);margin:0 0 .4rem}
+.home-collections{display:flex;flex-wrap:wrap;gap:.4rem;margin:0 0 .6rem}
+.home-coll{display:inline-flex;align-items:center;gap:.35rem;padding:.25rem .7rem;border:1px solid var(--border-mid);border-radius:999px;text-decoration:none;color:inherit;font-size:.9rem;min-height:32px}
+.home-coll:hover{background:var(--bg-alt)}
+.home-coll-n{font-size:.75rem;color:var(--fg-dim)}
+.type-selector{display:flex;gap:.3rem;margin-bottom:.6rem;flex-wrap:wrap;align-items:center;max-width:100%;min-width:0}
+ 
+.type-btn{padding:.25rem .6rem;border:1px solid var(--border-mid);border-radius:4px;background:var(--btn-bg);cursor:pointer;font-size:.88rem;color:var(--fg-2);transition:background .15s,color .15s;white-space:nowrap}
+.type-btn:hover{background:var(--btn-bg-h)}
+.type-btn.type-active{background:var(--heading);color:var(--on-heading);border-color:var(--heading)}
+.type-selector select{padding:.3rem .5rem;border:1px solid var(--border-mid);border-radius:4px;font-size:.88rem;background:var(--bg-card);color:var(--fg)}
+ 
+#map-container{height:min(400px,60svh);border-radius:6px;overflow:hidden;border:1px solid var(--border)}
+ 
+#map-container:empty{background:linear-gradient(90deg,transparent,var(--border),transparent) 0 0/200% 100%;animation:map-loading 1.2s linear infinite}
+@keyframes map-loading{to{background-position:-200% 0}}
+@media (prefers-reduced-motion:reduce){#map-container:empty{animation:none}}
+ 
+.map-loading{position:absolute;top:.5rem;left:50%;transform:translateX(-50%);z-index:1000;display:flex;align-items:center;gap:.45rem;padding:.3rem .75rem;border-radius:999px;background:var(--bg);color:var(--fg-2);border:1px solid var(--border);box-shadow:0 1px 4px rgba(0,0,0,.2);font-size:.85rem;pointer-events:none}
+.map-loading[hidden]{display:none}
+.map-loading-spin{width:.9rem;height:.9rem;border-radius:50%;border:2px solid var(--border);border-top-color:var(--accent,#2a6cb0);animation:map-spin .8s linear infinite}
+@keyframes map-spin{to{transform:rotate(360deg)}}
+@media (prefers-reduced-motion:reduce){.map-loading-spin{animation:none}}
+.map-toolbar{display:flex;align-items:center;gap:1rem;margin-top:.4rem}
+.map-toolbar button{padding:.3rem .9rem;border:1px solid var(--link);border-radius:4px;background:var(--bg-card);color:var(--link);cursor:pointer;font-size:.85rem}
+.map-toolbar button:hover{background:var(--link);color:#fff}
+#map-no-coords{color:var(--fg-faint);font-size:.85rem}
+.geo-hint{color:var(--badge-danger-fg);font-size:.85rem}
+.geo-denied{opacity:.55;border-color:var(--fg-faint)!important;color:var(--fg-faint)!important}
+.geo-denied:hover{background:none!important;color:var(--fg-faint)!important}
+.filters{background:var(--bg-card);border:1px solid var(--border);border-radius:6px;padding:.75rem 1rem;margin-bottom:1rem}
+.filter-row{display:flex;flex-wrap:wrap;gap:.5rem;align-items:center}
+.filter-row input,.filter-row select{padding:.35rem .5rem;border:1px solid var(--border-mid);border-radius:4px;font-size:.9rem;background:var(--bg-card);color:var(--fg)}
+.filter-row input[type=search]{flex:1 1 180px}
+.filter-row input[type=date]{flex:0 1 140px}
+.filter-row select{flex:0 1 150px}
+.filter-row button{padding:.35rem .8rem;border:1px solid var(--border-mid);border-radius:4px;background:var(--btn-bg);cursor:pointer;font-size:.9rem;color:var(--fg)}
+.filter-row button:hover{background:var(--btn-bg-h)}
+.filter-info{font-size:.85rem;color:var(--fg-muted)}
+.search-trigger-bar{display:flex;justify-content:space-between;align-items:center;gap:.75rem;margin:1rem 0;flex-wrap:wrap}
+.search-events-btn{padding:.4rem 1rem;border:1px solid var(--link);border-radius:4px;background:var(--bg-card);color:var(--link);cursor:pointer;font-size:.92rem;text-decoration:none}
+.search-events-btn:hover{background:var(--link);color:#fff}
+.add-past-events-lbl{display:flex;align-items:center;gap:.35rem;font-size:.88rem;color:var(--fg-2);cursor:pointer;user-select:none}
+.tmt{display:flex;border:1px solid var(--border-mid);border-radius:4px;overflow:hidden}
+.tmt-btn{padding:.35rem .85rem;border:none;border-right:1px solid var(--border-mid);background:var(--btn-bg);color:var(--fg-2);cursor:pointer;font-size:.88rem;line-height:1.4}
+.tmt-btn:last-child{border-right:none}
+.tmt-btn:hover{background:var(--btn-bg-h)}
+.tmt-btn.tmt-active{background:var(--heading);color:var(--on-heading)}
+.table-wrap{overflow-x:auto}
+.event-table{width:100%;border-collapse:collapse;font-size:.9rem}
+.event-table th,.event-table td{padding:.5rem .65rem;text-align:left;border-bottom:1px solid var(--border-lite);vertical-align:top}
+.event-table thead th{background:var(--bg-subtle);font-weight:600;color:var(--fg-2);white-space:nowrap;position:sticky;top:0;z-index:1}
+.event-table tbody tr:hover{background:var(--bg-hover)}
+.event-table tbody tr.row-filtered{display:none}
+.col-time{min-width:55px;color:var(--fg-muted)}
+.col-venue .venue{display:block}
+.col-venue .town{display:block;color:var(--fg-muted);font-size:.85em}
+.col-type{min-width:90px}
+.col-attr{text-align:center;white-space:nowrap}
+.date-sep td{background:var(--bg-subtle);font-weight:600;font-size:.85rem;color:var(--fg-2);padding:.4rem .6rem}
+.date-sep{font-size:.85rem;font-weight:600;color:var(--fg-2);background:var(--bg-subtle);padding:.4rem .6rem;border-radius:4px;margin:.5rem 0 .25rem}
+ 
+div.date-sep{background:none;padding:.2rem 0;margin:1rem 0 .4rem;font-weight:700;text-transform:uppercase;letter-spacing:.05em;color:var(--heading);display:flex;align-items:center;gap:.45rem}
+div.date-sep::before{content:"";width:.5rem;height:.5rem;border-radius:50%;background:var(--link);flex:none}
+.event-tile{display:block;padding:.75rem 1rem;border:1px solid var(--border-lite);border-radius:.4rem;margin-bottom:.5rem;text-decoration:none;color:inherit;background:var(--bg)}
+.event-tile:hover{background:var(--bg-hover)}
+#event-tiles{display:none}
+ 
+.ev-card{display:flex;gap:.9rem;padding:.6rem;align-items:flex-start}
+.ev-card-img{position:relative;flex:none;width:160px;aspect-ratio:4/3;border-radius:.35rem;overflow:hidden;display:flex;align-items:center;justify-content:center;font-size:2.4rem;background:var(--bg-subtle);background:color-mix(in srgb,var(--c,#6b7280) 25%,var(--bg-subtle))}
+.ev-card-img img{width:100%;height:100%;object-fit:cover;display:block}
+.ev-card-flags{position:absolute;top:.3rem;left:.3rem;display:flex;gap:.25rem;z-index:2}
+.ev-card-flag{font-size:.7rem;font-weight:700;line-height:1.3;padding:.05rem .35rem;border-radius:.25rem;background:rgba(0,0,0,.65);color:#fff}
+.ev-card-flag.is-cancel{background:#c62828;text-transform:uppercase}
+.ev-card-flag-x{display:none}
+.ev-card-body{min-width:0;flex:1;display:flex;flex-direction:column;gap:.2rem;padding-right:1.4rem}
+.ev-card-time{color:var(--link);font-weight:700;font-size:.85rem}
+.ev-card-title{font-weight:700;font-size:1rem;line-height:1.25}
+.ev-card.is-cancelled .ev-card-title{text-decoration:line-through;color:var(--fg-hint)}
+.ev-card-place{font-size:.85rem;color:var(--fg-dim)}
+.ev-card-excerpt{font-size:.85rem;color:var(--fg-muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.ev-card-badges{display:flex;flex-wrap:wrap;gap:.25rem;align-items:center;margin-top:.15rem}
+.ev-card-badges .badge-grp{background:var(--c,#6b7280);color:#fff}
+.ev-card-attrs{margin-top:.15rem}
+ 
+.view-cards .table-wrap{display:none}
+.view-cards #event-tiles{display:block}
+.badge.workshop{background:var(--badge-warn-bg);color:var(--badge-warn-fg)}
+.badge.session{background:var(--badge-info-bg,#e0f0ff);color:var(--badge-info-fg,#0a5a9c)}
+.badge.concert{background:var(--badge-purple-bg,#f0e8ff);color:var(--badge-purple-fg,#5b21b6)}
+.badge.badge-difficulty{background:var(--badge-warn-bg);color:var(--badge-warn-fg)}
+.badge.festival{background:var(--badge-ok-bg);color:var(--badge-ok-fg)}
+.badge.avail-limited{background:var(--badge-warn-bg);color:var(--badge-warn-fg)}
+.badge.avail-sold-out{background:var(--badge-danger-bg);color:var(--badge-danger-fg)}
+.is-cancelled td a.title-cancelled{text-decoration:line-through;color:var(--fg-hint)}
+.pagination-bar{display:flex;align-items:center;gap:1rem;margin-top:1rem}
+#page-info{color:var(--fg-muted);font-size:.9rem}
+#load-more{padding:.4rem 1rem;border:1px solid var(--link);border-radius:4px;background:var(--bg-card);color:var(--link);cursor:pointer;font-size:.9rem}
+#load-more[disabled]{display:none}
+.empty-state{text-align:center;padding:2rem;color:var(--fg-muted)}
+.empty-state button{margin-left:.75rem;padding:.3rem .8rem;border:1px solid var(--border-mid);border-radius:4px;background:var(--btn-bg);cursor:pointer;color:var(--fg)}
+ 
+#week-outer{display:flex;flex-wrap:wrap;gap:1rem;align-items:flex-start;margin-top:1.5rem;background:var(--bg-card);border:1px solid var(--border);border-radius:8px;padding:1rem;min-height:340px;container-type:inline-size}
+.week-divider{border:none;border-top:2px solid var(--border-mid);margin:1.5rem 0}
+#week-main{flex:1;min-width:0}
+#week-mini-cal{flex:0 0 210px;font-size:.82rem}
+@container (max-width: 900px){
+  #week-main{order:1;flex:1 1 100%;min-width:0}
+  #week-mini-cal{order:2;flex:none;width:min(320px,100%)}
+  .week-table th{white-space:normal;min-width:0}
+  .week-table td{min-width:0}
+}
+.week-nav{display:flex;align-items:center;gap:.75rem;margin-bottom:.75rem}
+.week-nav button{padding:.25rem .75rem;border:1px solid var(--border-mid);border-radius:4px;background:var(--btn-bg);cursor:pointer;font-size:1.1rem;line-height:1;color:var(--fg)}
+.week-nav button:hover{background:var(--btn-bg-h)}
+.week-label{font-weight:600;font-size:.95rem;flex:1;text-align:center}
+.week-table-wrap{overflow-x:auto}
+.home-mapweek{position:relative}
+.map-locate-overlay{position:absolute;top:.5rem;right:.5rem;z-index:1000;width:2.2rem;height:2.2rem;border-radius:50%;border:1px solid var(--border);background:var(--bg);color:var(--fg);font-size:1.2rem;line-height:1;cursor:pointer;box-shadow:0 1px 4px rgba(0,0,0,.25)}
+a.cal-evt.cal-watched{background:#fff3b0;color:#1f2937}
+html.dark a.cal-evt.cal-watched{background:#5c4a00;color:#fff7d6}
+.week-table{width:100%;border-collapse:collapse;table-layout:fixed}
+.week-table th{background:var(--bg-subtle);font-weight:600;font-size:.8rem;padding:.5rem .4rem;text-align:center;border:1px solid var(--border-lite);white-space:nowrap;color:var(--fg-2)}
+.week-table td{vertical-align:top;padding:.4rem;border:1px solid var(--border-lite);min-width:120px}
+.week-table th.wt-today,.week-table td.wt-today{background:var(--cal-today)}
+.week-table th.wt-weekend,.week-table td.wt-weekend{background:var(--cal-weekend)}
+.week-table th.wt-weekend.wt-today,.week-table td.wt-weekend.wt-today{background:var(--cal-today)}
+.cal-evt{display:block;background:var(--cal-evt-bg);border:1px solid var(--cal-evt-border);border-radius:4px;padding:.3rem .4rem;margin-bottom:.3rem;text-decoration:none;color:var(--heading);font-size:.82rem}
+.cal-evt:hover{background:var(--cal-today);border-color:var(--link)}
+.cal-evt.cal-cancelled{background:var(--badge-danger-bg);border-color:var(--badge-danger-fg)}
+ 
+.cal-evt-past{background:transparent;border-style:dashed;color:var(--fg-muted)}
+ 
+.cal-evt.cal-cancelled small,.cal-evt.cal-cancelled .cal-town,.cal-evt-past.cal-cancelled{color:var(--fg-dim)!important}
+.event-tile.tile-past{opacity:.5}
+.cal-evt.cal-limited{border-left:3px solid #ffc107}
+.cal-evt.cal-sold-out{border-left:3px solid #dc3545}
+.cal-evt b{display:block;font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.cal-evt small{display:block;color:var(--fg-muted);font-size:.78rem}
+.cal-town{color:var(--fg-faint)!important}
+.wt-multi-row td{padding:0 0 .25rem}
+.wt-multi-cell{padding:0 .15rem .25rem!important}
+.cal-evt-span{display:block;border-radius:4px;padding:.3rem .5rem;background:var(--heading);color:var(--on-heading)!important;border:none;text-decoration:none;font-size:.82rem;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.cal-evt-span:hover{opacity:.88}
+.cal-evt-span.cal-cancelled{background:#9e9e9e;text-decoration:line-through}
+.cal-evt-span b{font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;display:block}
+.cal-evt-span small{opacity:.85;font-size:.75rem}
+.mc-header{display:flex;align-items:center;justify-content:space-between;margin-bottom:.4rem;font-weight:600;font-size:.83rem}
+.mc-nav{background:none;border:none;cursor:pointer;padding:.1rem .35rem;color:var(--fg-2);font-size:1rem;line-height:1}
+.mc-nav:hover{color:var(--fg)}
+.mc-grid{width:100%;border-collapse:collapse}
+.mc-grid th{font-size:.72rem;color:var(--fg-muted);text-align:center;padding:.15rem 0;font-weight:400}
+.mc-grid td{text-align:center;padding:.18rem .1rem;font-size:.78rem;color:var(--fg-2)}
+tr.mc-week{cursor:pointer}
+tr.mc-week:hover td{box-shadow:inset 0 0 0 1px var(--border-mid)}
+tr.mc-week.mc-sel td{border-top:2px solid var(--link);border-bottom:2px solid var(--link);font-weight:600}
+.mc-other{color:var(--fg-hint)!important;font-weight:400!important}
+.mc-today{color:var(--link)!important;font-weight:700!important}
+.mc-grid td{line-height:1.1;vertical-align:top}
+.mc-weekend{border-bottom:2px solid var(--cal-weekend)}
+.heat-1{background:var(--heat-1)}
+.heat-2{background:var(--heat-2)}
+.heat-3{background:var(--heat-3)}
+.heat-4{background:var(--heat-4);color:#fff!important}
+ 
+.dark .heat-3,.dark .heat-4{color:#fff!important}
+@media(prefers-color-scheme:dark){:root:not(.light) .heat-3,:root:not(.light) .heat-4{color:#fff!important}}
+ 
+.heat-past-1{background:color-mix(in srgb, var(--heat-1) 35%, white)}
+.heat-past-2{background:color-mix(in srgb, var(--heat-2) 35%, white)}
+.heat-past-3{background:color-mix(in srgb, var(--heat-3) 35%, white)}
+.heat-past-4{background:color-mix(in srgb, var(--heat-4) 35%, white)}
+ 
+td.heat-past-1,td.heat-past-2,td.heat-past-3,td.heat-past-4{color:#333!important}
+ 
+.mc-today:is(.heat-1,.heat-2,.heat-3,.heat-4){color:var(--fg-2)!important;text-decoration:underline 2px;text-underline-offset:2px}
+.mc-today.heat-4{color:#fff!important}
+.dark .mc-today:is(.heat-3,.heat-4){color:#fff!important}
+@media(prefers-color-scheme:dark){:root:not(.light) .mc-today:is(.heat-3,.heat-4){color:#fff!important}}
+.week-mobile{display:none}
+.week-mobile-nav{display:flex;align-items:center;gap:.5rem;margin-bottom:.5rem}
+.wm-arrow{padding:.25rem .65rem;border:1px solid var(--border-mid);border-radius:4px;background:var(--btn-bg);cursor:pointer;font-size:1.05rem;line-height:1;color:var(--fg)}
+.wm-arrow:hover{background:var(--btn-bg-h)}
+.week-mobile-range{flex:1;background:none;border:none;font-weight:600;font-size:.95rem;color:var(--fg);cursor:pointer;display:flex;align-items:center;justify-content:center;gap:.3rem;padding:.3rem 0}
+.wm-chevron{font-size:.7rem;color:var(--fg-muted)}
+.week-mobile-days{display:flex;justify-content:space-around;gap:.25rem;margin-bottom:.75rem}
+.week-mobile-days .day-code{display:inline-block;padding:.3rem .5rem;border-radius:4px;font-size:.85rem;font-weight:500;color:var(--fg-muted);cursor:pointer;user-select:none}
+.week-mobile-days .day-code.wt-weekend{background:var(--cal-weekend)}
+.week-mobile-days .day-code.active{background:var(--link);color:#fff;font-weight:700}
+.week-mobile-content{display:flex;flex-direction:column;gap:.4rem}
+.week-mobile-empty{color:var(--fg-muted);font-size:.88rem;text-align:center;padding:1rem 0}
+.tile-span-first{border-radius:.4rem 0 0 .4rem;margin-right:-.6rem;padding-right:1.2rem;border-right:none}
+.tile-span-last{border-radius:0 .4rem .4rem 0;margin-left:-.6rem;padding-left:1.2rem;border-left:none}
+.tile-span-mid{border-radius:0;margin:0 -.6rem;padding-left:1.2rem;padding-right:1.2rem;border-left:none;border-right:none}
+.wp-dialog{position:fixed;left:0;right:0;bottom:0;top:auto;margin:0 auto;width:100%;max-width:480px;border:none;background:var(--bg-card);padding:0;border-radius:12px 12px 0 0;box-shadow:0 -4px 24px rgba(0,0,0,.35)}
+.wp-dialog[open]{display:flex;flex-direction:column}
+.wp-dialog::backdrop{background:rgba(0,0,0,.45)}
+.wp-title{text-align:center;font-weight:600;font-size:.95rem;padding:.7rem 0 .35rem;color:var(--fg)}
+.wp-weekdays{display:grid;grid-template-columns:repeat(7,1fr);text-align:center;font-size:.72rem;color:var(--fg-muted);padding:0 .5rem}
+.wp-viewport{position:relative;overflow:hidden;height:220px;margin:.25rem 0;touch-action:none}
+.wp-viewport::before,.wp-viewport::after{content:'';position:absolute;left:0;right:0;height:38px;pointer-events:none;z-index:2}
+.wp-viewport::before{top:0;background:linear-gradient(var(--bg-card),transparent)}
+.wp-viewport::after{bottom:0;background:linear-gradient(transparent,var(--bg-card))}
+.wp-center-frame{position:absolute;left:.5rem;right:.5rem;top:50%;height:44px;margin-top:-22px;border-top:2px solid var(--link);border-bottom:2px solid var(--link);pointer-events:none;z-index:1}
+.wp-list{position:absolute;left:0;right:0;top:0}
+.wp-row{height:44px;display:grid;grid-template-columns:repeat(7,1fr);align-items:center;text-align:center;padding:0 .5rem}
+.wp-day{font-size:.8rem;border-radius:4px;margin:2px;padding:.3rem 0;color:var(--fg-2)}
+.wp-day.mc-today{color:var(--link);font-weight:700}
+.wp-actions{display:flex;gap:.5rem;padding:.6rem .75rem;border-top:1px solid var(--border-lite)}
+.wp-actions button{flex:1;padding:.55rem 0;border-radius:6px;font-size:.92rem;border:1px solid var(--border-mid);background:var(--btn-bg);color:var(--fg);cursor:pointer}
+.wp-actions .wp-select{background:var(--link);border-color:var(--link);color:#fff;font-weight:600}
+@media(max-width:640px){
+   
+  #map-container{height:min(280px,60svh)}
+  #week-mini-cal{display:none}
+  .week-nav{display:none}
+  .leaflet-popup-close-button{width:28px!important;height:28px!important;font-size:20px!important;line-height:28px!important;top:4px!important;right:4px!important}
+  .table-wrap{display:none}
+  .week-table-wrap{display:none}
+  .week-mobile{display:block}
+  .tmt{display:none}
+  #week-outer{padding:.6rem;overflow:hidden;min-height:260px}
+   
+  #home-tabs:not([data-mtab="map"]) #mpanel-map,
+  #home-tabs:not([data-mtab="week"]) #mpanel-week,
+  #home-tabs:not([data-mtab="list"]) #mpanel-list{display:none}
+  #home-tabs .week-divider{display:none}
+  #event-tiles{display:block;font-size:.95rem}
+  .ev-card{gap:.65rem;padding:.5rem}
+  .ev-card-img{width:72px;font-size:1.6rem;border-radius:.25rem}
+  .ev-card-flags{top:.15rem;left:.15rem}
+  .ev-card-flag{font-size:.6rem;padding:0 .2rem}
+  .ev-card-flag .flag-word{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+  .ev-card.is-cancelled .ev-card-flags{inset:0;align-items:center;justify-content:center;background:rgba(0,0,0,.18);border-radius:inherit}
+  .ev-card.is-cancelled .ev-card-flag:not(.is-cancel){display:none}
+  .ev-card.is-cancelled .ev-card-flag.is-cancel{background:transparent;padding:0;color:#d32f2f;font-size:2.2rem;line-height:1;font-weight:700;text-shadow:0 0 2px #fff,0 0 2px #fff,0 1px 3px rgba(0,0,0,.6)}
+  .ev-card.is-cancelled .ev-card-flag.is-cancel::before{content:"✕"}
+  .ev-card.is-cancelled .ev-card-flag.is-cancel .flag-word{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+  #load-more{width:100%;min-height:44px}
+  .type-selector{flex-wrap:nowrap;overflow-x:auto;-webkit-overflow-scrolling:touch}
+  .type-btn{flex:none;min-height:40px;padding:.3rem .6rem}
+  .wm-arrow{min-width:40px;min-height:40px}
+  .week-mobile-days .day-code{display:inline-flex;align-items:center;min-height:40px;padding:.3rem .6rem}
+  .map-toolbar button{min-height:40px}
+  .cal-evt b{white-space:normal;overflow-wrap:anywhere}
+  #week-main{touch-action:pan-y}
+  body.has-mtabs #back-to-top{bottom:calc(4.5rem + env(safe-area-inset-bottom) + .5rem)}
+}
+ 
+.mtabs-wrap{display:none}
+@media(max-width:640px){
+  .mtabs-wrap{display:flex;position:fixed;left:0;right:0;bottom:0;z-index:1200;background:var(--bg-card);border-top:1px solid var(--border-mid);box-shadow:0 -2px 8px rgba(0,0,0,.12);padding:0 env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left)}
+  .mtabs-wrap .mtabs{position:static;flex:1 1 0;min-width:0;background:none;border:none;box-shadow:none;padding:0}
+  .mtab-link{flex:0 0 4.5rem;min-width:0;min-height:56px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:.1rem;padding:.3rem .2rem;color:var(--fg-2);font-size:.72rem;line-height:1.2;text-decoration:none}
+  .mtab-link .mtab-ico{font-size:1.25rem;line-height:1}
+  .mtab-link:focus-visible{outline:2px solid var(--link);outline-offset:-4px}
+  .mtab-link[aria-current="page"]{color:var(--link);font-weight:700;box-shadow:inset 0 3px 0 var(--link)}
+  .nav-board-item{display:none}
+}
+</style>
+
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"WebSite","@id":"https://example.test/#website","url":"https://example.test/","name":"Example","description":"Community calendar for bal-folk, fest-noz, and folk dance events.","inLanguage":"en","version":"dev","audience":{"@type":"PeopleAudience","typicalAgeRange":"12-"}}</script>
+
+</head>
+<body>
+<div id="offline-banner" role="status">Offline – data may be out of date</div>
+<nav>
+  <div class="nav-menu-wrap">
+    <button class="nav-hamburger" data-fn="toggleNavMenu" data-args="[]" aria-label="Menu" title="Menu">☰</button>
+    
+    <div class="nav-dropdown" id="nav-dropdown" hidden>
+      
+        <div class="nav-section">
+          <a href="/">Events</a>
+          <a href="/agenda">Agenda</a>
+          <a href="/board" class="nav-board-item">Board</a>
+          <a href="/festivals">Festivals</a>
+          <a href="/cities">Cities</a>
+          <a href="/musicians">Musicians</a>
+          <a href="/organizations">Organizations</a>
+          
+        </div>
+      
+    </div>
+  </div>
+  
+  <a id="wl-header-star" class="nav-watchlist" href="/watchlist" title="Watchlist" aria-label="Watchlist">☆</a>
+  <a class="nav-brand" href="/"><img src="/logo.avif" alt="Example" width="36" height="36"></a>
+  
+  
+  <div class="user-menu-wrap">
+    <button class="nav-user-btn" data-fn="toggleUserMenu" data-args="[]" aria-label="User menu">👤</button>
+    
+    <div class="user-dropdown" id="user-dropdown" hidden>
+    
+      <div class="user-section">
+        <a href="/register">Register</a>
+        <a href="/login">Login</a>
+      </div>
+    
+    <div class="user-section">
+      <select class="lang-select" id="lang-select" aria-label="Language" data-on="change" data-fn="handleLangChange" data-args="[&#34;@this&#34;]">
+        <option value="br">BZH Brezhoneg</option><option value="ca">🇪🇸 Català</option><option value="cs">🇨🇿 Čeština</option><option value="de">🇩🇪 Deutsch</option><option value="en" selected>🇬🇧 English</option><option value="es">🇪🇸 Español</option><option value="fr">🇫🇷 Français</option><option value="it">🇮🇹 Italiano</option><option value="nl">🇳🇱 Nederlands</option><option value="pl">🇵🇱 Polski</option><option value="pt">🇵🇹 Português</option><option value="uk">🇺🇦 Українська</option>
+      </select>
+    </div>
+    <div class="user-section">
+      <button id="install-app-item" data-fn="installApp" data-args="[]" class="user-menu-btn" hidden>Install app</button>
+      <button data-fn="printPage" data-args="[]" class="user-menu-btn">Print</button>
+      <button data-fn="cycleTheme" data-args="[]" class="user-menu-btn" title="Color theme: auto, light, or dark">Theme</button>
+      <button data-fn="openHelpModal" data-args="[]" class="user-menu-btn" title="Help">Help</button>
+      <button data-fn="toggleInfoPopup" data-args='["@this"]' class="user-menu-btn" title="About dansal">About</button>
+      <div class="nav-info-popup" id="info-popup" hidden>
+        <a href="https://github.com/ademant/dansal" target="_blank" rel="noopener">dansal</a>
+        <span class="info-ver">dev</span>
+        
+      </div>
+    </div>
+  </div>
+</nav>
+<div id="lang-consent-modal" hidden style="position:fixed;inset:0;background:rgba(0,0,0,.45);z-index:1000;display:flex;align-items:center;justify-content:center">
+  <div style="background:var(--bg-card);border:1px solid var(--border);border-radius:8px;padding:1.5rem;max-width:420px;width:90%;box-shadow:0 4px 24px rgba(0,0,0,.3)">
+    <h3 style="margin:0 0 .75rem;font-size:1rem">Save language preference?</h3>
+    <p style="font-size:.9rem;color:var(--fg-dim);margin:0 0 1.25rem">To remember your language choice, a cookie will be set. You can decline — your preference won&#39;t be saved.</p>
+    <div style="display:flex;gap:.5rem;flex-wrap:wrap">
+      <button type="button" data-fn="langConsentAccept" data-args="[]" style="background:#1a6eb5;color:#fff;border:none;border-radius:4px;padding:.45rem 1rem;cursor:pointer;font-size:.95rem">Accept</button>
+      <button type="button" data-fn="langConsentDeny" data-args="[]" style="background:var(--bg-card);color:var(--fg);border:1px solid var(--border-mid);border-radius:4px;padding:.45rem 1rem;cursor:pointer;font-size:.95rem">Decline</button>
+    </div>
+  </div>
+</div>
+
+<style>
+th.sortable-th{cursor:pointer;user-select:none}
+th.sortable-th:hover{background:var(--bg-hover)}
+.sort-ind{font-size:.75em;opacity:.6}
+ 
+.fest-calendar{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:1rem;margin-bottom:1.5rem}
+.fest-month{background:var(--bg-card);border:1px solid var(--border);border-radius:6px;padding:.6rem}
+.fest-month-title{font-weight:600;font-size:.9rem;margin-bottom:.4rem;text-align:center;text-transform:capitalize}
+.fest-month-grid{width:100%;border-collapse:collapse;font-size:.78rem}
+.fest-month-grid th{color:var(--fg-muted);font-weight:400;padding:.15rem;text-align:center}
+.fest-month-grid td{text-align:center;padding:.2rem 0;color:var(--fg-2)}
+.fest-month-grid td.fest-other{color:var(--fg-faint)}
+ 
+.fest-month-grid td.fest-day{cursor:pointer;position:relative;color:var(--mc-fg);font-weight:600;border-radius:3px;overflow:hidden}
+.fest-month-grid td.fest-day:hover{opacity:.85}
+.fest-month-grid td.fest-day:focus-visible{outline:2px solid var(--link);outline-offset:1px}
+.fest-month-grid td.fest-day.fest-other{color:var(--mc-fg)}
+.mc-stripes{position:absolute;inset:0;display:flex;flex-direction:column}
+.mc-stripe{flex:1 1 0}
+.mc-num{position:relative}
+.mc-more{position:absolute;top:0;right:1px;font-size:.6rem;line-height:1;font-weight:700}
+.mc-c0{background:var(--mc-0)}.mc-c1{background:var(--mc-1)}.mc-c2{background:var(--mc-2)}.mc-c3{background:var(--mc-3)}
+.mc-pop{position:absolute;z-index:1200;background:var(--bg-card);color:var(--fg);border:1px solid var(--border-mid);border-radius:6px;box-shadow:0 4px 14px rgba(0,0,0,.18);padding:.35rem 0;max-width:min(22rem,calc(100vw - 16px));font-size:.88rem}
+.mc-pop ul{list-style:none;margin:0;padding:0}
+.mc-pop a{display:flex;align-items:center;gap:.45rem;padding:.3rem .75rem;color:var(--link);text-decoration:none}
+.mc-pop a:hover,.mc-pop a:focus-visible{background:var(--bg-hover);text-decoration:underline}
+.mc-dot{flex:none;width:.7rem;height:.7rem;border-radius:2px}
+ 
+.fest-calendar-wrap{display:flex;align-items:center;gap:.5rem;margin-bottom:1.5rem}
+.fest-calendar-wrap .fest-calendar{margin-bottom:0;flex:1;min-width:0}
+.fest-calendar.fest-carousel{display:flex;flex-wrap:nowrap;overflow-x:hidden;scroll-behavior:smooth}
+.fest-calendar.fest-carousel .fest-month{flex:0 0 220px}
+@media(max-width:600px){
+  .fest-calendar.fest-carousel .fest-month{flex:0 0 100%}
+}
+.fest-nav{flex:0 0 auto;background:var(--bg-card);border:1px solid var(--border);border-radius:50%;width:2rem;height:2rem;cursor:pointer;font-size:1.1rem;line-height:1;color:var(--fg-2)}
+.fest-nav:disabled{opacity:.3;cursor:default}
+.fest-nav:hover:not(:disabled){background:var(--heading);color:var(--on-heading)}
+</style>
+<script nonce="fixed-nonce-for-golden-test">
+var I18N={event:"event",events:"events",showing:"Showing",of:"of",noEventsDay:"No events on this day.",cancel:"Cancel",select:"Select",prevWeek:"Previous week",nextWeek:"Next week",tableModeWeek:"This week",tableModeAll:"All future",mapExternalVia:"via"};
+
+
+
+var DANSAL_TILE_TOKEN="";
+</script>
+
+<script nonce="fixed-nonce-for-golden-test" defer src="/static/base.js?v=dev"></script>
+<main>
+
+
+
+<h1>Upcoming Events</h1>
+
+
+
+
+
+
+
+
+<p class="travel-notice">Always check that an event is still happening before travelling.</p>
+
+<div class="type-selector">
+  
+</div>
+
+<div class="home-tabs" id="home-tabs" data-mtab="map">
+
+
+
+<section class="mtab-panel home-mapweek" id="mpanel-map" data-tab="map" role="tabpanel" aria-labelledby="mtab-map">
+<div id="map-container" aria-hidden="true"></div>
+  <div id="map-loading" class="map-loading" role="status" aria-live="polite"><span class="map-loading-spin" aria-hidden="true"></span>Loading events…</div>
+  <button type="button" id="map-locate-overlay" class="map-locate-overlay" title="Use my location" aria-label="Use my location">&#9678;</button>
+<div class="map-toolbar">
+  <button type="button" id="map-locate-btn">Use my location</button>
+  <span id="map-geo-hint" class="geo-hint" hidden aria-live="polite">Location access is blocked by your browser.</span>
+  <span id="map-no-coords" hidden>No map coordinates for these events.</span>
+  <span id="f-info" class="filter-info" aria-live="polite" style="margin-left:auto"></span>
+</div>
+</section>
+
+
+<section class="mtab-panel" id="mpanel-week" data-tab="week" role="tabpanel" aria-labelledby="mtab-week">
+<div id="week-outer">
+  <div id="week-main"></div>
+  <div id="week-mini-cal"></div>
+</div>
+</section>
+
+
+<dialog id="wp-dialog" class="wp-dialog">
+  <div class="wp-title" id="wp-title"></div>
+  <div class="wp-weekdays" id="wp-weekdays"></div>
+  <div class="wp-viewport" id="wp-viewport">
+    <div class="wp-list" id="wp-list"></div>
+    <div class="wp-center-frame"></div>
+  </div>
+  <div class="wp-actions">
+    <button type="button" id="wp-cancel"></button>
+    <button type="button" id="wp-select" class="wp-select"></button>
+  </div>
+</dialog>
+
+<hr class="week-divider">
+
+<section class="mtab-panel" id="mpanel-list" data-tab="list" role="tabpanel" aria-labelledby="mtab-list">
+
+<div class="search-trigger-bar">
+  <a href="/search" class="search-events-btn">🔍 Search Events</a>
+  <div class="tmt" id="tmt">
+    <button type="button" class="tmt-btn tmt-active" id="tmt-week">This week</button>
+    <button type="button" class="tmt-btn" id="tmt-all">All future</button>
+  </div>
+  <div class="tmt" id="tmt-view" role="group" aria-label="List view">
+    <button type="button" class="tmt-btn tmt-active" id="view-table" aria-pressed="true">☰ Table</button>
+    <button type="button" class="tmt-btn" id="view-cards" aria-pressed="false">▦ Cards</button>
+  </div>
+  
+  <label class="add-past-events-lbl">
+    <input type="checkbox" id="add-past-events-cb">
+    Add past events
+  </label>
+</div>
+
+
+<div class="table-wrap">
+<table class="event-table" id="event-table" aria-label="Upcoming Events">
+  <thead>
+    <tr>
+      <th class="col-time">Time</th>
+      <th>Title</th>
+      <th>Location</th>
+      <th class="col-type">Type</th>
+      <th class="col-attr">Info</th>
+    </tr>
+  </thead>
+  <tbody id="event-tbody">
+  
+  
+  
+  </tbody>
+</table>
+</div>
+
+<div id="event-tiles" data-wl-label="Watchlist" data-msg-series="Series" data-msg-cancelled="Cancelled"></div>
+
+<div class="pagination-bar" id="pagination-bar">
+  <span id="page-info"></span>
+  <button type="button" id="load-more">Load more</button>
+</div>
+
+<p id="empty-state" class="empty-state" hidden>
+  No events match your filters.
+  <button type="button" id="clear-filters-empty">Clear filters</button>
+</p>
+</section>
+</div>
+
+
+<div class="mtabs-wrap">
+<div class="mtabs mtabs-icons" role="tablist" aria-label="View">
+  <button type="button" role="tab" class="mtab" id="mtab-list" data-tab="list" aria-controls="mpanel-list" aria-selected="false" tabindex="-1"><span class="mtab-ico" aria-hidden="true">☰</span><span class="mtab-label">List</span></button>
+  <button type="button" role="tab" class="mtab" id="mtab-week" data-tab="week" aria-controls="mpanel-week" aria-selected="false" tabindex="-1"><span class="mtab-ico" aria-hidden="true">📅</span><span class="mtab-label">Calendar</span></button>
+  <button type="button" role="tab" class="mtab" id="mtab-map" data-tab="map" aria-controls="mpanel-map" aria-selected="true" tabindex="0"><span class="mtab-ico" aria-hidden="true">🗺</span><span class="mtab-label">Map</span></button>
+</div>
+<a class="mtab-link" href="/board"><span class="mtab-ico" aria-hidden="true">📌</span><span class="mtab-label">Board</span></a>
+</div>
+
+<script type="application/json" id="events-geo">[]</script>
+
+<script type="application/json" id="events-geo-external"></script>
+
+<div class="feed-section">
+  <div class="cal-dd">
+    <button type="button" class="btn-icon" data-fn="toggleInfoPopup" data-args='["@this"]' title="Subscribe to calendar" aria-label="Subscribe to calendar">📅</button>
+    <div class="cal-menu" hidden>
+      <a href="webcal://example.test/feed/events.ics">Subscribe to calendar</a>
+      <a href="/feed/events.ics">Download .ics</a>
+      <hr>
+      <a href="/feed/events.rss">RSS</a>
+      <a href="/feed/events.json">JSON</a>
+      <hr>
+      <a href="webcal://example.test/feed/ball/events.ics">Subscribe to Ball only</a>
+      <a href="webcal://example.test/feed/workshop/events.ics">Subscribe to Workshop only</a>
+      <a href="webcal://example.test/feed/festival/events.ics">Subscribe to Festival only</a>
+    </div>
+  </div>
+</div>
+
+
+
+
+
+<script nonce="fixed-nonce-for-golden-test">
+(function(){
+  var PAGE = 25;
+  var rows = Array.from(document.querySelectorAll('#event-tbody .event-row'));
+  var visible = [];
+  var shown = 0;
+  
+  
+  var total =  0 ;
+  
+  
+  
+  
+  
+  var addPastEvents = false;
+  var weekOffset = urlToWeekOffset();
+  var weekKeys = [];
+  
+  
+  
+  
+  
+  var HOME_GROUPS = [];
+  var typeFilter = {};
+  HOME_GROUPS.forEach(function(g){ typeFilter[g.key] = true; });
+  var HOLIDAYS = new Set();
+  
+  
+  var tableMode = new URLSearchParams(window.location.search).get('mode') === 'all' ? 'all' : 'week';
+
+  
+  
+  
+  
+  
+  var PHONE_MQ = window.matchMedia('(max-width:640px)');
+  function isPhone(){ return PHONE_MQ.matches; }
+  
+  
+  
+  function initialHomeTab(){
+    var sp = new URLSearchParams(window.location.search);
+    var v = sp.get('view');
+    if(v === 'list' || v === 'week' || v === 'map') return v;
+    if(sp.get('week') || sp.get('day')) return 'week';
+    if(sp.get('mode') === 'all') return 'list';
+    try{
+      var s = localStorage.getItem('dansal_home_tab');
+      if(s === 'list' || s === 'week' || s === 'map') return s;
+    }catch(e){}
+    return 'map';
+  }
+  
+  
+  function desiredTableMode(){
+    if(isPhone()) return mobileTab === 'list' ? 'all' : 'week';
+    return new URLSearchParams(window.location.search).get('mode') === 'all' ? 'all' : 'week';
+  }
+  var mobileTab = initialHomeTab();
+  tableMode = desiredTableMode();
+
+  function pad(n){ return n < 10 ? '0'+n : ''+n; }
+  function dateToIso(d){ return d.getFullYear()+'-'+pad(d.getMonth()+1)+'-'+pad(d.getDate()); }
+  function todayIso(){ return dateToIso(new Date()); }
+  function escHtml(s){ return s.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;'); }
+  
+  
+  
+  function isPastRow(r){
+    var e = r.dataset.endDate || r.dataset.date || '';
+    return e !== '' && e < todayIso();
+  }
+  
+  
+  
+  
+  function rowFlag(dataset, key){
+    return dataset[key.replace(/-([a-z0-9])/g, function(_,c){ return c.toUpperCase(); })];
+  }
+
+  
+  
+  
+  
+  function setupGeoButton(btn, hint, onSuccess){
+    if(!navigator.geolocation || !window.isSecureContext){ btn.hidden = true; return; }
+    function markDenied(denied){
+      btn.classList.toggle('geo-denied', denied);
+      hint.hidden = !denied;
+    }
+    if(navigator.permissions && navigator.permissions.query){
+      navigator.permissions.query({name:'geolocation'}).then(function(result){
+        markDenied(result.state === 'denied');
+        result.onchange = function(){ markDenied(result.state === 'denied'); };
+      }).catch(function(){});
+    }
+    btn.addEventListener('click', function(){
+      if(btn.classList.contains('geo-denied')){ hint.hidden = false; return; }
+      navigator.geolocation.getCurrentPosition(onSuccess, function(err){
+        if(err.code === err.PERMISSION_DENIED) markDenied(true);
+      });
+    });
+  }
+
+  function urlToWeekOffset(){
+    var w=new URLSearchParams(window.location.search).get('week');
+    if(!w) return 0;
+    var t=new Date(w+'T00:00:00');
+    if(isNaN(t.getTime())) return 0;
+    return Math.round((t-getWeekStart(0))/(7*86400000));
+  }
+
+  function todayDayIndex(){
+    var day=new Date().getDay();
+    return day===0?6:day-1;
+  }
+
+  function urlToDayIndex(){
+    var d=new URLSearchParams(window.location.search).get('day');
+    var n=parseInt(d,10);
+    if(!isNaN(n)&&n>=0&&n<=6) return n;
+    return weekOffset===0?todayDayIndex():0;
+  }
+
+  var currentDayIndex = urlToDayIndex();
+
+  function pushWeekState(){
+    history.pushState({wo:weekOffset,di:currentDayIndex},'','?week='+dateToIso(getWeekStart(weekOffset))+'&day='+currentDayIndex);
+  }
+
+  
+  function getWeekStart(offset){
+    var d = new Date();
+    var day = d.getDay();
+    d.setDate(d.getDate() + (day===0 ? -6 : 1-day) + offset*7);
+    d.setHours(0,0,0,0);
+    return d;
+  }
+
+  
+  
+  function refreshWatchedMarkers(){
+    if(!map) return;
+    var byId={};
+    eventsGeo.forEach(function(e){ byId[e.id]=e; });
+    Object.keys(allMarkers).forEach(function(id){
+      var e=byId[id];
+      if(e) allMarkers[id].setIcon(eventIcon(e));
+    });
+  }
+  document.addEventListener('watchlistchange',function(){
+    refreshWatchedMarkers();
+    renderWeek();
+  });
+
+  function renderWeek(){
+    var ws = getWeekStart(weekOffset);
+    
+    
+    
+    var weekEndMs = ws.getTime() + 7*86400000 - 1;
+    if(!allLoaded && weekEndMs > maxLoadedStartMs()){
+      ensureLoadedUntil(weekEndMs).then(refilterKeepShown);
+    }
+    
+    
+    
+    if(needsPastLoad(ws.getTime())){
+      ensurePastLoadedUntil(ws.getTime()).then(rerenderIfLoaded);
+    }
+    var days=[], keys=[];
+    for(var i=0;i<7;i++){
+      var d=new Date(ws); d.setDate(d.getDate()+i);
+      days.push(d); keys.push(dateToIso(d));
+    }
+    weekKeys = keys;
+    var weekStart=keys[0], weekEnd=keys[6];
+    var today = todayIso();
+    var lang = document.documentElement.lang || 'de';
+
+    
+    var multiDay=[], byDay={};
+    keys.forEach(function(k){ byDay[k]=[]; });
+    visible.forEach(function(r){
+      var s=r.dataset.date, e=r.dataset.endDate||s;
+      if(s!==e && s<=weekEnd && e>=weekStart){
+        
+        multiDay.push({r:r, s:s<weekStart?weekStart:s, e:e>weekEnd?weekEnd:e});
+      } else if(byDay[s]){
+        byDay[s].push(r);
+      }
+    });
+
+    
+    var packedRows=[];
+    multiDay.forEach(function(ev){
+      for(var ri=0;ri<packedRows.length;ri++){
+        var ok=packedRows[ri].every(function(o){ return ev.s>o.e||ev.e<o.s; });
+        if(ok){ packedRows[ri].push(ev); return; }
+      }
+      packedRows.push([ev]);
+    });
+
+    function evtCls(r){
+      var avail=r.dataset.availability||'';
+      
+      var watched=(typeof watchlistHas==='function') && watchlistHas(parseInt(r.dataset.id,10));
+      return 'cal-evt'+(isPastRow(r)?' cal-evt-past':'')+(r.classList.contains('is-cancelled')?' cal-cancelled':'')+
+        (avail==='sold_out'?' cal-sold-out':avail==='limited'?' cal-limited':'')+(watched?' cal-watched':'');
+    }
+    function feeSym(r){
+      var fee=r.dataset.fee||'';
+      return fee==='free'?'<span class="fee-sym fee-free">0€</span>':
+             fee==='donation'?'<span class="fee-sym fee-donation">♥</span>':
+             fee==='paid'?'<span class="fee-sym fee-paid">€</span>':'';
+    }
+
+    var fmtRange = new Intl.DateTimeFormat(lang,{day:'numeric',month:'long'});
+    var fmtRangeY = new Intl.DateTimeFormat(lang,{day:'numeric',month:'long',year:'numeric'});
+    var fmtDay   = new Intl.DateTimeFormat(lang,{weekday:'short',day:'numeric',month:'numeric'});
+
+    var html = '<div class="week-nav">'+
+      '<button type="button" id="week-prev">&#8592;</button>'+
+      '<span class="week-label">'+escHtml(fmtRange.format(days[0]))+' – '+escHtml(fmtRangeY.format(days[6]))+'</span>'+
+      '<button type="button" id="week-next">&#8594;</button>'+
+      '</div>';
+
+    html += '<div class="week-table-wrap"><table class="week-table"><thead><tr>';
+    days.forEach(function(d,i){
+      var thCls=[];
+      if(keys[i]===today) thCls.push('wt-today');
+      if(d.getDay()===0||HOLIDAYS.has(keys[i])) thCls.push('wt-weekend');
+      html += '<th'+(thCls.length?' class="'+thCls.join(' ')+'"':'')+'>'+escHtml(fmtDay.format(d))+'</th>';
+    });
+    html += '</tr></thead><tbody>';
+
+    
+    packedRows.forEach(function(row){
+      row.sort(function(a,b){ return a.s<b.s?-1:1; });
+      html += '<tr class="wt-multi-row">';
+      var col=0;
+      row.forEach(function(ev){
+        var sc=keys.indexOf(ev.s), ec=keys.indexOf(ev.e);
+        if(sc>col) html += '<td colspan="'+(sc-col)+'"></td>';
+        var span=ec-sc+1;
+        var fs=feeSym(ev.r);
+        html += '<td colspan="'+span+'" class="wt-multi-cell">'+
+          '<a href="'+(ev.r.dataset.href||('/events/'+ev.r.dataset.id))+'" class="'+evtCls(ev.r)+' cal-evt-span">'+
+          '<b>'+escHtml(ev.r.dataset.title)+'</b>'+
+          (fs?'<small>'+fs+'</small>':'')+
+          '</a></td>';
+        col=ec+1;
+      });
+      if(col<7) html += '<td colspan="'+(7-col)+'"></td>';
+      html += '</tr>';
+    });
+
+    
+    html += '<tr>';
+    days.forEach(function(d,i){
+      var k=keys[i];
+      var tdCls=[];
+      if(k===today) tdCls.push('wt-today');
+      if(d.getDay()===0||HOLIDAYS.has(k)) tdCls.push('wt-weekend');
+      html += '<td'+(tdCls.length?' class="'+tdCls.join(' ')+'"':'')+'>'+
+        byDay[k].map(function(r){
+          var start=r.dataset.start||'';
+          var time=start.length>=16?start.slice(11,16):'';
+          var town=r.dataset.town||'';
+          var fs=feeSym(r);
+          return '<a href="'+(r.dataset.href||('/events/'+r.dataset.id))+'" class="'+evtCls(r)+'">'+
+            '<b>'+escHtml(r.dataset.title)+'</b>'+
+            (time||fs?'<small>'+(time?escHtml(time):'')+(fs?' '+fs:'')+'</small>':'')+
+            (town?'<small class="cal-town">'+escHtml(town)+'</small>':'')+
+            '</a>';
+        }).join('')+
+        '</td>';
+    });
+    html += '</tr></tbody></table></div>';
+
+    
+    var fmtWeekday = new Intl.DateTimeFormat(lang,{weekday:'narrow'});
+    html += '<div class="week-mobile">';
+    html += '<div class="week-mobile-nav">'+
+      '<button type="button" class="wm-arrow" id="wm-prev" aria-label="'+escHtml(I18N.prevWeek)+'">&#8592;</button>'+
+      '<button type="button" class="week-mobile-range" id="wm-range-btn">'+escHtml(fmtRange.format(days[0]))+' – '+escHtml(fmtRangeY.format(days[6]))+' <span class="wm-chevron">&#9662;</span></button>'+
+      '<button type="button" class="wm-arrow" id="wm-next" aria-label="'+escHtml(I18N.nextWeek)+'">&#8594;</button>'+
+      '</div>';
+    html += '<div class="week-mobile-days">';
+    var evtCounts = getEventCounts();
+    days.forEach(function(d,i){
+      var isActive = i===currentDayIndex;
+      var cls='day-code'+(isActive?' active':'')+((d.getDay()===0||HOLIDAYS.has(keys[i]))?' wt-weekend':'');
+      if(!isActive){ var hc=heatClassForDay(keys[i], evtCounts[keys[i]]); if(hc) cls+=' '+hc; }
+      html += '<span class="'+cls+'" data-day="'+i+'">'+escHtml(fmtWeekday.format(d))+'</span>';
+    });
+    html += '</div>';
+
+    var dk = keys[currentDayIndex];
+    var dayEventsWithPos = byDay[dk].slice().map(function(r){ return {r:r,pos:null}; });
+    multiDay.forEach(function(ev){
+      if(ev.s<=dk && ev.e>=dk){
+        var pos = ev.s===dk ? 'first' : ev.e===dk ? 'last' : 'mid';
+        dayEventsWithPos.unshift({r:ev.r, pos:pos});
+      }
+    });
+    html += '<div class="week-mobile-content">';
+    if(dayEventsWithPos.length===0){
+      html += '<div class="week-mobile-empty">'+escHtml(I18N.noEventsDay)+'</div>';
+    }
+    dayEventsWithPos.forEach(function(item){ html += buildTile(item.r, item.pos); });
+    html += '</div></div>';
+
+    var wv = document.getElementById('week-main');
+    wv.innerHTML = html;
+    applyCardColors(wv);
+    document.getElementById('week-prev').addEventListener('click',function(){ weekOffset--; pushWeekState(); syncMiniCalToWeek(); renderWeek(); renderMiniCal(); updateMapMarkers(true); if(tableMode==='week'){ shown=0; renderAll(); } });
+    document.getElementById('week-next').addEventListener('click',function(){ weekOffset++; pushWeekState(); syncMiniCalToWeek(); renderWeek(); renderMiniCal(); updateMapMarkers(true); if(tableMode==='week'){ shown=0; renderAll(); } });
+    document.getElementById('wm-prev').addEventListener('click',function(){ weekOffset--; pushWeekState(); syncMiniCalToWeek(); renderWeek(); renderMiniCal(); updateMapMarkers(true); if(tableMode==='week'){ shown=0; renderAll(); } });
+    document.getElementById('wm-next').addEventListener('click',function(){ weekOffset++; pushWeekState(); syncMiniCalToWeek(); renderWeek(); renderMiniCal(); updateMapMarkers(true); if(tableMode==='week'){ shown=0; renderAll(); } });
+    document.getElementById('wm-range-btn').addEventListener('click', openWeekPicker);
+    wv.querySelectorAll('.day-code').forEach(function(el){
+      el.addEventListener('click',function(){
+        currentDayIndex=+this.dataset.day;
+        pushWeekState(); renderWeek();
+      });
+    });
+  }
+
+  
+  var miniCalYear, miniCalMonth;
+  (function(){ var w=getWeekStart(0); miniCalYear=w.getFullYear(); miniCalMonth=w.getMonth(); })();
+
+  function syncMiniCalToWeek(){
+    var thu=new Date(getWeekStart(weekOffset).getTime()+3*86400000);
+    miniCalYear=thu.getFullYear(); miniCalMonth=thu.getMonth();
+  }
+
+  
+  var dayCountsCache = null, maxDailyCount = 0;
+  function getEventCounts(){
+    if(dayCountsCache) return dayCountsCache;
+    var s={};
+    rows.forEach(function(r){
+      var d=r.dataset.date; if(!d) return;
+      var e=r.dataset.endDate||d;
+      var cur=new Date(d), end=new Date(e);
+      while(cur<=end){ var k=dateToIso(cur); s[k]=(s[k]||0)+1; cur.setDate(cur.getDate()+1); }
+    });
+    dayCountsCache = s;
+    maxDailyCount = 0;
+    Object.keys(s).forEach(function(k){ if(s[k]>maxDailyCount) maxDailyCount=s[k]; });
+    return s;
+  }
+  
+  
+  function heatClass(count){
+    if(!count || !maxDailyCount) return '';
+    var frac = count/maxDailyCount;
+    if(frac<=0.25) return 'heat-1';
+    if(frac<=0.5)  return 'heat-2';
+    if(frac<=0.75) return 'heat-3';
+    return 'heat-4';
+  }
+  
+  
+  function heatClassForDay(iso, count){
+    var hc = heatClass(count);
+    if(!hc) return '';
+    return iso < todayIso() ? hc.replace('heat-', 'heat-past-') : hc;
+  }
+
+  function renderMiniCal(){
+    var lang=document.documentElement.lang||'de';
+    var ws=getWeekStart(weekOffset);
+    var wsIso=dateToIso(ws);
+    var weIso=dateToIso(new Date(ws.getTime()+6*86400000));
+    var today=todayIso();
+
+    
+    
+    
+    var monthEndMs = new Date(miniCalYear, miniCalMonth+1, 0, 23, 59, 59).getTime();
+    if(!allLoaded && monthEndMs > maxLoadedStartMs()){
+      ensureLoadedUntil(monthEndMs).then(refilterKeepShown);
+    }
+    
+    
+    var nextMonthEndMs = new Date(miniCalYear, miniCalMonth+2, 0, 23, 59, 59).getTime();
+    if(!allLoaded && nextMonthEndMs > maxLoadedStartMs()){
+      ensureLoadedUntil(nextMonthEndMs).then(refilterKeepShown);
+    }
+    
+    
+    
+    var monthStartMs = new Date(miniCalYear, miniCalMonth, 1).getTime();
+    if(needsPastLoad(monthStartMs)){
+      ensurePastLoadedUntil(monthStartMs).then(rerenderIfLoaded);
+    }
+    var prevMonthStartMs = new Date(miniCalYear, miniCalMonth-1, 1).getTime();
+    if(needsPastLoad(prevMonthStartMs)){
+      ensurePastLoadedUntil(prevMonthStartMs).then(rerenderIfLoaded);
+    }
+
+    var evtCounts=getEventCounts();
+    var monthDate=new Date(miniCalYear,miniCalMonth,1);
+    var fmtMY=new Intl.DateTimeFormat(lang,{month:'long',year:'numeric'});
+    var fmtWd=new Intl.DateTimeFormat(lang,{weekday:'narrow'});
+
+    
+    var cur=new Date(monthDate);
+    var dow=cur.getDay();
+    cur.setDate(cur.getDate()-(dow===0?6:dow-1));
+
+    
+    var wdHdr='';
+    for(var i=0;i<7;i++){var hd=new Date(cur);hd.setDate(hd.getDate()+i);wdHdr+='<th>'+escHtml(fmtWd.format(hd))+'</th>';}
+
+    var html='<div class="mc-header">'+
+      '<button class="mc-nav" id="mc-prev">&#8592;</button>'+
+      '<span>'+escHtml(fmtMY.format(monthDate))+'</span>'+
+      '<button class="mc-nav" id="mc-next">&#8594;</button>'+
+      '</div>'+
+      '<table class="mc-grid"><thead><tr>'+wdHdr+'</tr></thead><tbody>';
+
+    for(var row=0;row<6;row++){
+      var rMonIso=dateToIso(cur);
+      var rSunIso=dateToIso(new Date(cur.getTime()+6*86400000));
+      var sel=(wsIso<=rSunIso&&weIso>=rMonIso);
+      html+='<tr class="mc-week'+(sel?' mc-sel':'')+'" data-mon="'+rMonIso+'">';
+      for(var col=0;col<7;col++){
+        var iso=dateToIso(cur);
+        var cls=(cur.getMonth()!==miniCalMonth?'mc-other':'')+(iso===today?' mc-today':'');
+        if(col===6||HOLIDAYS.has(iso)) cls=(cls?cls+' ':'')+'mc-weekend';
+        var hc=heatClassForDay(iso, evtCounts[iso]); if(hc) cls=(cls?cls+' ':'')+hc;
+        html+='<td'+(cls?' class="'+cls.trim()+'"':'')+'>'+cur.getDate()+'</td>';
+        cur.setDate(cur.getDate()+1);
+      }
+      html+='</tr>';
+      if(row>=3&&cur.getMonth()!==miniCalMonth)break;
+    }
+
+    html+='</tbody></table>';
+    var mc=document.getElementById('week-mini-cal');
+    mc.innerHTML=html;
+
+    document.getElementById('mc-prev').addEventListener('click',function(e){
+      e.stopPropagation();
+      if(--miniCalMonth<0){miniCalMonth=11;miniCalYear--;} renderMiniCal();
+    });
+    document.getElementById('mc-next').addEventListener('click',function(e){
+      e.stopPropagation();
+      if(++miniCalMonth>11){miniCalMonth=0;miniCalYear++;} renderMiniCal();
+    });
+    mc.querySelectorAll('tr.mc-week').forEach(function(tr){
+      tr.addEventListener('click',function(){
+        var p=this.dataset.mon.split('-');
+        var rowMon=new Date(+p[0],+p[1]-1,+p[2]);
+        weekOffset=Math.round((rowMon-getWeekStart(0))/(7*86400000));
+        pushWeekState(); renderWeek(); renderMiniCal(); updateMapMarkers(true);
+        if(tableMode==='week'){ shown=0; renderAll(); }
+      });
+    });
+  }
+
+  
+  (function(){
+    var el=document.getElementById('week-main'), sx=null, sy=null;
+    el.addEventListener('touchstart',function(e){sx=e.touches[0].clientX; sy=e.touches[0].clientY;},{passive:true});
+    el.addEventListener('touchend',function(e){
+      if(sx===null)return;
+      var dx=e.changedTouches[0].clientX-sx, dy=e.changedTouches[0].clientY-sy; sx=null;
+      if(isPhone()){
+        
+        if(mobileTab!=='week' || Math.abs(dx)<=50 || Math.abs(dx)<=1.5*Math.abs(dy)) return;
+        {
+          var crossedWeek=false;
+          if(dx<0){
+            if(++currentDayIndex>6){ currentDayIndex=0; weekOffset++; crossedWeek=true; }
+          } else {
+            if(--currentDayIndex<0){ currentDayIndex=6; weekOffset--; crossedWeek=true; }
+          }
+          pushWeekState(); syncMiniCalToWeek(); renderWeek(); renderMiniCal();
+          if(crossedWeek) updateMapMarkers(true);
+        }
+      } else if(Math.abs(dx)>50){
+        weekOffset+=dx<0?1:-1;
+        pushWeekState(); syncMiniCalToWeek(); renderWeek(); renderMiniCal(); updateMapMarkers(true);
+      }
+    },{passive:true});
+  })();
+
+  
+  
+  
+  
+  var WP_ROW_H = 44, WP_VIEW_H = 220, WP_CENTER_Y = WP_VIEW_H/2, WP_RANGE_WEEKS = 52;
+  var wpWeeks = [], wpBaseIndex = 0, wpOffsetPx = 0;
+  var wpDragStartY = null, wpDragStartOffset = 0, wpDragMoved = false, wpTouchStartAt = 0;
+  var wpLastTapIndex = -1, wpLastTapAt = 0;
+  var wpWired = false;
+
+  function wpBuildWeeks(centerMonday){
+    wpWeeks = [];
+    for(var i=-WP_RANGE_WEEKS;i<=WP_RANGE_WEEKS;i++){
+      var d=new Date(centerMonday); d.setDate(d.getDate()+i*7);
+      wpWeeks.push(d);
+    }
+    wpBaseIndex = WP_RANGE_WEEKS;
+  }
+
+  function wpRowHtml(monday){
+    var today=todayIso();
+    var counts=getEventCounts();
+    var html='<div class="wp-row">';
+    for(var i=0;i<7;i++){
+      var d=new Date(monday); d.setDate(d.getDate()+i);
+      var iso=dateToIso(d);
+      var cls=(iso===today?'mc-today':'');
+      var hc=heatClassForDay(iso, counts[iso]); if(hc) cls=(cls?cls+' ':'')+hc;
+      html+='<div class="wp-day'+(cls?' '+cls:'')+'">'+d.getDate()+'</div>';
+    }
+    html+='</div>';
+    return html;
+  }
+
+  function wpLayout(animate){
+    var list=document.getElementById('wp-list');
+    if(!list) return;
+    var y = WP_CENTER_Y - WP_ROW_H/2 - wpBaseIndex*WP_ROW_H - wpOffsetPx;
+    list.style.transition = animate ? 'transform .18s ease-out' : 'none';
+    list.style.transform = 'translateY('+y+'px)';
+  }
+
+  function wpCenteredIndex(){
+    return Math.max(0, Math.min(wpWeeks.length-1, wpBaseIndex + Math.round(wpOffsetPx/WP_ROW_H)));
+  }
+
+  function wpIndexAtClientY(clientY){
+    var vp=document.getElementById('wp-viewport');
+    var rect=vp.getBoundingClientRect();
+    var yInViewport = clientY - rect.top;
+    var listTop = WP_CENTER_Y - WP_ROW_H/2 - wpBaseIndex*WP_ROW_H - wpOffsetPx;
+    var i = Math.floor((yInViewport - listTop) / WP_ROW_H);
+    return Math.max(0, Math.min(wpWeeks.length-1, i));
+  }
+
+  function wpUpdateTitle(){
+    var lang=document.documentElement.lang||'de';
+    var d=wpWeeks[wpCenteredIndex()];
+    if(!d) return;
+    var fmtMY=new Intl.DateTimeFormat(lang,{month:'long',year:'numeric'});
+    document.getElementById('wp-title').textContent = fmtMY.format(d);
+  }
+
+  function wpClampOffset(){
+    var minOffset = (0 - wpBaseIndex) * WP_ROW_H;
+    var maxOffset = (wpWeeks.length-1 - wpBaseIndex) * WP_ROW_H;
+    if(wpOffsetPx<minOffset) wpOffsetPx=minOffset;
+    if(wpOffsetPx>maxOffset) wpOffsetPx=maxOffset;
+  }
+
+  function wpRecenterTo(idx, animate){
+    idx = Math.max(0, Math.min(wpWeeks.length-1, idx));
+    wpOffsetPx = (idx - wpBaseIndex) * WP_ROW_H;
+    wpLayout(animate!==false);
+    wpUpdateTitle();
+  }
+
+  function wpApplyAndClose(idx){
+    var monday = wpWeeks[idx];
+    if(!monday) return;
+    weekOffset = Math.round((monday - getWeekStart(0)) / (7*86400000));
+    pushWeekState(); syncMiniCalToWeek(); renderWeek(); renderMiniCal(); updateMapMarkers(true);
+    if(tableMode==='week'){ shown=0; renderAll(); }
+    document.getElementById('wp-dialog').close();
+  }
+
+  function wpRenderRows(){
+    var html='';
+    wpWeeks.forEach(function(monday){ html+=wpRowHtml(monday); });
+    document.getElementById('wp-list').innerHTML = html;
+  }
+
+  function wpRenderWeekdayHeader(){
+    var lang=document.documentElement.lang||'de';
+    var fmtWd=new Intl.DateTimeFormat(lang,{weekday:'narrow'});
+    var cur=new Date(); var dow=cur.getDay();
+    cur.setDate(cur.getDate()-(dow===0?6:dow-1));
+    var html='';
+    for(var i=0;i<7;i++){ html+='<div>'+escHtml(fmtWd.format(cur))+'</div>'; cur.setDate(cur.getDate()+1); }
+    document.getElementById('wp-weekdays').innerHTML = html;
+  }
+
+  function wpWireEvents(){
+    if(wpWired) return;
+    wpWired = true;
+    var vp=document.getElementById('wp-viewport');
+
+    vp.addEventListener('touchstart',function(e){
+      wpDragStartY = e.touches[0].clientY;
+      wpDragStartOffset = wpOffsetPx;
+      wpDragMoved = false;
+      wpTouchStartAt = Date.now();
+    },{passive:true});
+
+    vp.addEventListener('touchmove',function(e){
+      if(wpDragStartY===null) return;
+      var dy = wpDragStartY - e.touches[0].clientY;
+      if(Math.abs(dy)>6) wpDragMoved = true;
+      wpOffsetPx = wpDragStartOffset + dy;
+      wpClampOffset();
+      wpLayout(false);
+    },{passive:true});
+
+    vp.addEventListener('touchend',function(e){
+      if(wpDragStartY===null) return;
+      var elapsed = Date.now()-wpTouchStartAt;
+      var endY = e.changedTouches[0].clientY;
+      wpDragStartY = null;
+
+      if(!wpDragMoved && elapsed<300){
+        var idx = wpIndexAtClientY(endY);
+        var now = Date.now();
+        if(idx===wpLastTapIndex && (now-wpLastTapAt)<350){
+          wpLastTapIndex = -1;
+          wpApplyAndClose(idx);
+          return;
+        }
+        wpLastTapIndex = idx; wpLastTapAt = now;
+        wpRecenterTo(idx, true);
+      } else {
+        wpRecenterTo(wpCenteredIndex(), true);
+      }
+    },{passive:true});
+
+    document.getElementById('wp-cancel').addEventListener('click',function(){
+      document.getElementById('wp-dialog').close();
+    });
+    document.getElementById('wp-select').addEventListener('click',function(){
+      wpApplyAndClose(wpCenteredIndex());
+    });
+  }
+
+  function openWeekPicker(){
+    document.getElementById('wp-cancel').textContent = I18N.cancel;
+    document.getElementById('wp-select').textContent = I18N.select;
+    wpRenderWeekdayHeader();
+    wpBuildWeeks(getWeekStart(weekOffset));
+    wpOffsetPx = 0;
+    wpRenderRows();
+    wpWireEvents();
+    wpLayout(false);
+    wpUpdateTitle();
+    document.getElementById('wp-dialog').showModal();
+  }
+
+  
+  var eventsGeo = JSON.parse(document.getElementById('events-geo').textContent);
+  
+  
+  
+  
+  try {
+    var extGeoEl = document.getElementById('events-geo-external');
+    if (extGeoEl) eventsGeo = eventsGeo.concat(JSON.parse(extGeoEl.textContent || '[]'));
+  } catch(_) {}
+  var geoById = {};
+  eventsGeo.forEach(function(e){ geoById[e.id] = {lat:e.lat, lng:e.lng}; });
+  var map = null, clusterGroup = null, allMarkers = {};
+  var mapFitted = false;
+  var mapEverFitted = false; 
+
+  var diffLabels = {
+    "beginner": "Beginner",
+    "advanced": "Advanced",
+    "profi":    "Profi"
+  };
+
+  
+  
+  
+  
+  
+  function eventGroupFlags(e){
+    var flags = {};
+    HOME_GROUPS.forEach(function(g){
+      flags[g.key] = !!(e.tags && g.members.some(function(m){ return e.tags.indexOf(m) !== -1; }));
+    });
+    return flags;
+  }
+
+  function buildPopup(e){
+    var start=e.s||'';
+    var time=start.length>=16?start.slice(0,10)+' '+start.slice(11,16):start.slice(0,10);
+    var place;
+    if(e.sn && e.town){
+      place=escHtml(e.sn)+', '+escHtml(e.town);
+    } else {
+      place=[e.loc,e.town,e.c].filter(Boolean).map(escHtml).join(', ');
+    }
+    var badges='';
+    var flags=eventGroupFlags(e);
+    HOME_GROUPS.forEach(function(g){
+      if(!flags[g.key]) return;
+      badges+='<span class="badge" style="margin-right:.2rem;background:'+g.color+';color:#fff">'+g.emoji+' '+escHtml(g.label)+'</span>';
+      if(g.key==='workshop' && e.wd) badges+='<span class="badge badge-difficulty" style="margin-right:.2rem">'+escHtml(diffLabels[e.wd]||e.wd)+'</span>';
+    });
+    if(e.x)    badges+='<span class="badge cancelled">Abgesagt</span>';
+    if(e.av==='limited')  badges+='<span class="badge avail-limited" style="margin-left:.2rem">&#x26A0;</span>';
+    if(e.av==='sold_out') badges+='<span class="badge avail-sold-out" style="margin-left:.2rem">&#x26D4;</span>';
+    if(e.on==='mixed') badges+='<span class="badge online" title="Hybrid">🏠+🌐</span>';
+    var feeHtml = '';
+    if     (e.fee==='free')     feeHtml='<span class="fee-sym fee-free">0€</span>';
+    else if(e.fee==='donation') feeHtml='<span class="fee-sym fee-donation">♥</span>';
+    else if(e.fee==='paid')     feeHtml='<span class="fee-sym fee-paid">€</span>';
+    var extras='';
+    if(e.food==='sold')     extras+='<span class="food-icon" title="Food sold (own food not allowed)">🍽️</span>';
+    if(e.food==='potluck')  extras+='<span class="food-icon" title="Potluck">🥘</span>';
+    if(e.drink==='alcohol') extras+='<span class="food-icon" title="Beverage can be bought (own drinks allowed)">🍷</span>';
+    if(e.drink==='soft')    extras+='<span class="food-icon" title="Beverage must be bought on place (own drinks not allowed)">🥤</span>';
+    if(e.wc) extras+='<span class="food-icon" title="Wheelchair accessible">♿</span>';
+    if(e.hl) extras+='<span class="food-icon" title="Hearing loop">🦻</span>';
+    
+    
+    var detailUrl=e.ext ? (e.url||'#') : ('/events/'+e.id);
+    var srcLine=(e.ext && e.src) ? '<div style="font-size:.78rem;margin-top:.2rem;color:var(--fg-hint,#888)">'+escHtml(I18N.mapExternalVia)+' '+escHtml(e.src)+'</div>' : '';
+    var isMobile=isPhone();
+    var outerStyle='min-width:200px;max-width:280px';
+    var outerClick='';
+    if(isMobile){ outerStyle+=';cursor:pointer'; outerClick=' data-fn="navigateTo" data-args=\'["'+detailUrl.replace(/"/g,'\\"')+'"]\''; }
+    return '<div style="'+outerStyle+'"'+outerClick+'>'+
+      '<a href="'+detailUrl+'"'+(e.ext?' target="_blank" rel="noopener"':'')+' style="font-size:.95rem;display:block;margin-bottom:.25rem;font-weight:bold;color:inherit;text-decoration:none">'+escHtml(e.t)+'</a>'+
+      (time?'<div style="font-size:.82rem;margin-bottom:.2rem">'+escHtml(time)+'</div>':'')+
+      (place?'<div style="font-size:.82rem;margin-bottom:.35rem">'+place+'</div>':'')+
+      (badges||feeHtml?'<div style="margin-bottom:.2rem">'+badges+(feeHtml?' '+feeHtml:'')+'</div>':'')+
+      (extras?'<div style="margin-top:.1rem">'+extras+'</div>':'')+
+      srcLine+
+      '</div>';
+  }
+
+  
+  
+  
+  function hexColor(c){ return /^#[0-9a-fA-F]{3}([0-9a-fA-F]{3})?$/.test(c||'') ? c : ''; }
+  function cardTime(d){
+    var start=d.start||'', end=d.end||'';
+    var t=start.length>=16?start.slice(11,16):'';
+    if(t && end.length>=16 && end.slice(0,10)===start.slice(0,10) && end.slice(11,16)!==t) t+='–'+end.slice(11,16);
+    return t;
+  }
+  function buildTile(r, spanPos){
+    var d=r.dataset;
+    var tiles=document.getElementById('event-tiles');
+    var msg=function(k){ return tiles?tiles.getAttribute('data-msg-'+k)||'':''; };
+    var detailUrl=d.href||'/events/'+d.id;
+    var timeStr=cardTime(d);
+    var cancelled=r.classList.contains('is-cancelled');
+    var loc=d.location||'', town=d.town||'';
+    var place=(loc&&town&&loc!==town)?loc+', '+town:(loc||town);
+    var badges='', first=null;
+    HOME_GROUPS.forEach(function(g){
+      if(rowFlag(d,g.key)!=='1') return;
+      if(!first) first=g;
+      badges+='<span class="badge badge-grp" data-c="'+escHtml(hexColor(g.color))+'">'+g.emoji+' '+escHtml(g.label)+'</span>';
+    });
+    if(d.availability==='limited') badges+='<span class="badge avail-limited">&#x26A0;</span>';
+    if(d.availability==='sold_out') badges+='<span class="badge avail-sold-out">&#x26D4;</span>';
+    if(d.online==='online') badges+='<span class="badge online" title="Online">🌐</span>';
+    else if(d.online==='mixed') badges+='<span class="badge online" title="Hybrid">🏠+🌐</span>';
+    if(d.fee==='free') badges+='<span class="fee-sym fee-free">0€</span>';
+    else if(d.fee==='donation') badges+='<span class="fee-sym fee-donation">♥</span>';
+    else if(d.fee==='paid') badges+='<span class="fee-sym fee-paid">€</span>';
+    
+    
+    var attrCell=r.querySelector('.col-attr');
+    var attrHtml=attrCell?attrCell.innerHTML.trim():'';
+    
+    
+    var img=d.img?'<img src="'+escHtml(d.img)+'" alt="" loading="lazy" decoding="async">':'<span aria-hidden="true">'+(first?first.emoji:'📅')+'</span>';
+    var flags='';
+    if(d.series==='1') flags+='<span class="ev-card-flag"><span aria-hidden="true">🔁</span> <span class="flag-word">'+escHtml(msg('series'))+'</span></span>';
+    if(cancelled) flags+='<span class="ev-card-flag is-cancel"><span class="flag-word">'+escHtml(msg('cancelled'))+'</span></span>';
+    var tileCls='event-tile ev-card'+(spanPos?' tile-span-'+spanPos:'')+(isPastRow(r)?' tile-past':'')+(cancelled?' is-cancelled':'');
+    var tileLink='<a href="'+detailUrl+'" class="'+tileCls+'">'+
+      '<span class="ev-card-img" data-c="'+escHtml(first?hexColor(first.color):'')+'">'+img+(flags?'<span class="ev-card-flags">'+flags+'</span>':'')+'</span>'+
+      '<span class="ev-card-body">'+
+        (timeStr?'<span class="ev-card-time">'+escHtml(timeStr)+'</span>':'')+
+        '<span class="ev-card-title">'+escHtml(d.title||'')+'</span>'+
+        (place?'<span class="ev-card-place">📍 '+escHtml(place)+'</span>':'')+
+        (d.excerpt?'<span class="ev-card-excerpt">'+escHtml(d.excerpt)+'</span>':'')+
+        (badges?'<span class="ev-card-badges">'+badges+'</span>':'')+
+        (attrHtml?'<span class="ev-card-attrs">'+attrHtml+'</span>':'')+
+      '</span></a>';
+    
+    
+    if(r.classList.contains('federated-event')||!d.id) return tileLink;
+    var wlLabel=escHtml(tiles?tiles.getAttribute('data-wl-label')||'':'');
+    return '<div class="wl-tile-wrap">'+
+      '<button type="button" class="wl-tile-star" data-wl-star="'+d.id+'" data-fn="watchlistToggle" data-args="['+d.id+']" aria-pressed="false" title="'+wlLabel+'" aria-label="'+wlLabel+'">☆</button>'+
+      tileLink+'</div>';
+  }
+  function applyCardColors(root){
+    if(!root) return;
+    root.querySelectorAll('[data-c]').forEach(function(el){ if(el.dataset.c) el.style.setProperty('--c', el.dataset.c); });
+  }
+
+  function renderTiles(){
+    var container=document.getElementById('event-tiles');
+    var lang=document.documentElement.lang||'de';
+    var fmtSep=new Intl.DateTimeFormat(lang,{weekday:'short',day:'numeric',month:'long',year:'numeric'});
+    var html='', lastDate=null;
+    
+    
+    
+    tableRows().slice(0,shown).forEach(function(r){
+      var d=r.dataset.date;
+      if(d && d!==lastDate){
+        lastDate=d;
+        html+='<div class="date-sep">'+escHtml(fmtSep.format(new Date(d)))+'</div>';
+      }
+      html+=buildTile(r);
+    });
+    container.innerHTML=html;
+    applyCardColors(container);
+    if(window.watchlistUI) window.watchlistUI();
+  }
+
+  
+  
+  (function(){
+    var panel=document.getElementById('mpanel-list');
+    var bt=document.getElementById('view-table'), bc=document.getElementById('view-cards');
+    if(!panel||!bt||!bc) return;
+    function set(v, save){
+      var cards=v==='cards';
+      panel.classList.toggle('view-cards', cards);
+      bt.classList.toggle('tmt-active', !cards); bt.setAttribute('aria-pressed', String(!cards));
+      bc.classList.toggle('tmt-active', cards); bc.setAttribute('aria-pressed', String(cards));
+      if(save){ try{ localStorage.setItem('homeListView', v); }catch(e){} }
+    }
+    var saved=''; try{ saved=localStorage.getItem('homeListView')||''; }catch(e){}
+    set(saved==='cards'?'cards':'table', false);
+    bt.addEventListener('click', function(){ set('table', true); });
+    bc.addEventListener('click', function(){ set('cards', true); });
+  })();
+
+  function eventIcon(e){
+    
+    
+    
+    var emoji='', color='#6b7280';
+    if(e.ext){
+      
+      
+      
+      emoji='🔗'; color='#0d9488';
+    } else {
+      var flags=eventGroupFlags(e);
+      for(var i=0;i<HOME_GROUPS.length;i++){
+        if(flags[HOME_GROUPS[i].key]){ emoji=HOME_GROUPS[i].emoji; color=HOME_GROUPS[i].color; break; }
+      }
+    }
+    if (e.x) color='#9e9e9e';
+    var op=e.x?'0.65':'1';
+    
+    var watched=(typeof watchlistHas==='function') && watchlistHas(e.id);
+    var inner=watched
+      ? '<span style="color:#ffd54a;font-size:16px;line-height:1;display:block">&#9733;</span>'
+      : emoji
+      ? '<span style="font-size:15px;line-height:1;display:block">'+emoji+'</span>'
+      : '<span style="width:8px;height:8px;border-radius:50%;background:rgba(255,255,255,.8);display:block"></span>';
+    var html='<div style="opacity:'+op+';width:32px;height:44px;display:flex;flex-direction:column;align-items:center">'
+           + '<div style="width:32px;height:32px;border-radius:50%;background:'+color
+           + ';border:2px solid rgba(0,0,0,.22);display:flex;align-items:center;justify-content:center;box-shadow:0 2px 4px rgba(0,0,0,.25)">'
+           + inner+'</div>'
+           + '<div style="width:0;height:0;border-left:7px solid transparent;border-right:7px solid transparent;border-top:12px solid '+color+';filter:drop-shadow(0 2px 2px rgba(0,0,0,.18))"></div>'
+           + '</div>';
+    return L.divIcon({html:html,className:'',iconSize:[32,44],iconAnchor:[16,44],popupAnchor:[0,-46]});
+  }
+
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  function eventMarker(e){
+    var m = L.marker([e.lat, e.lng], {icon: eventIcon(e), title: e.t, keyboard: false});
+    m.bindPopup(buildPopup(e),{maxWidth:300});
+    return m;
+  }
+
+  function initMap(){
+    dansalLeafletCss(true);
+    
+    
+    
+    
+    
+    
+    
+    
+    var savedView=readMapView();
+    
+    
+    
+    map = L.map('map-container',{zoomControl:false,keyboard:false,maxZoom:18,zoomSnap:0.25,zoomDelta:0.5})
+      .setView(savedView?[savedView.lat,savedView.lng]:[50,10], savedView?savedView.z:5);
+    if(savedView) mapFitted=true;
+    map.on('moveend',function(){ writeMapView(map.getCenter(), map.getZoom()); });
+    clusterGroup = L.markerClusterGroup({maxClusterRadius:40});
+    map.addLayer(clusterGroup);
+    eventsGeo.forEach(function(e){ allMarkers[e.id] = eventMarker(e); });
+    
+    
+    
+    
+    
+    
+    if(!savedView && document.getElementById('map-container').offsetWidth > 0) updateMapMarkers(true);
+    attachTileLayer(map);
+    detabifyHiddenMap(map);
+    var locateToView=function(pos){ map.setView([pos.coords.latitude, pos.coords.longitude], 10); };
+    setupGeoButton(document.getElementById('map-locate-btn'), document.getElementById('map-geo-hint'), locateToView);
+    
+    setupGeoButton(document.getElementById('map-locate-overlay'), document.getElementById('map-geo-hint'), locateToView);
+  }
+
+  
+  function readMapView(){
+    try{
+      var v=JSON.parse(localStorage.getItem('dansal_map_view')||'null');
+      if(v && isFinite(v.lat) && isFinite(v.lng) && v.z>=3 && v.z<=14) return v;
+    }catch(e){}
+    return null;
+  }
+  function writeMapView(c, z){
+    try{ localStorage.setItem('dansal_map_view', JSON.stringify({lat:+c.lat.toFixed(4), lng:+c.lng.toFixed(4), z:z})); }catch(e){}
+  }
+
+  function updateMapMarkers(refit){
+    if(!map) return;
+    clusterGroup.clearLayers();
+    
+    
+    
+    function pastHidden(r){ return weekOffset===0 && !addPastEvents && isPastRow(r); }
+    var visIds={};
+    visible.forEach(function(r){ if(!pastHidden(r)) visIds[parseInt(r.dataset.id)]=true; });
+    var weekSet={};
+    weekKeys.forEach(function(k){ weekSet[k]=true; });
+    var layers=[];
+    var weekDates=Object.keys(weekSet).sort();
+    var weekStart=weekDates[0], weekEnd=weekDates[weekDates.length-1];
+    var weekTotal=0;
+    visible.forEach(function(r){
+      if(pastHidden(r)) return;
+      var s=r.dataset.date||'', e=r.dataset.endDate||s;
+      if(s<=weekEnd && e>=weekStart) weekTotal++;
+    });
+    
+    
+    
+    
+    
+    
+    var realShown=0;
+    eventsGeo.forEach(function(e){
+      if(!allMarkers[e.id]) return;
+      var eStart=(e.s||'').slice(0,10);
+      var eEnd=e.e||eStart;
+      if(eStart>weekEnd || eEnd<weekStart) return;
+      if(e.ext){ layers.push(allMarkers[e.id]); return; }
+      if(!visIds[e.id]) return;
+      layers.push(allMarkers[e.id]);
+      realShown++;
+    });
+    var noCoords = document.getElementById('map-no-coords');
+    noCoords.hidden = !(weekTotal > 0 && weekTotal > realShown);
+    
+    
+    if(!loadingMore && document.getElementById('map-container').offsetWidth > 0) hideMapLoading();
+    if(layers.length > 0){
+      layers.forEach(function(m){ clusterGroup.addLayer(m); });
+      if(refit || !mapFitted){
+        
+        
+        
+        
+        
+        try{ map.fitBounds(clusterGroup.getBounds(),{padding:[30,20],maxZoom:9,animate:mapEverFitted}); }catch(_){}
+        mapFitted=true; mapEverFitted=true;
+      }
+    }
+  }
+
+  
+  
+  
+  
+  
+  var allLoaded = total > 0 && nativeRows().length >= total;
+  var loadMorePromise = null;
+  
+  
+  var loadingMore = false;
+  function hideMapLoading(){
+    var el = document.getElementById('map-loading');
+    if(el) el.hidden = true;
+  }
+
+  function startMs(s){ return s ? new Date(s).getTime() : 0; }
+  
+  
+  
+  function nativeRows(){ return rows.filter(function(r){ return !r.classList.contains('federated-event'); }); }
+  function maxLoadedStartMs(){ var nr=nativeRows(); return nr.length ? startMs(nr[nr.length-1].dataset.start) : 0; }
+
+  function mergeMoreEvents(data){
+    if(data.rows_html){
+      var tbody = document.getElementById('event-tbody');
+      var firstFederated = tbody.querySelector('.federated-event');
+      if(firstFederated){
+        firstFederated.insertAdjacentHTML('beforebegin', data.rows_html);
+      } else {
+        tbody.insertAdjacentHTML('beforeend', data.rows_html);
+      }
+      rows = Array.from(document.querySelectorAll('#event-tbody .event-row'));
+    }
+    (data.geo||[]).forEach(function(e){
+      geoById[e.id] = {lat:e.lat, lng:e.lng};
+      eventsGeo.push(e);
+      
+      
+      
+      
+      
+      
+      if(!allMarkers[e.id] && map) allMarkers[e.id] = eventMarker(e);
+    });
+    if(typeof data.total === 'number') total = data.total;
+    if(data.done) allLoaded = true;
+    dayCountsCache = null; 
+  }
+
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  function ensureLoadedUntil(targetMs){
+    function step(){
+      if(allLoaded || !targetMs || targetMs <= maxLoadedStartMs()){
+        return Promise.resolve();
+      }
+      var afterUnix = Math.floor(maxLoadedStartMs()/1000);
+      var url = '/events-more?after='+afterUnix;
+      if(targetMs !== Infinity) url += '&target='+Math.floor(targetMs/1000);
+      return fetch(url, {credentials:'same-origin'})
+        .then(function(r){ return r.json(); })
+        .then(function(data){
+          mergeMoreEvents(data);
+          if(targetMs === Infinity) return;
+          return step();
+        })
+        .catch(function(){ allLoaded = true; });
+    }
+    loadingMore = true;
+    var p = loadMorePromise ? loadMorePromise.then(step) : step();
+    loadMorePromise = p;
+    p.then(function(){
+      if(loadMorePromise !== p) return; 
+      loadingMore = false;
+      if(map && document.getElementById('map-container').offsetWidth > 0) updateMapMarkers(false);
+    });
+    return loadMorePromise;
+  }
+
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  var pastLoadedFromMs = null;
+  var pastLoadPromise = null;
+
+  
+  
+  
+  
+  
+  
+  
+  function needsPastLoad(targetMs){
+    return targetMs < (pastLoadedFromMs===null ? Date.now() : pastLoadedFromMs);
+  }
+
+  
+  
+  
+  function ensurePastLoadedUntil(targetMs){
+    function step(){
+      if(!needsPastLoad(targetMs)) return Promise.resolve(false);
+      var upper = pastLoadedFromMs===null ? Date.now() : pastLoadedFromMs;
+      var url = '/events-past?start='+Math.floor(targetMs/1000)+'&end='+Math.floor(upper/1000);
+      return fetch(url, {credentials:'same-origin'})
+        .then(function(r){ return r.json(); })
+        .then(function(data){
+          if(data.rows_html){
+            
+            
+            
+            
+            
+            
+            var have = {};
+            nativeRows().forEach(function(r){ have[r.dataset.id] = true; });
+            var tmp = document.createElement('tbody');
+            tmp.innerHTML = data.rows_html;
+            var frag = document.createDocumentFragment();
+            Array.from(tmp.querySelectorAll('tr.event-row')).forEach(function(tr){
+              if(have[tr.dataset.id]) return;
+              have[tr.dataset.id] = true;
+              frag.appendChild(tr);
+            });
+            
+            
+            
+            
+            var tb = document.getElementById('event-tbody');
+            tb.insertBefore(frag, tb.firstChild);
+            rows = Array.from(document.querySelectorAll('#event-tbody .event-row'));
+          }
+          (data.geo||[]).forEach(function(e){
+            if(geoById[e.id]) return;
+            geoById[e.id] = {lat:e.lat, lng:e.lng};
+            eventsGeo.push(e);
+            if(!allMarkers[e.id] && map) allMarkers[e.id] = eventMarker(e);
+          });
+          pastLoadedFromMs = targetMs;
+          dayCountsCache = null;
+          return true;
+        })
+        .catch(function(){ pastLoadedFromMs = targetMs; return false; }); 
+    }
+    pastLoadPromise = pastLoadPromise ? pastLoadPromise.then(step) : step();
+    return pastLoadPromise;
+  }
+  function rerenderIfLoaded(loaded){ if(loaded) refilterKeepShown(); }
+
+  
+  document.querySelectorAll('.type-btn').forEach(function(btn){
+    btn.addEventListener('click',function(){
+      var t=this.dataset.type;
+      typeFilter[t]=!typeFilter[t];
+      this.classList.toggle('type-active',typeFilter[t]);
+      mapFitted=false;
+      applyFilters();
+    });
+  });
+
+  
+  
+  function setTableMode(mode){
+    tableMode = mode;
+    document.getElementById('tmt-week').classList.toggle('tmt-active', mode==='week');
+    document.getElementById('tmt-all').classList.toggle('tmt-active', mode==='all');
+    var sp = new URLSearchParams(window.location.search);
+    if(mode === 'all') sp.set('mode','all'); else sp.delete('mode');
+    var newUrl = window.location.pathname + (sp.toString() ? '?'+sp.toString() : '');
+    history.replaceState(history.state, '', newUrl);
+    renderAll();
+  }
+  document.getElementById('tmt-week').addEventListener('click', function(){ setTableMode('week'); });
+  document.getElementById('tmt-all').addEventListener('click',  function(){ setTableMode('all');  });
+
+  
+  
+  
+  
+  
+  
+  
+  (function(){
+    var infoBtn=document.getElementById('home-info-btn'), dlg=document.getElementById('home-intro-dialog');
+    if(!infoBtn || !dlg) return;
+    infoBtn.addEventListener('click', function(){ dlg.showModal(); });
+    dlg.addEventListener('close', function(){ infoBtn.focus(); });
+    dlg.querySelector('[data-close]').addEventListener('click', function(){ dlg.close(); });
+  })();
+  var HOME_TABS = ['list','week','map'];
+  function applyHomeTab(tab){
+    mobileTab = tab;
+    document.getElementById('home-tabs').setAttribute('data-mtab', tab);
+    document.querySelectorAll('.mtab').forEach(function(b){
+      var on = b.dataset.tab === tab;
+      b.setAttribute('aria-selected', on ? 'true' : 'false');
+      b.tabIndex = on ? 0 : -1;
+    });
+  }
+  function setHomeTab(tab, byUser){
+    applyHomeTab(tab);
+    if(byUser){
+      try{ localStorage.setItem('dansal_home_tab', tab); }catch(e){}
+      var sp = new URLSearchParams(window.location.search);
+      sp.set('view', tab);
+      history.replaceState(history.state, '', window.location.pathname + '?' + sp.toString());
+      dansalScrollTo(document.getElementById('home-tabs'));
+    }
+    if(tab === 'map'){
+      
+      
+      ensureMap().then(function(){ map.invalidateSize(); updateMapMarkers(false); });
+      return;
+    }
+    var m = desiredTableMode();
+    if(tableMode !== m){
+      setTableMode(m);
+      if(m === 'all'){ shown = 0; render(); }
+    }
+  }
+  document.querySelectorAll('.mtab').forEach(function(b){
+    b.addEventListener('click', function(){ setHomeTab(this.dataset.tab, true); });
+    
+    
+    if(b.dataset.tab === 'map') b.addEventListener('pointerdown', function(){
+      if(typeof dansalLoadLeaflet === 'function') dansalLoadLeaflet(true);
+    }, {once: true});
+    b.addEventListener('keydown', function(e){
+      var i = HOME_TABS.indexOf(this.dataset.tab), j = -1;
+      if(e.key === 'ArrowRight') j = (i + 1) % 3;
+      else if(e.key === 'ArrowLeft') j = (i + 2) % 3;
+      else if(e.key === 'Home') j = 0;
+      else if(e.key === 'End') j = 2;
+      if(j < 0) return;
+      e.preventDefault();
+      var next = document.querySelector('.mtab[data-tab="' + HOME_TABS[j] + '"]');
+      next.focus();
+      setHomeTab(HOME_TABS[j], true);
+    });
+  });
+
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  function tableRows(){
+    if(tableMode !== 'week') return visible.filter(function(r){ return !isPastRow(r); });
+    var ws = weekKeys.length ? weekKeys[0] : '';
+    var we = weekKeys.length ? weekKeys[weekKeys.length-1] : '';
+    var base = visible.filter(function(r){
+      var s = r.dataset.date || '';
+      var e = r.dataset.endDate || s;
+      return s <= we && e >= ws;
+    });
+    if(weekOffset === 0 && !addPastEvents){
+      base = base.filter(function(r){ return !isPastRow(r); });
+    }
+    return base;
+  }
+
+  
+  
+  
+  
+  
+  function weekHasEvents(offset){
+    var ws = dateToIso(getWeekStart(offset));
+    var we = dateToIso(new Date(getWeekStart(offset).getTime()+6*86400000));
+    return rows.some(function(r){
+      var s = r.dataset.date || '';
+      var e = r.dataset.endDate || s;
+      return s <= we && e >= ws;
+    });
+  }
+
+  
+  
+  
+  
+  
+  
+  
+  function autoAdvanceToNextEventWeek(){
+    if(new URLSearchParams(window.location.search).get('week')) return false;
+    var guard = 0;
+    while(!weekHasEvents(weekOffset) && guard < 520){
+      weekOffset++;
+      guard++;
+    }
+    if(guard === 0) return false;
+    
+    
+    if(!weekHasEvents(weekOffset)){
+      weekOffset -= guard;
+      return false;
+    }
+    
+    
+    currentDayIndex = 0;
+    return true;
+  }
+
+  
+  function clear(){
+    HOME_GROUPS.forEach(function(g){ typeFilter[g.key]=true; });
+    document.querySelectorAll('.type-btn').forEach(function(b){ b.classList.add('type-active'); });
+    mapFitted=false;
+    applyFilters();
+  }
+
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  function isUnfiltered(){
+    return HOME_GROUPS.every(function(g){ return typeFilter[g.key]; });
+  }
+  function displayTotal(){
+    if(tableMode === 'week') return tableRows().length;
+    return isUnfiltered() ? Math.max(total, visible.length) : visible.length;
+  }
+
+  function matchesFilters(r){
+    var allOn  = isUnfiltered();
+    var noneOn = HOME_GROUPS.every(function(g){ return !typeFilter[g.key]; });
+    if(!allOn && !noneOn){
+      var typed = HOME_GROUPS.some(function(g){ return rowFlag(r.dataset,g.key)==='1'; });
+      if(typed){
+        var match = HOME_GROUPS.some(function(g){ return typeFilter[g.key] && rowFlag(r.dataset,g.key)==='1'; });
+        if(!match) return false;
+      }
+    }
+    return true;
+  }
+
+  function applyFilters(){
+    visible = rows.filter(matchesFilters);
+    shown = 0;
+    render();
+  }
+
+  function refilterKeepShown(){
+    visible = rows.filter(matchesFilters);
+    renderAll();
+  }
+
+  
+  
+  document.getElementById('add-past-events-cb').addEventListener('change', function(){
+    addPastEvents = this.checked;
+    shown = 0;
+    renderAll();
+  });
+
+  
+  
+  
+  
+  
+  function insertDateSeparators(){
+    document.querySelectorAll('#event-tbody tr.date-sep').forEach(function(tr){ tr.remove(); });
+    var lang=document.documentElement.lang||'de';
+    var fmtSep=new Intl.DateTimeFormat(lang,{weekday:'short',day:'numeric',month:'long',year:'numeric'});
+    var lastDate=null;
+    rows.forEach(function(r){
+      if(r.classList.contains('row-filtered')) return;
+      var d=r.dataset.date;
+      if(d && d!==lastDate){
+        lastDate=d;
+        var tr=document.createElement('tr');
+        tr.className='date-sep';
+        var td=document.createElement('td');
+        td.colSpan=5;
+        td.textContent=fmtSep.format(new Date(d));
+        tr.appendChild(td);
+        r.parentNode.insertBefore(tr, r);
+      }
+    });
+  }
+
+  
+  
+  
+  
+  function renderAll(){
+    
+    renderWeek();
+    renderMiniCal();
+
+    
+    updateMapMarkers();
+
+    
+    var tRows = tableRows();
+    
+    if(tableMode === 'week') shown = tRows.length;
+
+    
+    var dispTotal = displayTotal();
+    document.getElementById('f-info').textContent =
+      dispTotal+' '+(dispTotal!==1?I18N.events:I18N.event);
+
+    rows.forEach(function(r){ r.classList.add('row-filtered'); });
+    tRows.slice(0,shown).forEach(function(r){ r.classList.remove('row-filtered'); });
+    document.getElementById('page-info').textContent =
+      I18N.showing+' '+shown+' '+I18N.of+' '+dispTotal;
+    document.getElementById('load-more').disabled = shown>=tRows.length && allLoaded;
+    document.getElementById('empty-state').hidden  = tRows.length>0;
+    document.getElementById('event-table').hidden  = tRows.length===0;
+    
+    document.getElementById('pagination-bar').hidden = tableMode==='week' || tRows.length===0;
+    insertDateSeparators();
+
+    renderTiles();
+  }
+
+  function render(){
+    var tRows = tableRows();
+    shown = Math.min(shown+PAGE, tRows.length);
+    renderAll();
+  }
+
+  document.getElementById('clear-filters-empty').addEventListener('click',clear);
+
+  document.getElementById('load-more').addEventListener('click',function(){
+    var tRows = tableRows();
+    if(shown>=tRows.length && !allLoaded){
+      ensureLoadedUntil(Infinity).then(function(){
+        visible = rows.filter(matchesFilters);
+        shown = Math.min(shown+PAGE, tableRows().length);
+        renderAll();
+      });
+      return;
+    }
+    shown=Math.min(shown+PAGE,tRows.length);
+    renderAll();
+  });
+
+  
+  document.getElementById('tmt-week').classList.toggle('tmt-active', tableMode==='week');
+  document.getElementById('tmt-all').classList.toggle('tmt-active',  tableMode==='all');
+
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  var mapLoad = null;
+  function ensureMap(){
+    if(!mapLoad){
+      mapLoad = dansalLoadLeaflet(true).then(function(){
+        initMap();
+        
+        
+        if(!isPhone() || mobileTab === 'map') updateMapMarkers(false);
+      });
+      mapLoad.catch(hideMapLoading); 
+    }
+    return mapLoad;
+  }
+  var _advanced = autoAdvanceToNextEventWeek();
+  if(_advanced) syncMiniCalToWeek();
+  
+  
+  
+  history.replaceState({wo:weekOffset,di:currentDayIndex},'',
+    _advanced ? ('?week='+dateToIso(getWeekStart(weekOffset))+'&day='+currentDayIndex) : window.location.href);
+  applyFilters();
+  applyHomeTab(mobileTab);
+  
+  
+  document.addEventListener('DOMContentLoaded', function(){
+    if(!isPhone() || mobileTab === 'map') ensureMap();
+  });
+  PHONE_MQ.addEventListener('change', function(){
+    if(!isPhone()) ensureMap();
+    tableMode = desiredTableMode();
+    renderAll();
+    if(map) map.invalidateSize();
+  });
+
+  
+  
+  
+  if(!allLoaded){
+    var _preloadEnd = new Date();
+    _preloadEnd.setMonth(_preloadEnd.getMonth() + 3);
+    ensureLoadedUntil(_preloadEnd.getTime()).then(refilterKeepShown);
+  }
+
+  
+  window.addEventListener('popstate',function(ev){
+    weekOffset=(ev.state&&typeof ev.state.wo==='number')?ev.state.wo:urlToWeekOffset();
+    currentDayIndex=(ev.state&&typeof ev.state.di==='number')?ev.state.di:urlToDayIndex();
+    if(isPhone()) applyHomeTab(initialHomeTab());
+    tableMode = desiredTableMode();
+    document.getElementById('tmt-week').classList.toggle('tmt-active', tableMode==='week');
+    document.getElementById('tmt-all').classList.toggle('tmt-active',  tableMode==='all');
+    syncMiniCalToWeek();
+    shown=0; renderAll(); updateMapMarkers(false);
+  });
+})();
+</script>
+
+</main>
+
+<div id="form-check-msgs" hidden
+     data-missing="Please fill in this field." data-url="#ZgotmplZ"
+     data-email="Not a valid email address. Example: name@example.org" data-number="Please enter a number only, without a currency sign."
+     data-time="Please enter a complete time, e.g. 19:30." data-list-title="Save is possible once these are fixed:"
+     data-required="required"></div>
+
+<button id="back-to-top" data-fn="scrollToTop" data-args="[]" aria-label="Back to top">↑</button>
+<footer>
+  <div class="footer-inner">
+    <div class="footer-left"></div>
+    <div class="footer-center"><span>Proudly presented by Example</span> · <a href="https://github.com/ademant/dansal" target="_blank" rel="noopener">Powered by dansal</a></div>
+    <div class="footer-right"><a href="/help">Help</a></div>
+  </div>
+  
+  <nav class="footer-langs" aria-label="Language"><a href="https://example.test/?lang=br" rel="nofollow" hreflang="br" lang="br">Brezhoneg</a><a href="https://example.test/?lang=ca" rel="nofollow" hreflang="ca" lang="ca">Català</a><a href="https://example.test/?lang=cs" rel="nofollow" hreflang="cs" lang="cs">Čeština</a><a href="https://example.test/?lang=de" rel="nofollow" hreflang="de" lang="de">Deutsch</a><a href="https://example.test/?lang=en" rel="nofollow" hreflang="en" lang="en" aria-current="true">English</a><a href="https://example.test/?lang=es" rel="nofollow" hreflang="es" lang="es">Español</a><a href="https://example.test/?lang=fr" rel="nofollow" hreflang="fr" lang="fr">Français</a><a href="https://example.test/?lang=it" rel="nofollow" hreflang="it" lang="it">Italiano</a><a href="https://example.test/?lang=nl" rel="nofollow" hreflang="nl" lang="nl">Nederlands</a><a href="https://example.test/?lang=pl" rel="nofollow" hreflang="pl" lang="pl">Polski</a><a href="https://example.test/?lang=pt" rel="nofollow" hreflang="pt" lang="pt">Português</a><a href="https://example.test/?lang=uk" rel="nofollow" hreflang="uk" lang="uk">Українська</a></nav>
+</footer>
+<div id="hm-backdrop" class="hm-backdrop" hidden data-self-only data-fn="closeHelpModal" data-args="[]">
+  <div class="hm-box" role="dialog" aria-modal="true" aria-label="Quick help">
+    <h2>Quick help <button class="hm-close" data-fn="closeHelpModal" data-args="[]" aria-label="Close">&#x2715;</button></h2>
+    
+    <ul class="hm-list">
+      <li><span class="hm-sym">&#8776;</span><span>Browse and filter events by type, tag or date range on the <a href="/">event list</a></span></li>
+      <li><span class="hm-sym">&#8635;</span><span>Subscribe to <a href="/feed/events.ics">iCal</a> or <a href="/feed/events.rss">RSS</a> to get events in your calendar app</span></li>
+      <li><span class="hm-sym">&#9835;</span><span>Follow organizations from Mastodon or any ActivityPub-compatible app</span></li>
+      
+    </ul>
+    
+    <div class="hm-reg"><a href="/register"><strong>Register</strong></a> to create and manage your own events on this site.</div>
+    
+    
+    <div class="hm-footer"><a href="/help">Full help &#8594;</a></div>
+  </div>
+</div>
+</body>
+</html>

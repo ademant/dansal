@@ -13,7 +13,7 @@ import (
 // its hint says the value becomes the Fediverse address in every language, and
 // the live handle preview is wired to the template's domain.
 func TestRegisterOrgActorNameIsLabelledActivityPub(t *testing.T) {
-	src, err := os.ReadFile("templates/register.html")
+	src, err := os.ReadFile("templates/v1/register.html")
 	if err != nil {
 		t.Fatal(err)
 	}

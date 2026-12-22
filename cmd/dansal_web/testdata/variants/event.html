@@ -1,0 +1,876 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<script nonce="fixed-nonce-for-golden-test">
+(function(){
+  var s=localStorage.getItem('colorScheme');
+  var h=document.documentElement;
+  if(s==='dark'){h.classList.add('dark');h.classList.remove('light')}
+  else if(s==='light'){h.classList.add('light');h.classList.remove('dark')}
+  else if(s==='auto'){h.classList.remove('dark');h.classList.remove('light')}
+})();
+</script>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Test — Example</title>
+<meta name="description" content="Community calendar for bal-folk, fest-noz, and folk dance events.">
+<link rel="canonical" href="https://example.test/events/1">
+<meta property="og:site_name" content="Example">
+<meta property="og:title" content="Test">
+<meta property="og:description" content="Community calendar for bal-folk, fest-noz, and folk dance events.">
+<meta property="og:url" content="https://example.test/events/1">
+<meta property="og:type" content="website"><meta property="og:image" content="https://example.test/banner.avif">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="Test">
+<meta name="twitter:description" content="Community calendar for bal-folk, fest-noz, and folk dance events."><meta name="twitter:image" content="https://example.test/banner.avif">
+<meta property="event:start_time" content="2099-07-01T20:00:00&#43;02:00">
+<script type="application/ld+json">
+{
+  "@context": "https://schema.org",
+  "@graph": [
+    {
+      "@id": "https:\/\/example.test\/events\/1",
+      "@type": "Event",
+  "name": "Test Ball",
+  "startDate": "2099-07-01T20:00:00\u002b02:00",
+  "endDate": "",
+  "eventStatus": "https://schema.org/EventScheduled",
+  "eventAttendanceMode": "https:\/\/schema.org\/OfflineEventAttendanceMode",
+  "inLanguage": "en"
+  , "url": "https:\/\/example.test\/events\/1", "image": "https:\/\/example.test\/api\/v1\/event-banner\/1?format=jpeg", "description": "Test Ball, 01 Jul 2099"
+  , "audience": {"@type": "Audience", "audienceType": "dancers"}
+  }
+  ]
+}
+</script>
+<script type="application/ld+json">
+{
+  "@context": "https://schema.org",
+  "@type": "BreadcrumbList",
+  "itemListElement": [
+    {"@type": "ListItem", "position": 1, "name": "Events", "item": "https://example.test/"}
+    , {"@type": "ListItem", "position":  2 , "name": "Test Ball", "item": "https:\/\/example.test\/events\/1"}
+  ]
+}
+</script>
+
+<link rel="icon" href="/favicon.svg">
+<link rel="apple-touch-icon" href="/apple-touch-icon.png">
+<link rel="manifest" href="/manifest.json">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta name="apple-mobile-web-app-title" content="Example">
+<link rel="search" type="application/opensearchdescription+xml" href="/opensearch.xml" title="Example">
+<meta name="rating" content="general">
+<meta name="theme-color" content="#1a6eb5">
+<link rel="stylesheet" href="/static/base.css?v=dev">
+
+<link rel="stylesheet" href="/static/event.css?v=dev">
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"WebSite","@id":"https://example.test/#website","url":"https://example.test/","name":"Example","description":"Community calendar for bal-folk, fest-noz, and folk dance events.","inLanguage":"en","version":"dev","audience":{"@type":"PeopleAudience","typicalAgeRange":"12-"}}</script>
+
+</head>
+<body>
+<div id="offline-banner" role="status">Offline – data may be out of date</div>
+<nav>
+  <div class="nav-menu-wrap">
+    <button class="nav-hamburger" data-fn="toggleNavMenu" data-args="[]" aria-label="Menu" title="Menu">☰</button>
+    
+    <div class="nav-dropdown" id="nav-dropdown" hidden>
+      
+        <div class="nav-section">
+          <a href="/">Events</a>
+          <a href="/agenda">Agenda</a>
+          <a href="/board" class="nav-board-item">Board</a>
+          <a href="/festivals">Festivals</a>
+          <a href="/cities">Cities</a>
+          <a href="/musicians">Musicians</a>
+          <a href="/organizations">Organizations</a>
+          
+        </div>
+      
+    </div>
+  </div>
+  
+  <a id="wl-header-star" class="nav-watchlist" href="/watchlist" title="Watchlist" aria-label="Watchlist">☆</a>
+  <a class="nav-brand" href="/"><img src="/logo.avif" alt="Example" width="36" height="36"></a>
+  
+  
+  <div class="user-menu-wrap">
+    <button class="nav-user-btn" data-fn="toggleUserMenu" data-args="[]" aria-label="User menu">👤</button>
+    
+    <div class="user-dropdown" id="user-dropdown" hidden>
+    
+      <div class="user-section">
+        <a href="/register">Register</a>
+        <a href="/login">Login</a>
+      </div>
+    
+    <div class="user-section">
+      <select class="lang-select" id="lang-select" aria-label="Language" data-on="change" data-fn="handleLangChange" data-args="[&#34;@this&#34;]">
+        <option value="br">BZH Brezhoneg</option><option value="ca">🇪🇸 Català</option><option value="cs">🇨🇿 Čeština</option><option value="de">🇩🇪 Deutsch</option><option value="en" selected>🇬🇧 English</option><option value="es">🇪🇸 Español</option><option value="fr">🇫🇷 Français</option><option value="it">🇮🇹 Italiano</option><option value="nl">🇳🇱 Nederlands</option><option value="pl">🇵🇱 Polski</option><option value="pt">🇵🇹 Português</option><option value="uk">🇺🇦 Українська</option>
+      </select>
+    </div>
+    <div class="user-section">
+      <button id="install-app-item" data-fn="installApp" data-args="[]" class="user-menu-btn" hidden>Install app</button>
+      <button data-fn="printPage" data-args="[]" class="user-menu-btn">Print</button>
+      <button data-fn="cycleTheme" data-args="[]" class="user-menu-btn" title="Color theme: auto, light, or dark">Theme</button>
+      <button data-fn="openHelpModal" data-args="[]" class="user-menu-btn" title="Help">Help</button>
+      <button data-fn="toggleInfoPopup" data-args='["@this"]' class="user-menu-btn" title="About dansal">About</button>
+      <div class="nav-info-popup" id="info-popup" hidden>
+        <a href="https://github.com/ademant/dansal" target="_blank" rel="noopener">dansal</a>
+        <span class="info-ver">dev</span>
+        
+      </div>
+    </div>
+  </div>
+</nav>
+<div id="lang-consent-modal" hidden style="position:fixed;inset:0;background:rgba(0,0,0,.45);z-index:1000;display:flex;align-items:center;justify-content:center">
+  <div style="background:var(--bg-card);border:1px solid var(--border);border-radius:8px;padding:1.5rem;max-width:420px;width:90%;box-shadow:0 4px 24px rgba(0,0,0,.3)">
+    <h3 style="margin:0 0 .75rem;font-size:1rem">Save language preference?</h3>
+    <p style="font-size:.9rem;color:var(--fg-dim);margin:0 0 1.25rem">To remember your language choice, a cookie will be set. You can decline — your preference won&#39;t be saved.</p>
+    <div style="display:flex;gap:.5rem;flex-wrap:wrap">
+      <button type="button" data-fn="langConsentAccept" data-args="[]" style="background:#1a6eb5;color:#fff;border:none;border-radius:4px;padding:.45rem 1rem;cursor:pointer;font-size:.95rem">Accept</button>
+      <button type="button" data-fn="langConsentDeny" data-args="[]" style="background:var(--bg-card);color:var(--fg);border:1px solid var(--border-mid);border-radius:4px;padding:.45rem 1rem;cursor:pointer;font-size:.95rem">Decline</button>
+    </div>
+  </div>
+</div>
+
+<style>
+th.sortable-th{cursor:pointer;user-select:none}
+th.sortable-th:hover{background:var(--bg-hover)}
+.sort-ind{font-size:.75em;opacity:.6}
+ 
+.fest-calendar{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:1rem;margin-bottom:1.5rem}
+.fest-month{background:var(--bg-card);border:1px solid var(--border);border-radius:6px;padding:.6rem}
+.fest-month-title{font-weight:600;font-size:.9rem;margin-bottom:.4rem;text-align:center;text-transform:capitalize}
+.fest-month-grid{width:100%;border-collapse:collapse;font-size:.78rem}
+.fest-month-grid th{color:var(--fg-muted);font-weight:400;padding:.15rem;text-align:center}
+.fest-month-grid td{text-align:center;padding:.2rem 0;color:var(--fg-2)}
+.fest-month-grid td.fest-other{color:var(--fg-faint)}
+ 
+.fest-month-grid td.fest-day{cursor:pointer;position:relative;color:var(--mc-fg);font-weight:600;border-radius:3px;overflow:hidden}
+.fest-month-grid td.fest-day:hover{opacity:.85}
+.fest-month-grid td.fest-day:focus-visible{outline:2px solid var(--link);outline-offset:1px}
+.fest-month-grid td.fest-day.fest-other{color:var(--mc-fg)}
+.mc-stripes{position:absolute;inset:0;display:flex;flex-direction:column}
+.mc-stripe{flex:1 1 0}
+.mc-num{position:relative}
+.mc-more{position:absolute;top:0;right:1px;font-size:.6rem;line-height:1;font-weight:700}
+.mc-c0{background:var(--mc-0)}.mc-c1{background:var(--mc-1)}.mc-c2{background:var(--mc-2)}.mc-c3{background:var(--mc-3)}
+.mc-pop{position:absolute;z-index:1200;background:var(--bg-card);color:var(--fg);border:1px solid var(--border-mid);border-radius:6px;box-shadow:0 4px 14px rgba(0,0,0,.18);padding:.35rem 0;max-width:min(22rem,calc(100vw - 16px));font-size:.88rem}
+.mc-pop ul{list-style:none;margin:0;padding:0}
+.mc-pop a{display:flex;align-items:center;gap:.45rem;padding:.3rem .75rem;color:var(--link);text-decoration:none}
+.mc-pop a:hover,.mc-pop a:focus-visible{background:var(--bg-hover);text-decoration:underline}
+.mc-dot{flex:none;width:.7rem;height:.7rem;border-radius:2px}
+ 
+.fest-calendar-wrap{display:flex;align-items:center;gap:.5rem;margin-bottom:1.5rem}
+.fest-calendar-wrap .fest-calendar{margin-bottom:0;flex:1;min-width:0}
+.fest-calendar.fest-carousel{display:flex;flex-wrap:nowrap;overflow-x:hidden;scroll-behavior:smooth}
+.fest-calendar.fest-carousel .fest-month{flex:0 0 220px}
+@media(max-width:600px){
+  .fest-calendar.fest-carousel .fest-month{flex:0 0 100%}
+}
+.fest-nav{flex:0 0 auto;background:var(--bg-card);border:1px solid var(--border);border-radius:50%;width:2rem;height:2rem;cursor:pointer;font-size:1.1rem;line-height:1;color:var(--fg-2)}
+.fest-nav:disabled{opacity:.3;cursor:default}
+.fest-nav:hover:not(:disabled){background:var(--heading);color:var(--on-heading)}
+</style>
+<script nonce="fixed-nonce-for-golden-test">
+var I18N={event:"event",events:"events",showing:"Showing",of:"of",noEventsDay:"No events on this day.",cancel:"Cancel",select:"Select",prevWeek:"Previous week",nextWeek:"Next week",tableModeWeek:"This week",tableModeAll:"All future",mapExternalVia:"via"};
+
+
+
+var DANSAL_TILE_TOKEN="";
+</script>
+
+<script nonce="fixed-nonce-for-golden-test" defer src="/static/base.js?v=dev"></script>
+<main>
+
+
+<nav class="breadcrumb" aria-label="Breadcrumb">
+  
+  <a href="/">Events</a>
+  <span class="breadcrumb-sep" aria-hidden="true">/</span>
+  <span>Test Ball · 01 Jul 2099</span>
+  
+</nav>
+
+
+
+
+<div class="evt-tabs" id="evt-tabs" data-mtab="general">
+<div class="mtabs mtabs-icons" role="tablist" aria-label="Sections">
+  <button type="button" role="tab" class="mtab" data-tab="general" aria-controls="evt-tabs" aria-selected="true" tabindex="0"><span class="mtab-ico" aria-hidden="true">ℹ️</span><span class="mtab-label">Info</span></button>
+  <button type="button" role="tab" class="mtab is-empty" data-tab="details" aria-controls="evt-tabs" aria-selected="false" tabindex="-1"><span class="mtab-ico" aria-hidden="true">📝</span><span class="mtab-label">Details</span></button>
+  <button type="button" role="tab" class="mtab is-empty" data-tab="timetable" aria-controls="evt-tabs" aria-selected="false" tabindex="-1"><span class="mtab-ico" aria-hidden="true">🎶</span><span class="mtab-label">Timetable</span></button>
+  <button type="button" role="tab" class="mtab is-empty" data-tab="location" aria-controls="evt-tabs" aria-selected="false" tabindex="-1"><span class="mtab-ico" aria-hidden="true">📍</span><span class="mtab-label">Venue</span></button>
+  <button type="button" role="tab" class="mtab is-empty" data-tab="org" aria-controls="evt-tabs" aria-selected="false" tabindex="-1"><span class="mtab-ico" aria-hidden="true">🏠</span><span class="mtab-label">Organiser</span></button>
+  <button type="button" role="tab" class="mtab" data-tab="board" aria-controls="evt-tabs" aria-selected="false" tabindex="-1" style="position:relative"><span class="mtab-ico" aria-hidden="true">📌</span><span class="mtab-label">Board</span></button>
+</div>
+<p class="evt-tab-empty" hidden>Nothing here yet.</p>
+
+
+
+<dialog id="evt-lightbox" class="evt-lightbox" aria-label="Test Ball">
+  <img id="evt-lightbox-img" src="/ai-badge" alt="">
+  <button type="button" class="evt-lightbox-close" data-close aria-label="Close">&#10005;</button>
+</dialog>
+
+
+
+
+<div class="evt-header">
+  <h1>Test Ball</h1>
+  <button type="button" class="btn-icon" data-fn="historyBack" data-args="[]" title="Back" aria-label="Back">←</button>
+  <button type="button" class="btn-icon" data-wl-star="1" data-fn="watchlistToggle" data-args="[1]" aria-pressed="false" title="Watchlist" aria-label="Watchlist">☆</button>
+  <div class="cal-dd">
+    <button type="button" class="btn-icon" data-fn="toggleInfoPopup" data-args='["@this"]' title="Add to calendar" aria-label="Add to calendar">📅</button>
+    <div class="cal-menu" hidden>
+      <a href="/events/1.ics" rel="nofollow">Add to calendar</a>
+      <a href="https://calendar.google.com/calendar/render?action=TEMPLATE&amp;dates=20990701T180000Z%2F20990701T210000Z&amp;details=https%3A%2F%2Fexample.test%2Fevents%2F1&amp;text=Test&#43;Ball" target="_blank" rel="nofollow noopener noreferrer">Add to Google Calendar</a>
+      <a href="https://outlook.live.com/calendar/0/action/compose?body=https%3A%2F%2Fexample.test%2Fevents%2F1&amp;enddt=2099-07-01T21%3A00%3A00Z&amp;startdt=2099-07-01T18%3A00%3A00Z&amp;subject=Test&#43;Ball" target="_blank" rel="nofollow noopener noreferrer">Add to Outlook</a>
+      <a href="webcal://example.test/feed/events.ics">Subscribe to calendar</a>
+    </div>
+  </div>
+  <button type="button" class="btn-icon" data-fn="shareURL" data-args="[&#34;https://example.test/events/1&#34;,&#34;@this&#34;]" title="Share" aria-label="Share">🔗</button>
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  <div class="evt-draft-banner">
+    <span>This event is not yet published.</span>
+    
+    
+  </div>
+  
+  
+  
+  
+  
+  
+  <div class="evt-header-meta">
+    
+    <span class="evt-time">
+      Wed 01 Jul 2099, 20:00
+      
+    </span>
+    
+  </div>
+  
+  
+  <button type="button" class="evt-wl-link evt-phone-only evt-panel" data-tab="general" data-wl-star="1" data-fn="watchlistToggle" data-args="[1]" aria-pressed="false"><span class="wl-star-glyph" aria-hidden="true">☆</span> Watchlist</button>
+  <p class="evt-disclaimer evt-panel" data-tab="general">This page is not responsible for incorrect information. Please verify that the event is taking place before you travel.</p>
+  
+  
+  
+  
+</div>
+
+<div class="evt-layout">
+  <div class="evt-main">
+
+    
+
+    
+
+    
+
+    
+
+    
+
+    
+
+  </div>
+
+  <aside class="evt-sidebar">
+
+    
+    
+    
+    
+
+    
+    
+
+    
+    
+
+    
+    
+
+    
+    
+
+    
+    
+
+    
+    
+
+    
+    
+
+    
+    
+
+    
+    
+
+  </aside>
+</div>
+
+
+
+
+
+
+
+
+
+<section class="board-section evt-panel" data-tab="board">
+  <h2>Rideshare, Accommodation, Ticket &amp; Lost&#43;Found Board</h2>
+  
+  
+
+  
+  
+  
+
+  
+  <p class="board-empty">No posts yet for this event.</p>
+  
+
+  <details class="board-post-details">
+    <summary>&#43; Post a request</summary>
+    <form class="board-post-form" data-form-name="board-post-form" method="post" action="/events/1/board" data-form-check data-field-map='{"email":["email","telegram"]}'>
+    
+      <input type="hidden" name="_form_token" value="">
+      <div class="board-form-row">
+        <label>Type</label>
+        <div class="board-type-tabs" id="board-type-tabs">
+          <button type="button" class="board-type-tab active" data-type="ride_offer">🚗 Offering a ride</button>
+          <button type="button" class="board-type-tab" data-type="ride_request">🚗 Looking for a ride</button>
+          <button type="button" class="board-type-tab" data-type="sleep_offer">🏠 Offering a sleeping place</button>
+          <button type="button" class="board-type-tab" data-type="sleep_request">🏠 Looking for accommodation</button>
+          <button type="button" class="board-type-tab" data-type="ticket_offer">🎟️ Ticket for sale/swap</button>
+          <button type="button" class="board-type-tab" data-type="ticket_request">🎟️ Ticket wanted</button>
+          <button type="button" class="board-type-tab" data-type="lost_item">🔍 Lost item</button>
+          <button type="button" class="board-type-tab" data-type="found_item">📦 Found item</button>
+        </div>
+        <input type="hidden" name="type" id="board-type-input" value="ride_offer" required>
+      </div>
+      <div class="board-form-row" id="board-city-row">
+        <label for="board-city-input">City</label>
+        <div class="board-city-search">
+          <input type="text" id="board-city-q" placeholder="e.g. Dorfsaal, Bahnhofstr. 5, Freiburg, Germany">
+          <button type="button" id="board-city-search-btn">Search</button>
+        </div>
+        <ul id="board-city-results" hidden></ul>
+        <input type="text" name="city" id="board-city-input" required placeholder="Your city">
+        <input type="hidden" name="osm_id" id="board-osm-id">
+        <input type="hidden" name="lat" id="board-lat">
+        <input type="hidden" name="lon" id="board-lon">
+      </div>
+      <div class="board-form-row" id="board-persons-row">
+        <label id="board-persons-label">Number of persons</label>
+        <div class="board-persons-control" id="board-persons-control">
+          <button type="button" class="board-persons-btn" data-dir="-1" aria-label="-">−</button>
+          <span class="board-persons-value" id="board-persons-value">1</span>
+          <button type="button" class="board-persons-btn" data-dir="1" aria-label="+">+</button>
+        </div>
+        <input type="hidden" name="persons" id="board-persons-input" value="1">
+      </div>
+      <div class="board-form-row">
+        <label for="board-message">Message (optional)</label>
+        <textarea id="board-message" name="message" rows="2" placeholder="Additional details..."></textarea>
+      </div>
+      <div class="board-form-row">
+        <label for="board-nickname">Nickname</label>
+        <input type="text" id="board-nickname" name="nickname" required placeholder="Your nickname">
+      </div>
+      <div class="board-contact-method board-contact-method-icons">
+        <label class="board-method-icon active" data-value="email" title="Email">
+          <input type="radio" name="contact_method" value="email" checked data-on="change" data-fn="boardToggleMethod" data-args='["@value"]'><span aria-hidden="true">✉️</span>
+        </label>
+        <label class="board-method-icon" data-value="telegram" title="Telegram">
+          <input type="radio" name="contact_method" value="telegram" data-on="change" data-fn="boardToggleMethod" data-args='["@value"]'><span aria-hidden="true">✈️</span>
+        </label>
+      </div>
+      <div class="board-form-row" id="board-email-row">
+        
+        <label class="board-field-label" for="board-post-email">Email</label>
+        <input type="email" id="board-post-email" name="email" required placeholder="you@example.com">
+        <span class="board-hint">Not shown publicly — used only for confirmation and contact requests.</span>
+        
+      </div>
+      <div class="board-form-row" id="board-telegram-row" style="display:none">
+        <label class="board-field-label" for="board-post-telegram">Telegram</label>
+        <input type="text" id="board-post-telegram" name="telegram" disabled placeholder="@username">
+        <span class="board-hint">Your post will be confirmed via the Telegram bot.</span>
+      </div>
+      <input type="text" name="dansal_phone2" style="display:none" tabindex="-1" autocomplete="off">
+      <button type="submit" class="btn-board-submit">Submit post</button>
+      <p class="board-hint board-images-hint hidden" id="board-images-hint">You can add photos after verifying your post via the link in your email.</p>
+    </form>
+  </details>
+</section>
+
+</div>
+
+
+
+<script nonce="fixed-nonce-for-golden-test">
+
+
+
+(function(){
+  var btn = document.getElementById('post-text-btn'), dlg = document.getElementById('post-text-dialog');
+  if (!btn || !dlg) return;
+  var area = document.getElementById('post-text-area'), msg = document.getElementById('post-text-msg');
+  var copyBtn = document.getElementById('post-text-copy'), shareBtn = document.getElementById('post-text-share');
+  var loaded = false;
+  if (navigator.share) shareBtn.hidden = false;
+  btn.addEventListener('click', function(){
+    dlg.showModal();
+    if (loaded) { area.focus(); return; }
+    msg.textContent = '';
+    fetch('/admin/events/' + btn.getAttribute('data-event-id') + '/share-text', {headers: {'Accept': 'application/json'}})
+      .then(function(r){ if (!r.ok) throw new Error(r.status); return r.json(); })
+      .then(function(d){ area.value = d.text || ''; loaded = true; area.focus(); })
+      .catch(function(){ msg.textContent = dlg.getAttribute('data-msg-error'); });
+  });
+  dlg.addEventListener('close', function(){ btn.focus(); });
+  dlg.querySelector('[data-close]').addEventListener('click', function(){ dlg.close(); });
+  copyBtn.addEventListener('click', function(){
+    var done = function(){ msg.textContent = dlg.getAttribute('data-msg-copied'); };
+    if (navigator.clipboard) {
+      navigator.clipboard.writeText(area.value).then(done, function(){ area.select(); });
+    } else {
+      area.select();
+    }
+  });
+  shareBtn.addEventListener('click', function(){
+    navigator.share({text: area.value}).catch(function(){});
+  });
+})();
+function saveTpl(id, btn) {
+  var nameEl = document.getElementById('evt-tpl-name-'+id);
+  var orgEl  = document.getElementById('evt-tpl-org-'+id);
+  var msgEl  = document.getElementById('evt-tpl-msg-'+id);
+  var name = nameEl ? nameEl.value.trim() : '';
+  if (!name) { nameEl && nameEl.focus(); return; }
+  var body = new URLSearchParams({name: name});
+  if (orgEl && orgEl.value) body.set('org_id', orgEl.value);
+  btn.disabled = true;
+  fetch('/admin/events/'+id+'/save-template', {
+    method: 'POST',
+    headers: {'Content-Type': 'application/x-www-form-urlencoded', 'Accept': 'application/json'},
+    body: body.toString()
+  }).then(function(r){return r.json();}).then(function(d){
+    msgEl.textContent = d.ok ? '✓' : (d.error || 'Error');
+    msgEl.className = 'tpl-msg ' + (d.ok ? 'ok' : 'err');
+    if (d.ok) { document.getElementById('evt-tpl-details-'+id).removeAttribute('open'); if(nameEl) nameEl.value=''; }
+  }).catch(function(){ msgEl.textContent='Error'; msgEl.className='tpl-msg err'; })
+  .finally(function(){ btn.disabled=false; });
+}
+document.querySelectorAll('.btn-contact-toggle').forEach(function(btn){
+  btn.addEventListener('click',function(){
+    var form=document.getElementById(btn.dataset.target);
+    if(form) form.classList.toggle('hidden');
+  });
+});
+function boardToggleMethod(val) {
+  document.getElementById('board-email-row').style.display = val === 'email' ? '' : 'none';
+  document.getElementById('board-telegram-row').style.display = val === 'telegram' ? '' : 'none';
+  var emailInput = document.querySelector('#board-email-row input');
+  var tgInput = document.querySelector('#board-telegram-row input');
+  
+  if (emailInput) { emailInput.required = val === 'email'; emailInput.disabled = val !== 'email'; }
+  if (tgInput) { tgInput.required = val === 'telegram'; tgInput.disabled = val !== 'telegram'; }
+}
+function boardContactToggle(form, val) {
+  var emailRow = form.querySelector('.board-contact-email-row');
+  var tgRow = form.querySelector('.board-contact-tg-row');
+  
+  if (emailRow) { emailRow.style.display = val === 'email' ? '' : 'none'; var inp = emailRow.querySelector('input'); if(inp) { inp.required = val === 'email'; inp.disabled = val !== 'email'; } }
+  if (tgRow) { tgRow.style.display = val === 'telegram' ? '' : 'none'; var inp2 = tgRow.querySelector('input'); if(inp2) { inp2.required = val === 'telegram'; inp2.disabled = val !== 'telegram'; } }
+}
+function boardContactToggleFromRadio(radio) {
+  boardContactToggle(radio.closest('form'), radio.value);
+}
+
+
+window.addEventListener('pageshow', function(){
+  document.querySelectorAll('.board-post-form input[name="contact_method"]:checked').forEach(function(r){ boardToggleMethod(r.value); });
+  document.querySelectorAll('.board-contact-form input[name="contact_method"]:checked').forEach(function(r){ boardContactToggle(r.closest('form'), r.value); });
+});
+function historyBack() { history.back(); }
+function closeTTDetailDialog() { document.getElementById('tt-detail-dialog').close(); }
+var _boardLabelPersons = "Number of persons";
+var _boardLabelPlaces  = "Number of places";
+var _boardLabelTickets = "Number of tickets";
+function boardTypeChanged(type) {
+  var cityRow = document.getElementById('board-city-row');
+  var cityInput = document.getElementById('board-city-input');
+  
+  var cityRequired = type === 'ride_offer' || type === 'ride_request' || type === 'sleep_offer' || type === 'sleep_request';
+  if (cityRow) cityRow.style.display = cityRequired ? '' : 'none';
+  if (cityInput) { cityInput.required = cityRequired; if (!cityRequired) cityInput.value = ''; }
+  var isLostFound = type === 'lost_item' || type === 'found_item';
+  var personsRow = document.getElementById('board-persons-row');
+  if (personsRow) personsRow.style.display = isLostFound ? 'none' : '';
+  var imgsHint = document.getElementById('board-images-hint');
+  if (imgsHint) imgsHint.classList.toggle('hidden', !isLostFound);
+  var lbl = document.getElementById('board-persons-label');
+  var isTicket = type === 'ticket_offer' || type === 'ticket_request';
+  if (lbl) {
+    if (isTicket) lbl.textContent = _boardLabelTickets;
+    else if (type === 'ride_offer' || type === 'sleep_offer') lbl.textContent = _boardLabelPlaces;
+    else lbl.textContent = _boardLabelPersons;
+  }
+}
+document.querySelectorAll('.board-type-tab').forEach(function(btn){
+  btn.addEventListener('click', function(){
+    var tabs = btn.closest('#board-type-tabs');
+    if (tabs) tabs.querySelectorAll('.board-type-tab').forEach(function(b){ b.classList.remove('active'); });
+    btn.classList.add('active');
+    var input = document.getElementById('board-type-input');
+    if (input) input.value = btn.dataset.type;
+    boardTypeChanged(btn.dataset.type);
+  });
+});
+if (document.getElementById('board-type-input')) boardTypeChanged(document.getElementById('board-type-input').value);
+
+
+
+document.querySelectorAll('.board-method-icon input[type="radio"]').forEach(function(radio){
+  radio.addEventListener('change', function(){
+    var group = radio.closest('.board-contact-method-icons');
+    if (group) group.querySelectorAll('.board-method-icon').forEach(function(l){ l.classList.remove('active'); });
+    var label = radio.closest('.board-method-icon');
+    if (label) label.classList.add('active');
+  });
+});
+
+document.querySelectorAll('.board-persons-control').forEach(function(ctrl){
+  var valueEl = ctrl.querySelector('.board-persons-value');
+  var input = document.getElementById('board-persons-input');
+  function setVal(n) {
+    n = Math.max(1, Math.min(20, n));
+    if (valueEl) valueEl.textContent = n;
+    if (input) input.value = n;
+  }
+  ctrl.querySelectorAll('.board-persons-btn').forEach(function(btn){
+    btn.addEventListener('click', function(){
+      setVal(parseInt(input.value, 10) + parseInt(btn.dataset.dir, 10));
+    });
+  });
+  var startX = null;
+  ctrl.addEventListener('touchstart', function(e){ startX = e.touches[0].clientX; }, {passive: true});
+  ctrl.addEventListener('touchend', function(e){
+    if (startX === null) return;
+    var dx = e.changedTouches[0].clientX - startX;
+    startX = null;
+    if (Math.abs(dx) < 30) return;
+    setVal(parseInt(input.value, 10) + (dx > 0 ? 1 : -1));
+  });
+});
+
+
+(function(){
+  var bar = document.getElementById('board-filter-bar');
+  if (!bar) return;
+  function categoryOf(type) {
+    if (type.indexOf('ride') === 0) return 'ride';
+    if (type.indexOf('sleep') === 0) return 'sleep';
+    if (type.indexOf('ticket') === 0) return 'ticket';
+    return type; 
+  }
+  function applyFilter() {
+    var active = Array.prototype.map.call(bar.querySelectorAll('.board-filter-btn.active'), function(b){ return b.dataset.filter; });
+    document.querySelectorAll('.board-item').forEach(function(item){
+      item.style.display = active.indexOf(categoryOf(item.dataset.type)) !== -1 ? '' : 'none';
+    });
+  }
+  bar.querySelectorAll('.board-filter-btn').forEach(function(btn){
+    btn.addEventListener('click', function(){
+      btn.classList.toggle('active');
+      applyFilter();
+    });
+  });
+})();
+
+
+(function(){
+  var btn = document.getElementById('board-city-search-btn');
+  if (!btn) return;
+  var q = document.getElementById('board-city-q');
+  var ul = document.getElementById('board-city-results');
+  var cityInput = document.getElementById('board-city-input');
+  var osmInput = document.getElementById('board-osm-id');
+  var latInput = document.getElementById('board-lat');
+  var lonInput = document.getElementById('board-lon');
+  var noResultsMsg = "No results found";
+  function search() {
+    var query = q.value.trim();
+    if (!query) return;
+    btn.disabled = true;
+    osmInput.value = '';
+    latInput.value = '';
+    lonInput.value = '';
+    var lang = document.documentElement.lang || 'en';
+    var start = Date.now();
+    nominatimSearch(query, lang, 5, function(results){
+      ul.innerHTML = '';
+      if (!results.length) {
+        var li = document.createElement('li');
+        li.textContent = noResultsMsg;
+        ul.appendChild(li);
+      } else {
+        results.forEach(function(res){
+          var li = document.createElement('li');
+          li.textContent = res.display_name;
+          li.addEventListener('click', function(){
+            var a = res.address || {};
+            var city = a.city || a.town || a.village || a.municipality || '';
+            var district = a.suburb || a.city_district || a.neighbourhood || '';
+            cityInput.value = (city && district && district !== city) ? (city + ' - ' + district) : (city || res.display_name);
+            osmInput.value = res.osm_id || '';
+            latInput.value = res.lat || '';
+            lonInput.value = res.lon || '';
+            ul.hidden = true;
+          });
+          ul.appendChild(li);
+        });
+      }
+      ul.hidden = false;
+      
+      
+      setTimeout(function(){ btn.disabled = false; }, Math.max(0, 2000 - (Date.now() - start)));
+    });
+  }
+  btn.addEventListener('click', search);
+  q.addEventListener('keydown', function(e){ if (e.key === 'Enter') { e.preventDefault(); search(); } });
+  document.addEventListener('click', function(e){
+    if (!e.target.closest('#board-city-results') && e.target !== q) ul.hidden = true;
+  });
+})();
+function boardContainsLink(s) {
+  var l = s.toLowerCase();
+  return l.indexOf('http://') !== -1 || l.indexOf('https://') !== -1 || l.indexOf('mailto:') !== -1;
+}
+
+
+
+
+function goToBoardPost(id) {
+  var el = document.getElementById('board-post-' + id);
+  if (!el) return;
+  el.scrollIntoView({behavior: 'smooth', block: 'center'});
+  el.classList.add('board-item-highlight');
+  setTimeout(function(){ el.classList.remove('board-item-highlight'); }, 2000);
+}
+(function(){
+  var m = /^#board-post-(\d+)$/.exec(location.hash);
+  if (m) goToBoardPost(m[1]);
+})();
+function boardContactValidate(form) {
+  var msg = form.querySelector('textarea[name="message"]');
+  if (msg && boardContainsLink(msg.value)) { alert('Message must not contain links.'); return false; }
+  var method = form.querySelector('input[name="contact_method"]:checked');
+  if (!method || method.value === 'email') {
+    var email = form.querySelector('input[name="email"]');
+    if (!email || !email.value.trim()) { alert('Please enter your email address.'); return false; }
+  }
+  return true;
+}
+document.querySelectorAll('.board-post-form').forEach(function(form){
+  form.addEventListener('submit', function(e){
+    var msg = form.querySelector('textarea[name="message"]');
+    if (msg && boardContainsLink(msg.value)) { e.preventDefault(); alert('Message must not contain links.'); }
+  });
+});
+
+
+
+
+
+(function(){
+  var details = document.querySelector('.board-post-details');
+  if (!details) return;
+  var form = details.querySelector('.board-post-form');
+  var tokenInput = form && form.querySelector('input[name="_form_token"]');
+  var submitBtn = form && form.querySelector('.btn-board-submit');
+  
+  
+  if (!tokenInput || !form || !/\/board$/.test(form.action)) return;
+  var tokenURL = form.action.replace(/\/board$/, '/board/form-token');
+  var refreshed = false;
+  details.addEventListener('toggle', function(){
+    if (!details.open || refreshed) return;
+    refreshed = true;
+    if (submitBtn) submitBtn.disabled = true;
+    fetch(tokenURL, {credentials:'same-origin'})
+      .then(function(r){ return r.ok ? r.json() : null; })
+      .then(function(data){ if (data && data.form_token) tokenInput.value = data.form_token; })
+      .catch(function(){})
+      .finally(function(){ if (submitBtn) submitBtn.disabled = false; });
+  });
+})();
+
+
+
+
+
+
+
+document.addEventListener('DOMContentLoaded', function(){
+  setGeoToken("");
+  var bookingInput = document.querySelector('.booking-form input[name="_form_token"]');
+  if (bookingInput) {
+    var bookingForm = bookingInput.form || bookingInput.closest('form');
+    if (bookingForm) {
+      bookingForm.addEventListener('focusin', function onFirstFocus() {
+        bookingForm.removeEventListener('focusin', onFirstFocus);
+        fetch('/api-internal/refresh-form-token', {credentials: 'same-origin'})
+          .then(function(r){ return r.ok ? r.json() : null; })
+          .then(function(d){ if (d && d.token) bookingInput.value = d.token; if (d && d.geo_token) setGeoToken(d.geo_token); })
+          .catch(function(){});
+      });
+    }
+  }
+  keepFormTokensFresh([bookingInput], function(d){
+    if (d.geo_token) setGeoToken(d.geo_token);
+  });
+});
+</script>
+
+<script nonce="fixed-nonce-for-golden-test">
+
+
+
+
+
+(function(){
+  var root=document.getElementById('evt-tabs');
+  if(!root) return;
+  var bar=root.querySelector('.mtabs');
+  var btns=Array.prototype.slice.call(bar.querySelectorAll('.mtab'));
+  var emptyMsg=root.querySelector('.evt-tab-empty');
+  document.body.classList.add('has-mtabs');
+  function show(tab, byUser){
+    root.setAttribute('data-mtab', tab);
+    var empty=false;
+    btns.forEach(function(b){
+      var on=b.dataset.tab===tab;
+      b.setAttribute('aria-selected', on?'true':'false');
+      b.tabIndex=on?0:-1;
+      if(on) empty=b.classList.contains('is-empty');
+    });
+    emptyMsg.hidden=!empty;
+    if(tab==='location' && window.dansalEvtMap) window.dansalEvtMap.invalidateSize();
+    
+    
+    if(byUser) dansalScrollTo(document.querySelector('.breadcrumb')||root);
+  }
+  btns.forEach(function(b){
+    b.addEventListener('click', function(){ show(this.dataset.tab, true); });
+    b.addEventListener('keydown', function(e){
+      var i=btns.indexOf(this), j=-1;
+      if(e.key==='ArrowRight') j=(i+1)%btns.length;
+      else if(e.key==='ArrowLeft') j=(i+btns.length-1)%btns.length;
+      else if(e.key==='Home') j=0;
+      else if(e.key==='End') j=btns.length-1;
+      if(j<0) return;
+      e.preventDefault();
+      btns[j].focus();
+      show(btns[j].dataset.tab, true);
+    });
+  });
+  
+  
+  document.addEventListener('DOMContentLoaded', function(){ dansalTabBarKeyboard(bar); });
+  
+  root.querySelectorAll('[data-go-tab]').forEach(function(b){
+    b.addEventListener('click', function(){ show(this.dataset.goTab, true); });
+  });
+  
+  var lb=document.getElementById('evt-lightbox'), lbImg=document.getElementById('evt-lightbox-img');
+  var hero=document.querySelector('.evt-hero-img');
+  if(lb && lbImg && hero){
+    var openLB=function(){ lbImg.src=hero.currentSrc||hero.src; lbImg.alt=hero.alt; lb.showModal(); };
+    hero.addEventListener('click', openLB);
+    hero.addEventListener('keydown', function(e){
+      if(e.key==='Enter' || e.key===' '){ e.preventDefault(); openLB(); }
+    });
+    lb.addEventListener('click', function(e){
+      if(e.target===lb || e.target.matches('[data-close]')) lb.close();
+    });
+    lb.addEventListener('close', function(){ hero.focus(); });
+  }
+  show('general', false);
+  if(location.hash.length>1){
+    var target=document.getElementById(decodeURIComponent(location.hash.slice(1)));
+    var panel=target && target.closest('.evt-panel');
+    if(panel) show(panel.dataset.tab, false);
+  }
+})();
+</script>
+
+
+
+
+
+
+
+
+</main>
+
+<div id="form-check-msgs" hidden
+     data-missing="Please fill in this field." data-url="#ZgotmplZ"
+     data-email="Not a valid email address. Example: name@example.org" data-number="Please enter a number only, without a currency sign."
+     data-time="Please enter a complete time, e.g. 19:30." data-list-title="Save is possible once these are fixed:"
+     data-required="required"></div>
+
+<button id="back-to-top" data-fn="scrollToTop" data-args="[]" aria-label="Back to top">↑</button>
+<footer>
+  <div class="footer-inner">
+    <div class="footer-left"></div>
+    <div class="footer-center"><span>Proudly presented by Example</span> · <a href="https://github.com/ademant/dansal" target="_blank" rel="noopener">Powered by dansal</a></div>
+    <div class="footer-right"><a href="/help">Help</a></div>
+  </div>
+  
+  <nav class="footer-langs" aria-label="Language"><a href="https://example.test/events/1?lang=br" rel="nofollow" hreflang="br" lang="br">Brezhoneg</a><a href="https://example.test/events/1?lang=ca" rel="nofollow" hreflang="ca" lang="ca">Català</a><a href="https://example.test/events/1?lang=cs" rel="nofollow" hreflang="cs" lang="cs">Čeština</a><a href="https://example.test/events/1?lang=de" rel="nofollow" hreflang="de" lang="de">Deutsch</a><a href="https://example.test/events/1?lang=en" rel="nofollow" hreflang="en" lang="en" aria-current="true">English</a><a href="https://example.test/events/1?lang=es" rel="nofollow" hreflang="es" lang="es">Español</a><a href="https://example.test/events/1?lang=fr" rel="nofollow" hreflang="fr" lang="fr">Français</a><a href="https://example.test/events/1?lang=it" rel="nofollow" hreflang="it" lang="it">Italiano</a><a href="https://example.test/events/1?lang=nl" rel="nofollow" hreflang="nl" lang="nl">Nederlands</a><a href="https://example.test/events/1?lang=pl" rel="nofollow" hreflang="pl" lang="pl">Polski</a><a href="https://example.test/events/1?lang=pt" rel="nofollow" hreflang="pt" lang="pt">Português</a><a href="https://example.test/events/1?lang=uk" rel="nofollow" hreflang="uk" lang="uk">Українська</a></nav>
+</footer>
+<div id="hm-backdrop" class="hm-backdrop" hidden data-self-only data-fn="closeHelpModal" data-args="[]">
+  <div class="hm-box" role="dialog" aria-modal="true" aria-label="Quick help">
+    <h2>Quick help <button class="hm-close" data-fn="closeHelpModal" data-args="[]" aria-label="Close">&#x2715;</button></h2>
+    
+    <ul class="hm-list">
+      <li><span class="hm-sym">&#8776;</span><span>Browse and filter events by type, tag or date range on the <a href="/">event list</a></span></li>
+      <li><span class="hm-sym">&#8635;</span><span>Subscribe to <a href="/feed/events.ics">iCal</a> or <a href="/feed/events.rss">RSS</a> to get events in your calendar app</span></li>
+      <li><span class="hm-sym">&#9835;</span><span>Follow organizations from Mastodon or any ActivityPub-compatible app</span></li>
+      
+    </ul>
+    
+    <div class="hm-reg"><a href="/register"><strong>Register</strong></a> to create and manage your own events on this site.</div>
+    
+    
+    <div class="hm-footer"><a href="/help">Full help &#8594;</a></div>
+  </div>
+</div>
+</body>
+</html>

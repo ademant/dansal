@@ -62,7 +62,8 @@
      from view-source without shell access. */}}
 </head>
 <body>
-<div id="offline-banner" role="status">{{.Strings.T "pwa_offline_banner"}}</div>
+{{/* #2291: hidden attribute, not CSS alone — text extractors ignore CSS and read it as every page's first line. */ -}}
+<div id="offline-banner" role="status" hidden>{{.Strings.T "pwa_offline_banner"}}</div>
 <nav>
   <div class="nav-menu-wrap">
     <button class="nav-hamburger" data-fn="toggleNavMenu" data-args="[]" aria-label="Menu" title="Menu">☰</button>

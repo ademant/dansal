@@ -102,4 +102,9 @@ func TestOfflinePageRenders(t *testing.T) {
 			t.Errorf("missing translation rendered as key %q", key)
 		}
 	}
+	// #2291: the banner is hidden in the markup, not by CSS alone, so text
+	// extractors don't read it as the page's first line; base.js shows it.
+	if !strings.Contains(html, `<div id="offline-banner" role="status" hidden>`) {
+		t.Error("offline banner not rendered with the hidden attribute")
+	}
 }

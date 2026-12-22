@@ -107,8 +107,7 @@ nav{background:#1a1a2e;color:#fff;padding:.5rem 1rem;margin:0 -1rem 0;display:fl
    (base.js), which closes it on an outside click. */
 /* #1589: offline state. base.js sets the offline class on <html> while the
    device has no connection; the page is greyed slightly and the banner shows. */
-#offline-banner{display:none;padding:.35rem .8rem;background:#fff3cd;color:#856404;text-align:center;font-size:.9rem;border-bottom:1px solid #ffc107}
-html.offline #offline-banner{display:block}
+#offline-banner{padding:.35rem .8rem;background:#fff3cd;color:#856404;text-align:center;font-size:.9rem;border-bottom:1px solid #ffc107}
 html.offline body{filter:grayscale(.35)}
 .cal-dd{position:relative;display:inline-block}
 .cal-menu{position:absolute;left:0;top:100%;z-index:1500;min-width:210px;margin-top:.25rem;background:var(--bg-card);border:1px solid var(--border-mid);border-radius:6px;padding:.4rem;box-shadow:0 4px 16px rgba(0,0,0,.2)}

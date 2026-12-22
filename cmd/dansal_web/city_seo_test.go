@@ -118,6 +118,30 @@ func TestCityMetaDescriptionVariants(t *testing.T) {
 		t.Errorf("long orgs:\n got %q\nwant %q", got, want)
 	}
 
+	// Organisations whose names already carry the town: named once (#2292).
+	dates := "nächste Termine am 12.12.2026, 19.12.2026 und 09.01.2027"
+	for _, c := range []struct {
+		town string
+		orgs []string
+		want string
+	}{
+		{"Köln", []string{"Folkstanz in Köln"}, "Balfolk-Termine von Folkstanz in Köln: " + dates},
+		{"Köln", []string{"Folkstanz in köln", "Balfolk Köln"}, "Balfolk-Termine von Folkstanz in köln und Balfolk Köln: " + dates},
+		{"Bonn", []string{"Balfolk Köln"}, "Balfolk-Termine von Balfolk Köln in Bonn: " + dates},
+		{"Köln", []string{"Balfolk Köln", "Tanzhaus"}, "Balfolk-Termine von Balfolk Köln und Tanzhaus in Köln: " + dates},
+		{"Köln", []string{"Kölner Folk"}, "Balfolk-Termine von Kölner Folk in Köln: " + dates},
+	} {
+		var refs []cityOrgRef
+		for _, n := range c.orgs {
+			refs = append(refs, cityOrgRef{Name: n})
+		}
+		ct := city
+		ct.Town = c.town
+		if got := cityMetaDescription(strs, "de", "de", ct, CityIntro{Upcoming: next}, refs, nil, nil); got != c.want {
+			t.Errorf("orgs %v in %s:\n got %q\nwant %q", c.orgs, c.town, got, c.want)
+		}
+	}
+
 	// Today first; a cancelled event is not advertised. Short texts are padded
 	// with the generic tail (#2227).
 	today := []Event{cityTestEvent(6, "Tanzabend", "Bürgerhaus", now, now)}

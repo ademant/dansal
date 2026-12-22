@@ -10,16 +10,10 @@ CSP — HARD RULES
 - `<script>`/`<style>` elements need `nonce="{{$.Nonce}}"`. Touching a `style="…"` attribute → move it to a class (see CLAUDE.md style-src section).
 - Never 304/conditional GET for HTML rendered via base.html (nonce mismatch breaks all scripts, #1367; see `conditional.go`).
 
-UNSAVED-CHANGES GUARD (every admin edit form)
-```js
-var _formDirty=false;
-function _markDirty(){ if(_formDirty)return; _formDirty=true;
-  window.addEventListener('beforeunload',function(e){ if(!_formDirty)return; e.preventDefault(); e.returnValue=''; }); }
-function safeGoBack(){ if(_formDirty&&!confirm('{{$.Strings.T "admin_unsaved_confirm"}}'))return; _formDirty=false;
-  if(window.history.length>1)history.back(); else location.href='{{if .Data.From}}{{.Data.From | js}}{{else}}/admin/<section>{{end}}'; }
-var form=document.getElementById('<form-id>'); form.addEventListener('input',_markDirty); form.addEventListener('change',_markDirty);
-```
-- Back button: `class="btn-secondary" data-fn="safeGoBack" data-args="[]"` + i18n title/aria-label. Submit → `_formDirty=false` first. Save path without navigation → reset `_formDirty`.
+UNSAVED-CHANGES GUARD / SAVE GATE (#2102; rules in CLAUDE.md "Unsaved-changes guard pattern")
+- `<form data-save-gate>` (`="create"` for new records) or scripted `dansalSaveGate(form, btn, {…})`. `_formDirty`/`_markDirty()`/`beforeunload` exist ONLY in base.js — never redeclare in a template.
+- Programmatic value change without `input`/`change` (fetch/geocoder callback) → `dansalSetValue(el, v)` or `_markDirty()`; not from code that also runs on load.
+- Back button: `class="btn-secondary" data-fn="safeGoBack" data-args="[]"`; `safeGoBack()` stays per page (own fallback URL), reads `_formDirty`.
 - Custom controls (add/remove/reorder rows) must dispatch `input` AND `change` themselves (`mediaEditorChanged`).
 - Reference: `admin_musician_edit.html` (also location/event_form/org/series/timetable/instructor/fetchurl edit).
 
@@ -61,6 +55,7 @@ A/B COMPARISON: `admin_duplicate.html` (#1427): rows=fields, cols A/B tinted `--
 MISC
 - Button classes `.btn-primary/.btn-secondary/.btn-sm-secondary/.btn-danger` live in each template's `<style>` — copy them.
 - Status tokens `--badge-{warn,danger,ok}-{bg,fg}` light+dark; `--badge-info-*` dark only → `var(--badge-info-bg,#e0f0ff)`. Contrast ≥4.5:1; never fade with `opacity` (#1426).
+- Pickers over a template-built JS list (`allMusicians` `{id,name,al}`, `_ttMusicians`, `_allMusicians`): an entry added client-side after quick-create must have the SAME shape as the template's (`al:[]`) — search code reads every field of every entry; a missing one throws and the list/➕ option silently stops rendering (#2271). Extending the template shape → update every `.push(` of that list.
 - Venue picker outside admin form: `GET /search/locations?q=`; quick room: `POST /admin/api/location/{id}/room/quick-create`.
 - Field names: template `name=` must match API/Go struct field names (see docs/reference/API.md).
 - Verify: go build/vet/test + e2e desktop+mobile for behaviour changes.

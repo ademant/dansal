@@ -151,10 +151,12 @@ const robotsDisallowBlock = "Disallow: /admin/\n" +
 // (OAI-SearchBot, PerplexityBot, Claude-SearchBot) are deliberately not listed.
 // PetalBot and meta-webindexer (#2224) index for search, but ignore hreflang and
 // crawl every page in all 12 languages; they keep the canonical pages.
+// ClaudeBot (Anthropic training crawler) and Amzn-SearchBot fetched almost only
+// ?lang= copies from the "*" group (#2290).
 var robotsLangBots = []string{
 	"SemrushBot", "AhrefsBot", "MJ12bot", "DataForSeoBot", "DotBot",
 	"Amazonbot", "GPTBot", "CCBot", "Bytespider", "meta-externalagent",
-	"PetalBot", "meta-webindexer",
+	"PetalBot", "meta-webindexer", "ClaudeBot", "Amzn-SearchBot",
 }
 
 // robotsLangBotsGroup is the named group for robotsLangBots. A crawler that

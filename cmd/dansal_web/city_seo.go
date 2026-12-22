@@ -218,6 +218,21 @@ func cityOrgPhrase(strs I18nStrings, orgs []cityOrgRef) string {
 	return strs.TF("city_orgs_and_more", orgs[0].Name+", "+orgs[1].Name)
 }
 
+// orgsNameTown reports whether every organisation the city description names
+// already has the town in its name (#2292). With more than two, the phrase
+// ends in "and more", whose names are not shown: then the town stays.
+func orgsNameTown(orgs []cityOrgRef, town string) bool {
+	if len(orgs) == 0 || len(orgs) > 2 {
+		return false
+	}
+	for _, o := range orgs {
+		if !mentions(o.Name, town) {
+			return false
+		}
+	}
+	return true
+}
+
 // mentions reports whether hay contains needle as a whole word or phrase,
 // ignoring case (#1912): "Folkfest hohnstein" mentions "Hohnstein", but
 // "Saalburgfest" does not mention "Saal". A word is a run of letters and
@@ -320,7 +335,12 @@ func cityMetaDescriptionBase(strs I18nStrings, lang, dateFormat string, city Cit
 	// The organisation names are dropped before the dates when the text
 	// would be too long.
 	if p := cityOrgPhrase(strs, orgs); p != "" {
-		if s := strs.TF("city_desc_dates_orgs", p, city.Town, dateList); fits(s) {
+		// "Folkstanz in Berlin in Berlin" (#2292): name the town once.
+		s := strs.TF("city_desc_dates_orgs", p, city.Town, dateList)
+		if orgsNameTown(orgs, city.Town) {
+			s = strs.TF("city_desc_dates_orgs_only", p, dateList)
+		}
+		if fits(s) {
 			return metaDesc(s, metaDescMaxLen)
 		}
 	}

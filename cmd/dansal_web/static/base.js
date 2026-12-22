@@ -250,7 +250,12 @@ window.addEventListener('afterprint',removePrintQR);
 if('serviceWorker' in navigator){
   window.addEventListener('load',function(){navigator.serviceWorker.register('/sw.js').catch(function(){});});
 }
-function setOfflineState(){document.documentElement.classList.toggle('offline',!navigator.onLine);}
+// The banner is rendered hidden (#2291); html.offline stays for other CSS.
+function setOfflineState(){
+  document.documentElement.classList.toggle('offline',!navigator.onLine);
+  var b=document.getElementById('offline-banner');
+  if(b)b.hidden=navigator.onLine;
+}
 window.addEventListener('online',setOfflineState);
 window.addEventListener('offline',setOfflineState);
 setOfflineState();

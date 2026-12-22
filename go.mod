@@ -15,7 +15,7 @@ require (
 	github.com/microcosm-cc/bluemonday v1.0.27
 	github.com/prometheus/client_golang v1.25.0
 	github.com/skip2/go-qrcode v0.0.0-20200617195104-da1b6568686e
-	github.com/srwiley/oksvg v0.0.0-20261210181853-9c80e0ef424a
+	github.com/srwiley/oksvg v0.1.0
 	github.com/srwiley/rasterx v0.0.0-20261128054241-78f2104be592
 	github.com/tdewolff/minify/v2 v2.25.0
 	github.com/temoto/robotstxt v1.1.2

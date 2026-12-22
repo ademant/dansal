@@ -133,6 +133,79 @@ V2.rowMatches = function (r, st) {
   return true;
 };
 
+// ── Week calendar (#2286): pure layout ───────────────────────────────────
+// Days are ISO "YYYY-MM-DD" strings; date math in UTC so DST never shifts a day.
+V2.dayNum = function (iso) { var p = iso.split('-'); return Date.UTC(+p[0], +p[1] - 1, +p[2]) / 864e5; };
+V2.fromNum = function (n) { return new Date(n * 864e5).toISOString().slice(0, 10); };
+V2.addDays = function (iso, n) { return V2.fromNum(V2.dayNum(iso) + n); };
+// weekStart: the Monday of iso's week.
+V2.weekStart = function (iso) {
+  var n = V2.dayNum(iso), wd = (new Date(n * 864e5).getUTCDay() + 6) % 7;
+  return V2.fromNum(n - wd);
+};
+// isoWeek: ISO 8601 week number and week-year of iso.
+V2.isoWeek = function (iso) {
+  var n = V2.dayNum(iso), wd = (new Date(n * 864e5).getUTCDay() + 6) % 7;
+  var thu = n - wd + 3, year = new Date(thu * 864e5).getUTCFullYear();
+  return { week: Math.floor((thu - Date.UTC(year, 0, 1) / 864e5) / 7) + 1, year: year };
+};
+
+// weekPlan lays out the week starting weekStart (a Monday): one row per
+// region (empty region → country), each with lanes of bars. items:
+// [{id, date, end, region, country}] (end '' = one day). A bar is
+// {id, from, to} as day indexes 0–6, openL/openR when the event goes on
+// before/after the week (square edge). Rows are ordered by their first bar.
+V2.weekPlan = function (items, weekStart) {
+  var w0 = V2.dayNum(weekStart), rows = {}, order = [];
+  items.forEach(function (it) {
+    var s = V2.dayNum(it.date) - w0, e = V2.dayNum(it.end && it.end > it.date ? it.end : it.date) - w0;
+    if (e < 0 || s > 6) return;
+    var key = (it.region || '') + '|' + (it.country || '');
+    if (!rows[key]) { rows[key] = { region: it.region || it.country || '', country: it.region ? (it.country || '') : '', bars: [] }; order.push(key); }
+    rows[key].bars.push({ id: it.id, from: Math.max(s, 0), to: Math.min(e, 6), openL: s < 0, openR: e > 6 });
+  });
+  var out = order.map(function (k) {
+    var r = rows[k];
+    r.bars.sort(function (a, b) { return a.from - b.from || (b.to - b.from) - (a.to - a.from) || a.id - b.id; });
+    var lanes = [];
+    r.bars.forEach(function (b) {
+      for (var i = 0; i < lanes.length; i++) {
+        if (lanes[i][lanes[i].length - 1].to < b.from) { lanes[i].push(b); return; }
+      }
+      lanes.push([b]);
+    });
+    return { region: r.region, country: r.country, first: r.bars[0].from, lanes: lanes };
+  });
+  out.sort(function (a, b) { return a.first - b.first || a.region.localeCompare(b.region); });
+  out.forEach(function (r) { delete r.first; });
+  return out;
+};
+
+// dayPlan is the phone view of the same week: 7 days, each with its
+// events grouped by region, and a note for multi-day events: {t:'cont',
+// end} started before the week, {t:'beyond', start} runs past it, {t:'day',
+// k, n} day k of n, else null.
+V2.dayPlan = function (items, weekStart) {
+  var w0 = V2.dayNum(weekStart), days = [];
+  for (var d = 0; d < 7; d++) days.push({ date: V2.fromNum(w0 + d), items: [] });
+  items.forEach(function (it) {
+    var sN = V2.dayNum(it.date), end = it.end && it.end > it.date ? it.end : it.date, eN = V2.dayNum(end);
+    for (var d = Math.max(sN - w0, 0); d <= Math.min(eN - w0, 6); d++) {
+      var note = null;
+      if (sN < w0) note = { t: 'cont', end: end };
+      else if (eN > w0 + 6) note = { t: 'beyond', start: it.date };
+      else if (eN > sN) note = { t: 'day', k: w0 + d - sN + 1, n: eN - sN + 1 };
+      days[d].items.push({ id: it.id, region: it.region || it.country || '', note: note });
+    }
+  });
+  days.forEach(function (day) {
+    var first = {};
+    day.items.forEach(function (x, i) { if (!(x.region in first)) first[x.region] = i; });
+    day.items.sort(function (a, b) { return first[a.region] - first[b.region]; });
+  });
+  return days;
+};
+
 (function () {
   if (typeof document === 'undefined') return;
   document.addEventListener('DOMContentLoaded', function () {
@@ -154,7 +227,7 @@ V2.rowMatches = function (r, st) {
           el: tr, id: +d.id, start: d.start, date: d.date, end: d.endDate, country: d.country, region: d.region, town: d.town,
           dances: d.dances ? d.dances.split('|').filter(Boolean) : [],
           kinds: (d.kinds || '').split(' ').filter(Boolean), tags: (d.tags || '').split(' ').filter(Boolean),
-          text: V2.fold(d.text)
+          text: V2.fold(d.text), title: d.title || '', place: d.place || ''
         };
       });
     }
@@ -193,6 +266,7 @@ V2.rowMatches = function (r, st) {
       var g = geo[r.id];
       return !!(g && g.lat && map.getBounds().contains([g.lat, g.lng]));
     }
+    function countText(n) { return n === 1 ? count.getAttribute('data-one') : (count.getAttribute('data-fmt') || '%d').replace('%d', n); }
     function apply() {
       var n = 0;
       rows.forEach(function (r) {
@@ -204,7 +278,7 @@ V2.rowMatches = function (r, st) {
         if (ok) n++;
       });
       empty.hidden = n > 0;
-      count.textContent = (count.getAttribute('data-fmt') || '%d').replace('%d', n);
+      count.textContent = countText(n);
       document.dispatchEvent(new CustomEvent('v2:filtered'));
     }
     V2.homeRows = function () { return rows.filter(function (r) { return !r.el.hidden; }); };
@@ -353,9 +427,142 @@ V2.rowMatches = function (r, st) {
       loc.addEventListener('click', locate);
     }
 
+    // Week calendar (#2286): the filtered rows of one week, bars per region
+    // on desktop, a day list on phones; a click opens the dialog.
+    var cal = document.getElementById('v2-cal'), list = document.getElementById('v2-list'),
+        foot = document.querySelector('.v2-list-foot'), head = document.getElementById('v2-events-h');
+    var view = new URLSearchParams(location.search).get('view') === 'calendar' ? 'calendar' : 'list';
+    var week = V2.weekStart(V2.isoDay(new Date()));
+    var lang = document.documentElement.lang || undefined;
+    var fmtDM = new Intl.DateTimeFormat(lang, { day: '2-digit', month: '2-digit', timeZone: 'UTC' });
+    var fmtWd = new Intl.DateTimeFormat(lang, { weekday: 'short', timeZone: 'UTC' });
+    var fmtLong = new Intl.DateTimeFormat(lang, { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' });
+    function utc(iso) { return new Date(V2.dayNum(iso) * 864e5); }
+    function dm(iso) { return fmtDM.format(utc(iso)); }
+    function wdDm(iso) { return fmtWd.format(utc(iso)) + ' ' + dm(iso); }
+    function sf(key) { return cal.getAttribute('data-' + key) || ''; }
+    function fmtS(f) { var a = Array.prototype.slice.call(arguments, 1), i = 0; return f.replace(/%[sd]/g, function () { return a[i++]; }); }
+    var byId = {};
+    function kindOf(r) { var k = kindCls[r.kinds[0]]; return k || { cls: 'n', label: '' }; }
+    function openEvent(id) {
+      var r = byId[id]; if (!r) return;
+      var k = kindOf(r), end = r.end && r.end > r.date ? r.end : r.date;
+      var n = V2.dayNum(end) - V2.dayNum(r.date) + 1;
+      var when = fmtLong.format(utc(r.date)) + (n > 1 ? ' – ' + fmtLong.format(utc(end)) + ' · ' + fmtS(sf('days'), n) : '');
+      V2.dialog.open({ id: r.id, cls: k.cls, kind: k.label, title: r.title, when: when,
+        where: [r.place, r.region || r.country].filter(Boolean).join(' · '), href: '/events/' + r.id });
+    }
+    function bar(r, b, cls) {
+      var k = kindOf(r), el = document.createElement('button');
+      el.type = 'button';
+      el.className = cls + ' k ' + k.cls + (b && b.openL ? ' open-l' : '') + (b && b.openR ? ' open-r' : '');
+      el.setAttribute('data-cal-id', r.id);
+      return el;
+    }
+    function render() {
+      var items = rows.filter(function (r) { return !r.el.hidden; });
+      byId = {};
+      items.forEach(function (r) { byId[r.id] = r; });
+      var plan = V2.weekPlan(items, week), last = V2.addDays(week, 6), wk = V2.isoWeek(week);
+      document.getElementById('v2-cal-range').textContent = dm(week) + ' – ' + dm(last) + (utc(last).getUTCFullYear() !== new Date().getFullYear() ? (/\.$/.test(dm(last)) ? '' : ' ') + utc(last).getUTCFullYear() : '');
+      document.getElementById('v2-cal-kw').textContent = fmtS(sf('week'), wk.week);
+      document.getElementById('v2-cal-empty').hidden = plan.length > 0;
+      // Desktop grid.
+      var grid = document.getElementById('v2-cal-grid');
+      grid.textContent = '';
+      grid.hidden = !plan.length;
+      var headRow = document.createElement('div'); headRow.className = 'v2-cal-row v2-cal-head';
+      headRow.appendChild(document.createElement('div'));
+      var today = V2.isoDay(new Date());
+      for (var d = 0; d < 7; d++) {
+        var iso = V2.addDays(week, d), h = document.createElement('div');
+        h.className = 'v2-cal-day' + (iso === today ? ' is-today' : '');
+        var w = document.createElement('span'); w.textContent = fmtWd.format(utc(iso));
+        var t = document.createElement('strong'); t.textContent = dm(iso);
+        h.appendChild(w); h.appendChild(t); headRow.appendChild(h);
+      }
+      grid.appendChild(headRow);
+      plan.forEach(function (row) {
+        var el = document.createElement('div'); el.className = 'v2-cal-row';
+        var lab = document.createElement('div'); lab.className = 'v2-cal-region';
+        var rn = document.createElement('strong'); rn.textContent = row.region; lab.appendChild(rn);
+        if (row.country) { var cn = document.createElement('span'); cn.textContent = row.country; lab.appendChild(cn); }
+        el.appendChild(lab);
+        var lanes = document.createElement('div'); lanes.className = 'v2-cal-lanes';
+        row.lanes.forEach(function (lane, li) {
+          lane.forEach(function (b) {
+            var r = byId[b.id], btn = bar(r, b, 'v2-bar');
+            btn.style.gridColumn = (b.from + 1) + ' / ' + (b.to + 2);
+            btn.style.gridRow = String(li + 1);
+            btn.textContent = r.title;
+            btn.title = r.title + (r.place ? ' · ' + r.place : '');
+            lanes.appendChild(btn);
+          });
+        });
+        el.appendChild(lanes);
+        grid.appendChild(el);
+      });
+      // Phone day list.
+      var daysEl = document.getElementById('v2-cal-days');
+      daysEl.textContent = '';
+      V2.dayPlan(items, week).forEach(function (day) {
+        if (!day.items.length) return;
+        var card = document.createElement('section'); card.className = 'v2-card v2-cal-daycard';
+        var hd = document.createElement('h3');
+        var wd = document.createElement('span'); wd.textContent = fmtWd.format(utc(day.date)) + ' ';
+        hd.appendChild(wd); hd.appendChild(document.createTextNode(dm(day.date)));
+        var cnt = document.createElement('span'); cnt.className = 'v2-muted';
+        cnt.textContent = countText(day.items.length);
+        var top = document.createElement('div'); top.className = 'v2-cal-dayhead'; top.appendChild(hd); top.appendChild(cnt);
+        card.appendChild(top);
+        var lastRegion = null;
+        day.items.forEach(function (x) {
+          if (x.region !== lastRegion) {
+            var rg = document.createElement('p'); rg.className = 'v2-cal-dayregion'; rg.textContent = x.region; card.appendChild(rg);
+            lastRegion = x.region;
+          }
+          var r = byId[x.id], btn = bar(r, null, 'v2-cal-entry');
+          var tt = document.createElement('strong'); tt.textContent = r.title; btn.appendChild(tt);
+          var sub = [r.town];
+          if (x.note && x.note.t === 'day') sub.push(fmtS(sf('day-n'), x.note.k, x.note.n));
+          else if (x.note && x.note.t === 'cont') sub.push(fmtS(sf('cont'), wdDm(x.note.end)));
+          else if (x.note && x.note.t === 'beyond') sub.push(fmtS(sf('beyond'), wdDm(x.note.start)));
+          var sb = document.createElement('span'); sb.textContent = sub.filter(Boolean).join(' · '); btn.appendChild(sb);
+          card.appendChild(btn);
+        });
+        daysEl.appendChild(card);
+      });
+    }
+    cal.addEventListener('click', function (e) {
+      var b = e.target instanceof Element && e.target.closest('[data-cal-id]');
+      if (b) openEvent(+b.getAttribute('data-cal-id'));
+      var step = e.target instanceof Element && e.target.closest('[data-week-step]');
+      if (!step) return;
+      var n = +step.getAttribute('data-week-step');
+      week = n === 0 ? V2.weekStart(V2.isoDay(new Date())) : V2.addDays(week, 7 * n);
+      render();
+      loadMore(V2.addDays(week, 6));
+    });
+    function setView(v) {
+      view = v;
+      Array.prototype.forEach.call(document.querySelectorAll('[data-view]'), function (b) { b.setAttribute('aria-pressed', b.getAttribute('data-view') === v ? 'true' : 'false'); });
+      var isCal = v === 'calendar';
+      cal.hidden = !isCal; list.hidden = isCal; count.hidden = isCal; foot.hidden = isCal;
+      head.textContent = head.getAttribute(isCal ? 'data-cal-title' : 'data-list-title');
+      var u = new URL(location.href);
+      if (isCal) u.searchParams.set('view', 'calendar'); else u.searchParams.delete('view');
+      history.replaceState(null, '', u);
+      if (isCal) { render(); loadMore(V2.addDays(week, 6)); }
+    }
+    Array.prototype.forEach.call(document.querySelectorAll('[data-view]'), function (b) {
+      b.addEventListener('click', function () { setView(b.getAttribute('data-view')); });
+    });
+    document.addEventListener('v2:filtered', function () { if (view === 'calendar') render(); });
+
     fillSelects();
     apply();
     initMap();
+    if (view === 'calendar') setView('calendar');
   });
 })();
 

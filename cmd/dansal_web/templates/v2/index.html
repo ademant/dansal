@@ -10,6 +10,7 @@
     data-country="{{if .Location}}{{.Location.DisplayCountry}}{{end}}" data-region="{{if .Location}}{{.Location.DisplayRegion}}{{end}}" data-town="{{if .Location}}{{.Location.Town}}{{end}}"
     data-dances="{{range .DanceNames}}{{.}}|{{end}}" data-tags="{{range .Tags}}{{.}} {{end}}"
     data-kinds="{{range $groups}}{{if tagsAnyOf $.Event.Tags .Members}}{{.Key}} {{end}}{{end}}"
+    data-title="{{.Title}}" data-place="{{if .Location}}{{.Location.PublicLabel}}{{end}}"
     data-text="{{.Title}} {{if .Location}}{{.Location.PublicLabel}} {{.Location.Country}}{{end}}">
   <td class="v2-c-when"><time datetime="{{$d.ISO}}"><strong>{{$d.Date}}</strong> <span>{{$d.Weekday}}{{if $d.Time}} · {{$d.Time}}{{end}}</span></time></td>
   <td class="v2-c-title">
@@ -71,12 +72,15 @@
 <section class="v2-wrap v2-events" id="termine" aria-labelledby="v2-events-h">
   <div class="v2-events-head">
     <div>
-      <h2 class="v2-h2" id="v2-events-h">{{.Strings.T "events_title"}}</h2>
+      <h2 class="v2-h2" id="v2-events-h" data-list-title="{{.Strings.T "events_title"}}" data-cal-title="{{.Strings.T "v2_cal_title"}}">{{.Strings.T "events_title"}}</h2>
       <p class="v2-note">{{.Strings.T "index_travel_notice"}}</p>
     </div>
     <div class="v2-events-tools">
       <button type="button" class="v2-btn v2-btn-outline v2-toggle" id="v2-bounds" aria-pressed="false">{{template "v2-icon" "check"}}{{.Strings.T "v2_only_map_area"}}</button>
-      {{block "v2_view_switch" .}}{{end}}
+      <div class="v2-seg" role="group" aria-label="{{.Strings.T "v2_view"}}">
+        <button type="button" data-view="list" aria-pressed="true">{{.Strings.T "v2_view_list"}}</button>
+        <button type="button" data-view="calendar" aria-pressed="false">{{.Strings.T "v2_view_calendar"}}</button>
+      </div>
     </div>
   </div>
   {{with .Data.Collections}}
@@ -97,7 +101,7 @@
       {{range .}}<button type="button" class="k {{v2KindClass .Key}}" data-kind="{{.Key}}" aria-pressed="true"><i></i>{{.Label}}</button>{{end}}
     </div>{{end}}
   </div>
-  <p class="v2-count" id="v2-count" aria-live="polite" data-fmt="{{.Strings.T "v2_count_events"}}"></p>
+  <p class="v2-count" id="v2-count" aria-live="polite" data-fmt="{{.Strings.T "v2_count_events"}}" data-one="{{.Strings.T "v2_count_event_one"}}"></p>
   <div class="v2-list" id="v2-list">
     <table class="v2-table">
       <thead><tr>
@@ -113,7 +117,20 @@
     </table>
     <p class="v2-empty" id="v2-empty" hidden>{{.Strings.T "no_events_found"}}</p>
   </div>
-  {{block "v2_calendar" .}}{{end}}
+  <div class="v2-cal" id="v2-cal" hidden
+       data-day-n="{{.Strings.T "v2_cal_day_n"}}" data-cont="{{.Strings.T "v2_cal_cont"}}" data-beyond="{{.Strings.T "v2_cal_beyond"}}"
+       data-week="{{.Strings.T "v2_cal_week"}}" data-days="{{.Strings.T "v2_cal_days"}}">
+    <div class="v2-card v2-cal-nav">
+      <button type="button" class="v2-btn v2-btn-outline" data-week-step="-1" aria-label="{{.Strings.T "v2_prev_week"}}">{{template "v2-icon" "chevron-left"}}<span class="v2-pill-text">{{.Strings.T "v2_prev_week"}}</span></button>
+      <div class="v2-cal-label" aria-live="polite"><strong id="v2-cal-range"></strong> <span id="v2-cal-kw"></span></div>
+      <button type="button" class="v2-btn v2-btn-soft" data-week-step="0">{{.Strings.T "v2_this_week"}}</button>
+      <button type="button" class="v2-btn v2-btn-outline" data-week-step="1" aria-label="{{.Strings.T "v2_next_week"}}"><span class="v2-pill-text">{{.Strings.T "v2_next_week"}}</span>{{template "v2-icon" "chevron-right"}}</button>
+    </div>
+    <div class="v2-cal-grid" id="v2-cal-grid"></div>
+    <div class="v2-cal-days" id="v2-cal-days"></div>
+    <p class="v2-empty" id="v2-cal-empty" hidden>{{.Strings.T "v2_cal_empty"}}</p>
+    <p class="v2-note v2-cal-legend">{{.Strings.T "v2_cal_legend"}}</p>
+  </div>
   <div class="v2-list-foot">
     <ul class="v2-legend">
       <li><span class="v2-ic-box" aria-hidden="true">▦</span>{{.Strings.T "floor_parquet"}}</li>

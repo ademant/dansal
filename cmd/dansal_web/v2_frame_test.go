@@ -140,6 +140,11 @@ func TestV2HomeRender(t *testing.T) {
 		`aria-label="Kostenpflichtig"`,
 		`<tr class="v2-row is-cancelled" data-id="8"`, `<span class="k k-x">Abgesagt</span>`,
 		`Schloss, Colditz`, `id="events-geo"`, `/static/leaflet/leaflet.js`,
+		// Week calendar (#2286): view switch, the strings its script reads,
+		// and the row fields the dialog shows.
+		`data-view="calendar" aria-pressed="false">Kalender</button>`, `id="v2-cal" hidden`,
+		`data-day-n="Tag %d von %d"`, `data-week="KW %d"`, `data-cal-title="Termine der Woche"`,
+		`data-title="Silvester Folk" data-place="Schloss, Colditz"`,
 	} {
 		if !strings.Contains(body, want) {
 			t.Errorf("v2 home lacks %q", want)

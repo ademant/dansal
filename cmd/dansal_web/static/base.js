@@ -1361,8 +1361,9 @@ function initLongPressMultiSelect(tbody, rowSelector, onLongPress){
 }
 
 function openHelpModal(){document.getElementById('hm-backdrop').hidden=false;}
-function closeHelpModal(){document.getElementById('hm-backdrop').hidden=true;}
+function closeHelpModal(){_hideById('hm-backdrop');}
 document.addEventListener('keydown',function(e){
+  if(!document.getElementById('hm-backdrop'))return; // v2 frame has no shortcut help
   if(e.key==='Escape'){closeHelpModal();return;}
   if(e.key==='?'&&!e.ctrlKey&&!e.metaKey&&!e.altKey&&!['INPUT','TEXTAREA','SELECT'].includes(document.activeElement.tagName)){
     var el=document.getElementById('hm-backdrop');

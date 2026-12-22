@@ -90,4 +90,37 @@ test.describe("v2 design @public-smoke", () => {
     await expect(page.locator("[data-v2-print]")).toBeVisible();
     await expect(page.locator(".v2-evt-actions [data-wl-star]")).toBeVisible();
   });
+
+  test("week calendar: week navigation and event window", async ({ page }) => {
+    await page.goto(V2 + "/?lang=de");
+    await page.locator('[data-view="calendar"]').click();
+    await expect(page.locator("#v2-cal")).toBeVisible();
+    await expect(page.locator("#v2-list")).toBeHidden();
+    await expect(page).toHaveURL(/view=calendar/);
+    const label = page.locator("#v2-cal-range");
+    const first = await label.textContent();
+    await page.locator('[data-week-step="1"]').click();
+    await expect(label).not.toHaveText(first || "");
+    await page.locator('[data-week-step="0"]').click();
+    await expect(label).toHaveText(first || "");
+    // Find a week with an event (up to 8 weeks ahead), open it by keyboard.
+    const entry = page.locator(".v2-bar:visible, .v2-cal-entry:visible").first();
+    for (let i = 0; i < 8 && (await entry.count()) === 0; i++) {
+      await page.locator('[data-week-step="1"]').click();
+    }
+    test.skip((await entry.count()) === 0, "no events in the next 8 weeks");
+    await entry.focus();
+    await page.keyboard.press("Enter");
+    const dlg = page.locator("#v2-dialog");
+    await expect(dlg).toBeVisible();
+    await expect(dlg.locator(".v2-dialog-go")).toHaveAttribute("href", /^\/events\/\d+$/);
+    await page.keyboard.press("Escape");
+    await expect(dlg).toBeHidden();
+    // A reload keeps the calendar view; the list toggle drops it from the URL.
+    await page.reload();
+    await expect(page.locator("#v2-cal")).toBeVisible();
+    await page.locator('[data-view="list"]').click();
+    await expect(page.locator("#v2-list")).toBeVisible();
+    await expect(page).not.toHaveURL(/view=calendar/);
+  });
 });

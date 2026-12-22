@@ -13,7 +13,7 @@
   ]
 }
 </script>
-{{end}}{{end}}
+{{end}}{{with .Data.EventListJSON}}<script type="application/ld+json">{{.}}</script>{{end}}{{end}}
 {{define "content"}}
 {{with .Data}}
 <div class="tag-header">

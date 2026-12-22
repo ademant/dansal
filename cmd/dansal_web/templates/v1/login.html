@@ -61,10 +61,11 @@
     <div class="passkey-or"><span>{{$.Strings.T "login_or"}}</span></div>
 
     {{/* #1304: passkey-instant demoted from standalone primary button to the
-         alt row so password login reads as the default without burying passkey. */}}
-    <div class="alt-btns">
+         alt row so password login reads as the default without burying passkey.
+         #2283: no passkeys on a ui_variants domain (the RP ID is the main domain). */}}
+    <div class="alt-btns">{{if eq $.UIVariant "v1"}}
       <button type="button" id="btn-passkey-instant" data-fn="passkeyLoginDiscoverable" data-args="[]" class="btn-alt btn-passkey-instant-alt">{{$.Strings.T "login_passkey_instant"}}</button>
-      <button type="button" data-fn="doPasskeyFromShared" data-args="[]" class="btn-alt btn-passkey-alt">{{$.Strings.T "login_passkey_submit"}}</button>
+      <button type="button" data-fn="doPasskeyFromShared" data-args="[]" class="btn-alt btn-passkey-alt">{{$.Strings.T "login_passkey_submit"}}</button>{{end}}
       <button type="button" data-fn="submitMagic" data-args='["telegram"]' class="btn-alt btn-telegram">{{$.Strings.T "login_magic_submit_telegram"}}</button>
       <button type="button" data-fn="submitMagic" data-args='["matrix"]' class="btn-alt btn-matrix">{{$.Strings.T "login_magic_submit_matrix"}}</button>
     </div>

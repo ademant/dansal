@@ -117,7 +117,7 @@ func main() {
 	)
 	userRateLimiter = newUserRateLimiter(cfg.UserRateLimitGlobal, cfg.UserRateLimits)
 	userRateLimiter.startCleanup(2 * time.Minute)
-	adminAllowedHost = cfg.Domain
+	setAdminAllowedDomains(cfg)
 
 	if *printVersion {
 		fmt.Printf("dansal-web %s (built %s)\n", Version, BuildTime)
@@ -672,7 +672,8 @@ func main() {
 		r.HandleFunc("GET /embed/manifest.json", embedManifestHandler(cfg))
 
 		indexNowDisabled.Store(cfg.NoIndex)
-		return noindexMiddleware(cfg.NoIndex)(authRefreshMiddleware(client)(dashboardAttentionMiddleware(client)(certAuthMiddleware(cfg, client)(adminAuthMiddleware(feedRouter(cfg, db, client, i18n)(r))))))
+		setAdminAllowedDomains(cfg)
+		return uiVariantMiddleware(cfg)(uiVariantAPGuard(noindexMiddleware(cfg.NoIndex)(authRefreshMiddleware(client)(dashboardAttentionMiddleware(client)(certAuthMiddleware(cfg, client)(adminAuthMiddleware(feedRouter(cfg, db, client, i18n)(r))))))))
 	}
 
 	i18n := loadI18n(cfg.I18nFile)

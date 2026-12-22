@@ -23,6 +23,22 @@ func TestBuildBaseURL_XBaseURLTrustedOnlyFromInternalCaller(t *testing.T) {
 		}
 	})
 
+	// #2283: dansal-web sends the visitor's allowlisted domain (main or a
+	// ui_variants domain); it wins over base_url for links in mails.
+	t.Run("internal caller's X-Base-URL wins over base_url", func(t *testing.T) {
+		config = &Config{Server: ServerConfig{BaseURL: "https://real.example", InternalSharedSecret: "s3cr3t"}}
+		r := httptest.NewRequest(http.MethodPost, "/api/v1/register", nil)
+		r.Header.Set("X-Base-URL", "https://alt.example")
+		r.RemoteAddr = "127.0.0.1:5555"
+		r.Header.Set("X-Dansal-Internal", "s3cr3t")
+		if got := buildBaseURL(r); got != "https://alt.example" {
+			t.Fatalf("internal X-Base-URL should win, got %q", got)
+		}
+		if got := emailBaseURL(r); got != "https://alt.example" {
+			t.Fatalf("emailBaseURL should follow buildBaseURL, got %q", got)
+		}
+	})
+
 	t.Run("external caller's X-Base-URL is ignored", func(t *testing.T) {
 		config = &Config{Server: ServerConfig{InternalSharedSecret: "s3cr3t"}}
 		r := httptest.NewRequest(http.MethodPost, "/api/v1/login/magic", nil)

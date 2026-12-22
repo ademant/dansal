@@ -347,7 +347,7 @@ func fetchSuggestSubmitPageHandler(cfg *Config, tmpls *Templates, client *Dansal
 			req.LocationMappings = append(req.LocationMappings, mapping)
 		}
 
-		if err := client.SubmitFetchSuggestion(r.Context(), req, cfg.publicBaseURL()); err != nil {
+		if err := client.SubmitFetchSuggestion(r.Context(), req, cfg.requestBaseURL(r)); err != nil {
 			msg := apiErrUserMessageT(r, i18n, err)
 			if msg == "" {
 				msg = i18n.T(r, "suggest_error_parse")

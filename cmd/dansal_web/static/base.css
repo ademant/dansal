@@ -237,6 +237,7 @@ footer{color:var(--fg-hint);font-size:.8rem;padding:.75rem 1rem;border-top:1px s
    top bar) sets -- its dark background put the grey links at 3.59:1. */
 .footer-langs{display:flex;flex-wrap:wrap;justify-content:center;gap:.2rem .7rem;margin:.45rem 0 0;padding:0;background:transparent;color:inherit;position:static;z-index:auto}
 .footer-langs a{display:inline-block;padding:.2rem .1rem;color:var(--fg-hint);text-decoration:none}
+.footer-alt-view{text-align:center;margin:.45rem 0 0;font-size:.9em}
 .footer-langs a:hover,.footer-langs a[aria-current]{color:var(--fg);text-decoration:underline}
 /* #2273: phone footer stacks. Must come after the base .footer-inner grid:
    same specificity, so the later rule wins (it used to sit ~60 lines above,

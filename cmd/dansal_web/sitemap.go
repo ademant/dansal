@@ -114,6 +114,10 @@ var emptySitemap = func() sitemapPart {
 
 func sitemapHandler(cfg *Config, client *DansalClient, name string) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
+		if variantForRequest(r) != variantV1 {
+			http.Redirect(w, r, cfg.publicBaseURL()+r.URL.Path, http.StatusMovedPermanently)
+			return
+		}
 		if cfg.NoIndex {
 			w.Header().Set("Content-Type", "application/xml; charset=utf-8")
 			w.Write(emptySitemap.data)

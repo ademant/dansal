@@ -46,6 +46,12 @@ web tier (`dansal-web`); every instance runs on one domain, written as
 | Instance relay | `Application` | `https://example.org/org/relay` (name configurable) | linked from NodeInfo (FEP-2677) |
 | Tag (one per tag, e.g. `bal-folk`) | `OrderedCollection` with `inbox` and `followers` | `https://example.org/tags/{slug}` | `acct:{slug}@example.org` |
 
+All actors live on the instance's main domain. An instance can also serve a
+second domain with another web design (`ui_variants`); that domain has no
+fediverse identity: WebFinger, NodeInfo, host-meta, actors, inboxes, outboxes
+and Event objects answer 404 there, and its pages never return ActivityPub
+JSON. Use the main domain's URLs.
+
 - **Organizations** publish their own events. They have `inbox`, `outbox`
   (event Notes, 100 per page), `followers` and `following` (the accounts the
   organization follows as event sources). Follows are accepted

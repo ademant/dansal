@@ -134,6 +134,7 @@ func loginPageHandler(cfg *Config, tmpls *Templates, client *DansalClient, i18n 
 		if err != nil {
 			logging.Errorf("login page: could not load OIDC providers: %v", err)
 		}
+		providers = cfg.filterOIDCProviders(r, providers)
 		title := i18n.T(r, "login_title")
 		flash := flashTake(r.URL.Query().Get("msg"))
 		renderTemplate(w, tmpls.login, tmplData(r, cfg, i18n, title, LoginPageData{
@@ -295,7 +296,7 @@ func magicRequestHandler(cfg *Config, tmpls *Templates, client *DansalClient, i1
 		if identifier != "" {
 			authThrottle.record(ip)
 			globalEmailSendRate.record()
-			_ = client.RequestMagicLogin(r.Context(), identifier, channel, cfg.publicBaseURL())
+			_ = client.RequestMagicLogin(r.Context(), identifier, channel, cfg.requestBaseURL(r))
 		}
 		http.Redirect(w, r, "/login?magic_sent="+channel, http.StatusSeeOther)
 	}

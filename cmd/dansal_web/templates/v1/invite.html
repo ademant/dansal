@@ -90,8 +90,9 @@
     document.getElementById('btn-password').classList.toggle('track-active', t==='password');
   };
 
-  // Hide passkey option and default to password when WebAuthn is unavailable.
-  if (!window.PublicKeyCredential) {
+  // Hide passkey option and default to password when WebAuthn is unavailable,
+  // or on a ui_variants domain (the WebAuthn RP ID is the main domain, #2283).
+  if (!window.PublicKeyCredential || {{ne $.UIVariant "v1"}}) {
     document.getElementById('btn-passkey').hidden = true;
     showTrack('password');
   }

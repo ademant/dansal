@@ -67,6 +67,7 @@ func settingsPageHandler(cfg *Config, tmpls *Templates, client *DansalClient, i1
 		sessions, _ := client.GetSessions(r.Context(), token)
 		passkeys, _ := client.ListPasskeys(r.Context(), token)
 		oidcProviders, _ := client.GetOIDCProviders(r.Context(), nil)
+		oidcProviders = cfg.filterOIDCProviders(r, oidcProviders)
 		oidcIdentities, _ := client.ListOIDCIdentities(r.Context(), token)
 		title := i18n.T(r, "settings_title")
 		flash := flashTake(r.URL.Query().Get("msg"))
@@ -137,7 +138,7 @@ func settingsSendVerifyHandler(cfg *Config, tmpls *Templates, client *DansalClie
 		}
 		authThrottle.record(ip)
 		token := getSessionToken(r)
-		baseURL := cfg.publicBaseURL()
+		baseURL := cfg.requestBaseURL(r)
 
 		if err := client.SendEmailVerification(r.Context(), su.ID, baseURL, token); err != nil {
 			u, _ := client.GetUser(r.Context(), su.ID, token)
@@ -164,7 +165,7 @@ func settingsTelegramVerifyHandler(cfg *Config, tmpls *Templates, client *Dansal
 		}
 		authThrottle.record(ip)
 		token := getSessionToken(r)
-		baseURL := cfg.publicBaseURL()
+		baseURL := cfg.requestBaseURL(r)
 
 		deepLink, err := client.GetTelegramVerifyLink(r.Context(), su.ID, baseURL, token)
 		u, _ := client.GetUser(r.Context(), su.ID, token)
@@ -195,7 +196,7 @@ func settingsMatrixVerifyHandler(cfg *Config, tmpls *Templates, client *DansalCl
 		}
 		authThrottle.record(ip)
 		token := getSessionToken(r)
-		baseURL := cfg.publicBaseURL()
+		baseURL := cfg.requestBaseURL(r)
 
 		if err := client.SendMatrixVerification(r.Context(), su.ID, baseURL, token); err != nil {
 			u, _ := client.GetUser(r.Context(), su.ID, token)

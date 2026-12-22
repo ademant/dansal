@@ -399,7 +399,7 @@ func suggestSubmitHandler(cfg *Config, tmpls *Templates, client *DansalClient, i
 		setPendingSubmission(ip, r.UserAgent(), pendingScope, stdFormMaxAge(cfg))
 		globalEmailSendRate.record()
 
-		result, err := client.SuggestEvent(r.Context(), req, cfg.publicBaseURL(), getBoardSessionToken(r))
+		result, err := client.SuggestEvent(r.Context(), req, cfg.requestBaseURL(r), getBoardSessionToken(r))
 		if err != nil {
 			clearPendingSubmission(ip, r.UserAgent(), pendingScope)
 			logging.Errorf("dansal-web: suggest submit failed ip_hash=%s err=%v", hashIP(ip), err)

@@ -137,7 +137,7 @@ func adminUsersHandler(cfg *Config, tmpls *Templates, client *DansalClient, i18n
 			MyOrgIDs:         myOrgIDs,
 			Invites:          active,
 			APIKeys:          apiKeys,
-			BaseURL:          cfg.publicBaseURL(),
+			BaseURL:          cfg.requestBaseURL(r),
 			NewInviteToken:   r.URL.Query().Get("new_invite"),
 			PreselectedOrgID: preselectedOrgID,
 		}))
@@ -154,7 +154,7 @@ func adminGenerateMagicLinkHandler(cfg *Config, client *DansalClient) http.Handl
 		if !ok {
 			return
 		}
-		link, err := client.GenerateMagicLink(r.Context(), id, getSessionToken(r), cfg.publicBaseURL())
+		link, err := client.GenerateMagicLink(r.Context(), id, getSessionToken(r), cfg.requestBaseURL(r))
 		if err != nil {
 			http.Error(w, err.Error(), http.StatusBadGateway)
 			return
@@ -343,7 +343,7 @@ func adminInviteCreateHandler(cfg *Config, client *DansalClient) http.HandlerFun
 			"token":      link.Token,
 			"type":       link.InviteType,
 			"expires_at": link.ExpiresAt,
-			"url":        cfg.publicBaseURL() + "/invites/" + link.Token,
+			"url":        cfg.requestBaseURL(r) + "/invites/" + link.Token,
 		})
 	}
 }
@@ -434,7 +434,7 @@ func adminInviteResendHandler(cfg *Config, client *DansalClient) http.HandlerFun
 			"token":      link.Token,
 			"type":       link.InviteType,
 			"expires_at": link.ExpiresAt,
-			"url":        cfg.publicBaseURL() + "/invites/" + link.Token,
+			"url":        cfg.requestBaseURL(r) + "/invites/" + link.Token,
 		})
 	}
 }
@@ -537,7 +537,7 @@ func adminPublisherReconnectLinkHandler(cfg *Config, client *DansalClient) http.
 			writeJSONError(w, r, http.StatusBadGateway, err.Error())
 			return
 		}
-		redeemURL := cfg.publicBaseURL() + "/api/v1/invites/" + link.Token + "/publisher"
+		redeemURL := cfg.requestBaseURL(r) + "/api/v1/invites/" + link.Token + "/publisher"
 		w.Header().Set("Content-Type", "application/json")
 		json.NewEncoder(w).Encode(map[string]any{
 			"redeem_url": redeemURL,
@@ -569,7 +569,7 @@ func adminPublisherInviteHandler(cfg *Config, client *DansalClient) http.Handler
 			writeJSONError(w, r, http.StatusBadGateway, err.Error())
 			return
 		}
-		redeemURL := cfg.publicBaseURL() + "/api/v1/invites/" + link.Token + "/publisher"
+		redeemURL := cfg.requestBaseURL(r) + "/api/v1/invites/" + link.Token + "/publisher"
 		w.Header().Set("Content-Type", "application/json")
 		json.NewEncoder(w).Encode(map[string]any{
 			"token":      link.Token,

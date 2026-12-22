@@ -167,6 +167,7 @@
   </div>
 
   <div class="settings-card">
+    {{if eq $.UIVariant "v1"}}{{/* #2283: no passkeys on a ui_variants domain */}}
     <h2>{{$.Strings.T "settings_passkeys_title"}}</h2>
     {{if .Passkeys}}
     <table class="apikey-table">
@@ -189,6 +190,7 @@
     {{end}}
     <button type="button" id="btn-add-passkey" class="btn-secondary" style="margin-top:.5rem" data-fn="addPasskey" data-args="[]">{{$.Strings.T "settings_passkeys_add"}}</button>
     <div id="passkey-msg" hidden class="msg msg-error" style="margin-top:.5rem"></div>
+    {{end}}
     <p class="hint" style="margin-top:.75rem">{{$.Strings.T "settings_magic_link_hint"}}</p>
     <button type="button" class="btn-secondary" style="margin-top:.25rem" data-fn="generateSelfMagicLink" data-args="[]">{{$.Strings.T "settings_magic_link_device"}}</button>
     <div id="self-magic-result" hidden style="margin-top:.75rem;text-align:center">

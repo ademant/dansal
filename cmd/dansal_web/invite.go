@@ -35,7 +35,7 @@ func invitePageHandler(cfg *Config, tmpls *Templates, client *DansalClient, i18n
 		// aren't selectable on this page yet (#1095).
 		if !data.Expired {
 			if providers, err := client.GetOIDCProviders(ctx, nil); err == nil {
-				data.OIDCProviders = providers
+				data.OIDCProviders = cfg.filterOIDCProviders(r, providers)
 			}
 		}
 

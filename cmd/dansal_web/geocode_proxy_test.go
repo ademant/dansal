@@ -65,9 +65,9 @@ func TestClampGeocodeLimit(t *testing.T) {
 func TestNominatimGeocodeSearchHandler(t *testing.T) {
 	oldBase := nominatimBaseURL
 	t.Cleanup(func() { nominatimBaseURL = oldBase })
-	oldHost := adminAllowedHost
-	t.Cleanup(func() { adminAllowedHost = oldHost })
-	adminAllowedHost = "example.test"
+	oldHosts := allowedAdminHosts()
+	t.Cleanup(func() { adminAllowedHosts.Store(oldHosts) })
+	setAdminAllowedDomains(&Config{Domain: "example.test"})
 
 	var gotUA, gotPath, gotQuery string
 	upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {

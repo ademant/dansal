@@ -5,7 +5,6 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"os"
-	"path/filepath"
 	"regexp"
 	"strings"
 	"testing"
@@ -151,8 +150,7 @@ func TestBlockedFormNamesCoverTemplates(t *testing.T) {
 	idRe := regexp.MustCompile(`\bid="([^"]+)"`)
 	scriptRe := regexp.MustCompile(`dansalSaveGate\(\s*(?:null|form)[^;]*?name:\s*'([a-z-]+)'`)
 	used := map[string]bool{}
-	files, _ := filepath.Glob("templates/*.html")
-	for _, f := range files {
+	for _, f := range templateFiles(t) {
 		b, _ := os.ReadFile(f)
 		s := string(b)
 		for _, tag := range formRe.FindAllString(s, -1) {

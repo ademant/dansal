@@ -1,0 +1,2546 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<script nonce="fixed-nonce-for-golden-test">
+(function(){
+  var s=localStorage.getItem('colorScheme');
+  var h=document.documentElement;
+  if(s==='dark'){h.classList.add('dark');h.classList.remove('light')}
+  else if(s==='light'){h.classList.add('light');h.classList.remove('dark')}
+  else if(s==='auto'){h.classList.remove('dark');h.classList.remove('light')}
+})();
+</script>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Test — Example</title>
+<meta name="description" content="Community calendar for bal-folk, fest-noz, and folk dance events.">
+<link rel="canonical" href="https://example.test/admin/events/new">
+<meta property="og:site_name" content="Example">
+<meta property="og:title" content="Test">
+<meta property="og:description" content="Community calendar for bal-folk, fest-noz, and folk dance events.">
+<meta property="og:url" content="https://example.test/admin/events/new">
+<meta property="og:type" content="website"><meta property="og:image" content="https://example.test/banner.avif">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="Test">
+<meta name="twitter:description" content="Community calendar for bal-folk, fest-noz, and folk dance events."><meta name="twitter:image" content="https://example.test/banner.avif">
+
+<link rel="icon" href="/favicon.svg">
+<link rel="apple-touch-icon" href="/apple-touch-icon.png">
+<link rel="manifest" href="/manifest.json">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta name="apple-mobile-web-app-title" content="Example">
+<link rel="search" type="application/opensearchdescription+xml" href="/opensearch.xml" title="Example">
+<meta name="rating" content="general">
+<meta name="theme-color" content="#1a6eb5">
+<link rel="stylesheet" href="/static/base.css?v=dev">
+
+
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"WebSite","@id":"https://example.test/#website","url":"https://example.test/","name":"Example","description":"Community calendar for bal-folk, fest-noz, and folk dance events.","inLanguage":"en","version":"dev","audience":{"@type":"PeopleAudience","typicalAgeRange":"12-"}}</script>
+
+</head>
+<body>
+<div id="offline-banner" role="status">Offline – data may be out of date</div>
+<nav>
+  <div class="nav-menu-wrap">
+    <button class="nav-hamburger" data-fn="toggleNavMenu" data-args="[]" aria-label="Menu" title="Menu">☰</button>
+    
+    <div class="nav-dropdown" id="nav-dropdown" hidden>
+      
+        <div class="nav-section">
+          <a href="/">Events</a>
+          <a href="/agenda">Agenda</a>
+          <a href="/board" class="nav-board-item">Board</a>
+          <a href="/festivals">Festivals</a>
+          <a href="/cities">Cities</a>
+          <a href="/musicians">Musicians</a>
+          <a href="/organizations">Organizations</a>
+          
+        </div>
+      
+    </div>
+  </div>
+  
+  <a id="wl-header-star" class="nav-watchlist" href="/watchlist" title="Watchlist" aria-label="Watchlist">☆</a>
+  <a class="nav-brand" href="/"><img src="/logo.avif" alt="Example" width="36" height="36"></a>
+  
+  
+  <div class="user-menu-wrap">
+    <button class="nav-user-btn" data-fn="toggleUserMenu" data-args="[]" aria-label="User menu">👤</button>
+    
+    <div class="user-dropdown" id="user-dropdown" hidden>
+    
+      <div class="user-section">
+        <a href="/register">Register</a>
+        <a href="/login">Login</a>
+      </div>
+    
+    <div class="user-section">
+      <select class="lang-select" id="lang-select" aria-label="Language" data-on="change" data-fn="handleLangChange" data-args="[&#34;@this&#34;]">
+        <option value="br">BZH Brezhoneg</option><option value="ca">🇪🇸 Català</option><option value="cs">🇨🇿 Čeština</option><option value="de">🇩🇪 Deutsch</option><option value="en" selected>🇬🇧 English</option><option value="es">🇪🇸 Español</option><option value="fr">🇫🇷 Français</option><option value="it">🇮🇹 Italiano</option><option value="nl">🇳🇱 Nederlands</option><option value="pl">🇵🇱 Polski</option><option value="pt">🇵🇹 Português</option><option value="uk">🇺🇦 Українська</option>
+      </select>
+    </div>
+    <div class="user-section">
+      <button id="install-app-item" data-fn="installApp" data-args="[]" class="user-menu-btn" hidden>Install app</button>
+      <button data-fn="printPage" data-args="[]" class="user-menu-btn">Print</button>
+      <button data-fn="cycleTheme" data-args="[]" class="user-menu-btn" title="Color theme: auto, light, or dark">Theme</button>
+      <button data-fn="openHelpModal" data-args="[]" class="user-menu-btn" title="Help">Help</button>
+      <button data-fn="toggleInfoPopup" data-args='["@this"]' class="user-menu-btn" title="About dansal">About</button>
+      <div class="nav-info-popup" id="info-popup" hidden>
+        <a href="https://github.com/ademant/dansal" target="_blank" rel="noopener">dansal</a>
+        <span class="info-ver">dev</span>
+        
+      </div>
+    </div>
+  </div>
+</nav>
+<div id="lang-consent-modal" hidden style="position:fixed;inset:0;background:rgba(0,0,0,.45);z-index:1000;display:flex;align-items:center;justify-content:center">
+  <div style="background:var(--bg-card);border:1px solid var(--border);border-radius:8px;padding:1.5rem;max-width:420px;width:90%;box-shadow:0 4px 24px rgba(0,0,0,.3)">
+    <h3 style="margin:0 0 .75rem;font-size:1rem">Save language preference?</h3>
+    <p style="font-size:.9rem;color:var(--fg-dim);margin:0 0 1.25rem">To remember your language choice, a cookie will be set. You can decline — your preference won&#39;t be saved.</p>
+    <div style="display:flex;gap:.5rem;flex-wrap:wrap">
+      <button type="button" data-fn="langConsentAccept" data-args="[]" style="background:#1a6eb5;color:#fff;border:none;border-radius:4px;padding:.45rem 1rem;cursor:pointer;font-size:.95rem">Accept</button>
+      <button type="button" data-fn="langConsentDeny" data-args="[]" style="background:var(--bg-card);color:var(--fg);border:1px solid var(--border-mid);border-radius:4px;padding:.45rem 1rem;cursor:pointer;font-size:.95rem">Decline</button>
+    </div>
+  </div>
+</div>
+
+<style>
+th.sortable-th{cursor:pointer;user-select:none}
+th.sortable-th:hover{background:var(--bg-hover)}
+.sort-ind{font-size:.75em;opacity:.6}
+ 
+.fest-calendar{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:1rem;margin-bottom:1.5rem}
+.fest-month{background:var(--bg-card);border:1px solid var(--border);border-radius:6px;padding:.6rem}
+.fest-month-title{font-weight:600;font-size:.9rem;margin-bottom:.4rem;text-align:center;text-transform:capitalize}
+.fest-month-grid{width:100%;border-collapse:collapse;font-size:.78rem}
+.fest-month-grid th{color:var(--fg-muted);font-weight:400;padding:.15rem;text-align:center}
+.fest-month-grid td{text-align:center;padding:.2rem 0;color:var(--fg-2)}
+.fest-month-grid td.fest-other{color:var(--fg-faint)}
+ 
+.fest-month-grid td.fest-day{cursor:pointer;position:relative;color:var(--mc-fg);font-weight:600;border-radius:3px;overflow:hidden}
+.fest-month-grid td.fest-day:hover{opacity:.85}
+.fest-month-grid td.fest-day:focus-visible{outline:2px solid var(--link);outline-offset:1px}
+.fest-month-grid td.fest-day.fest-other{color:var(--mc-fg)}
+.mc-stripes{position:absolute;inset:0;display:flex;flex-direction:column}
+.mc-stripe{flex:1 1 0}
+.mc-num{position:relative}
+.mc-more{position:absolute;top:0;right:1px;font-size:.6rem;line-height:1;font-weight:700}
+.mc-c0{background:var(--mc-0)}.mc-c1{background:var(--mc-1)}.mc-c2{background:var(--mc-2)}.mc-c3{background:var(--mc-3)}
+.mc-pop{position:absolute;z-index:1200;background:var(--bg-card);color:var(--fg);border:1px solid var(--border-mid);border-radius:6px;box-shadow:0 4px 14px rgba(0,0,0,.18);padding:.35rem 0;max-width:min(22rem,calc(100vw - 16px));font-size:.88rem}
+.mc-pop ul{list-style:none;margin:0;padding:0}
+.mc-pop a{display:flex;align-items:center;gap:.45rem;padding:.3rem .75rem;color:var(--link);text-decoration:none}
+.mc-pop a:hover,.mc-pop a:focus-visible{background:var(--bg-hover);text-decoration:underline}
+.mc-dot{flex:none;width:.7rem;height:.7rem;border-radius:2px}
+ 
+.fest-calendar-wrap{display:flex;align-items:center;gap:.5rem;margin-bottom:1.5rem}
+.fest-calendar-wrap .fest-calendar{margin-bottom:0;flex:1;min-width:0}
+.fest-calendar.fest-carousel{display:flex;flex-wrap:nowrap;overflow-x:hidden;scroll-behavior:smooth}
+.fest-calendar.fest-carousel .fest-month{flex:0 0 220px}
+@media(max-width:600px){
+  .fest-calendar.fest-carousel .fest-month{flex:0 0 100%}
+}
+.fest-nav{flex:0 0 auto;background:var(--bg-card);border:1px solid var(--border);border-radius:50%;width:2rem;height:2rem;cursor:pointer;font-size:1.1rem;line-height:1;color:var(--fg-2)}
+.fest-nav:disabled{opacity:.3;cursor:default}
+.fest-nav:hover:not(:disabled){background:var(--heading);color:var(--on-heading)}
+</style>
+<script nonce="fixed-nonce-for-golden-test">
+var I18N={event:"event",events:"events",showing:"Showing",of:"of",noEventsDay:"No events on this day.",cancel:"Cancel",select:"Select",prevWeek:"Previous week",nextWeek:"Next week",tableModeWeek:"This week",tableModeAll:"All future",mapExternalVia:"via"};
+
+
+
+var DANSAL_TILE_TOKEN="";
+</script>
+
+<script nonce="fixed-nonce-for-golden-test" defer src="/static/base.js?v=dev"></script>
+<main>
+
+
+
+<h1>New event</h1>
+
+
+
+
+
+
+
+
+
+
+
+<div class="evt-action-bar">
+  <button type="button" id="back-btn" class="btn-secondary" data-fn="safeGoBack" data-args="[]" title="Back" aria-label="Back">←</button>
+  
+  <button type="submit" id="save-btn" class="btn-primary" form="evt-form" disabled>Save</button>
+  <button type="submit" name="intent" value="clone" form="evt-form" class="btn-secondary">Clone</button>
+  
+  
+  
+  
+  
+</div>
+
+
+
+<div class="evt-edit-layout">
+<button type="button" class="evt-nav-toggle" id="evt-nav-toggle">☰ Sections</button>
+<aside class="evt-nav" id="evt-nav">
+  <div class="evt-nav-group">
+    <button type="button" class="evt-nav-item evt-nav-fixed" data-target="sec-basic">Basic info</button>
+    <button type="button" class="evt-nav-item evt-nav-fixed" data-target="sec-org">Organisation</button>
+    <button type="button" class="evt-nav-item evt-nav-fixed" data-target="sec-location">Location</button>
+  </div>
+  <hr class="evt-nav-sep">
+  <div class="evt-nav-group">
+    <button type="button" class="evt-nav-item" data-target="sec-venue-overrides"><span class="evt-nav-dot"></span>Venue attribute overrides</button>
+    <button type="button" class="evt-nav-item" data-target="sec-image"><span class="evt-nav-dot"></span>Image</button>
+    <button type="button" class="evt-nav-item" data-target="sec-pricing"><span class="evt-nav-dot"></span>Admission:</button>
+    <button type="button" class="evt-nav-item" data-target="sec-tickets"><span class="evt-nav-dot"></span>Tickets</button>
+    <button type="button" class="evt-nav-item" data-target="sec-timetable"><span class="evt-nav-dot"></span>Programme</button>
+    
+    <button type="button" class="evt-nav-item" data-target="sec-musicians"><span class="evt-nav-dot"></span>Musicians</button>
+    <button type="button" class="evt-nav-item" data-target="sec-instructors"><span class="evt-nav-dot"></span>Instructors</button>
+    
+    <button type="button" class="evt-nav-item" data-target="sec-dances"><span class="evt-nav-dot"></span>Dance styles</button>
+    <button type="button" class="evt-nav-item" data-target="sec-contact"><span class="evt-nav-dot"></span>Event contact</button>
+    <button type="button" class="evt-nav-item" data-target="sec-fooddrink"><span class="evt-nav-dot"></span>Food &amp; Drinks</button>
+  </div>
+</aside>
+<div class="evt-main">
+
+<form id="evt-form" method="post" enctype="multipart/form-data" class="evt-form"
+  data-field-map='{"start_time":["date","start_time"],"end_time":["end_date","end_time"]}'
+  data-gate-create="1"
+  action="/admin/events/new"
+  
+>
+
+  
+  <section class="form-section" id="sec-basic">
+    <h2>Basic info <a href="/help#event-form" class="help-badge" title="Help">?</a></h2>
+
+    
+    <label for="title">Title</label>
+    <input id="title" type="text" name="title" required value="" placeholder="Balfolk evening">
+    
+
+    <div class="field-row">
+      
+      <div>
+        <label for="date">Date</label>
+        <input id="date" type="date" name="date" required value="" data-on="input" data-fn="onStartDateChange" data-args='["@value"]' data-on2="change" data-fn2="onStartDateChangeAndShift" data-args2='["@value"]'>
+        <small id="date-warn-note" class="date-warn-note" hidden data-past="Date is in the past" data-far="Date is more than 2 years ahead"></small>
+      </div>
+      
+      <div>
+        <label for="start_time">Start</label>
+        <input id="start_time" type="time" lang="de" name="start_time" required value="">
+      </div>
+      <div>
+        <label for="end_time">End</label>
+        <input id="end_time" type="time" lang="de" name="end_time" required value="">
+      </div>
+      
+      <div>
+        <label for="end_date">End date</label>
+        <input id="end_date" type="date" name="end_date" value="" data-on="change" data-fn="clearDataAuto" data-args="[&#34;@this&#34;]">
+      </div>
+      <div class="dpr-wrap" style="align-self:flex-end;padding-bottom:.05rem">
+        <button type="button" id="ef-date-btn" class="dpr-btn" title="Pick date range">📅</button>
+        <div id="ef-date-popup" class="dpr-popup" hidden>
+          <div class="dpr-cal-header">
+            <button type="button" id="ef-cal-prev">‹</button>
+            <span id="ef-cal-title"></span>
+            <button type="button" id="ef-cal-next">›</button>
+          </div>
+          <table class="dpr-cal-grid" id="ef-cal-grid"></table>
+        </div>
+      </div>
+      
+    </div>
+
+    <div class="check-row">
+      <label class="check-label"><input type="checkbox" name="tags" value="bal-folk"> Ball</label>
+      <label class="check-label"><input type="checkbox" name="tags" value="dance-workshop" id="tag-dance-workshop" data-on="change" data-fn="toggleDifficulty" data-args="[]"> Dance Workshop</label>
+      <label class="check-label"><input type="checkbox" name="tags" value="musician-workshop" id="tag-musician-workshop" data-on="change" data-fn="toggleDifficulty" data-args="[]"> Musician Workshop</label>
+      <label class="check-label"><input type="checkbox" name="tags" value="festival"> Festival</label>
+      <label class="check-label"><input type="checkbox" name="tags" value="open-air"> Open Air</label>
+      <label class="check-label"><input type="checkbox" name="tags" value="session"> Session</label>
+      <label class="check-label"><input type="checkbox" name="tags" value="concert"> Concert</label>
+    </div>
+    
+    <div class="check-row" style="margin-top:.25rem">
+      <label class="check-label"><input type="checkbox" name="is_published" checked> Published</label>
+      <label class="check-label"><input type="checkbox" name="is_cancelled"> Cancelled</label>
+    </div>
+    
+    <div id="workshop-difficulty" hidden style="margin-top:.5rem">
+      <label>Difficulty</label>
+      <div class="check-row">
+        <label class="check-label"><input type="checkbox" name="tags" value="beginners"> Beginners</label>
+        <label class="check-label"><input type="checkbox" name="tags" value="intermediate"> Intermediate</label>
+        <label class="check-label"><input type="checkbox" name="tags" value="advanced"> Advanced</label>
+      </div>
+    </div>
+
+    
+    <label for="description">Description: <span class="field-hint">Markdown · paste rich text to auto-convert</span></label>
+    
+    <div class="desc-row">
+      <textarea id="description" name="description" rows="10"></textarea>
+      <aside class="md-help">
+        <p class="md-help-title">Markdown formatting</p>
+        <ul>
+          <li><code>**bold**</code> → <strong>bold</strong></li>
+          <li><code>*italic*</code> → <em>italic</em></li>
+          <li><code># Heading</code></li>
+          <li><code>- List item</code></li>
+          <li><code>1. List item</code></li>
+          <li><code>[Link text](https://...)</code></li>
+          <li><code>&gt; Quote</code></li>
+        </ul>
+      </aside>
+    </div>
+    <details class="md-help-details">
+      <summary>Markdown formatting</summary>
+      <ul>
+        <li><code>**bold**</code> → <strong>bold</strong></li>
+        <li><code>*italic*</code> → <em>italic</em></li>
+        <li><code># Heading</code></li>
+        <li><code>- List item</code></li>
+        <li><code>1. List item</code></li>
+        <li><code>[Link text](https://...)</code></li>
+        <li><code>&gt; Quote</code></li>
+      </ul>
+    </details>
+    <div id="md-paste-hint" class="md-paste-hint" hidden>
+      <span>📋 Pasted rich text converted to Markdown</span>
+      <button type="button" data-fn="hideParentElement" data-args='["@this"]' aria-label="×">×</button>
+    </div>
+    
+
+    <label for="url">Website</label>
+    <input id="url" type="url" name="url" value="" placeholder="https://...">
+  </section>
+
+  
+  <section class="form-section" id="sec-org">
+    <h2>Organisation <a href="/help#event-form" class="help-badge" title="Help">?</a></h2>
+
+    <input type="hidden" id="org_choice" name="org_choice" value="">
+    <select id="org_id" name="org_id" hidden>
+      <option value="">—</option>
+      
+    </select>
+
+    <div id="org-assigned-chip" class="assign-chip" hidden>
+      <span class="assign-chip-name" id="org-assigned-name"></span>
+      <button type="button" class="btn-sm btn-del" data-fn="removeOrgAssignment" data-args="[]">Remove</button>
+    </div>
+
+    <button type="button" id="org-add-btn" class="btn-secondary btn-sm-secondary" data-fn="openOrgPicker" data-args="[]">Add organisation</button>
+
+    <div id="org-picker-panel" class="assign-picker-panel" hidden>
+      <input type="text" class="assign-picker-filter" id="org-picker-filter" placeholder="Filter…" data-on="input" data-fn="filterAssignTable" data-args='["org-picker-table","@value"]'>
+      <div class="assign-picker-list">
+        <table class="assign-table" id="org-picker-table" data-sortable>
+          <thead><tr><th data-sort="str">Name</th><th></th></tr></thead>
+          <tbody>
+          
+          </tbody>
+        </table>
+      </div>
+      <div class="assign-picker-actions">
+        <button type="button" class="btn-sm-secondary" data-fn="closeOrgPicker" data-args="[]">Cancel</button>
+        <button type="button" class="btn-sm-secondary" data-fn="openOrgCreateNew" data-args="[]">New organisation</button>
+      </div>
+    </div>
+
+    
+    <div id="org-new" hidden data-disable-hidden>
+      <label for="new_org_name">Name</label>
+      <input id="new_org_name" type="text" name="new_org_name" required placeholder="Name">
+      <button type="button" class="btn-sm-secondary" style="margin-top:.4rem" data-fn="cancelOrgCreateNew" data-args="[]">Cancel</button>
+    </div>
+  </section>
+
+  
+  <section class="form-section" id="sec-location">
+    <h2>Location <a href="/help#location-form" class="help-badge" title="Help">?</a></h2>
+
+    
+    
+    
+
+    
+    
+    <div class="attendance-row">
+      <label for="attendance_mode">How does it take place?</label>
+      <select id="attendance_mode" name="attendance_mode">
+        <option value="offline" selected>In person</option>
+        <option value="online">Online only</option>
+        <option value="mixed">Hybrid (in person and online)</option>
+      </select>
+    </div>
+    <div id="online-url-wrap" class="attendance-row" data-disable-hidden hidden>
+      <label for="online_url">Online link (stream or meeting)</label>
+      <input type="url" id="online_url" name="online_url" value="" placeholder="https://…" pattern="https://.+" maxlength="2000">
+      <p class="field-hint">Shown publicly on the event page, in calendar feeds and in the fediverse – don&#39;t enter a private meeting link or one with a password.</p>
+    </div>
+
+    <div id="loc-venue-block">
+    
+    <input type="hidden" id="loc_choice" name="loc_choice" value="">
+    
+    <div id="venue-picks" class="venue-picks" hidden
+         data-org-label="Your venues:"
+         data-recent-label="Recently used:"></div>
+    <select id="loc_id" name="loc_id" hidden>
+      <option value="">—</option>
+      
+      
+      
+    </select>
+
+    <div id="loc-assigned-chip" class="assign-chip" hidden>
+      <span class="assign-chip-name" id="loc-assigned-name"></span>
+      <button type="button" class="btn-sm btn-del" data-fn="removeLocAssignment" data-args="[]">Remove</button>
+    </div>
+
+    <button type="button" id="loc-add-btn" class="btn-secondary btn-sm-secondary" data-fn="openLocPicker" data-args="[]">Add location</button>
+
+    <div id="loc-picker-panel" class="assign-picker-panel" hidden>
+      <input type="text" class="assign-picker-filter" id="loc-picker-filter" placeholder="Filter…" data-on="input" data-fn="filterAssignTable" data-args='["loc-picker-table","@value"]'>
+      <div class="assign-picker-list">
+        <table class="assign-table" id="loc-picker-table" data-sortable data-sep-text="not assigned to organisation">
+          <thead><tr><th data-sort="str">Name</th><th data-sort="str">Town</th><th></th></tr></thead>
+          <tbody>
+          
+          
+          
+          </tbody>
+        </table>
+      </div>
+      <div class="assign-picker-actions">
+        <button type="button" class="btn-sm-secondary" data-fn="closeLocPicker" data-args="[]">Cancel</button>
+        <button type="button" class="btn-sm-secondary" data-fn="openLocCreateNew" data-args="[]">New location</button>
+      </div>
+    </div>
+
+    <div id="loc-new" style="display:none;" class="loc-new-fields">
+      <button type="button" class="btn-sm-secondary" style="align-self:flex-start" data-fn="cancelLocCreateNew" data-args="[]">Cancel</button>
+      <label for="new_loc_name">Name</label>
+      
+      <input id="new_loc_name" type="text" name="new_loc_name" placeholder="Venue name" value="" aria-describedby="new_loc_name_hint">
+      <p id="new_loc_name_hint" class="form-error new-loc-name-hint" role="alert" hidden>Please give the new location a name – without one it can&#39;t be saved.</p>
+      <label for="new_loc_short_name">Short name</label>
+      <input id="new_loc_short_name" type="text" name="new_loc_short_name">
+      <label for="new_loc_address">Address</label>
+      <input id="new_loc_address" type="text" name="new_loc_address" value="">
+      <div class="field-row">
+        <div>
+          <label for="new_loc_zip">Zipcode</label>
+          <input id="new_loc_zip" type="text" name="new_loc_zip" style="width:8rem" value="">
+        </div>
+        <div>
+          <label for="new_loc_town">Town</label>
+          <input id="new_loc_town" type="text" name="new_loc_town" value="">
+        </div>
+        <div>
+          <label for="new_loc_country">Country</label>
+          <input id="new_loc_country" type="text" name="new_loc_country" value="">
+        </div>
+      </div>
+      
+      <input type="hidden" id="new_loc_region" name="new_loc_region">
+      <input type="hidden" id="new_loc_country_code" name="new_loc_country_code">
+      <div class="field-row">
+        <div>
+          <label for="new_loc_lat">Latitude</label>
+          <input id="new_loc_lat" type="text" name="new_loc_lat" placeholder="51.5074">
+        </div>
+        <div>
+          <label for="new_loc_lng">Longitude</label>
+          <input id="new_loc_lng" type="text" name="new_loc_lng" placeholder="0.1278">
+        </div>
+      </div>
+      <button type="button" class="btn-secondary btn-sm-secondary" data-fn="geocodeLocation" data-args="[]" id="geo-btn">Search</button>
+      <span id="geo-status" data-town-only="Only the town was found — the marker is at the town centre. Please drag the marker on the map or check the address." style="font-size:.82rem;color:var(--fg-hint);margin-left:.5rem"></span>
+      <div id="geo-map" style="display:none;height:200px;margin-top:.75rem;border-radius:4px;border:1px solid var(--border)"></div>
+    </div>
+
+    <div id="room-sel-wrap" style="display:none">
+      <label for="room-search" style="font-weight:600;font-size:.9rem;color:var(--fg-2)">Rooms</label>
+      <input type="hidden" id="room_id" name="room_id">
+      <div class="ac-wrap">
+        <input id="room-search" type="text" placeholder="Rooms" autocomplete="off" data-on="input" data-fn="searchRooms" data-args='["@value"]' data-on2="focus" data-fn2="searchRooms" data-args2='[""]'>
+        <div id="room-ac-list" class="ac-list" hidden></div>
+      </div>
+    </div>
+
+    
+    </div>
+  </section>
+
+  
+  <section class="form-section optional-section" id="sec-venue-overrides">
+    <h2>Venue attribute overrides</h2>
+    <p class="field-hint">Override venue attributes for this specific event.</p>
+    <div class="attr-override-grid">
+      
+      <span class="attr-override-name">Wheelchair accessible</span>
+      <label class="check-label"><input type="radio" name="attr_wheelchair" value="__unset__" checked> From venue</label>
+      <label class="check-label"><input type="radio" name="attr_wheelchair" value="1"> Yes</label>
+      <label class="check-label"><input type="radio" name="attr_wheelchair" value="0"> No</label>
+
+      <span class="attr-override-name">Hearing loop</span>
+      <label class="check-label"><input type="radio" name="attr_hearing_loop" value="__unset__" checked> From venue</label>
+      <label class="check-label"><input type="radio" name="attr_hearing_loop" value="1"> Yes</label>
+      <label class="check-label"><input type="radio" name="attr_hearing_loop" value="0"> No</label>
+
+      <span class="attr-override-name">Visual impairment support</span>
+      <label class="check-label"><input type="radio" name="attr_visual_support" value="__unset__" checked> From venue</label>
+      <label class="check-label"><input type="radio" name="attr_visual_support" value="1"> Yes</label>
+      <label class="check-label"><input type="radio" name="attr_visual_support" value="0"> No</label>
+
+      <span class="attr-override-name">Smoke-free</span>
+      <label class="check-label"><input type="radio" name="attr_smoke_free" value="__unset__" checked> From venue</label>
+      <label class="check-label"><input type="radio" name="attr_smoke_free" value="1"> Yes</label>
+      <label class="check-label"><input type="radio" name="attr_smoke_free" value="0"> No</label>
+
+      <span class="attr-override-name">Quiet room</span>
+      <label class="check-label"><input type="radio" name="attr_quiet_room" value="__unset__" checked> From venue</label>
+      <label class="check-label"><input type="radio" name="attr_quiet_room" value="1"> Yes</label>
+      <label class="check-label"><input type="radio" name="attr_quiet_room" value="0"> No</label>
+
+      <span class="attr-override-name">Bar</span>
+      <label class="check-label"><input type="radio" name="attr_bar" value="__unset__" checked> From venue</label>
+      <label class="check-label"><input type="radio" name="attr_bar" value="1"> Yes</label>
+      <label class="check-label"><input type="radio" name="attr_bar" value="0"> No</label>
+
+      <span class="attr-override-name">Kitchen</span>
+      <label class="check-label"><input type="radio" name="attr_kitchen" value="__unset__" checked> From venue</label>
+      <label class="check-label"><input type="radio" name="attr_kitchen" value="1"> Yes</label>
+      <label class="check-label"><input type="radio" name="attr_kitchen" value="0"> No</label>
+
+      <span class="attr-override-name">Toilet</span>
+      <label class="check-label"><input type="radio" name="attr_toilet" value="__unset__" checked> From venue</label>
+      <label class="check-label"><input type="radio" name="attr_toilet" value="1"> Yes</label>
+      <label class="check-label"><input type="radio" name="attr_toilet" value="0"> No</label>
+    </div>
+
+    <label for="floor_condition" style="margin-top:.75rem">Floor</label>
+    <select id="floor_condition" name="floor_condition">
+      <option value="">From venue</option>
+      <option value="parquet">Wooden parquet</option>
+      <option value="stone">Stone floor</option>
+      <option value="tiles">Tiles</option>
+      <option value="grass">Grass</option>
+      <option value="sand">Sand / gravel</option>
+      <option value="pavement">Pavement</option>
+      <option value="carpet">Carpet</option>
+    </select>
+  </section>
+
+  
+  
+  <section class="form-section optional-section" id="sec-image">
+    <h2>Image</h2>
+    
+    
+    <div id="drop-zone" class="drop-zone">
+      <input type="file" id="image" name="image" accept="image/*" style="display:none">
+      <div id="drop-label" class="drop-label">
+        <span>Drop image here or browse</span>
+        <button type="button" data-fn="clickElement" data-args='["image"]' class="btn-secondary btn-sm-secondary">Browse</button>
+      </div>
+      <img id="image-preview" style="display:none;max-height:200px;border-radius:4px;margin-top:.5rem">
+    </div>
+    <label style="display:flex;align-items:center;gap:.4rem;margin-top:.5rem;font-weight:normal;font-size:.9rem">
+      <input type="checkbox" name="image_ai_generated" value="1">
+      AI-generated image
+    </label>
+    
+  </section>
+  
+
+  
+  <section class="form-section optional-section" id="sec-pricing">
+    <h2>Admission:</h2>
+    <label for="pricing_type">Type</label>
+    <select id="pricing_type" name="pricing_type" data-on="change" data-fn="togglePricing" data-args="[]">
+      <option value="none" selected>— None —</option>
+      <option value="free">Free</option>
+      <option value="donation">By donation</option>
+      <option value="single">Fixed price</option>
+      <option value="multiple">Multiple prices</option>
+    </select>
+
+    <div id="pricing-single" data-disable-hidden hidden class="field-row">
+      <div>
+        <label for="pricing_amount">Amount</label>
+        <input id="pricing_amount" type="number" name="pricing_amount" min="0" step="0.01" value="" placeholder="10.00">
+      </div>
+      <div>
+        <label for="pricing_currency">Currency</label>
+        <input id="pricing_currency" type="text" name="pricing_currency" value="" placeholder="EUR" style="max-width:80px">
+      </div>
+    </div>
+
+    <div id="pricing-multiple" data-disable-hidden hidden>
+      <table class="growing-table" id="pricing-table">
+        <thead><tr><th>Category</th><th>Amount</th></tr></thead>
+        <tbody id="pricing-body">
+          
+          <tr>
+            <td><input type="text" name="pl_label" placeholder="Standard" data-on="input" data-fn="growPricingTable" data-args='["@this"]'></td>
+            <td><input type="number" name="pl_amount" min="0" step="0.01" placeholder="10.00"></td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+
+    <label class="check-label"><input type="checkbox" name="reservation_requested"> Reservation requested</label>
+    <span class="field-hint">Visitors should register via email before attending</span>
+  </section>
+
+  
+  <section class="form-section optional-section" id="sec-tickets">
+    <h2>Tickets</h2>
+    <label for="booking_url">Book tickets</label>
+    <input id="booking_url" type="url" name="booking_url" value="" placeholder="https://...">
+
+    
+    <p class="field-hint">Availability, ticket count, and booking enablement become available after the first save.</p>
+    
+  </section>
+
+  
+  <section class="form-section optional-section" id="sec-timetable">
+    <h2>Programme</h2>
+    
+    
+    
+    <p class="field-hint">Timetable is available once the event has been saved.</p>
+    
+  </section>
+
+  
+  
+  <section class="form-section optional-section" id="sec-musicians">
+    <h2>Musicians <a href="/help#musicians" class="help-badge" title="Help">?</a></h2>
+    <div id="selected-musicians">
+      
+    </div>
+    <div class="ac-wrap">
+      <input id="musician-search" type="text" placeholder="Search musician…" autocomplete="off" data-on="input" data-fn="searchMusicians" data-args='["@value"]'>
+      <div id="ac-list" class="ac-list" hidden></div>
+    </div>
+    <label class="check-label" id="no-live-music-lbl"><input type="checkbox" name="no_live_music" value="1" id="no-live-music"> No live music (recorded music, DJ or practice)</label>
+    <script nonce="fixed-nonce-for-golden-test">
+    
+    
+    
+    (function(){
+      var box = document.getElementById('no-live-music');
+      var search = document.getElementById('musician-search');
+      var chips = document.getElementById('selected-musicians');
+      if (!box || !search || !chips) return;
+      function sync(){
+        var hasMusicians = chips.querySelectorAll('.musician-chip').length > 0;
+        if (hasMusicians) { box.checked = false; }
+        box.disabled = hasMusicians;
+        search.disabled = box.checked;
+      }
+      box.addEventListener('change', function(){
+        if (box.checked) {
+          chips.querySelectorAll('.musician-chip').forEach(function(n){ n.remove(); });
+        }
+        sync();
+      });
+      new MutationObserver(sync).observe(chips, {childList: true});
+      sync();
+    })();
+    </script>
+    <script nonce="fixed-nonce-for-golden-test">
+    var allMusicians = [];
+    function _musNorm(s){
+      return s.toLowerCase().trim().replace(/&/g,' and ').replace(/\s+/g,' ')
+        .normalize('NFD').replace(/[̀-ͯ]/g,'');
+    }
+    function selectedIDs(){
+      return Array.from(document.querySelectorAll('#selected-musicians input[name=musician_ids]')).map(function(i){return parseInt(i.value,10);});
+    }
+    function searchMusicians(q){
+      var list=document.getElementById('ac-list');
+      q=q.trim();
+      if(!q){list.hidden=true;return;}
+      var sel=selectedIDs();
+      var results=allMusicians.filter(function(m){
+        
+        var lq=q.toLowerCase();
+        return sel.indexOf(m.id)<0 && (m.name.toLowerCase().indexOf(lq)>=0 || m.al.some(function(a){return a.toLowerCase().indexOf(lq)>=0;}));
+      }).slice(0,8);
+      var html=results.map(function(m){
+        var esc=m.name.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
+        return '<div class="ac-item" data-id="'+m.id+'" data-name="'+esc+'" tabindex="0">'+m.name+'</div>';
+      }).join('');
+      if(q.length>=3){
+        var normQ=_musNorm(q);
+        var hasMatch=allMusicians.some(function(m){return _musNorm(m.name)===normQ || m.al.some(function(a){return _musNorm(a)===normQ;});});
+        if(!hasMatch){
+          var escQ=q.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
+          html+='<div class="ac-item ac-create" data-name="'+escQ+'" tabindex="0">➕ '+escQ+'</div>';
+        }
+      }
+      if(!html){list.hidden=true;return;}
+      list.innerHTML=html;
+      list.querySelectorAll('.ac-item:not(.ac-create)').forEach(function(item){
+        item.addEventListener('click',function(){addMusician(parseInt(this.dataset.id,10),this.dataset.name);});
+        item.addEventListener('keydown',function(e){if(e.key==='Enter')addMusician(parseInt(this.dataset.id,10),this.dataset.name);});
+      });
+      list.querySelectorAll('.ac-create').forEach(function(item){
+        item.addEventListener('click',function(){createAndAddMusician(this.dataset.name);});
+        item.addEventListener('keydown',function(e){if(e.key==='Enter')createAndAddMusician(this.dataset.name);});
+      });
+      list.hidden=false;
+    }
+    function createAndAddMusician(name){
+      document.getElementById('ac-list').hidden=true;
+      fetch('/admin/api/musician/quick-create',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({bandname:name})})
+        .then(function(r){return r.ok?r.json():Promise.reject(r.status);})
+        .then(function(m){allMusicians.push({id:m.id,name:m.bandname,al:[]});if(typeof _ttMusicians!=='undefined')_ttMusicians.push({id:m.id,name:m.bandname});addMusician(m.id,m.bandname);})
+        .catch(function(){alert('Could not create musician');});
+    }
+    function addMusician(id,name){
+      var wrap=document.getElementById('selected-musicians');
+      var chip=document.createElement('div');
+      chip.className='musician-chip';
+      chip.dataset.id=id;
+      var span=document.createElement('span');
+      span.textContent=name;
+      chip.appendChild(span);
+      var btn=document.createElement('button');
+      btn.type='button';
+      btn.className='btn-chip-del';
+      btn.title='Remove';
+      btn.textContent='×';
+      btn.addEventListener('click',function(){removeMusician(this);});
+      chip.appendChild(btn);
+      var inp=document.createElement('input');
+      inp.type='hidden';
+      inp.name='musician_ids';
+      inp.value=id;
+      chip.appendChild(inp);
+      wrap.appendChild(chip);
+      document.getElementById('musician-search').value='';
+      document.getElementById('ac-list').hidden=true;
+    }
+    function removeMusician(btn){btn.closest('.musician-chip').remove();}
+    document.addEventListener('click',function(e){
+      if(!e.target.closest('.ac-wrap'))document.getElementById('ac-list').hidden=true;
+    });
+    
+    
+    
+    
+    document.addEventListener('keydown',function(e){
+      if(e.key!=='Enter')return;
+      var lists={'musician-search':'ac-list','instructor-search':'ac-instr-list','room-search':'room-ac-list'};
+      var id=e.target&&e.target.id;
+      if(!lists[id])return;
+      e.preventDefault();
+      var list=document.getElementById(lists[id]);
+      if(!list||list.hidden)return;
+      var item=list.querySelector('.ac-item:not(.ac-create)')||list.querySelector('.ac-create');
+      if(item)item.click();
+    },true);
+    </script>
+  </section>
+
+  
+  <section class="form-section optional-section" id="sec-instructors">
+    <h2>Instructors</h2>
+    <div id="selected-instructors">
+      
+    </div>
+    <div class="ac-wrap">
+      <input id="instructor-search" type="text" placeholder="Search instructors…" autocomplete="off" data-on="input" data-fn="searchInstructors" data-args='["@value"]'>
+      <div id="ac-instr-list" class="ac-list" hidden></div>
+    </div>
+    <script nonce="fixed-nonce-for-golden-test">
+    var allInstructors = [];
+    function selectedInstrIDs(){
+      return Array.from(document.querySelectorAll('#selected-instructors input[name=instructor_ids]')).map(function(i){return parseInt(i.value,10);});
+    }
+    function searchInstructors(q){
+      var list=document.getElementById('ac-instr-list');
+      q=q.trim();
+      if(!q){list.hidden=true;return;}
+      var sel=selectedInstrIDs();
+      var results=allInstructors.filter(function(m){
+        return m.name.toLowerCase().indexOf(q.toLowerCase())>=0 && sel.indexOf(m.id)<0;
+      }).slice(0,8);
+      var html=results.map(function(m){
+        var esc=m.name.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
+        return '<div class="ac-item" data-id="'+m.id+'" data-name="'+esc+'" tabindex="0">'+m.name+'</div>';
+      }).join('');
+      if(q.length>=3){
+        var normQ=_musNorm(q);
+        var hasMatch=allInstructors.some(function(m){return _musNorm(m.name)===normQ;});
+        if(!hasMatch){
+          var escQ=q.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
+          html+='<div class="ac-item ac-create" data-name="'+escQ+'" tabindex="0">➕ '+escQ+'</div>';
+        }
+      }
+      if(!html){list.hidden=true;return;}
+      list.innerHTML=html;
+      list.querySelectorAll('.ac-item:not(.ac-create)').forEach(function(item){
+        item.addEventListener('click',function(){addInstructor(parseInt(this.dataset.id,10),this.dataset.name);});
+        item.addEventListener('keydown',function(e){if(e.key==='Enter')addInstructor(parseInt(this.dataset.id,10),this.dataset.name);});
+      });
+      list.querySelectorAll('.ac-create').forEach(function(item){
+        item.addEventListener('click',function(){createAndAddInstructor(this.dataset.name);});
+        item.addEventListener('keydown',function(e){if(e.key==='Enter')createAndAddInstructor(this.dataset.name);});
+      });
+      list.hidden=false;
+    }
+    function createAndAddInstructor(name){
+      document.getElementById('ac-instr-list').hidden=true;
+      fetch('/admin/api/instructor/quick-create',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({name:name})})
+        .then(function(r){return r.ok?r.json():Promise.reject(r.status);})
+        .then(function(inst){allInstructors.push({id:inst.id,name:inst.name});addInstructor(inst.id,inst.name);})
+        .catch(function(){alert('Could not create instructor');});
+    }
+    function addInstructor(id,name){
+      var wrap=document.getElementById('selected-instructors');
+      var chip=document.createElement('div');
+      chip.className='musician-chip';
+      chip.dataset.id=id;
+      var span=document.createElement('span'); span.textContent=name; chip.appendChild(span);
+      var btn=document.createElement('button'); btn.type='button'; btn.className='btn-chip-del'; btn.title='Remove'; btn.textContent='×';
+      btn.addEventListener('click',function(){removeInstructor(this);}); chip.appendChild(btn);
+      var inp=document.createElement('input'); inp.type='hidden'; inp.name='instructor_ids'; inp.value=id;
+      chip.appendChild(inp); wrap.appendChild(chip);
+      document.getElementById('instructor-search').value='';
+      document.getElementById('ac-instr-list').hidden=true;
+    }
+    function removeInstructor(btn){btn.closest('.musician-chip').remove();}
+    document.addEventListener('click',function(e){
+      if(!e.target.closest('.ac-wrap'))document.getElementById('ac-instr-list').hidden=true;
+    });
+    </script>
+  </section>
+  
+
+  
+  <section class="form-section optional-section" id="sec-dances">
+    <h2>Dance styles</h2>
+    <div class="dance-checkboxes">
+      
+    </div>
+  </section>
+
+  
+  <section class="form-section optional-section" id="sec-contact">
+    <h2>Event contact</h2>
+    <p class="field-hint">Override the contact for this specific event. If empty, the organisation&#39;s contact is used.</p>
+    <label for="evt_contact_name">Contact name</label>
+    <input id="evt_contact_name" type="text" name="contact_name" value="">
+    <label for="evt_contact_email">Contact email</label>
+    <input id="evt_contact_email" type="email" name="contact_email" value="">
+  </section>
+
+  
+  <section class="form-section optional-section" id="sec-fooddrink">
+    <h2>Food &amp; Drinks</h2>
+
+    <label>Food</label>
+    <div class="radio-group">
+      <label class="check-label"><input type="radio" name="food" value="__unset__" checked> Not specified</label>
+      <label class="check-label"><input type="radio" name="food" value="sold"> Food sold (own food not allowed)</label>
+      <label class="check-label"><input type="radio" name="food" value="potluck"> Potluck</label>
+      <label class="check-label"><input type="radio" name="food" value="none"> No food organised</label>
+    </div>
+
+    <label style="margin-top:.75rem">Drinks</label>
+    <div class="radio-group">
+      <label class="check-label"><input type="radio" name="drink" value="__unset__" checked> Not specified</label>
+      <label class="check-label"><input type="radio" name="drink" value="alcohol"> Beverage can be bought (own drinks allowed)</label>
+      <label class="check-label"><input type="radio" name="drink" value="soft"> Beverage must be bought on place (own drinks not allowed)</label>
+      <label class="check-label"><input type="radio" name="drink" value="none"> No drinks sold – bring your own</label>
+    </div>
+  </section>
+
+  
+
+  
+
+</form>
+
+</div>
+</div>
+
+
+
+<div class="save-tpl-details" style="margin-top:1rem">
+  <div style="font-weight:600;font-size:.9rem;color:var(--link);margin-bottom:.6rem">Event Series</div>
+  
+  
+  <button type="submit" name="intent" value="create-series" form="evt-form" class="btn-sm">+ New series</button>
+  
+</div>
+
+
+
+
+
+
+<style nonce="fixed-nonce-for-golden-test">
+.evt-bar-form{margin:0}
+.social-dl{font-size:.9rem;margin:.6rem 0 0}
+.evt-edit-layout{display:grid;grid-template-columns:160px 1fr;gap:1.5rem;align-items:start;max-width:1500px}
+.venue-check{margin:0 0 1rem;padding:.7rem .9rem;border-left:4px solid var(--badge-warn-fg,#856404);border-radius:4px;background:var(--badge-warn-bg,#fff3cd);color:var(--fg)}
+.venue-check-title{margin:0 0 .3rem}
+.venue-check-search{display:flex;flex-wrap:wrap;gap:.4rem;margin:.5rem 0}
+.venue-check-search input{flex:1 1 14rem;min-width:0}
+.venue-check-list{margin:.4rem 0;padding:0;list-style:none}
+.venue-check-list li{display:flex;flex-wrap:wrap;align-items:center;gap:.3rem .5rem;padding:.35rem 0;border-top:1px solid var(--border)}
+.venue-check-list li button{margin-left:auto}
+.venue-check-name{font-weight:600}
+.venue-check-meta{color:var(--fg-muted);font-size:.85rem}
+.venue-check-actions{display:flex;flex-wrap:wrap;align-items:center;gap:.8rem;margin:.5rem 0 0}
+.venue-check-outcome{margin:0 0 1rem;padding:.5rem .8rem;border-radius:4px;background:var(--badge-ok-bg);color:var(--badge-ok-fg)}
+.venue-check-outcome.is-error{background:var(--badge-danger-bg);color:var(--badge-danger-fg)}
+.attendance-row{margin-bottom:.7rem;display:flex;flex-direction:column;gap:.2rem;max-width:32rem}
+.attendance-row label{font-weight:600;font-size:.9rem}
+.attendance-row .field-hint{margin:0}
+.venue-picks{display:flex;flex-wrap:wrap;align-items:center;gap:.35rem;margin:.2rem 0 .7rem}
+.venue-picks-label{font-size:.8rem;color:var(--fg-2);margin-right:.15rem}
+.venue-picks-label:not(:first-child){margin-left:.5rem}
+.venue-pick{border:1px solid var(--border-mid);background:var(--bg-card);color:var(--fg);border-radius:1rem;padding:.3rem .75rem;font-size:.85rem;cursor:pointer;min-height:36px}
+.venue-pick:hover,.venue-pick:focus-visible{background:var(--bg-hover)}
+.evt-nav{position:sticky;top:4rem;display:flex;flex-direction:column;gap:.15rem}
+.evt-nav-group{display:flex;flex-direction:column;gap:.15rem}
+.evt-nav-sep{border:none;border-top:1px solid var(--border);margin:.5rem 0}
+.evt-nav-item{display:flex;align-items:center;gap:.5rem;text-align:left;background:none;border:none;padding:.45rem .6rem;border-radius:4px;font-size:.86rem;color:var(--fg-2);cursor:pointer}
+.evt-nav-item:hover{background:var(--bg-hover)}
+.evt-nav-item.is-active{background:var(--bg-hover);color:var(--heading);font-weight:600}
+.evt-nav-item.evt-nav-fixed{font-weight:600;color:var(--heading)}
+.evt-nav-dot{width:.5rem;height:.5rem;border-radius:50%;background:var(--btn-bg-h);flex-shrink:0}
+.evt-nav-dot.filled{background:#1a6eb5}
+.optional-section{display:none}
+.optional-section.is-open{display:block}
+.evt-nav-toggle{display:none;width:100%;padding:.5rem .75rem;background:var(--bg-subtle);border:1px solid var(--border-mid);border-radius:4px;font-size:.88rem;font-weight:600;cursor:pointer;text-align:left;margin-bottom:.75rem}
+@media(max-width:880px){
+  .evt-edit-layout{display:block}
+  .evt-nav-toggle{display:block}
+  .evt-nav{position:static;display:none;margin-bottom:1rem;background:var(--bg-card);border:1px solid var(--border);border-radius:6px;padding:.5rem}
+  .evt-nav.is-expanded{display:flex}
+}
+.evt-form{display:flex;flex-direction:column;gap:0}
+.desc-row{display:flex;gap:1rem;align-items:flex-start}
+.desc-row textarea{flex:1 1 auto;min-width:0}
+.md-help{flex:0 0 13rem;background:var(--bg-subtle);border:1px solid var(--border);border-radius:6px;padding:.6rem .75rem;font-size:.78rem;color:var(--fg-dim)}
+.md-help-title{font-weight:600;margin:0 0 .35rem;color:var(--heading)}
+.md-help ul{margin:0;padding-left:1.1rem}
+.md-help li{margin-bottom:.25rem}
+.md-help code{background:var(--bg-subtle);padding:0 .2rem;border-radius:3px}
+.md-help-details{display:none;margin-top:.5rem;background:var(--bg-card);border:1px solid var(--border);border-radius:6px;padding:.6rem .9rem}
+.md-help-details summary{font-weight:600;font-size:.86rem;cursor:pointer;color:var(--link)}
+.md-help-details ul{margin:.5rem 0 0;padding-left:1.2rem;font-size:.82rem;color:var(--fg-dim)}
+.md-help-details code{background:var(--bg-subtle);padding:0 .2rem;border-radius:3px}
+@media(max-width:1000px){
+  .desc-row{display:block}
+  .md-help{display:none}
+  .md-help-details{display:block}
+}
+.form-section{background:var(--bg-card);border:1px solid var(--border);border-radius:6px;padding:1.25rem 1.5rem;margin-bottom:1rem;scroll-margin-top:4rem}
+.form-section h2{font-size:1rem;font-weight:700;color:var(--heading);margin-bottom:.9rem;text-transform:uppercase;letter-spacing:.04em;display:flex;align-items:center;gap:.4rem}
+.help-badge{display:inline-flex;align-items:center;justify-content:center;width:1.1em;height:1.1em;border-radius:50%;background:var(--bg-subtle,#eee);color:var(--fg-muted,#888);font-size:.72rem;font-weight:700;text-decoration:none;flex-shrink:0;line-height:1}
+.help-badge:hover{background:var(--link,#1a6eb5);color:#fff}
+.form-section label{display:block;font-weight:600;font-size:.88rem;color:var(--fg-2);margin-top:.6rem;margin-bottom:.2rem}
+.form-section input[type=text],.form-section input[type=url],.form-section input[type=email],
+.form-section input[type=date],.form-section input[type=time],.form-section input[type=number],
+.form-section textarea,.form-section select{width:100%;padding:.4rem .55rem;border:1px solid var(--border-mid);border-radius:4px;font-size:.92rem}
+.form-section input:focus,.form-section textarea:focus,.form-section select:focus{outline:2px solid #1a6eb5;border-color:#1a6eb5}
+.field-row{display:flex;gap:.75rem;flex-wrap:wrap}
+.field-row>div{flex:1;min-width:120px}
+.field-hint{font-weight:400;color:var(--fg-muted,#666);font-size:.82rem}
+.check-row{display:flex;gap:1.5rem;margin:.5rem 0;flex-wrap:wrap}
+.radio-group{display:flex;flex-direction:column;gap:.35rem;margin:.4rem 0 0}
+.check-label{display:flex;align-items:center;gap:.4rem;font-size:.92rem;cursor:pointer}
+.check-label input{width:auto}
+.attr-override-grid{display:grid;grid-template-columns:12rem repeat(3,auto);align-items:center;gap:.35rem .75rem;margin-top:.4rem}
+.attr-override-name{font-size:.88rem;font-weight:600;color:var(--fg-2)}
+.field-hint{font-size:.82rem;color:var(--fg-muted);margin:.15rem 0 .6rem}
+.dance-checkboxes{display:flex;flex-wrap:wrap;gap:.25rem .5rem}
+.tag-picker{border:1px solid var(--border);border-radius:4px;padding:.75rem 1rem;margin-top:.4rem}
+.tag-picker legend{font-weight:600;font-size:.88rem;color:var(--fg-2);padding:0 .25rem}
+.tag-group{margin-bottom:.5rem}
+.tag-checks{display:flex;flex-wrap:wrap;gap:.4rem .75rem}
+.drop-zone{border:2px dashed var(--border-mid);border-radius:6px;padding:1.5rem;text-align:center;cursor:pointer;transition:border-color .2s}
+.drop-zone.drag-over{border-color:#1a6eb5;background:var(--bg-hover)}
+.drop-label{display:flex;flex-direction:column;align-items:center;gap:.5rem;color:var(--fg-muted,#666);font-size:.9rem}
+.btn-sm-secondary{padding:.3rem .75rem;border:1px solid var(--border-mid);border-radius:4px;background:var(--bg-subtle);cursor:pointer;font-size:.85rem}
+.btn-sm-secondary:hover{background:var(--btn-bg-h)}
+.loc-new-fields{display:flex;flex-direction:column;gap:.1rem}
+.new-loc-name-hint{margin:.2rem 0 .4rem;font-size:.85rem}
+.growing-table{width:100%;border-collapse:collapse;font-size:.88rem}
+.growing-table th{text-align:left;padding:.3rem .4rem;font-size:.8rem;font-weight:600;color:var(--fg-dim);border-bottom:1px solid var(--border)}
+.growing-table td{padding:.2rem .3rem;vertical-align:middle}
+.growing-table input{width:100%;padding:.3rem .4rem;border:1px solid var(--border);border-radius:3px;font-size:.88rem}
+.btn-del-row{background:none;border:none;color:var(--fg-hint);cursor:pointer;font-size:1.1rem;padding:0 .3rem;line-height:1}
+.btn-del-row:hover{color:var(--badge-danger-fg)}
+.tt-entry{display:grid;grid-template-columns:1fr 1fr;grid-auto-rows:auto;gap:.25rem 1rem;padding:.7rem 0;border-bottom:1px solid var(--border-lite)}
+.tt-entry:last-child{border-bottom:none}
+.tt-line1{grid-column:1/-1;display:flex;flex-wrap:wrap;align-items:flex-end;gap:.5rem}
+.tt-line2{grid-column:1;grid-row:2}
+.tt-line3{grid-column:1;grid-row:3;display:flex;gap:.5rem}
+.tt-desc{grid-column:2;grid-row:2/4}
+.tt-desc textarea{height:100%}
+.tt-field{display:flex;flex-direction:column;gap:.1rem}
+.tt-field label{font-size:.72rem;color:var(--fg-muted,#666)}
+.tt-line1 .btn-del-row{margin-left:auto;align-self:center}
+.tt-entry input,.tt-entry select,.tt-entry textarea{padding:.3rem .4rem;border:1px solid var(--border);border-radius:3px;font-size:.85rem;color:var(--fg-dim);font-family:inherit;resize:vertical}
+.tt-room-input{width:6rem}
+.tt-line1 .tt-loc-wrap{flex:1;min-width:8rem}
+.tt-line1 .tt-loc-wrap input{width:100%}
+.tt-line3 .tt-mus-wrap,.tt-line3 .tt-ins-wrap{flex:1}
+.tt-line3 input,.tt-line2 input{width:100%}
+@media (max-width:640px){
+  .tt-entry{grid-template-columns:1fr}
+  .tt-line2,.tt-line3,.tt-desc{grid-column:1}
+  .tt-desc{grid-row:auto}
+}
+.tt-mus-wrap,.tt-ins-wrap{position:relative}
+.tt-mus-suggest,.tt-ins-suggest{position:absolute;top:100%;left:0;right:0;z-index:20;background:var(--bg-card);border:1px solid #b3d4f5;border-top:none;border-radius:0 0 4px 4px;max-height:180px;overflow-y:auto;list-style:none;padding:0;margin:0}
+.tt-mus-suggest li,.tt-ins-suggest li{padding:.3rem .55rem;cursor:pointer;font-size:.85rem}
+.tt-mus-suggest li:hover,.tt-mus-suggest li.tt-mus-active,.tt-ins-suggest li:hover,.tt-ins-suggest li.tt-ins-active{background:var(--bg-hover)}
+.tt-opt-sep{padding:0!important;height:1px;background:var(--btn-bg-h);cursor:default!important;margin:.2rem 0}
+.tt-loc-wrap{position:relative}
+.tt-loc-suggest{position:absolute;top:100%;left:0;right:0;z-index:20;background:var(--bg-card);border:1px solid #b3d4f5;border-top:none;border-radius:0 0 4px 4px;max-height:180px;overflow-y:auto;list-style:none;padding:0;margin:0}
+.tt-loc-suggest li{padding:.3rem .55rem;cursor:pointer;font-size:.85rem}
+.tt-loc-suggest li:hover,.tt-loc-suggest li.tt-loc-active{background:var(--bg-hover)}
+.form-error{background:var(--badge-danger-bg);color:var(--badge-danger-fg);border:1px solid #f5c6cb;border-radius:4px;padding:.6rem .9rem;margin-bottom:1rem;font-size:.9rem}
+.clone-notice{background:var(--badge-warn-bg);border:1px solid #ffc107;border-radius:4px;padding:.6rem .9rem;margin-bottom:1rem;font-size:.9rem;color:var(--badge-warn-fg)}
+.pending-edit-banner{background:var(--badge-info-bg);border:1px solid #bee5eb;border-radius:4px;padding:.6rem .9rem;margin-bottom:1rem;font-size:.9rem;color:var(--badge-info-fg)}
+.pending-edit-json{white-space:pre-wrap;word-break:break-word;background:var(--bg-card);border:1px solid #bee5eb;border-radius:4px;padding:.5rem .7rem;font-size:.82rem;max-height:200px;overflow-y:auto}
+.pending-edit-actions{display:flex;gap:.5rem;margin-top:.5rem}
+.meta-value{font-size:.88rem;color:var(--fg-2);padding:.25rem 0;word-break:break-all}
+.uid-value{font-family:monospace;font-size:.82rem;color:var(--fg-dim)}
+.evt-action-bar{position:sticky;top:0;z-index:40;display:flex;gap:.75rem;align-items:center;flex-wrap:wrap;background:var(--bg-card);border-bottom:1px solid var(--border);padding:.6rem 0;margin-bottom:1rem}
+.evt-action-bar .btn-del{padding:.45rem 1.2rem;font-size:.95rem;border-radius:4px}
+.btn-primary{padding:.45rem 1.2rem;background:#1a6eb5;color:#fff;border:none;border-radius:4px;font-size:.95rem;cursor:pointer}
+.btn-primary:hover{background:#0d4a80}
+.btn-secondary{padding:.45rem 1.2rem;background:var(--bg-subtle);color:var(--fg-2);border:1px solid var(--border-mid);border-radius:4px;font-size:.95rem;text-decoration:none;cursor:pointer}
+.btn-secondary:hover{background:var(--btn-bg-h)}
+ 
+.ac-wrap{position:relative;margin-top:.4rem}
+.ac-wrap input{width:100%;padding:.4rem .55rem;border:1px solid var(--border-mid);border-radius:4px;font-size:.92rem}
+.ac-list{position:absolute;top:100%;left:0;right:0;background:var(--bg-card);border:1px solid var(--border-mid);border-radius:0 0 4px 4px;max-height:220px;overflow-y:auto;z-index:50}
+.ac-item{padding:.4rem .7rem;cursor:pointer;font-size:.9rem}
+.ac-item:hover,.ac-item:focus{background:var(--bg-hover);outline:none}
+.ac-create{color:var(--link);font-style:italic}
+.tt-mus-create{color:var(--link);font-style:italic}
+#selected-musicians{display:flex;flex-wrap:wrap;gap:.4rem;margin-bottom:.5rem;min-height:1rem}
+.musician-chip{display:inline-flex;align-items:center;gap:.3rem;background:var(--bg-hover);border-radius:20px;padding:.2rem .6rem .2rem .8rem;font-size:.85rem}
+.btn-chip-del{background:none;border:none;cursor:pointer;color:var(--fg-muted);font-size:1rem;padding:0;line-height:1}
+.btn-chip-del:hover{color:var(--badge-danger-fg)}
+.btn-del{background:#b00020;color:#fff;border:none;cursor:pointer}
+.btn-del:hover{background:#800016}
+.save-tpl-details{background:var(--bg-card);border:1px solid var(--border);border-radius:6px;padding:1rem 1.5rem}
+.save-tpl-details summary{font-weight:600;font-size:.9rem;cursor:pointer;color:var(--link)}
+ 
+.assign-chip{display:flex;align-items:center;gap:.6rem;background:var(--bg-hover);border-radius:20px;padding:.35rem .5rem .35rem 1rem;margin-top:.5rem;width:fit-content}
+.assign-chip .assign-chip-name{font-size:.92rem;font-weight:600;color:var(--heading)}
+.assign-picker-panel{border:1px solid var(--border);border-radius:6px;padding:.75rem;margin-top:.5rem;background:var(--bg-subtle)}
+.assign-picker-filter{width:100%;padding:.35rem .5rem;border:1px solid var(--border-mid);border-radius:4px;font-size:.88rem;margin-bottom:.5rem}
+.assign-picker-list{max-height:240px;overflow-y:auto;border:1px solid var(--border-lite);border-radius:4px;background:var(--bg-card)}
+.assign-table{width:100%;border-collapse:collapse;font-size:.88rem}
+.assign-table thead tr{position:sticky;top:0;background:var(--bg-subtle)}
+.assign-table th{padding:.3rem .5rem;text-align:left;font-weight:600;border-bottom:1px solid var(--border);color:var(--fg-dim)}
+.assign-table td{padding:.3rem .5rem;border-bottom:1px solid var(--border-lite);vertical-align:middle}
+.assign-table tr:last-child td{border-bottom:none}
+.assign-table td:last-child{width:1%;white-space:nowrap}
+.loc-table-sep td{padding:.2rem .5rem;font-size:.78rem;color:var(--fg-hint);background:var(--bg-subtle);text-align:center;border-bottom:1px solid var(--border);font-style:italic;pointer-events:none}
+.assign-picker-actions{display:flex;gap:.5rem;margin-top:.5rem}
+.btn-primary-sm{padding:.2rem .6rem;background:#1a6eb5;color:#fff;border:none;border-radius:3px;cursor:pointer;font-size:.8rem;white-space:nowrap}
+.btn-primary-sm:hover{background:#0d4a80}
+.md-paste-hint{display:flex;align-items:center;justify-content:space-between;background:var(--badge-info-bg);border:1px solid #b3d7f5;border-radius:4px;padding:.35rem .6rem;font-size:.82rem;color:var(--link);margin-top:.25rem}
+.md-paste-hint button{background:none;border:none;color:var(--link);cursor:pointer;padding:0 .25rem;font-size:1rem;line-height:1;flex-shrink:0}
+.md-paste-hint button:hover{color:var(--badge-info-fg)}
+.md-ta-wrap{display:flex;gap:1rem;align-items:flex-start;flex:1 1 auto;min-width:0}
+.md-ta-left{flex:1 1 55%;position:relative;min-width:0}
+.md-ta-left textarea{width:100%}
+.md-ta-toggle{position:absolute;top:.3rem;right:.3rem;background:var(--bg-card,#fff);border:1px solid var(--border-mid);border-radius:3px;cursor:pointer;font-size:.72rem;line-height:1;padding:.18rem .3rem;color:var(--fg-hint);z-index:1}
+.md-ta-toggle:hover{color:var(--link);border-color:#1a6eb5}
+.md-preview{flex:0 1 42%;min-width:180px;padding:.6rem .85rem;background:var(--bg-subtle);border:1px solid var(--border);border-radius:6px;font-size:.86rem;line-height:1.6;color:var(--fg);overflow:auto;word-break:break-word}
+.md-preview h1{font-size:1.1rem;margin:.4rem 0 .2rem}
+.md-preview h2{font-size:1rem;margin:.35rem 0 .15rem}
+.md-preview h3,.md-preview h4{font-size:.92rem;margin:.3rem 0 .1rem}
+.md-preview p,.md-preview li{margin:.1rem 0}
+.md-preview ul,.md-preview ol{margin:.2rem 0;padding-left:1.2rem}
+.md-preview blockquote{border-left:3px solid var(--border);margin:.35rem 0;padding:.15rem .6rem;opacity:.75}
+.md-preview code{background:var(--code-bg);padding:.05rem .22rem;border-radius:3px;font-size:.83em}
+.md-preview pre{background:var(--code-bg);padding:.45rem .65rem;border-radius:4px;overflow-x:auto;margin:.3rem 0}
+.md-preview pre code{background:none;padding:0}
+.md-preview a{color:var(--link)}
+.md-preview hr{border:none;border-top:1px solid var(--border);margin:.4rem 0}
+.md-preview-empty{color:var(--fg-muted,#666);font-style:italic}
+.md-br{margin:.2rem 0!important;height:0!important}
+@media(max-width:700px){.md-ta-wrap{flex-direction:column}.md-preview{flex:none;min-width:0}}
+</style>
+
+<script nonce="fixed-nonce-for-golden-test">
+
+(function(){
+  var det=document.getElementById('suggestion-tpl-details');
+  if(!det) return;
+  function cbs(){return det.querySelectorAll('.field-grid input[type=checkbox]');}
+  var all=det.querySelector('.tpl-sel-all');
+  var none=det.querySelector('.tpl-sel-none');
+  if(all) all.addEventListener('click',function(e){e.preventDefault();cbs().forEach(function(c){c.checked=true;});});
+  if(none) none.addEventListener('click',function(e){e.preventDefault();cbs().forEach(function(c){c.checked=false;});});
+})();
+
+function onStartDateChange(v){
+  var ed=document.getElementById('end_date');
+  if(ed&&(!ed.value||ed.hasAttribute('data-auto'))){
+    ed.value=v;
+    ed.setAttribute('data-auto','1');
+  }
+}
+function onStartDateChangeAndShift(v){
+  onStartDateChange(v);
+  checkTimetableShift(v);
+}
+function clearDataAuto(el){ el.removeAttribute('data-auto'); }
+function checkTimetableShift(newDate){
+  if(typeof _origStartDate==='undefined'||!newDate||!_origStartDate) return;
+  var datedEntries=(_ttEntries||[]).filter(function(e){return e.entry_date;});
+  if(datedEntries.length===0) return;
+  var deltaDays=Math.round((new Date(newDate).getTime()-new Date(_origStartDate).getTime())/86400000);
+  if(deltaDays===0){_pendingTTShift=null;return;}
+  var sign=deltaDays>0?'+':'';
+  if(confirm('This event has '+datedEntries.length+' timetable entr'+(datedEntries.length===1?'y':'ies')+'. Shift all timetable dates by '+sign+deltaDays+' day'+(Math.abs(deltaDays)===1?'':'s')+'?')){
+    _pendingTTShift=deltaDays;
+  } else {
+    _pendingTTShift=null;
+  }
+}
+function toggleDifficulty(){
+  var show=document.getElementById('tag-dance-workshop').checked||document.getElementById('tag-musician-workshop').checked;
+  document.getElementById('workshop-difficulty').hidden=!show;
+}
+
+
+document.addEventListener('DOMContentLoaded', function(){
+  document.querySelectorAll('#org-picker-table,#loc-picker-table').forEach(initSortable);
+});
+function filterAssignTable(tableID,q){
+  q=q.toLowerCase();
+  var hasOrg=false, hasOther=false;
+  document.querySelectorAll('#'+tableID+' tbody tr').forEach(function(row){
+    var g=row.dataset.group;
+    if(g==='sep') return; 
+    var show=!q||row.textContent.toLowerCase().indexOf(q)>=0;
+    row.style.display=show?'':'none';
+    if(show&&g==='org') hasOrg=true;
+    if(show&&g==='other') hasOther=true;
+  });
+  var sep=document.querySelector('#'+tableID+' tbody tr[data-group="sep"]');
+  if(sep) sep.style.display=(hasOrg&&hasOther)?'':'none';
+}
+function orgNameByID(id){
+  var sel=document.getElementById('org_id');
+  for(var i=0;i<sel.options.length;i++){ if(sel.options[i].value===String(id)) return sel.options[i].textContent; }
+  return '';
+}
+function syncOrgUI(){
+  var id=document.getElementById('org_id').value;
+  document.getElementById('org-assigned-chip').hidden=!id;
+  document.getElementById('org-add-btn').hidden=!!id;
+  if(id) document.getElementById('org-assigned-name').textContent=orgNameByID(id);
+}
+function openOrgPicker(){
+  document.getElementById('org-picker-panel').hidden=false;
+  document.getElementById('org-add-btn').hidden=true;
+}
+function closeOrgPicker(){
+  document.getElementById('org-picker-panel').hidden=true;
+  syncOrgUI();
+}
+function assignOrg(id,name){
+  var sel=document.getElementById('org_id');
+  sel.value=String(id);
+  sel.dispatchEvent(new Event('change'));
+  document.getElementById('org_choice').value='existing';
+  document.getElementById('org-picker-panel').hidden=true;
+  document.getElementById('org-assigned-name').textContent=name;
+  syncOrgUI();
+}
+function removeOrgAssignment(){
+  var sel=document.getElementById('org_id');
+  sel.value='';
+  sel.dispatchEvent(new Event('change'));
+  document.getElementById('org_choice').value='';
+  syncOrgUI();
+}
+function openOrgCreateNew(){
+  document.getElementById('org-picker-panel').hidden=true;
+  document.getElementById('org-add-btn').hidden=true;
+  document.getElementById('org-new').hidden=false;
+  document.getElementById('org_choice').value='new';
+}
+function cancelOrgCreateNew(){
+  document.getElementById('org-new').hidden=true;
+  document.getElementById('new_org_name').value='';
+  document.getElementById('org_choice').value=document.getElementById('org_id').value?'existing':'';
+  syncOrgUI();
+}
+function locLabelByID(id){
+  var sel=document.getElementById('loc_id');
+  for(var i=0;i<sel.options.length;i++){ if(sel.options[i].value===String(id)) return sel.options[i].textContent; }
+  return '';
+}
+function syncLocUI(){
+  var id=document.getElementById('loc_id').value;
+  document.getElementById('loc-assigned-chip').hidden=!id;
+  document.getElementById('loc-add-btn').hidden=!!id;
+  if(id) document.getElementById('loc-assigned-name').textContent=locLabelByID(id);
+}
+function openLocPicker(){
+  document.getElementById('loc-picker-panel').hidden=false;
+  document.getElementById('loc-add-btn').hidden=true;
+}
+function closeLocPicker(){
+  document.getElementById('loc-picker-panel').hidden=true;
+  syncLocUI();
+}
+function assignLoc(id,name,town){
+  var sel=document.getElementById('loc_id');
+  sel.value=String(id);
+  sel.dispatchEvent(new Event('change'));
+  document.getElementById('loc_choice').value='existing';
+  document.getElementById('loc-picker-panel').hidden=true;
+  document.getElementById('loc-assigned-name').textContent=town?name+', '+town:name;
+  syncLocUI();
+}
+function removeLocAssignment(){
+  var sel=document.getElementById('loc_id');
+  sel.value='';
+  sel.dispatchEvent(new Event('change'));
+  document.getElementById('loc_choice').value='';
+  syncLocUI();
+}
+function openLocCreateNew(){
+  document.getElementById('loc-picker-panel').hidden=true;
+  document.getElementById('loc-add-btn').hidden=true;
+  document.getElementById('loc-new').style.display='flex';
+  document.getElementById('loc_choice').value='new';
+  _syncNewLocName();
+}
+function cancelLocCreateNew(){
+  document.getElementById('loc-new').style.display='none';
+  document.getElementById('loc_choice').value=document.getElementById('loc_id').value?'existing':'';
+  syncLocUI();
+  _syncNewLocName();
+}
+
+
+
+
+function _syncNewLocName(){
+  var panel=document.getElementById('loc-new');
+  var inp=document.getElementById('new_loc_name');
+  var hint=document.getElementById('new_loc_name_hint');
+  if(!panel||!inp||!hint) return;
+  var am=document.getElementById('attendance_mode');
+  var open=panel.style.display!=='none'&&document.getElementById('loc_choice').value==='new'&&!(am&&am.value==='online');
+  inp.required=open;
+  var hasData=['new_loc_short_name','new_loc_address','new_loc_zip','new_loc_town','new_loc_lat','new_loc_lng'].some(function(id){
+    var el=document.getElementById(id);
+    return el&&el.value.trim()!=='';
+  });
+  var bad=open&&!inp.value.trim()&&hasData;
+  if(bad) inp.setAttribute('aria-invalid','true'); else inp.removeAttribute('aria-invalid');
+  hint.hidden=!bad;
+  
+  
+  if(window._evtSaveGateCheck) window._evtSaveGateCheck();
+}
+(function(){
+  var panel=document.getElementById('loc-new');
+  if(!panel) return;
+  panel.addEventListener('input',_syncNewLocName);
+  _syncNewLocName();
+})();
+
+
+
+
+
+var locRooms={
+
+};
+var roomBuildingID=0;
+function _roomNorm(s){
+  return s.toLowerCase().trim().replace(/\s+/g,' ').normalize('NFD').replace(/[̀-ͯ]/g,'');
+}
+function updateRoomSel(locID){
+  var wrap=document.getElementById('room-sel-wrap');
+  var rooms=locRooms[locID]||[];
+  roomBuildingID=parseInt(locID,10)||0;
+  document.getElementById('room_id').value='';
+  document.getElementById('room-search').value='';
+  document.getElementById('room-ac-list').hidden=true;
+  if(!locID||rooms.length===0){wrap.style.display='none';return;}
+  wrap.style.display='';
+}
+function setRoom(id,name){
+  document.getElementById('room_id').value=id;
+  document.getElementById('room-search').value=name;
+  document.getElementById('room-ac-list').hidden=true;
+}
+function searchRooms(q){
+  var list=document.getElementById('room-ac-list');
+  q=q.trim();
+  var rooms=locRooms[roomBuildingID]||[];
+  var results=rooms.filter(function(rm){
+    return rm.name.toLowerCase().indexOf(q.toLowerCase())>=0;
+  }).slice(0,8);
+  var html=results.map(function(rm){
+    var esc=rm.name.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
+    return '<div class="ac-item" data-id="'+rm.id+'" data-name="'+esc+'" tabindex="0">'+rm.name+'</div>';
+  }).join('');
+  if(q.length>=3){
+    var normQ=_roomNorm(q);
+    var hasMatch=rooms.some(function(rm){return _roomNorm(rm.name)===normQ;});
+    if(!hasMatch){
+      var escQ=q.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
+      html+='<div class="ac-item ac-create" data-name="'+escQ+'" tabindex="0">➕ '+escQ+'</div>';
+    }
+  }
+  if(!html){list.hidden=true;return;}
+  list.innerHTML=html;
+  list.querySelectorAll('.ac-item:not(.ac-create)').forEach(function(item){
+    item.addEventListener('click',function(){setRoom(parseInt(this.dataset.id,10),this.dataset.name);});
+    item.addEventListener('keydown',function(e){if(e.key==='Enter')setRoom(parseInt(this.dataset.id,10),this.dataset.name);});
+  });
+  list.querySelectorAll('.ac-create').forEach(function(item){
+    item.addEventListener('click',function(){createAndAddRoom(this.dataset.name);});
+    item.addEventListener('keydown',function(e){if(e.key==='Enter')createAndAddRoom(this.dataset.name);});
+  });
+  list.hidden=false;
+}
+function createAndAddRoom(name){
+  document.getElementById('room-ac-list').hidden=true;
+  if(!roomBuildingID)return;
+  fetch('/admin/api/location/'+roomBuildingID+'/room/quick-create',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({name:name})})
+    .then(function(r){return r.ok?r.json():Promise.reject(r.status);})
+    .then(function(rm){
+      (locRooms[roomBuildingID]=locRooms[roomBuildingID]||[]).push({id:rm.id,name:rm.name});
+      setRoom(rm.id,rm.name);
+    })
+    .catch(function(){alert('Could not create room');});
+}
+document.addEventListener('click',function(e){
+  if(!e.target.closest('#room-sel-wrap'))document.getElementById('room-ac-list').hidden=true;
+  if(!e.target.closest('.tt-mus-wrap')){
+    document.querySelectorAll('.tt-mus-suggest').forEach(function(s){s.hidden=true;s.innerHTML='';});
+  }
+  if(!e.target.closest('.tt-ins-wrap')){
+    document.querySelectorAll('.tt-ins-suggest').forEach(function(s){s.hidden=true;s.innerHTML='';});
+  }
+});
+
+(function(){
+  var locSel=document.getElementById('loc_id');
+  if(locSel){
+    locSel.addEventListener('change',function(){updateRoomSel(this.value);});
+    var initialRoom=0;
+    var initialRoomName="";
+    updateRoomSel(locSel.value);
+    if(initialRoom) setRoom(initialRoom,initialRoomName);
+  }
+})();
+
+function filterLocsByOrg(){
+  var orgSel=document.getElementById('org_id');
+  var locSel=document.getElementById('loc_id');
+  if(!orgSel||!locSel) return;
+  var orgID=orgSel.value;
+  var opts=Array.prototype.slice.call(locSel.options);
+  
+  opts.forEach(function(o){ o.hidden=false; });
+  if(!orgID) return;
+  var sep=locSel.querySelector('.loc-sep');
+  
+  var inOrg=[], outOrg=[], other=[];
+  opts.forEach(function(o){
+    if(!o.value||o.disabled) return;
+    var orgs=(o.dataset.orgs||'').split(',').filter(Boolean);
+    if(orgs.indexOf(orgID)>=0) inOrg.push(o);
+    else outOrg.push(o);
+  });
+  
+  
+  
+  
+  
+  
+  var curVal=locSel.value;
+  var blank=locSel.options[0];
+  while(locSel.options.length) locSel.remove(0);
+  locSel.add(blank);
+  inOrg.forEach(function(o){ locSel.add(o); });
+  if(inOrg.length&&outOrg.length&&sep){
+    locSel.add(sep);
+  } else if(sep&&sep.parentNode) sep.parentNode.removeChild(sep);
+  outOrg.forEach(function(o){ locSel.add(o); });
+  
+  if(!sep||!sep.parentNode) {
+    var s=document.createElement('option');
+    s.disabled=true; s.className='loc-sep';
+    s.textContent=sep?sep.textContent:'———';
+    if(inOrg.length&&outOrg.length) locSel.add(s);
+  }
+  locSel.value=curVal;
+}
+function restoreLocOptions(){   }
+
+
+
+
+
+function reorderLocPickerTable(){
+  var orgSel=document.getElementById('org_id');
+  var table=document.getElementById('loc-picker-table');
+  if(!orgSel||!table) return;
+  var tbody=table.querySelector('tbody');
+  if(!tbody) return;
+  var orgID=orgSel.value;
+  var rows=Array.prototype.slice.call(tbody.querySelectorAll('tr[data-group]'));
+  var sepRow=tbody.querySelector('tr[data-group="sep"]');
+  if(!orgID){
+    rows.forEach(function(r){ tbody.appendChild(r); });
+    return;
+  }
+  var inOrg=[], outOrg=[];
+  rows.forEach(function(r){
+    if(r.dataset.group==='sep') return;
+    var orgs=(r.dataset.orgs||'').split(',').filter(Boolean);
+    if(orgs.indexOf(orgID)>=0) inOrg.push(r); else outOrg.push(r);
+  });
+  var frag=document.createDocumentFragment();
+  inOrg.forEach(function(r){ frag.appendChild(r); });
+  if(inOrg.length&&outOrg.length){
+    var s=sepRow||document.createElement('tr');
+    if(!sepRow){
+      s.className='loc-table-sep'; s.dataset.group='sep';
+      var sepTd=document.createElement('td');
+      sepTd.colSpan=3;
+      sepTd.textContent='— '+(table.dataset.sepText||'')+' —';
+      s.appendChild(sepTd);
+    }
+    frag.appendChild(s);
+  } else if(sepRow){
+    sepRow.remove();
+  }
+  outOrg.forEach(function(r){ frag.appendChild(r); });
+  tbody.appendChild(frag);
+}
+
+
+
+function filterOrgsByLoc(autoSelect){
+  var locSel=document.getElementById('loc_id');
+  var orgSel=document.getElementById('org_id');
+  if(!locSel||!orgSel) return;
+  var locID=locSel.value;
+  if(!locID){ restoreOrgOptions(); return; }
+  var selOpt=null;
+  Array.prototype.forEach.call(locSel.options, function(o){ if(o.value===locID) selOpt=o; });
+  var orgIDs=selOpt?(selOpt.dataset.orgs||'').split(',').filter(Boolean):[];
+  Array.prototype.forEach.call(orgSel.options, function(o){
+    if(!o.value){ o.hidden=false; return; }
+    o.hidden=orgIDs.length>0&&orgIDs.indexOf(o.value)<0;
+  });
+  
+  if(orgSel.selectedOptions.length&&orgSel.selectedOptions[0].hidden) orgSel.value='';
+  
+  
+  var visible=Array.prototype.filter.call(orgSel.options,function(o){return o.value&&!o.hidden;});
+  if(autoSelect!==false&&visible.length===1){
+    orgSel.value=visible[0].value;
+    document.getElementById('org_choice').value='existing';
+  }
+  syncOrgUI();
+}
+function restoreOrgOptions(){
+  var orgSel=document.getElementById('org_id');
+  if(!orgSel) return;
+  Array.prototype.forEach.call(orgSel.options,function(o){ o.hidden=false; });
+}
+
+
+
+var _venuePicksSeq=0;
+function venuePicksLoad(){
+  var box=document.getElementById('venue-picks'), orgSel=document.getElementById('org_id');
+  if(!box) return;
+  var orgID=orgSel?orgSel.value:'';
+  var seq=++_venuePicksSeq;
+  if(!orgID){ box.hidden=true; box.textContent=''; return; }
+  fetch('/admin/api/org/'+encodeURIComponent(orgID)+'/venue-picks',{credentials:'same-origin'})
+    .then(function(r){ return r.ok?r.json():[]; })
+    .catch(function(){ return []; })
+    .then(function(picks){
+      if(seq!==_venuePicksSeq) return; 
+      box.textContent='';
+      var lastKind='';
+      (picks||[]).forEach(function(p){
+        if(p.kind!==lastKind){
+          var lbl=document.createElement('span');
+          lbl.className='venue-picks-label';
+          lbl.textContent=box.getAttribute(p.kind==='org'?'data-org-label':'data-recent-label')||'';
+          box.appendChild(lbl);
+          lastKind=p.kind;
+        }
+        var b=document.createElement('button');
+        b.type='button';
+        b.className='venue-pick';
+        b.textContent=p.label;
+        b.addEventListener('click',function(){
+          var nf=document.getElementById('loc-new');
+          if(nf && nf.style.display!=='none') cancelLocCreateNew();
+          assignLoc(p.building_id,p.building_name,p.town||'');
+          if(p.room_id) setRoom(p.room_id,p.room_name);
+          if(typeof _markDirty==='function') _markDirty();
+        });
+        box.appendChild(b);
+      });
+      box.hidden=!box.childElementCount;
+    });
+}
+
+(function(){
+  var sel=document.getElementById('attendance_mode');
+  if(!sel) return;
+  function sync(){
+    document.getElementById('loc-venue-block').hidden=sel.value==='online';
+    var w=document.getElementById('online-url-wrap');
+    w.hidden=sel.value==='offline';
+    if(typeof _syncNewLocName==='function') _syncNewLocName();
+  }
+  sel.addEventListener('change',sync);
+})();
+
+(function(){
+  var orgSel=document.getElementById('org_id');
+  var locSel=document.getElementById('loc_id');
+  if(orgSel) orgSel.addEventListener('change', function(){ filterLocsByOrg(); reorderLocPickerTable(); venuePicksLoad(); });
+  venuePicksLoad();
+  if(locSel) locSel.addEventListener('change', filterOrgsByLoc);
+  
+  if(locSel&&locSel.value) filterOrgsByLoc(false);
+  else if(orgSel&&orgSel.value) filterLocsByOrg();
+  reorderLocPickerTable();
+  syncOrgUI();
+  syncLocUI();
+})();
+function togglePricing(){
+  var v=document.getElementById('pricing_type').value;
+  document.getElementById('pricing-single').hidden=(v!=='single'&&v!=='donation');
+  document.getElementById('pricing-multiple').hidden=(v!=='multiple');
+}
+
+
+
+var GEO_TOWN_TYPES=['city','town','village','hamlet','municipality','county','state','country','administrative'];
+function geocodeLocation(){
+  var v={
+    name:document.getElementById('new_loc_name').value.trim(),
+    address:document.getElementById('new_loc_address').value.trim(),
+    zip:document.getElementById('new_loc_zip').value.trim(),
+    town:document.getElementById('new_loc_town').value.trim(),
+    country:document.getElementById('new_loc_country').value.trim()
+  };
+  var btn=document.getElementById('geo-btn');
+  var status=document.getElementById('geo-status');
+  if(!v.name&&!v.address&&!v.town){status.textContent='Please enter a location name first';return;}
+  btn.disabled=true;
+  status.textContent='Searching…';
+  geocodeVenue(v,function(r,level){
+      btn.disabled=false;
+      if(!r){status.textContent='Not found';return;}
+      var a=r.address||{};
+      var lat=parseFloat(r.lat),lon=parseFloat(r.lon);
+      var townOnly=level==='town'||GEO_TOWN_TYPES.indexOf(r.addresstype||r.type||'')>=0;
+      document.getElementById('new_loc_lat').value=lat.toFixed(6);
+      document.getElementById('new_loc_lng').value=lon.toFixed(6);
+      
+      var road=[a.house_number,a.road].filter(Boolean).join(' ');
+      if(road&&!townOnly) document.getElementById('new_loc_address').value=road;
+      if(a.postcode&&!(townOnly&&v.zip)) document.getElementById('new_loc_zip').value=a.postcode;
+      document.getElementById('new_loc_country_code').value=(a.country_code||'').toUpperCase();
+      var snInp=document.getElementById('new_loc_short_name');
+      if(!snInp.value){var sn=r.name||a.amenity||'';if(sn)snInp.value=sn;}
+      
+      
+      var nameInp=document.getElementById('new_loc_name');
+      if(!nameInp.value.trim()){
+        var guess=r.name||a.amenity||a.building||[a.road,a.house_number].filter(Boolean).join(' ');
+        if(guess&&!townOnly) nameInp.value=guess;
+      }
+      _syncNewLocName();
+      if(townOnly){
+        status.textContent='⚠ '+status.getAttribute('data-town-only');
+        status.style.color='#b26a00';
+      } else {
+        status.textContent='✓ '+r.display_name;
+        status.style.color='var(--fg-hint)';
+      }
+      showGeoMap(lat,lon);
+      
+      
+      
+      nominatimRefine(lat, lon, a.country_code, function(a2){
+        a2 = a2 || a;
+        var city=a2.city||a2.town||a2.village||a2.hamlet||a2.municipality||'';
+        if(city) document.getElementById('new_loc_town').value=city;
+        if(a2.country) document.getElementById('new_loc_country').value=a2.country;
+        document.getElementById('new_loc_region').value=a2.state||a2.county||'';
+        _markDirty(); 
+      });
+    });
+}
+
+
+
+var _ttLocs=[];
+
+
+
+
+
+
+var TT_TRACKS=[];
+if(!TT_TRACKS.length){
+  TT_TRACKS=[{slug:'bal',label:"Bal"},{slug:'workshop',label:"Workshop"},{slug:'break',label:"Break"}];
+}
+function _ttPopulateTypeSelect(sel){
+  if(!sel) return;
+  var cur=sel.value||sel.dataset.value||'';
+  sel.innerHTML='';
+  TT_TRACKS.forEach(function(t){
+    var opt=document.createElement('option');
+    opt.value=t.slug; opt.textContent=t.label;
+    if(t.slug===cur) opt.selected=true;
+    sel.appendChild(opt);
+  });
+  
+  
+  
+  if(cur && !TT_TRACKS.some(function(t){ return t.slug===cur; })){
+    var opt=document.createElement('option'); opt.value=cur; opt.textContent=cur; opt.selected=true;
+    sel.appendChild(opt);
+  }
+}
+function _ttPopulateAllTypeSelects(){
+  document.querySelectorAll('#tt-body .tt-type-sel').forEach(_ttPopulateTypeSelect);
+}
+_ttPopulateAllTypeSelects();
+var _ttDefaultLocID=0;
+var _ttMusicians=[];
+var _ttInstructors=[];
+
+
+function _ttMarkEdited(){
+  var el=document.getElementById('tt-edited');
+  if(el) el.value='1';
+}
+
+
+
+
+
+(function(){
+  var b=document.getElementById('tt-body');
+  if(!b) return;
+  b.addEventListener('input',_ttMarkEdited);
+  b.addEventListener('change',_ttMarkEdited);
+})();
+
+
+
+function _ttSyncRequired(titleInp){
+  var row=titleInp.closest('.tt-entry');
+  if(!row) return;
+  var active=titleInp.value.trim()!=='';
+  var s=row.querySelector('input[name="tt_start"]');
+  var e=row.querySelector('input[name="tt_end"]');
+  if(s) s.required=active;
+  if(e) e.required=active;
+}
+function growTTTable(el){
+  _ttMarkEdited();
+  _ttSyncRequired(el);
+  var tbody=document.getElementById('tt-body');
+  var rows=tbody.querySelectorAll('.tt-entry');
+  var last=rows[rows.length-1];
+  if(el.closest('.tt-entry')===last && el.value.trim()!==''){
+    addTTRow();
+  }
+}
+
+
+
+
+
+function _ttPad2(n){return n<10?'0'+n:''+n;}
+
+
+
+
+function _ttEventDayRange(){
+  var s=document.getElementById('date'), e=document.getElementById('end_date');
+  var dates=[];
+  if(!s||!e||!s.value||!e.value||s.value===e.value) return dates;
+  var sp=s.value.split('-'), ep=e.value.split('-');
+  var start=Date.UTC(+sp[0],+sp[1]-1,+sp[2]);
+  var end=Date.UTC(+ep[0],+ep[1]-1,+ep[2]);
+  if(end<start) return dates;
+  for(var t=start;t<=end;t+=86400000){
+    var dt=new Date(t);
+    dates.push(dt.getUTCFullYear()+'-'+_ttPad2(dt.getUTCMonth()+1)+'-'+_ttPad2(dt.getUTCDate()));
+  }
+  return dates;
+}
+function _ttUpdateMultiDay(){
+  var dates=_ttEventDayRange();
+  var multi=dates.length>0;
+  document.querySelectorAll('#tt-body .tt-date-wrap').forEach(function(w){
+    w.hidden=!multi;
+    if(!multi) return;
+    var sel=w.querySelector('select');
+    var cur=sel.value||sel.dataset.value||'';
+    sel.innerHTML='';
+    dates.forEach(function(dt){
+      var opt=document.createElement('option');
+      opt.value=dt;
+      opt.textContent=new Date(dt+'T00:00:00Z').toLocaleDateString(undefined,{weekday:'short',month:'short',day:'numeric',timeZone:'UTC'});
+      if(dt===cur) opt.selected=true;
+      sel.appendChild(opt);
+    });
+  });
+}
+(function(){
+  var s=document.getElementById('date'), e=document.getElementById('end_date');
+  if(s) s.addEventListener('change',_ttUpdateMultiDay);
+  if(e) e.addEventListener('change',_ttUpdateMultiDay);
+  _ttUpdateMultiDay();
+})();
+(function(){
+  document.querySelectorAll('#tt-body input[name="tt_title"]').forEach(_ttSyncRequired);
+})();
+function _buildTTMusWidget(){
+  return '<div class="tt-mus-wrap">'+
+    '<input type="text" class="tt-mus-input" autocomplete="off" placeholder='+"Musician"+' data-on=\'input\' data-fn=\'_ttMusInput\' data-args=\'["@this"]\' data-on2=\'focus\' data-fn2=\'_ttMusOpen\' data-args2=\'["@this"]\' data-on3=\'keydown\' data-fn3=\'_ttMusKeydown\' data-args3=\'["@event","@this"]\'>'+
+    '<input type="hidden" name="tt_musician_id" value="">'+
+    '<input type="hidden" name="tt_musician_name" value="">'+
+    '<ul class="tt-mus-suggest" hidden></ul></div>';
+}
+
+
+
+function _ttAssignedIds(currentWrap,wrapClass,hiddenName){
+  var ids=[];
+  document.querySelectorAll('.'+wrapClass).forEach(function(w){
+    if(w===currentWrap) return;
+    var idInp=w.querySelector('input[name="'+hiddenName+'"]');
+    var v=idInp&&idInp.value?parseInt(idInp.value,10):0;
+    if(v && ids.indexOf(v)<0) ids.push(v);
+  });
+  return ids;
+}
+function _ttMusOption(m,inp,idInp,nameInp,suggest){
+  var li=document.createElement('li');
+  li.textContent=m.name;
+  li.addEventListener('mousedown',function(e){
+    e.preventDefault();
+    inp.value=m.name;
+    idInp.value=m.id;
+    nameInp.value='';
+    suggest.hidden=true;
+    suggest.innerHTML='';
+    _ttMarkEdited();
+  });
+  return li;
+}
+
+
+function _ttMusOpen(inp){
+  _ttMusRender(inp);
+}
+function _ttMusRender(inp){
+  var wrap=inp.closest('.tt-mus-wrap');
+  var idInp=wrap.querySelector('input[name="tt_musician_id"]');
+  var nameInp=wrap.querySelector('input[name="tt_musician_name"]');
+  var suggest=wrap.querySelector('.tt-mus-suggest');
+  var q=inp.value.trim();
+  suggest.innerHTML='';
+  if(!q){
+    var assignedIds=_ttAssignedIds(wrap,'tt-mus-wrap','tt_musician_id');
+    var assigned=_ttMusicians.filter(function(m){return assignedIds.indexOf(m.id)>=0;});
+    var rest=_ttMusicians.filter(function(m){return assignedIds.indexOf(m.id)<0;});
+    assigned.forEach(function(m){suggest.appendChild(_ttMusOption(m,inp,idInp,nameInp,suggest));});
+    if(assigned.length && rest.length){
+      var sep=document.createElement('li');
+      sep.className='tt-opt-sep';
+      suggest.appendChild(sep);
+    }
+    rest.forEach(function(m){suggest.appendChild(_ttMusOption(m,inp,idInp,nameInp,suggest));});
+  } else {
+    var ql=q.toLowerCase();
+    var hits=_ttMusicians.filter(function(m){return m.name.toLowerCase().indexOf(ql)!==-1;}).slice(0,10);
+    hits.forEach(function(m){suggest.appendChild(_ttMusOption(m,inp,idInp,nameInp,suggest));});
+    var normQ=_musNorm(q);
+    var hasMatch=_ttMusicians.some(function(m){return _musNorm(m.name)===normQ;});
+    if(!hasMatch){
+      var li=document.createElement('li');
+      li.className='tt-mus-create';
+      li.textContent='➕ '+q;
+      li.addEventListener('mousedown',function(e){
+        e.preventDefault();
+        _ttMusCreate(inp,q);
+      });
+      suggest.appendChild(li);
+    }
+  }
+  if(!suggest.children.length){suggest.hidden=true;return;}
+  suggest.hidden=false;
+}
+function _ttMusKeydown(e,inp){
+  var wrap=inp.closest('.tt-mus-wrap');
+  var suggest=wrap.querySelector('.tt-mus-suggest');
+  if(suggest.hidden) return;
+  var items=suggest.querySelectorAll('li');
+  if(!items.length) return;
+  var cur=suggest.querySelector('li.tt-mus-active');
+  var idx=cur?Array.prototype.indexOf.call(items,cur):-1;
+  if(e.key==='ArrowDown'){
+    e.preventDefault();
+    if(cur) cur.classList.remove('tt-mus-active');
+    items[Math.min(idx+1,items.length-1)].classList.add('tt-mus-active');
+  } else if(e.key==='ArrowUp'){
+    e.preventDefault();
+    if(cur) cur.classList.remove('tt-mus-active');
+    if(idx>0) items[idx-1].classList.add('tt-mus-active');
+  } else if(e.key==='Enter'){
+    
+    
+    
+    
+    
+    e.preventDefault();
+    var active=suggest.querySelector('li.tt-mus-active')||items[0];
+    active.dispatchEvent(new MouseEvent('mousedown',{bubbles:true,cancelable:true}));
+  } else if(e.key==='Escape'){
+    e.preventDefault();
+    suggest.hidden=true;suggest.innerHTML='';
+  }
+}
+function _ttMusInput(inp){
+  _ttMarkEdited();
+  var wrap=inp.closest('.tt-mus-wrap');
+  var idInp=wrap.querySelector('input[name="tt_musician_id"]');
+  var nameInp=wrap.querySelector('input[name="tt_musician_name"]');
+  idInp.value='';
+  nameInp.value=inp.value.trim();
+  _ttMusRender(inp);
+}
+function _ttMusCreate(inp,name){
+  var wrap=inp.closest('.tt-mus-wrap');
+  var idInp=wrap.querySelector('input[name="tt_musician_id"]');
+  var nameInp=wrap.querySelector('input[name="tt_musician_name"]');
+  var suggest=wrap.querySelector('.tt-mus-suggest');
+  suggest.hidden=true;suggest.innerHTML='';
+  fetch('/admin/api/musician/quick-create',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({bandname:name})})
+    .then(function(r){return r.ok?r.json():Promise.reject(r.status);})
+    .then(function(m){
+      _ttMusicians.push({id:m.id,name:m.bandname});
+      allMusicians.push({id:m.id,name:m.bandname,al:[]});
+      inp.value=m.bandname;
+      idInp.value=m.id;
+      nameInp.value='';
+      _markDirty(); 
+    })
+    .catch(function(){alert('Could not create musician');});
+}
+function _buildTTInsWidget(){
+  return '<div class="tt-ins-wrap">'+
+    '<input type="text" class="tt-ins-input" autocomplete="off" placeholder='+"Instructor"+' data-on=\'input\' data-fn=\'_ttInsInput\' data-args=\'["@this"]\' data-on2=\'focus\' data-fn2=\'_ttInsOpen\' data-args2=\'["@this"]\' data-on3=\'keydown\' data-fn3=\'_ttInsKeydown\' data-args3=\'["@event","@this"]\'>'+
+    '<input type="hidden" name="tt_instructor_id" value="">'+
+    '<input type="hidden" name="tt_instructor_name" value="">'+
+    '<ul class="tt-ins-suggest" hidden></ul></div>';
+}
+function _ttInsOption(m,inp,idInp,nameInp,suggest){
+  var li=document.createElement('li');
+  li.textContent=m.name;
+  li.addEventListener('mousedown',function(e){
+    e.preventDefault();
+    inp.value=m.name;
+    idInp.value=m.id;
+    if(nameInp)nameInp.value='';
+    suggest.hidden=true;
+    suggest.innerHTML='';
+    _ttMarkEdited();
+  });
+  return li;
+}
+function _ttInsOpen(inp){
+  _ttInsRender(inp);
+}
+function _ttInsRender(inp){
+  var wrap=inp.closest('.tt-ins-wrap');
+  var idInp=wrap.querySelector('input[name="tt_instructor_id"]');
+  var nameInp=wrap.querySelector('input[name="tt_instructor_name"]');
+  var suggest=wrap.querySelector('.tt-ins-suggest');
+  var q=inp.value.trim();
+  suggest.innerHTML='';
+  if(!q){
+    var assignedIds=_ttAssignedIds(wrap,'tt-ins-wrap','tt_instructor_id');
+    var assigned=_ttInstructors.filter(function(m){return assignedIds.indexOf(m.id)>=0;});
+    var rest=_ttInstructors.filter(function(m){return assignedIds.indexOf(m.id)<0;});
+    assigned.forEach(function(m){suggest.appendChild(_ttInsOption(m,inp,idInp,nameInp,suggest));});
+    if(assigned.length && rest.length){
+      var sep=document.createElement('li');
+      sep.className='tt-opt-sep';
+      suggest.appendChild(sep);
+    }
+    rest.forEach(function(m){suggest.appendChild(_ttInsOption(m,inp,idInp,nameInp,suggest));});
+  } else {
+    var ql=q.toLowerCase();
+    var hits=_ttInstructors.filter(function(m){return m.name.toLowerCase().indexOf(ql)!==-1;}).slice(0,10);
+    hits.forEach(function(m){suggest.appendChild(_ttInsOption(m,inp,idInp,nameInp,suggest));});
+    var normQ=_musNorm(q);
+    var hasMatch=_ttInstructors.some(function(m){return _musNorm(m.name)===normQ;});
+    if(!hasMatch){
+      var li=document.createElement('li');
+      li.className='tt-mus-create';
+      li.textContent='➕ '+q;
+      li.addEventListener('mousedown',function(e){
+        e.preventDefault();
+        _ttInsCreate(inp,q);
+      });
+      suggest.appendChild(li);
+    }
+  }
+  if(!suggest.children.length){suggest.hidden=true;return;}
+  suggest.hidden=false;
+}
+function _ttInsKeydown(e,inp){
+  var wrap=inp.closest('.tt-ins-wrap');
+  var suggest=wrap.querySelector('.tt-ins-suggest');
+  if(suggest.hidden) return;
+  var items=suggest.querySelectorAll('li');
+  if(!items.length) return;
+  var cur=suggest.querySelector('li.tt-ins-active');
+  var idx=cur?Array.prototype.indexOf.call(items,cur):-1;
+  if(e.key==='ArrowDown'){
+    e.preventDefault();
+    if(cur) cur.classList.remove('tt-ins-active');
+    items[Math.min(idx+1,items.length-1)].classList.add('tt-ins-active');
+  } else if(e.key==='ArrowUp'){
+    e.preventDefault();
+    if(cur) cur.classList.remove('tt-ins-active');
+    if(idx>0) items[idx-1].classList.add('tt-ins-active');
+  } else if(e.key==='Enter'){
+    
+    
+    e.preventDefault();
+    var active=suggest.querySelector('li.tt-ins-active')||items[0];
+    active.dispatchEvent(new MouseEvent('mousedown',{bubbles:true,cancelable:true}));
+  } else if(e.key==='Escape'){
+    e.preventDefault();
+    suggest.hidden=true;suggest.innerHTML='';
+  }
+}
+function _ttInsInput(inp){
+  _ttMarkEdited();
+  var wrap=inp.closest('.tt-ins-wrap');
+  var idInp=wrap.querySelector('input[name="tt_instructor_id"]');
+  var nameInp=wrap.querySelector('input[name="tt_instructor_name"]');
+  idInp.value='';
+  if(nameInp)nameInp.value=inp.value.trim();
+  _ttInsRender(inp);
+}
+function _ttInsCreate(inp,name){
+  var wrap=inp.closest('.tt-ins-wrap');
+  var idInp=wrap.querySelector('input[name="tt_instructor_id"]');
+  var nameInp=wrap.querySelector('input[name="tt_instructor_name"]');
+  var suggest=wrap.querySelector('.tt-ins-suggest');
+  suggest.hidden=true;suggest.innerHTML='';
+  fetch('/admin/api/instructor/quick-create',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({name:name})})
+    .then(function(r){return r.ok?r.json():Promise.reject(r.status);})
+    .then(function(ins){
+      _ttInstructors.push({id:ins.id,name:ins.name});
+      allInstructors.push({id:ins.id,name:ins.name});
+      inp.value=ins.name;
+      idInp.value=ins.id;
+      if(nameInp)nameInp.value='';
+      _markDirty(); 
+    })
+    .catch(function(){alert('Could not create instructor');});
+}
+function _buildTTLocWidget(){
+  var label='';
+  if(_ttDefaultLocID){
+    var m=_ttLocs.filter(function(l){return l.id===_ttDefaultLocID;})[0];
+    if(m)label=m.label;
+  }
+  return '<div class="tt-loc-wrap">'+
+    '<input type="text" class="tt-loc-input" autocomplete="off" value="'+label.replace(/"/g,'&quot;')+'" placeholder='+"Location"+' data-on=\'input\' data-fn=\'_ttLocInput\' data-args=\'["@this"]\' data-on2=\'keydown\' data-fn2=\'_ttLocKeydown\' data-args2=\'["@event","@this"]\'>'+
+    '<input type="hidden" name="tt_loc_id" value="'+(_ttDefaultLocID||'')+'">'+
+    '<ul class="tt-loc-suggest" hidden></ul></div>';
+}
+function _ttLocKeydown(e,inp){
+  var wrap=inp.closest('.tt-loc-wrap');
+  var suggest=wrap.querySelector('.tt-loc-suggest');
+  if(suggest.hidden) return;
+  var items=suggest.querySelectorAll('li');
+  if(!items.length) return;
+  var cur=suggest.querySelector('li.tt-loc-active');
+  var idx=cur?Array.prototype.indexOf.call(items,cur):-1;
+  if(e.key==='ArrowDown'){
+    e.preventDefault();
+    if(cur) cur.classList.remove('tt-loc-active');
+    items[Math.min(idx+1,items.length-1)].classList.add('tt-loc-active');
+  } else if(e.key==='ArrowUp'){
+    e.preventDefault();
+    if(cur) cur.classList.remove('tt-loc-active');
+    if(idx>0) items[idx-1].classList.add('tt-loc-active');
+  } else if(e.key==='Enter'){
+    
+    
+    e.preventDefault();
+    var active=suggest.querySelector('li.tt-loc-active')||items[0];
+    active.dispatchEvent(new MouseEvent('mousedown',{bubbles:true,cancelable:true}));
+  } else if(e.key==='Escape'){
+    e.preventDefault();
+    suggest.hidden=true;suggest.innerHTML='';
+  }
+}
+function _ttLocInput(inp){
+  _ttMarkEdited();
+  var wrap=inp.closest('.tt-loc-wrap');
+  var idInp=wrap.querySelector('input[name="tt_loc_id"]');
+  var suggest=wrap.querySelector('.tt-loc-suggest');
+  var q=inp.value.trim();
+  idInp.value='';
+  if(!q){suggest.hidden=true;suggest.innerHTML='';return;}
+  var orgEl=document.getElementById('org_id');
+  var orgID=orgEl?parseInt(orgEl.value,10)||0:0;
+  var ql=q.toLowerCase();
+  var hits=_ttLocs.filter(function(l){
+    if(orgID&&l.orgIDs.length>0&&l.orgIDs.indexOf(orgID)===-1)return false;
+    return l.label.toLowerCase().indexOf(ql)!==-1;
+  }).slice(0,10);
+  suggest.innerHTML='';
+  hits.forEach(function(l){
+    var li=document.createElement('li');
+    li.textContent=l.label;
+    li.addEventListener('mousedown',function(e){
+      e.preventDefault();
+      inp.value=l.label;
+      idInp.value=l.id;
+      suggest.hidden=true;
+      suggest.innerHTML='';
+      _ttMarkEdited();
+    });
+    suggest.appendChild(li);
+  });
+  if(!suggest.children.length){suggest.hidden=true;return;}
+  suggest.hidden=false;
+}
+function addTTRow(){
+  var tbody=document.getElementById('tt-body');
+  var entry=document.createElement('div');
+  entry.className='tt-entry';
+  var _tl='de';
+  entry.innerHTML=
+    '<div class="tt-line1">'+
+      '<span class="tt-field tt-date-wrap" hidden><label>'+"Date"+'</label><select name="tt_entry_date" data-value="" data-on="change" data-fn="_ttMarkEdited" data-args="[]"></select></span>'+
+      '<span class="tt-field"><label>'+"Start"+'</label><input type="time" lang="'+_tl+'" name="tt_start" aria-label="'+"Start"+'"></span>'+
+      '<span class="tt-field"><label>'+"End"+'</label><input type="time" lang="'+_tl+'" name="tt_end" aria-label="'+"End"+'"></span>'+
+      _buildTTLocWidget()+
+      '<input type="text" name="tt_room" class="tt-room-input" placeholder='+"Hall A"+'>'+
+      '<select name="tt_type" class="tt-type-sel" aria-label="'+"Type"+'" data-value=""></select>'+
+      '<button type="button" class="btn-del-row" data-fn="delRow" data-args=\'["@this"]\' title="Remove">×</button>'+
+    '</div>'+
+    '<div class="tt-line2"><input type="text" name="tt_title" placeholder='+"Talk"+' data-on="input" data-fn="growTTTable" data-args=\'["@this"]\'></div>'+
+    '<div class="tt-line3">'+_buildTTMusWidget()+_buildTTInsWidget()+'</div>'+
+    '<div class="tt-desc"><textarea name="tt_desc" rows="4" placeholder='+"Details"+' data-on="input" data-fn="_ttMarkEdited" data-args="[]"></textarea></div>';
+  tbody.appendChild(entry);
+  _ttPopulateTypeSelect(entry.querySelector('.tt-type-sel'));
+  _ttUpdateMultiDay();
+}
+function delRow(btn){
+  var entry=btn.closest('.tt-entry');
+  var tbody=entry.parentNode;
+  if(tbody.querySelectorAll('.tt-entry').length>1){
+    entry.remove();
+    _ttMarkEdited();
+  }
+}
+
+
+
+(function(){
+  var row=document.querySelector('#tt-body .tt-entry');
+  if(!row)return;
+  var startInp=row.querySelector('[name="tt_start"]');
+  var endInp=row.querySelector('[name="tt_end"]');
+  var locIDInp=row.querySelector('[name="tt_loc_id"]');
+  var locTextInp=row.querySelector('.tt-loc-input');
+  if(startInp)startInp.value="";
+  if(endInp)endInp.value="";
+  if(locIDInp&&_ttDefaultLocID){
+    locIDInp.value=_ttDefaultLocID;
+    if(locTextInp){
+      var m=_ttLocs.filter(function(l){return l.id===_ttDefaultLocID;})[0];
+      if(m)locTextInp.value=m.label;
+    }
+  }
+  
+  
+  row.dataset.default='1';
+})();
+document.querySelector('.evt-form').addEventListener('submit',function(){
+  var defRow=document.querySelector('#tt-body .tt-entry[data-default="1"]');
+  if(!defRow)return;
+  var titleInp=defRow.querySelector('[name="tt_title"]');
+  if(titleInp&&titleInp.value.trim()!=='')return;
+  defRow.querySelectorAll('input,select,textarea').forEach(function(i){i.disabled=true;});
+});
+
+
+
+
+function growPricingTable(el){
+  var tbody=document.getElementById('pricing-body');
+  var rows=tbody.querySelectorAll('tr');
+  var last=rows[rows.length-1];
+  if(el.closest('tr')===last && el.value.trim()!==''){
+    var row=document.createElement('tr');
+    row.innerHTML='<td><input type="text" name="pl_label" data-on="input" data-fn="growPricingTable" data-args=\'["@this"]\'></td>'+
+      '<td><input type="number" name="pl_amount" min="0" step="0.01"></td>';
+    tbody.appendChild(row);
+  }
+}
+
+var _geoMap=null;
+
+
+var _geoMarker=null;
+function placeGeoMarker(lat,lon){
+  if(_geoMarker){_geoMarker.setLatLng([lat,lon]);return;}
+  _geoMarker=L.marker([lat,lon],{draggable:true}).addTo(_geoMap);
+  _geoMarker.on('dragend',function(){
+    var p=_geoMarker.getLatLng();
+    document.getElementById('new_loc_lat').value=p.lat.toFixed(6);
+    document.getElementById('new_loc_lng').value=p.lng.toFixed(6);
+  });
+}
+function showGeoMap(lat,lon){
+  var el=document.getElementById('geo-map');
+  el.style.display='block';
+  if(_geoMap){_geoMap.setView([lat,lon],14);placeGeoMarker(lat,lon);return;}
+  function initGeoMap(){_geoMap=L.map('geo-map',{maxZoom:18}).setView([lat,lon],14);attachTileLayer(_geoMap);placeGeoMarker(lat,lon);}
+  if(typeof L!=='undefined'){initGeoMap();return;}
+  var css=document.createElement('link');css.rel='stylesheet';css.href='/static/leaflet/leaflet.css';document.head.appendChild(css);
+  var js=document.createElement('script');js.src='/static/leaflet/leaflet.js';js.onload=initGeoMap;document.head.appendChild(js);
+}
+
+
+
+
+
+
+
+
+
+
+
+window.addEventListener('pageshow',function(e){
+  if(e.persisted) location.reload();
+});
+
+
+function safeGoBack(){
+  if(_formDirty&&!confirm('You have unsaved changes. Leave without saving?')){return;}
+  _formDirty=false;
+  if(window.history.length>1){history.back();}else{location.href='/admin/events';}
+}
+
+
+
+(function(){
+  var btn=document.getElementById('dup-check-btn'), dlg=document.getElementById('dup-check-dialog');
+  if(!btn||!dlg) return;
+  var id=document.getElementById('dup-note').dataset.event;
+  var body=dlg.querySelector('.dup-check-body'), clean=dlg.querySelector('.dup-check-clean');
+  var RL={time:dlg.dataset.rTime,venue:dlg.dataset.rVenue,title:dlg.dataset.rTitle,similar_title:dlg.dataset.rSimilar};
+  
+  function reasons(list){
+    return (list||[]).filter(function(r){return r!=='time';}).map(function(r){return RL[r]||r;}).join(', ');
+  }
+  function show(res){
+    body.innerHTML='';
+    var p=document.createElement('p');
+    if(res.partner_id && res.collides){
+      p.textContent=dlg.dataset.conflict.replace('%d',res.partner_id)+' '+(res.partner_title||'')+' — '+dlg.dataset.rTime+', '+reasons(res.reasons);
+      clean.hidden=true;
+    } else {
+      p.textContent=res.partner_id?dlg.dataset.clear:dlg.dataset.gone;
+      clean.hidden=false;
+    }
+    body.appendChild(p);
+    if(res.other_conflicts&&res.other_conflicts.length){
+      var h=document.createElement('p'); h.textContent=dlg.dataset.others; body.appendChild(h);
+      var ul=document.createElement('ul');
+      res.other_conflicts.forEach(function(o){
+        var li=document.createElement('li'), a=document.createElement('a');
+        a.href='/admin/events/'+o.id+'/edit'; a.textContent='#'+o.id+' '+o.title+' ('+reasons(o.reasons)+')';
+        li.appendChild(a); ul.appendChild(li);
+      });
+      body.appendChild(ul);
+    }
+  }
+  btn.addEventListener('click',function(){
+    clean.hidden=true;
+    if(window._formDirty){
+      body.textContent=dlg.dataset.saveFirst;
+      dlg.showModal();
+      return;
+    }
+    fetch('/admin/duplicates/'+id+'/status').then(function(r){return r.json();}).then(function(res){
+      show(res); dlg.showModal();
+    }).catch(function(){});
+  });
+  dlg.querySelector('.dup-check-close').addEventListener('click',function(){dlg.close();});
+  clean.addEventListener('click',function(){
+    clean.disabled=true;
+    fetch('/admin/duplicates/'+id+'/clear',{method:'POST'}).then(function(r){
+      return r.json().then(function(res){return {ok:r.ok,res:res};});
+    }).then(function(x){
+      if(x.ok){ location.reload(); return; }
+      show(x.res);
+    }).catch(function(){}).then(function(){clean.disabled=false;});
+  });
+})();
+
+
+
+
+
+
+function _updateDateWarn(){
+  var d=document.getElementById('date'), note=document.getElementById('date-warn-note');
+  if(!d||!note) return;
+  var kind=dateUnusual(d.value);
+  d.classList.toggle('date-warn', kind!=='');
+  note.hidden=!kind;
+  note.textContent=kind?'⚠ '+note.dataset[kind]:'';
+}
+(function(){
+  var form=document.getElementById('evt-form');
+  var d=document.getElementById('date');
+  if(!form||!d) return; 
+  var isNew=true;
+  var pub=form.querySelector('input[name="is_published"]');
+  d.addEventListener('input',_updateDateWarn);
+  d.addEventListener('change',_updateDateWarn);
+  document.addEventListener('DOMContentLoaded',_updateDateWarn);
+  
+  
+  document.addEventListener('submit',function(e){
+    if(e.target!==form||form.dataset.dateConfirmed==='1') return;
+    var kind=dateUnusual(d.value);
+    if(!kind) return;
+    var dateChanged=isNew||d.value!==d.defaultValue;
+    var publishing=pub&&pub.checked&&!pub.defaultChecked;
+    if(!dateChanged&&!publishing) return;
+    e.preventDefault();
+    e.stopPropagation();
+    var sub=e.submitter;
+    confirmUnusualDate(kind,d.value,publishing?'publish':'save',function(){
+      form.dataset.dateConfirmed='1';
+      if(sub) form.requestSubmit(sub); else form.requestSubmit();
+    },function(){ d.focus(); });
+  },true);
+})();
+
+
+(function(){
+  var form=document.querySelector('.evt-form');
+  if(!form) return;
+  var prefillOrg=parseInt(form.dataset.prefillOrg)||0;
+  var prefillLoc=parseInt(form.dataset.prefillLoc)||0;
+  var prefillPt=form.dataset.prefillPricingType||'';
+  if(prefillOrg){
+    document.getElementById('org_choice').value='existing';
+    var os=document.getElementById('org_id');
+    if(os){ os.value=prefillOrg; os.dispatchEvent(new Event('change')); }
+    syncOrgUI();
+  }
+  if(prefillLoc){
+    document.getElementById('loc_choice').value='existing';
+    var ls=document.getElementById('loc_id');
+    if(ls){ ls.value=prefillLoc; ls.dispatchEvent(new Event('change')); }
+    syncLocUI();
+  }
+  if(prefillPt){
+    var ptEl=document.getElementById('pricing_type');
+    if(ptEl){ptEl.value=prefillPt;togglePricing();}
+  }
+})();
+
+
+
+
+
+document.addEventListener('DOMContentLoaded',function(){
+  var form=document.querySelector('.evt-form');
+  var btn=document.getElementById('save-btn');
+  if(!form||!btn) return;
+  var cloneMode=form.dataset.cloneMode==='1';
+  var origDate=form.dataset.originalDate||'';
+  var gate=dansalSaveGate(form,btn,{
+    create: form.dataset.gateCreate==='1',
+    extraCheck: cloneMode ? function(){
+      var dateEl=document.getElementById('date');
+      return !!(dateEl&&dateEl.value&&dateEl.value!==origDate);
+    } : null
+  });
+  window._evtSaveGateCheck=gate.check;
+});
+
+
+(function(){
+  var nav=document.getElementById('evt-nav');
+  if(!nav) return;
+  var toggle=document.getElementById('evt-nav-toggle');
+  if(toggle) toggle.addEventListener('click',function(){ nav.classList.toggle('is-expanded'); });
+
+  var hasData={
+    'sec-image':function(){
+      var existing=document.getElementById('existing-image');
+      var preview=document.getElementById('image-preview');
+      var inp=document.getElementById('image');
+      return !!(existing) || !!(preview && preview.style.display==='block') || !!(inp && inp.files && inp.files.length>0);
+    },
+    'sec-pricing':function(){
+      var t=document.getElementById('pricing_type');
+      return !!(t && t.value!=='none');
+    },
+    'sec-tickets':function(){
+      var u=document.getElementById('booking_url'), a=document.getElementById('availability');
+      var n=document.getElementById('tickets_total'), b=document.querySelector('#sec-tickets input[name="booking_enabled"]');
+      return !!((u&&u.value.trim())||(a&&a.value!=='')||(n&&n.value.trim()!=='')||(b&&b.checked));
+    },
+    'sec-timetable':function(){
+      var rows=document.querySelectorAll('#tt-body .tt-entry');
+      for(var i=0;i<rows.length;i++){
+        if(rows[i].dataset.default==='1') continue;
+        var title=rows[i].querySelector('[name="tt_title"]');
+        if(title && title.value.trim()!=='') return true;
+      }
+      return false;
+    },
+    'sec-venue-overrides':function(){
+      if(document.querySelectorAll('#sec-venue-overrides input[type="radio"]:checked[value]:not([value="__unset__"])').length>0) return true;
+      var floor=document.getElementById('floor_condition');
+      return !!(floor && floor.value);
+    },
+    'sec-musicians':function(){ return document.querySelectorAll('#selected-musicians .musician-chip').length>0; },
+    'sec-instructors':function(){ return document.querySelectorAll('#selected-instructors .musician-chip').length>0; },
+    'sec-dances':function(){ return document.querySelectorAll('input[name="dance_ids"]:checked').length>0; },
+    'sec-contact':function(){
+      var n=document.getElementById('evt_contact_name'), e=document.getElementById('evt_contact_email');
+      return !!((n&&n.value.trim())||(e&&e.value.trim()));
+    },
+    'sec-fooddrink':function(){
+      var f=document.querySelector('input[name="food"]:checked'), d=document.querySelector('input[name="drink"]:checked');
+      return !!((f&&f.value&&f.value!=='__unset__')||(d&&d.value&&d.value!=='__unset__'));
+    }
+  };
+
+  function updateDot(id){
+    var btn=nav.querySelector('.evt-nav-item[data-target="'+id+'"]');
+    if(!btn) return;
+    var dot=btn.querySelector('.evt-nav-dot');
+    if(!dot) return;
+    dot.classList.toggle('filled', !!(hasData[id] && hasData[id]()));
+  }
+  function setOpen(id,open){
+    var sec=document.getElementById(id);
+    var btn=nav.querySelector('.evt-nav-item[data-target="'+id+'"]');
+    if(!sec||!btn) return;
+    sec.classList.toggle('is-open',open);
+    btn.classList.toggle('is-active',open);
+  }
+
+  Object.keys(hasData).forEach(function(id){
+    var sec=document.getElementById(id);
+    if(!sec) return;
+    setOpen(id, hasData[id]());
+    updateDot(id);
+    sec.addEventListener('input',function(){ updateDot(id); });
+    sec.addEventListener('change',function(){ updateDot(id); });
+  });
+
+  nav.querySelectorAll('.evt-nav-item').forEach(function(btn){
+    btn.addEventListener('click',function(){
+      var id=btn.dataset.target;
+      var sec=document.getElementById(id);
+      if(!sec) return;
+      if(btn.classList.contains('evt-nav-fixed')){
+        sec.scrollIntoView({behavior:'smooth',block:'start'});
+      } else {
+        var open=!sec.classList.contains('is-open');
+        setOpen(id,open);
+        if(open) sec.scrollIntoView({behavior:'smooth',block:'start'});
+      }
+      if(nav.classList.contains('is-expanded') && window.innerWidth<=880) nav.classList.remove('is-expanded');
+    });
+  });
+})();
+
+
+
+
+
+document.addEventListener('DOMContentLoaded', function(){
+  var dateInp   = document.getElementById('date');
+  var endInp    = document.getElementById('end_date');
+  if(dateInp && endInp){
+    initDateRangePicker({
+      btn:   document.getElementById('ef-date-btn'),
+      popup: document.getElementById('ef-date-popup'),
+      grid:  document.getElementById('ef-cal-grid'),
+      title: document.getElementById('ef-cal-title'),
+      prev:  document.getElementById('ef-cal-prev'),
+      next:  document.getElementById('ef-cal-next'),
+      from:  dateInp.value,
+      to:    endInp.value,
+      markPast: true, 
+      onSelect: function(f, t){
+        dateInp.value = f;
+        
+        
+        onStartDateChange(f);
+        endInp.value = t;
+        endInp.removeAttribute('data-auto');
+        _updateDateWarn();
+      }
+    });
+  }
+  _bindMdPaste('description','md-paste-hint');
+  _bindMdAutosize('description');
+});
+</script>
+
+<div id="decline-modal" hidden style="position:fixed;inset:0;background:rgba(0,0,0,.45);z-index:1000;display:flex;align-items:center;justify-content:center">
+  <div style="background:var(--bg-card);padding:1.2rem 1.4rem;border-radius:8px;max-width:32rem;width:90%">
+    <h3 id="decline-modal-title" style="margin:0 0 .8rem;font-size:1rem"></h3>
+    <label for="decline-reason" style="font-size:.9rem;font-weight:600;display:block;margin-bottom:.4rem">Reason for rejection</label>
+    <textarea id="decline-reason" rows="3" style="width:100%;padding:.45rem .6rem;border:1px solid var(--border-mid);border-radius:4px;background:var(--bg-card);color:var(--fg);font-size:.9rem;box-sizing:border-box;resize:vertical" placeholder="Short explanation sent to the registrant"></textarea>
+    <div style="display:flex;gap:.5rem;margin-top:.9rem;justify-content:flex-end">
+      <button type="button" class="btn-secondary" id="decline-cancel-btn">Close</button>
+      <button type="button" class="btn-del" id="decline-confirm-btn">Decline</button>
+    </div>
+  </div>
+</div>
+<script nonce="fixed-nonce-for-golden-test">
+(function(){
+  var modal = document.getElementById('decline-modal');
+  if (!modal) return;
+  var ta = document.getElementById('decline-reason');
+  var title = document.getElementById('decline-modal-title');
+  var eventID =  0 ;
+  var defaults = {
+    suggestion: "not in the focus of this instance",
+    pending_edit: "does not comply with the instance's conditions"
+  };
+  var titles = {
+    suggestion: "Decline suggestion",
+    pending_edit: "Reject"
+  };
+  var currentAction = '';
+  function openDecline(type, action) {
+    currentAction = action;
+    title.textContent = titles[type] || '';
+    ta.value = defaults[type] || '';
+    modal.hidden = false;
+    ta.focus(); ta.select();
+  }
+  var ds = document.getElementById('decline-suggestion-btn');
+  if (ds) ds.addEventListener('click', function(){ openDecline('suggestion', '/admin/events/' + eventID + '/decline'); });
+  var pr = document.getElementById('pending-edit-reject-btn');
+  if (pr) pr.addEventListener('click', function(){ openDecline('pending_edit', '/admin/events/' + eventID + '/pending-edit/reject'); });
+  document.getElementById('decline-cancel-btn').addEventListener('click', function(){ modal.hidden = true; });
+  document.getElementById('decline-confirm-btn').addEventListener('click', function(){
+    var reason = ta.value.trim();
+    if (!reason) { alert("A reason is required."); return; }
+    modal.hidden = true;
+    var f = document.createElement('form');
+    f.method = 'post'; f.action = currentAction;
+    var r = document.createElement('input'); r.type = 'hidden'; r.name = 'reason'; r.value = reason; f.appendChild(r);
+    document.body.appendChild(f); f.submit();
+  });
+})();
+</script>
+
+
+</main>
+
+<div id="form-check-msgs" hidden
+     data-missing="Please fill in this field." data-url="#ZgotmplZ"
+     data-email="Not a valid email address. Example: name@example.org" data-number="Please enter a number only, without a currency sign."
+     data-time="Please enter a complete time, e.g. 19:30." data-list-title="Save is possible once these are fixed:"
+     data-required="required"></div>
+
+<button id="back-to-top" data-fn="scrollToTop" data-args="[]" aria-label="Back to top">↑</button>
+<footer>
+  <div class="footer-inner">
+    <div class="footer-left"></div>
+    <div class="footer-center"><span>Proudly presented by Example</span> · <a href="https://github.com/ademant/dansal" target="_blank" rel="noopener">Powered by dansal</a></div>
+    <div class="footer-right"><a href="/help">Help</a></div>
+  </div>
+  
+  <nav class="footer-langs" aria-label="Language"><a href="https://example.test/admin/events/new?lang=br" rel="nofollow" hreflang="br" lang="br">Brezhoneg</a><a href="https://example.test/admin/events/new?lang=ca" rel="nofollow" hreflang="ca" lang="ca">Català</a><a href="https://example.test/admin/events/new?lang=cs" rel="nofollow" hreflang="cs" lang="cs">Čeština</a><a href="https://example.test/admin/events/new?lang=de" rel="nofollow" hreflang="de" lang="de">Deutsch</a><a href="https://example.test/admin/events/new?lang=en" rel="nofollow" hreflang="en" lang="en" aria-current="true">English</a><a href="https://example.test/admin/events/new?lang=es" rel="nofollow" hreflang="es" lang="es">Español</a><a href="https://example.test/admin/events/new?lang=fr" rel="nofollow" hreflang="fr" lang="fr">Français</a><a href="https://example.test/admin/events/new?lang=it" rel="nofollow" hreflang="it" lang="it">Italiano</a><a href="https://example.test/admin/events/new?lang=nl" rel="nofollow" hreflang="nl" lang="nl">Nederlands</a><a href="https://example.test/admin/events/new?lang=pl" rel="nofollow" hreflang="pl" lang="pl">Polski</a><a href="https://example.test/admin/events/new?lang=pt" rel="nofollow" hreflang="pt" lang="pt">Português</a><a href="https://example.test/admin/events/new?lang=uk" rel="nofollow" hreflang="uk" lang="uk">Українська</a></nav>
+</footer>
+<div id="hm-backdrop" class="hm-backdrop" hidden data-self-only data-fn="closeHelpModal" data-args="[]">
+  <div class="hm-box" role="dialog" aria-modal="true" aria-label="Quick help">
+    <h2>Quick help <button class="hm-close" data-fn="closeHelpModal" data-args="[]" aria-label="Close">&#x2715;</button></h2>
+    
+    <ul class="hm-list">
+      <li><span class="hm-sym">&#8776;</span><span>Browse and filter events by type, tag or date range on the <a href="/">event list</a></span></li>
+      <li><span class="hm-sym">&#8635;</span><span>Subscribe to <a href="/feed/events.ics">iCal</a> or <a href="/feed/events.rss">RSS</a> to get events in your calendar app</span></li>
+      <li><span class="hm-sym">&#9835;</span><span>Follow organizations from Mastodon or any ActivityPub-compatible app</span></li>
+      
+    </ul>
+    
+    <div class="hm-reg"><a href="/register"><strong>Register</strong></a> to create and manage your own events on this site.</div>
+    
+    
+    <div class="hm-footer"><a href="/help">Full help &#8594;</a></div>
+  </div>
+</div>
+</body>
+</html>

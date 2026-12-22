@@ -21,33 +21,32 @@ func TestRequiredFieldsHaveLabels(t *testing.T) {
 	reqRe := regexp.MustCompile(`(^|[\s}])required([\s{>]|$)`)
 	idRe := regexp.MustCompile(`\bid="([^"]+)"`)
 	starRe := regexp.MustCompile(`\s\*\s*</label>|\}\s\*\{\{end\}\}</label>`)
-	dirs := []string{"templates", filepath.Join("..", "dansal_webmin", "templates")}
-	for _, dir := range dirs {
-		files, _ := filepath.Glob(filepath.Join(dir, "*.html"))
-		for _, f := range files {
-			b, err := os.ReadFile(f)
-			if err != nil {
-				t.Fatal(err)
+	files := templateFiles(t)
+	webmin, _ := filepath.Glob(filepath.Join("..", "dansal_webmin", "templates", "*.html"))
+	files = append(files, webmin...)
+	for _, f := range files {
+		b, err := os.ReadFile(f)
+		if err != nil {
+			t.Fatal(err)
+		}
+		s := string(b)
+		if starRe.MatchString(s) {
+			t.Errorf("%s: hand-written required asterisk in a label (the marker adds it)", f)
+		}
+		for _, m := range fieldRe.FindAllStringSubmatchIndex(s, -1) {
+			attrs := s[m[4]:m[5]]
+			if !reqRe.MatchString(attrs) || strings.Contains(attrs, `type="hidden"`) || strings.Contains(attrs, "aria-label=") {
+				continue
 			}
-			s := string(b)
-			if starRe.MatchString(s) {
-				t.Errorf("%s: hand-written required asterisk in a label (the marker adds it)", f)
+			if id := idRe.FindStringSubmatch(attrs); id != nil && strings.Contains(s, `for="`+id[1]+`"`) {
+				continue
 			}
-			for _, m := range fieldRe.FindAllStringSubmatchIndex(s, -1) {
-				attrs := s[m[4]:m[5]]
-				if !reqRe.MatchString(attrs) || strings.Contains(attrs, `type="hidden"`) || strings.Contains(attrs, "aria-label=") {
-					continue
-				}
-				if id := idRe.FindStringSubmatch(attrs); id != nil && strings.Contains(s, `for="`+id[1]+`"`) {
-					continue
-				}
-				pre := s[:m[0]]
-				if strings.LastIndex(pre, "<label") > strings.LastIndex(pre, "</label>") {
-					continue // wrapping label
-				}
-				t.Errorf("%s:%d: required field without a label the marker can find (add label for=/id, or aria-label)",
-					f, strings.Count(pre, "\n")+1)
+			pre := s[:m[0]]
+			if strings.LastIndex(pre, "<label") > strings.LastIndex(pre, "</label>") {
+				continue // wrapping label
 			}
+			t.Errorf("%s:%d: required field without a label the marker can find (add label for=/id, or aria-label)",
+				f, strings.Count(pre, "\n")+1)
 		}
 	}
 }

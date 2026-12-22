@@ -11,6 +11,7 @@ import (
 	"html"
 	"html/template"
 	"io"
+	"io/fs"
 	"log"
 	"net/http"
 	"net/url"
@@ -841,7 +842,89 @@ var tmplFuncMap = func() template.FuncMap {
 	return m
 }()
 
+type templateFamily string
+
+const (
+	familyPages templateFamily = "pages"
+	familyEmbed templateFamily = "embed"
+)
+
+type templateVariant string
+
+const variantV1 templateVariant = "v1"
+
+var templateVariantDirs = map[templateFamily]map[templateVariant]string{
+	familyPages: {variantV1: "templates/v1"},
+	familyEmbed: {variantV1: "templates/embed"},
+}
+
+func variantForRequest(r *http.Request) templateVariant {
+	return variantV1
+}
+
+func (t *Templates) pageTemplate(r *http.Request, family templateFamily, page string) *template.Template {
+	return t.resolvePage(variantForRequest(r), family, page)
+}
+
+func (t *Templates) resolvePage(variant templateVariant, family templateFamily, page string) *template.Template {
+	if tpl := t.variantSets[variant][family][page]; tpl != nil {
+		return tpl
+	}
+	return t.variantSets[variantV1][family][page]
+}
+
+func loadVariantSet(family templateFamily, variant templateVariant) map[string]*template.Template {
+	dir := templateVariantDirs[family][variant]
+	entries, err := fs.ReadDir(templateFS, dir)
+	if err != nil {
+		log.Fatalf("read %s templates in %s: %v", family, dir, err)
+	}
+	var shared []string
+	switch family {
+	case familyPages:
+		shared = []string{dir + "/base.html", dir + "/partials_admin_event_rows.html"}
+	case familyEmbed:
+		shared = []string{dir + "/embed_tokens.html"}
+	}
+	set := map[string]*template.Template{}
+	for _, e := range entries {
+		name := e.Name()
+		if e.IsDir() || !strings.HasSuffix(name, ".html") {
+			continue
+		}
+		page := strings.TrimSuffix(name, ".html")
+		switch family {
+		case familyPages:
+			if name == "base.html" || name == "partials_admin_event_rows.html" {
+				continue
+			}
+			files := append(append([]string{}, shared...), dir+"/"+name)
+			t, err := template.New("base").Funcs(tmplFuncMap).ParseFS(templateFS, files...)
+			if err != nil {
+				log.Fatalf("load template %s/%s: %v", dir, name, err)
+			}
+			set[page] = t
+		case familyEmbed:
+			if name == "embed_tokens.html" {
+				continue
+			}
+			files := append([]string{dir + "/" + name}, shared...)
+			t, err := template.New(name).Funcs(tmplFuncMap).ParseFS(templateFS, files...)
+			if err != nil {
+				log.Fatalf("load embed template %s/%s: %v", dir, name, err)
+			}
+			named := t.Lookup(name)
+			if named == nil {
+				log.Fatalf("load embed template %s/%s: no template named %q", dir, name, name)
+			}
+			set[page] = named
+		}
+	}
+	return set
+}
+
 type Templates struct {
+	variantSets               map[templateVariant]map[templateFamily]map[string]*template.Template
 	index                     *template.Template
 	search                    *template.Template
 	event                     *template.Template
@@ -942,28 +1025,33 @@ type Templates struct {
 }
 
 func loadTemplates() *Templates {
+	sets := map[templateVariant]map[templateFamily]map[string]*template.Template{}
+	for family, variants := range templateVariantDirs {
+		for variant := range variants {
+			if sets[variant] == nil {
+				sets[variant] = map[templateFamily]map[string]*template.Template{}
+			}
+			sets[variant][family] = loadVariantSet(family, variant)
+		}
+	}
+	pages := sets[variantV1][familyPages]
+	embeds := sets[variantV1][familyEmbed]
 	load := func(page string) *template.Template {
-		t, err := template.New("base").Funcs(tmplFuncMap).ParseFS(templateFS,
-			"templates/base.html", "templates/partials_admin_event_rows.html", "templates/"+page+".html")
-		if err != nil {
-			log.Fatalf("load template %s: %v", page, err)
+		t := pages[page]
+		if t == nil {
+			log.Fatalf("load template %s: no template in %s", page, templateVariantDirs[familyPages][variantV1])
 		}
 		return t
 	}
-	// Standalone embed templates — no base.html wrapper.
 	loadEmbed := func(page string) *template.Template {
-		t, err := template.New(page).Funcs(tmplFuncMap).ParseFS(templateFS,
-			"templates/"+page+".html", "templates/embed_tokens.html")
-		if err != nil {
-			log.Fatalf("load embed template %s: %v", page, err)
+		t := embeds[page]
+		if t == nil {
+			log.Fatalf("load embed template %s: no template in %s", page, templateVariantDirs[familyEmbed][variantV1])
 		}
-		named := t.Lookup(page + ".html")
-		if named == nil {
-			log.Fatalf("load embed template %s: no template named %q", page, page+".html")
-		}
-		return named
+		return t
 	}
 	return &Templates{
+		variantSets:               sets,
 		index:                     load("index"),
 		search:                    load("search"),
 		event:                     load("event"),

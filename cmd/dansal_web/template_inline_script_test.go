@@ -240,16 +240,9 @@ func baseJSNames(t *testing.T) map[string]bool {
 
 func TestInlineScriptsDoNotCallBaseJSAtParseTime(t *testing.T) {
 	names := baseJSNames(t)
-	entries, err := os.ReadDir("templates")
-	if err != nil {
-		t.Fatal(err)
-	}
 	var problems []string
-	for _, e := range entries {
-		if e.IsDir() || !strings.HasSuffix(e.Name(), ".html") {
-			continue
-		}
-		raw, err := os.ReadFile(filepath.Join("templates", e.Name()))
+	for _, f := range templateFiles(t) {
+		raw, err := os.ReadFile(f)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -264,7 +257,7 @@ func TestInlineScriptsDoNotCallBaseJSAtParseTime(t *testing.T) {
 			// Lines are reported from the top of the template file.
 			firstLine := 1 + strings.Count(string(raw[:m[4]]), "\n")
 			for _, p := range parseTimeCalls(body, names, firstLine) {
-				problems = append(problems, fmt.Sprintf("templates/%s %s", e.Name(), p))
+				problems = append(problems, fmt.Sprintf("%s %s", f, p))
 			}
 		}
 	}

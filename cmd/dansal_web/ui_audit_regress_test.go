@@ -2,7 +2,6 @@ package main
 
 import (
 	"os"
-	"path/filepath"
 	"regexp"
 	"strings"
 	"testing"
@@ -15,16 +14,9 @@ import (
 // Heuristic: an "<a " opened earlier in the template and not yet closed by
 // "</a>" before the markdownHTML call.
 func TestNoMarkdownLinksInsideLinks(t *testing.T) {
-	entries, err := os.ReadDir("templates")
-	if err != nil {
-		t.Fatal(err)
-	}
 	call := regexp.MustCompile(`\bmarkdownHTML\b`)
-	for _, e := range entries {
-		if e.IsDir() || !strings.HasSuffix(e.Name(), ".html") {
-			continue
-		}
-		raw, err := os.ReadFile(filepath.Join("templates", e.Name()))
+	for _, f := range templateFiles(t) {
+		raw, err := os.ReadFile(f)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -34,7 +26,7 @@ func TestNoMarkdownLinksInsideLinks(t *testing.T) {
 			open := max(strings.LastIndex(pre, "<a "), strings.LastIndex(pre, "<a\n"))
 			if open > strings.LastIndex(pre, "</a>") {
 				t.Errorf("%s:%d: markdownHTML inside an open <a> — use markdownPreviewHTML",
-					e.Name(), strings.Count(pre, "\n")+1)
+					f, strings.Count(pre, "\n")+1)
 			}
 		}
 	}

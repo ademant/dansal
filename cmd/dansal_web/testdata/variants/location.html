@@ -1,0 +1,373 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<script nonce="fixed-nonce-for-golden-test">
+(function(){
+  var s=localStorage.getItem('colorScheme');
+  var h=document.documentElement;
+  if(s==='dark'){h.classList.add('dark');h.classList.remove('light')}
+  else if(s==='light'){h.classList.add('light');h.classList.remove('dark')}
+  else if(s==='auto'){h.classList.remove('dark');h.classList.remove('light')}
+})();
+</script>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Test — Example</title>
+<meta name="description" content="Community calendar for bal-folk, fest-noz, and folk dance events.">
+<link rel="canonical" href="https://example.test/location/1">
+<meta property="og:site_name" content="Example">
+<meta property="og:title" content="Test">
+<meta property="og:description" content="Community calendar for bal-folk, fest-noz, and folk dance events.">
+<meta property="og:url" content="https://example.test/location/1">
+<meta property="og:type" content="website"><meta property="og:image" content="https://example.test/banner.avif">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="Test">
+<meta name="twitter:description" content="Community calendar for bal-folk, fest-noz, and folk dance events."><meta name="twitter:image" content="https://example.test/banner.avif">
+
+<script type="application/ld+json">
+{
+  "@context": "https://schema.org",
+  "@type": "Place",
+  "@id": "https://example.test/location/0",
+  "name": "",
+  "url": "https://example.test/location/0"
+}
+</script>
+<script type="application/ld+json">
+{
+  "@context": "https://schema.org",
+  "@type": "BreadcrumbList",
+  "itemListElement": [
+    {"@type": "ListItem", "position": 1, "name": "Events", "item": "https://example.test/"},
+    {"@type": "ListItem", "position": 2, "name": "", "item": "https:\/\/example.test\/location\/1"}
+  ]
+}
+</script>
+
+<link rel="icon" href="/favicon.svg">
+<link rel="apple-touch-icon" href="/apple-touch-icon.png">
+<link rel="manifest" href="/manifest.json">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta name="apple-mobile-web-app-title" content="Example">
+<link rel="search" type="application/opensearchdescription+xml" href="/opensearch.xml" title="Example">
+<meta name="rating" content="general">
+<meta name="theme-color" content="#1a6eb5">
+<link rel="stylesheet" href="/static/base.css?v=dev">
+
+
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"WebSite","@id":"https://example.test/#website","url":"https://example.test/","name":"Example","description":"Community calendar for bal-folk, fest-noz, and folk dance events.","inLanguage":"en","version":"dev","audience":{"@type":"PeopleAudience","typicalAgeRange":"12-"}}</script>
+
+</head>
+<body>
+<div id="offline-banner" role="status">Offline – data may be out of date</div>
+<nav>
+  <div class="nav-menu-wrap">
+    <button class="nav-hamburger" data-fn="toggleNavMenu" data-args="[]" aria-label="Menu" title="Menu">☰</button>
+    
+    <div class="nav-dropdown" id="nav-dropdown" hidden>
+      
+        <div class="nav-section">
+          <a href="/">Events</a>
+          <a href="/agenda">Agenda</a>
+          <a href="/board" class="nav-board-item">Board</a>
+          <a href="/festivals">Festivals</a>
+          <a href="/cities">Cities</a>
+          <a href="/musicians">Musicians</a>
+          <a href="/organizations">Organizations</a>
+          
+        </div>
+      
+    </div>
+  </div>
+  
+  <a id="wl-header-star" class="nav-watchlist" href="/watchlist" title="Watchlist" aria-label="Watchlist">☆</a>
+  <a class="nav-brand" href="/"><img src="/logo.avif" alt="Example" width="36" height="36"></a>
+  
+  
+  <div class="user-menu-wrap">
+    <button class="nav-user-btn" data-fn="toggleUserMenu" data-args="[]" aria-label="User menu">👤</button>
+    
+    <div class="user-dropdown" id="user-dropdown" hidden>
+    
+      <div class="user-section">
+        <a href="/register">Register</a>
+        <a href="/login">Login</a>
+      </div>
+    
+    <div class="user-section">
+      <select class="lang-select" id="lang-select" aria-label="Language" data-on="change" data-fn="handleLangChange" data-args="[&#34;@this&#34;]">
+        <option value="br">BZH Brezhoneg</option><option value="ca">🇪🇸 Català</option><option value="cs">🇨🇿 Čeština</option><option value="de">🇩🇪 Deutsch</option><option value="en" selected>🇬🇧 English</option><option value="es">🇪🇸 Español</option><option value="fr">🇫🇷 Français</option><option value="it">🇮🇹 Italiano</option><option value="nl">🇳🇱 Nederlands</option><option value="pl">🇵🇱 Polski</option><option value="pt">🇵🇹 Português</option><option value="uk">🇺🇦 Українська</option>
+      </select>
+    </div>
+    <div class="user-section">
+      <button id="install-app-item" data-fn="installApp" data-args="[]" class="user-menu-btn" hidden>Install app</button>
+      <button data-fn="printPage" data-args="[]" class="user-menu-btn">Print</button>
+      <button data-fn="cycleTheme" data-args="[]" class="user-menu-btn" title="Color theme: auto, light, or dark">Theme</button>
+      <button data-fn="openHelpModal" data-args="[]" class="user-menu-btn" title="Help">Help</button>
+      <button data-fn="toggleInfoPopup" data-args='["@this"]' class="user-menu-btn" title="About dansal">About</button>
+      <div class="nav-info-popup" id="info-popup" hidden>
+        <a href="https://github.com/ademant/dansal" target="_blank" rel="noopener">dansal</a>
+        <span class="info-ver">dev</span>
+        
+      </div>
+    </div>
+  </div>
+</nav>
+<div id="lang-consent-modal" hidden style="position:fixed;inset:0;background:rgba(0,0,0,.45);z-index:1000;display:flex;align-items:center;justify-content:center">
+  <div style="background:var(--bg-card);border:1px solid var(--border);border-radius:8px;padding:1.5rem;max-width:420px;width:90%;box-shadow:0 4px 24px rgba(0,0,0,.3)">
+    <h3 style="margin:0 0 .75rem;font-size:1rem">Save language preference?</h3>
+    <p style="font-size:.9rem;color:var(--fg-dim);margin:0 0 1.25rem">To remember your language choice, a cookie will be set. You can decline — your preference won&#39;t be saved.</p>
+    <div style="display:flex;gap:.5rem;flex-wrap:wrap">
+      <button type="button" data-fn="langConsentAccept" data-args="[]" style="background:#1a6eb5;color:#fff;border:none;border-radius:4px;padding:.45rem 1rem;cursor:pointer;font-size:.95rem">Accept</button>
+      <button type="button" data-fn="langConsentDeny" data-args="[]" style="background:var(--bg-card);color:var(--fg);border:1px solid var(--border-mid);border-radius:4px;padding:.45rem 1rem;cursor:pointer;font-size:.95rem">Decline</button>
+    </div>
+  </div>
+</div>
+
+<style>
+th.sortable-th{cursor:pointer;user-select:none}
+th.sortable-th:hover{background:var(--bg-hover)}
+.sort-ind{font-size:.75em;opacity:.6}
+ 
+.fest-calendar{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:1rem;margin-bottom:1.5rem}
+.fest-month{background:var(--bg-card);border:1px solid var(--border);border-radius:6px;padding:.6rem}
+.fest-month-title{font-weight:600;font-size:.9rem;margin-bottom:.4rem;text-align:center;text-transform:capitalize}
+.fest-month-grid{width:100%;border-collapse:collapse;font-size:.78rem}
+.fest-month-grid th{color:var(--fg-muted);font-weight:400;padding:.15rem;text-align:center}
+.fest-month-grid td{text-align:center;padding:.2rem 0;color:var(--fg-2)}
+.fest-month-grid td.fest-other{color:var(--fg-faint)}
+ 
+.fest-month-grid td.fest-day{cursor:pointer;position:relative;color:var(--mc-fg);font-weight:600;border-radius:3px;overflow:hidden}
+.fest-month-grid td.fest-day:hover{opacity:.85}
+.fest-month-grid td.fest-day:focus-visible{outline:2px solid var(--link);outline-offset:1px}
+.fest-month-grid td.fest-day.fest-other{color:var(--mc-fg)}
+.mc-stripes{position:absolute;inset:0;display:flex;flex-direction:column}
+.mc-stripe{flex:1 1 0}
+.mc-num{position:relative}
+.mc-more{position:absolute;top:0;right:1px;font-size:.6rem;line-height:1;font-weight:700}
+.mc-c0{background:var(--mc-0)}.mc-c1{background:var(--mc-1)}.mc-c2{background:var(--mc-2)}.mc-c3{background:var(--mc-3)}
+.mc-pop{position:absolute;z-index:1200;background:var(--bg-card);color:var(--fg);border:1px solid var(--border-mid);border-radius:6px;box-shadow:0 4px 14px rgba(0,0,0,.18);padding:.35rem 0;max-width:min(22rem,calc(100vw - 16px));font-size:.88rem}
+.mc-pop ul{list-style:none;margin:0;padding:0}
+.mc-pop a{display:flex;align-items:center;gap:.45rem;padding:.3rem .75rem;color:var(--link);text-decoration:none}
+.mc-pop a:hover,.mc-pop a:focus-visible{background:var(--bg-hover);text-decoration:underline}
+.mc-dot{flex:none;width:.7rem;height:.7rem;border-radius:2px}
+ 
+.fest-calendar-wrap{display:flex;align-items:center;gap:.5rem;margin-bottom:1.5rem}
+.fest-calendar-wrap .fest-calendar{margin-bottom:0;flex:1;min-width:0}
+.fest-calendar.fest-carousel{display:flex;flex-wrap:nowrap;overflow-x:hidden;scroll-behavior:smooth}
+.fest-calendar.fest-carousel .fest-month{flex:0 0 220px}
+@media(max-width:600px){
+  .fest-calendar.fest-carousel .fest-month{flex:0 0 100%}
+}
+.fest-nav{flex:0 0 auto;background:var(--bg-card);border:1px solid var(--border);border-radius:50%;width:2rem;height:2rem;cursor:pointer;font-size:1.1rem;line-height:1;color:var(--fg-2)}
+.fest-nav:disabled{opacity:.3;cursor:default}
+.fest-nav:hover:not(:disabled){background:var(--heading);color:var(--on-heading)}
+</style>
+<script nonce="fixed-nonce-for-golden-test">
+var I18N={event:"event",events:"events",showing:"Showing",of:"of",noEventsDay:"No events on this day.",cancel:"Cancel",select:"Select",prevWeek:"Previous week",nextWeek:"Next week",tableModeWeek:"This week",tableModeAll:"All future",mapExternalVia:"via"};
+
+
+
+var DANSAL_TILE_TOKEN="";
+</script>
+
+<script nonce="fixed-nonce-for-golden-test" defer src="/static/base.js?v=dev"></script>
+<main>
+
+
+<nav class="breadcrumb" aria-label="Breadcrumb">
+  
+  <span></span>
+</nav>
+
+
+
+
+<div class="mtab-root" id="loc-tabs" data-mtab="info">
+<div class="mtabs mtabs-icons" role="tablist" aria-label="View">
+  <button type="button" role="tab" class="mtab" data-tab="info" aria-controls="loc-tabs" aria-selected="true" tabindex="0"><span class="mtab-ico" aria-hidden="true">ℹ️</span><span class="mtab-label">Info</span></button>
+  <button type="button" role="tab" class="mtab is-empty" data-tab="calendar" aria-controls="loc-tabs" aria-selected="false" tabindex="-1"><span class="mtab-ico" aria-hidden="true">📅</span><span class="mtab-label">Calendar</span></button>
+  <button type="button" role="tab" class="mtab is-empty" data-tab="events" aria-controls="loc-tabs" aria-selected="false" tabindex="-1"><span class="mtab-ico" aria-hidden="true">🗓️</span><span class="mtab-label">Events</span></button>
+  
+  
+  
+  
+</div>
+
+<span data-print-qr hidden></span>
+<div class="mtab-panel" data-tab="info">
+<div class="loc-page-header">
+  <h1></h1>
+  <div class="cal-dd">
+    <button type="button" class="btn-icon" data-fn="toggleInfoPopup" data-args='["@this"]' title="Subscribe to calendar" aria-label="Subscribe to calendar">📅</button>
+    <div class="cal-menu" hidden>
+      <a href="webcal://example.test/feed/location//events.ics">Subscribe to calendar</a>
+      <a href="/feed/location//events.ics">Download .ics</a>
+      <hr>
+      <a href="/feed/location//events.rss">RSS</a>
+      <a href="/feed/location//events.json">JSON</a>
+    </div>
+  </div>
+  
+</div>
+
+<div class="loc-meta">
+  
+  
+  
+  
+  
+
+</div>
+</div>
+
+
+
+<div class="mtab-panel" data-tab="info">
+
+
+
+</div>
+
+
+
+<div class="mtab-panel" data-tab="info">
+
+</div>
+
+
+
+
+<div class="mtab-panel" data-tab="events">
+
+
+<p class="empty-msg">
+  No upcoming events here.
+  
+</p>
+
+
+
+
+<details class="display-builder">
+  <summary>📺 Display for screens</summary>
+  <form method="get" action="/display" target="_blank" class="display-builder-form">
+    <p class="display-builder-hint">Opens a full-screen page with the upcoming events and QR codes, e.g. for a screen in the foyer. Bookmark it in the screen&#39;s browser.</p>
+    <input type="hidden" name="location" value="0">
+    <input type="hidden" name="lang" value="en">
+    <label>Layout
+      <select name="mode"><option value="rotate">One event per slide</option><option value="list">List</option></select></label>
+    <label>Seconds per event <input type="number" name="seconds" value="20" min="5" max="600"></label>
+    <label>Days ahead <input type="number" name="days" value="30" min="1" max="365"></label>
+    <label>Theme
+      <select name="theme"><option value="">Automatic</option><option value="light">Light</option><option value="dark">Dark</option></select></label>
+    <button type="submit" class="btn-sm">Open display</button>
+  </form>
+</details>
+
+
+</div>
+<p class="mtab-empty">Nothing here yet.</p>
+</div>
+
+
+<style nonce="fixed-nonce-for-golden-test">
+.loc-page-header{display:flex;align-items:center;gap:.75rem;margin-bottom:.75rem}
+.loc-page-header h1{margin:0}
+.loc-meta{margin-bottom:1rem;display:flex;flex-direction:column;gap:.35rem}
+.loc-addr{font-style:normal;display:block;font-size:.92rem;color:var(--fg-dim);line-height:1.5}
+.loc-website{font-size:.88rem}
+.loc-website a{color:var(--link)}
+.loc-attrs{display:flex;flex-wrap:wrap;gap:.4rem}
+.access-badge{font-size:1.1rem;padding:.1rem .2rem}
+.loc-map-links{display:flex;flex-wrap:wrap;gap:.5rem}
+.loc-osm-link{color:var(--fg-dim)}
+.loc-map{height:300px;border-radius:6px;border:1px solid var(--border-mid);margin-bottom:1.25rem}
+.loc-notes{margin-bottom:1.25rem;color:var(--fg-dim);line-height:1.6}
+.loc-notes p{margin:.5rem 0}
+.loc-notes a{color:var(--link)}
+.empty-msg{color:var(--fg-faint);font-size:.9rem}
+.empty-msg a{color:var(--link);font-weight:600}
+.loc-past-events{margin-top:1.25rem}
+.loc-past-events summary{font-size:1.05rem;font-weight:700;color:var(--heading);text-transform:uppercase;letter-spacing:.04em;border-bottom:2px solid var(--border);padding-bottom:.35rem;margin-bottom:.6rem;cursor:pointer}
+.loc-events-total{color:var(--fg-faint);font-size:.85rem;margin-top:.5rem}
+.loc-siteplan{margin-bottom:1.25rem}
+.loc-siteplan-summary{font-size:1.05rem;font-weight:700;color:var(--heading);text-transform:uppercase;letter-spacing:.04em;border-bottom:2px solid var(--border);padding-bottom:.35rem;margin-bottom:.6rem;cursor:pointer}
+.siteplan-canvas{position:relative;max-width:100%;border-radius:6px;overflow:hidden;border:1px solid var(--border-mid);background:var(--bg-subtle)}
+.siteplan-canvas img{display:block;width:100%;height:auto}
+.siteplan-marker{position:absolute;transform:translate(-50%,-50%);background:var(--link);color:#fff;border-radius:12px;padding:.15rem .55rem;font-size:.78rem;white-space:nowrap;text-decoration:none;box-shadow:0 1px 3px rgba(0,0,0,.3)}
+.siteplan-marker:hover{filter:brightness(1.1)}
+.loc-rooms{margin-bottom:1.25rem}
+.loc-rooms-list{list-style:none;padding:0;display:flex;flex-direction:column;gap:.35rem}
+.loc-rooms-list a{color:var(--link)}
+.loc-parent-link{margin-bottom:1rem;font-size:.9rem}
+.loc-parent-link a{color:var(--link);text-decoration:none}
+.loc-parent-link a:hover{text-decoration:underline}
+</style>
+
+<script nonce="fixed-nonce-for-golden-test" defer src="/static/qrcode.min.js"></script>
+<script nonce="fixed-nonce-for-golden-test" defer src="/static/leaflet/leaflet.js"></script>
+<script nonce="fixed-nonce-for-golden-test">
+
+
+document.addEventListener('DOMContentLoaded', function(){
+  var el = document.getElementById('loc-map');
+  if (!el) return;
+  var lat = parseFloat(el.dataset.lat), lng = parseFloat(el.dataset.lng);
+  if (isNaN(lat) || isNaN(lng)) return;
+  dansalLeafletCss();
+  var map = L.map('loc-map',{maxZoom:18}).setView([lat, lng], 15);
+  attachTileLayer(map);
+  L.marker([lat, lng],{title:"",alt:"",keyboard:false}).addTo(map);
+  window.locMap = map;
+});
+
+
+document.addEventListener('DOMContentLoaded', function(){
+  var root = document.getElementById('loc-tabs');
+  if (!root) return;
+  dansalMtabs(root, function(tab){
+    if (tab === 'map' && window.locMap) window.locMap.invalidateSize();
+  });
+});
+</script>
+
+</main>
+
+<div id="form-check-msgs" hidden
+     data-missing="Please fill in this field." data-url="#ZgotmplZ"
+     data-email="Not a valid email address. Example: name@example.org" data-number="Please enter a number only, without a currency sign."
+     data-time="Please enter a complete time, e.g. 19:30." data-list-title="Save is possible once these are fixed:"
+     data-required="required"></div>
+
+<button id="back-to-top" data-fn="scrollToTop" data-args="[]" aria-label="Back to top">↑</button>
+<footer>
+  <div class="footer-inner">
+    <div class="footer-left"></div>
+    <div class="footer-center"><span>Proudly presented by Example</span> · <a href="https://github.com/ademant/dansal" target="_blank" rel="noopener">Powered by dansal</a></div>
+    <div class="footer-right"><a href="/help">Help</a></div>
+  </div>
+  
+  <nav class="footer-langs" aria-label="Language"><a href="https://example.test/location/1?lang=br" rel="nofollow" hreflang="br" lang="br">Brezhoneg</a><a href="https://example.test/location/1?lang=ca" rel="nofollow" hreflang="ca" lang="ca">Català</a><a href="https://example.test/location/1?lang=cs" rel="nofollow" hreflang="cs" lang="cs">Čeština</a><a href="https://example.test/location/1?lang=de" rel="nofollow" hreflang="de" lang="de">Deutsch</a><a href="https://example.test/location/1?lang=en" rel="nofollow" hreflang="en" lang="en" aria-current="true">English</a><a href="https://example.test/location/1?lang=es" rel="nofollow" hreflang="es" lang="es">Español</a><a href="https://example.test/location/1?lang=fr" rel="nofollow" hreflang="fr" lang="fr">Français</a><a href="https://example.test/location/1?lang=it" rel="nofollow" hreflang="it" lang="it">Italiano</a><a href="https://example.test/location/1?lang=nl" rel="nofollow" hreflang="nl" lang="nl">Nederlands</a><a href="https://example.test/location/1?lang=pl" rel="nofollow" hreflang="pl" lang="pl">Polski</a><a href="https://example.test/location/1?lang=pt" rel="nofollow" hreflang="pt" lang="pt">Português</a><a href="https://example.test/location/1?lang=uk" rel="nofollow" hreflang="uk" lang="uk">Українська</a></nav>
+</footer>
+<div id="hm-backdrop" class="hm-backdrop" hidden data-self-only data-fn="closeHelpModal" data-args="[]">
+  <div class="hm-box" role="dialog" aria-modal="true" aria-label="Quick help">
+    <h2>Quick help <button class="hm-close" data-fn="closeHelpModal" data-args="[]" aria-label="Close">&#x2715;</button></h2>
+    
+    <ul class="hm-list">
+      <li><span class="hm-sym">&#8776;</span><span>Browse and filter events by type, tag or date range on the <a href="/">event list</a></span></li>
+      <li><span class="hm-sym">&#8635;</span><span>Subscribe to <a href="/feed/events.ics">iCal</a> or <a href="/feed/events.rss">RSS</a> to get events in your calendar app</span></li>
+      <li><span class="hm-sym">&#9835;</span><span>Follow organizations from Mastodon or any ActivityPub-compatible app</span></li>
+      
+    </ul>
+    
+    <div class="hm-reg"><a href="/register"><strong>Register</strong></a> to create and manage your own events on this site.</div>
+    
+    
+    <div class="hm-footer"><a href="/help">Full help &#8594;</a></div>
+  </div>
+</div>
+</body>
+</html>

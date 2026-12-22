@@ -28,7 +28,7 @@ func eventsPastHandler(tmpls *Templates, i18n *I18n, client *DansalClient) http.
 			return
 		}
 
-		events, rowsHTML, err := fetchAndRenderEventRows(r, tmpls.index, i18n, client, func() ([]Event, error) {
+		events, rowsHTML, err := fetchAndRenderEventRows(r, tmpls.page(r, "index"), i18n, client, func() ([]Event, error) {
 			// -1/+1: start_time_after/before are exclusive server-side, so
 			// widen by a second to make [start, end] inclusive.
 			return client.GetEventsFiltered(r.Context(), EventFilter{

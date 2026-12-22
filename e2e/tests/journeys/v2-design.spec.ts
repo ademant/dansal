@@ -32,4 +32,42 @@ test.describe("v2 design @public-smoke", () => {
     await menu.locator("summary").click();
     await expect(menu.locator(".v2-menu-panel")).toBeVisible();
   });
+
+  test("home: hero, list and filters narrow the list", async ({ page }) => {
+    await page.goto(V2 + "/?lang=de");
+    await expect(page.locator(".v2-hero-title")).toBeVisible();
+    await expect(page.locator("#v2-search input[type=search]")).toBeVisible();
+    const rows = page.locator("#v2-tbody tr.v2-row");
+    const visible = page.locator("#v2-tbody tr.v2-row:not([hidden])");
+    const all = await rows.count();
+    test.skip(all === 0, "no upcoming events on this target");
+    await expect(visible).toHaveCount(all);
+
+    // A search no event matches empties the list and shows the empty note.
+    await page.fill("#v2-q", "zzqx-no-such-event");
+    await expect(visible).toHaveCount(0);
+    await expect(page.locator("#v2-empty")).toBeVisible();
+    await page.fill("#v2-q", "");
+    await expect(visible).toHaveCount(all);
+
+    // "This weekend" keeps only rows overlapping the coming weekend.
+    await page.locator('[data-qf="weekend"]').click();
+    await expect(page.locator('[data-qf="weekend"]')).toHaveAttribute("aria-pressed", "true");
+    const range = await page.evaluate(() => (window as any).V2.quickRange("weekend", new Date()));
+    for (const r of await visible.all()) {
+      const start = (await r.getAttribute("data-date"))!;
+      const end = (await r.getAttribute("data-end-date")) || start;
+      expect(start <= range[1] && end >= range[0]).toBeTruthy();
+    }
+    await page.locator('[data-qf="weekend"]').click();
+
+    // Hiding a kind hides rows that have only that kind.
+    const kindBtn = page.locator(".v2-type-row [data-kind]").first();
+    if (await kindBtn.count()) {
+      const key = (await kindBtn.getAttribute("data-kind"))!;
+      await kindBtn.click();
+      await expect(kindBtn).toHaveAttribute("aria-pressed", "false");
+      await expect(page.locator(`#v2-tbody tr.v2-row:not([hidden])[data-kinds="${key} "]`)).toHaveCount(0);
+    }
+  });
 });

@@ -93,3 +93,79 @@ func TestV2StaticAssets(t *testing.T) {
 		t.Errorf("unknown asset: %d", rec.Code)
 	}
 }
+
+// v2Render runs render on a request to the v2 host (alt.example) through the
+// variant middleware and returns the body.
+func v2Render(t *testing.T, cfg *Config, target string, render func(w http.ResponseWriter, r *http.Request)) string {
+	t.Helper()
+	rec := httptest.NewRecorder()
+	r := httptest.NewRequest(http.MethodGet, target, nil)
+	r.Host = "alt.example"
+	uiVariantMiddleware(cfg)(http.HandlerFunc(render)).ServeHTTP(rec, r)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("status %d", rec.Code)
+	}
+	return rec.Body.String()
+}
+
+// The v2 home page renders hero, kind chips and v2 rows; zero counts are
+// left out (#2285).
+func TestV2HomeRender(t *testing.T) {
+	cfg := v2Config(t)
+	tmpls, i18n := loadTemplates(), loadI18n("")
+	lat, lng := 51.1, 12.8
+	tagMap := map[string]Tag{
+		"festival":  {Slug: "festival", Name: "Festival", Emoji: "🎪", HomeGroup: "festival", SortOrder: 1},
+		"bal-folk":  {Slug: "bal-folk", Name: "Ball", Emoji: "💃", HomeGroup: "ball", SortOrder: 2},
+		"beginners": {Slug: "beginners", Name: "Beginners", SortOrder: 3},
+	}
+	events := []Event{
+		{ID: 7, Title: "Silvester Folk", StartTime: "2026-12-31T20:00:00+01:00", EndTime: "2027-01-02T02:00:00+01:00", Tags: []string{"festival", "bal-folk"},
+			Pricing:  &Pricing{Type: "single"},
+			Location: &Location{ID: 1, Location: "Schloss", Town: "Colditz", Country: "Germany", Latitude: &lat, Longitude: &lng}},
+		{ID: 8, Title: "Tanzfete", StartTime: "2027-01-04T19:30:00+01:00", Tags: []string{"bal-folk"}, IsCancelled: true},
+	}
+	body := v2Render(t, cfg, "/?lang=de", func(w http.ResponseWriter, r *http.Request) {
+		td := tmplData(r, cfg, i18n, "Home", IndexData{Events: events, TotalEvents: 2, TagMap: tagMap})
+		renderTemplate(w, tmpls.page(r, "index"), td)
+	})
+	for _, want := range []string{
+		`class="v2-hero-title">Wo wird heute Abend getanzt?</h1>`,
+		`data-qf="beginners"`, `data-qf="festival"`,
+		`<dd>2</dd>`, // events
+		`<dd>1</dd>`, // towns
+		`<tr class="v2-row" data-id="7"`, `data-kinds="festival ball "`,
+		`<strong>31.12.</strong> <span>Donnerstag · 20:00</span>`,
+		`<span class="k f"><i></i>Festival</span>`,
+		`aria-label="Kostenpflichtig"`,
+		`<tr class="v2-row is-cancelled" data-id="8"`, `<span class="k k-x">Abgesagt</span>`,
+		`Schloss, Colditz`, `id="events-geo"`, `/static/leaflet/leaflet.js`,
+	} {
+		if !strings.Contains(body, want) {
+			t.Errorf("v2 home lacks %q", want)
+		}
+	}
+	if !strings.Contains(body, `id="v2-more" hidden`) {
+		t.Error("load-more shown although every event is loaded")
+	}
+	checkInlineJS(t, body)
+
+	// No events: no zero stats.
+	body = v2Render(t, cfg, "/?lang=de", func(w http.ResponseWriter, r *http.Request) {
+		renderTemplate(w, tmpls.page(r, "index"), tmplData(r, cfg, i18n, "Home", IndexData{TagMap: tagMap}))
+	})
+	if strings.Contains(body, "<dd>0</dd>") {
+		t.Error("v2 home prints a zero count")
+	}
+
+	// /events-more on the v2 host renders v2 rows through the page's set.
+	var buf strings.Builder
+	v2Render(t, cfg, "/events-more", func(w http.ResponseWriter, r *http.Request) {
+		if err := tmpls.page(r, "index").ExecuteTemplate(&buf, "event-row", map[string]any{"Event": events[0], "TagMap": tagMap, "Strings": i18n.Strings("de"), "LangCode": "de"}); err != nil {
+			t.Fatal(err)
+		}
+	})
+	if !strings.Contains(buf.String(), `class="v2-row"`) {
+		t.Errorf("v2 event-row not used for more rows: %.200s", buf.String())
+	}
+}

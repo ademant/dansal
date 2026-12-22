@@ -833,7 +833,7 @@ func fetchAndRenderEventRows(r *http.Request, tmpl *template.Template, i18n *I18
 	var rowsHTML strings.Builder
 	for _, e := range events {
 		tmpl.ExecuteTemplate(&rowsHTML, "event-row", map[string]any{
-			"Event": e, "OrgMap": orgMap, "TagMap": tagMap, "Strings": strs,
+			"Event": e, "OrgMap": orgMap, "TagMap": tagMap, "Strings": strs, "LangCode": i18n.detectLang(r), // LangCode: v2 rows (#2285)
 		})
 	}
 	return events, rowsHTML.String(), nil
@@ -1347,7 +1347,7 @@ func indexHandler(cfg *Config, tmpls *Templates, db *sql.DB, client *DansalClien
 		}
 		homeIntro := HomeIntroHTML(siteCfg.HomeIntro(i18n.detectLang(r)), effectiveSiteName(cfg))
 		td.Data = IndexData{Events: events, TotalEvents: client.EventsTotal(), OrgMap: orgMap, TagMap: tagMap, FederatedEvents: fedEvents, Dances: dances, HolidayDates: holidayDates, ExternalOverlayJSON: template.JS(currentExternalOverlayJSON()), HomeIntro: homeIntro, Collections: collections}
-		renderTemplate(w, tmpls.index, td)
+		renderTemplate(w, tmpls.page(r, "index"), td)
 	}
 }
 

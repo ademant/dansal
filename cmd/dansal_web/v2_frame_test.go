@@ -169,3 +169,38 @@ func TestV2HomeRender(t *testing.T) {
 		t.Errorf("v2 event-row not used for more rows: %.200s", buf.String())
 	}
 }
+
+// The v2 event page keeps every v1 feature reachable: timetable, booking,
+// board form, JSON-LD, venue with navigation choice, source credit (#2287).
+func TestV2EventRender(t *testing.T) {
+	cfg := v2Config(t)
+	tmpls, i18n := loadTemplates(), loadI18n("")
+	lat, lng := 48.1, 11.5
+	ev := Event{ID: 1, Title: "Rich Ball", StartTime: "2099-07-01T20:00:00+02:00", Tags: []string{"bal-folk"}, IsCancelled: true, IsPublished: true,
+		Description: "**Hi**", URL: "https://x.example", BookingEnabled: true, MatrixChat: true, FetchSourceID: 3, SourceAttribution: "feed.example", SourceURL: "https://feed.example/e",
+		RemoteImageURL: "https://photos.example/p.jpg",
+		Pricing:        &Pricing{Type: "single", Amount: 10},
+		Location:       &Location{ID: 2, Location: "Hall", Town: "Munich", Address: "Str 1", Zipcode: "80000", Latitude: &lat, Longitude: &lng},
+		Timetable:      []TimetableEntry{{ID: 1, StartTime: "20:00", EndTime: "21:00", Title: "Workshop A", Room: "A"}},
+	}
+	tagMap := map[string]Tag{"bal-folk": {Slug: "bal-folk", Name: "Ball", Emoji: "💃", HomeGroup: "ball"}}
+	data := EventData{Event: ev, TagMap: tagMap, BoardFormToken: "tok", ContactPosts: []ContactPost{{ID: 5, Type: "ride_offer", City: "Augsburg", Persons: 2, Nickname: "nick"}}}
+	body := v2Render(t, cfg, "/events/1?lang=de", func(w http.ResponseWriter, r *http.Request) {
+		renderTemplate(w, tmpls.page(r, "event"), tmplData(r, cfg, i18n, "Rich", data))
+	})
+	for _, want := range []string{
+		`class="v2-evt-title">Rich Ball</h1>`, `<span class="k b"><i></i>Ball</span>`, `<span class="k k-x">Abgesagt</span>`,
+		`application/ld+json`, `"@type":"`, // JSON-LD from the shared head
+		`id="info"`, `id="details"`, `id="programm"`, `id="ort"`, `id="veranstalter"`, `id="pinnwand"`,
+		`Workshop A`, `id="tt-detail-dialog"`, // shared timetable
+		`data-form-name="booking-form"`, `data-form-name="board-post-form"`, `action="/events/1/matrix"`,
+		`<details class="nav-choice" open>`, `id="evt-map"`, `/static/leaflet/leaflet.js`,
+		`https://photos.example/p.jpg`, `feed.example`, `Kein Veranstalter angegeben. Der Eintrag stammt von feed.example.`,
+		`<dd>10 €</dd>`, `href="/city/munich"`,
+	} {
+		if !strings.Contains(body, want) {
+			t.Errorf("v2 event page lacks %q", want)
+		}
+	}
+	checkInlineJS(t, body)
+}

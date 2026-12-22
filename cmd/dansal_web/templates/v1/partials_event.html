@@ -1,0 +1,1057 @@
+{{/* Event-page blocks shared by the v1 and v2 event pages (#2287): moved
+     verbatim out of v1/event.html. Each is called with the page root ($). */}}
+{{define "evt-head"}}{{if and .Data.NoIndex (not .SiteNoIndex)}}<meta name="robots" content="noindex, follow">
+{{end}}{{with .Data.Event}}
+{{- if .StartTime}}<meta property="event:start_time" content="{{.StartTime}}">{{end}}
+{{- if .EndTime}}<meta property="event:end_time" content="{{.EndTime}}">{{end}}
+{{$ev := .}}<script type="application/ld+json">
+{
+  "@context": "https://schema.org",
+  "@graph": [
+    {
+      "@id": "{{$.CanonicalURL}}",
+      "@type": "Event",
+  "name": "{{.Title}}",
+  "startDate": "{{.StartTime}}",
+  "endDate": "{{.EndTime}}",
+  "eventStatus": "https://schema.org/{{if .IsCancelled}}EventCancelled{{else if .PreviousStartTime}}EventRescheduled{{else}}EventScheduled{{end}}",
+  {{- with .PreviousStartTime}}
+  "previousStartDate": "{{.}}",
+  {{- end}}
+  "eventAttendanceMode": "{{attendanceSchema .AttendanceMode}}",
+  "inLanguage": "{{$.LangCode}}"
+  {{- /* #2044: the online part as a VirtualLocation — alone for an online
+       event, next to the Place for a hybrid one. Google wants a url; the
+       event page stands in when no link is known yet. */}}
+  {{- $virtual := ""}}{{if onlineAttendance .AttendanceMode}}{{$virtual = or .OnlineURL $.CanonicalURL}}{{end}}
+  {{- $place := and (ne .AttendanceMode "online") (or .Location $.Data.OrgFallback)}}
+  {{- if and $virtual (not $place)}}, "location": {"@type": "VirtualLocation", "url": "{{$virtual}}"}
+  {{- else if $place}}, "location": {{if $virtual}}[{{end}}
+  {{- with .Location}}
+  {{- if .ID}}{"@id": "https://{{$.Domain}}/location/{{.ID}}"}
+  {{- else}}{
+    "@type": "Place",
+    "name": "{{.Location}}"
+    {{- with .Address}}, "address": {"@type": "PostalAddress", "streetAddress": "{{.}}"{{with $.Data.Event.Location.Town}}, "addressLocality": "{{.}}"{{end}}{{with $.Data.Event.Location.Zipcode}}, "postalCode": "{{.}}"{{end}}{{with $.Data.Event.Location.DisplayRegion}}, "addressRegion": "{{.}}"{{end}}{{with $.Data.Event.Location.DisplayCountry}}, "addressCountry": "{{.}}"{{end}}}{{end}}
+    {{- if and .Latitude .Longitude}}, "geo": {"@type": "GeoCoordinates", "latitude": {{.Latitude}}, "longitude": {{.Longitude}}}{{end}}
+  }{{end}}
+  {{- else}}{{with $.Data.OrgFallback}}
+  {{- /* #1936: city-level Place from the organiser's home town — no @id
+       (not a venue page), no geo (no invented coordinates). */}}{
+    "@type": "Place",
+    "name": "{{.Town}}",
+    "address": {"@type": "PostalAddress", "addressLocality": "{{.Town}}"{{with .Region}}, "addressRegion": "{{.}}"{{end}}, "addressCountry": "{{.Country}}"}
+  }{{end}}
+  {{- end}}
+  {{- if $virtual}}, {"@type": "VirtualLocation", "url": "{{$virtual}}"}]{{end}}
+  {{- end}}
+  , "url": "{{$.CanonicalURL}}"
+  {{- with .URL}}, "sameAs": ["{{.}}"]{{end}}
+  {{- $img := .ImageURL}}
+  {{- if not $img}}{{$img = .RemoteImageURL}}{{end}}{{/* #2034: approved fediverse photo */}}
+  {{- /* #1897: every event without its own image gets its generated banner. */}}
+  {{- if not $img}}{{$img = printf "/api/v1/event-banner/%d?format=jpeg" .ID}}{{end}}
+  {{- if not $img}}{{$img = $.OGImage}}{{end}}
+  {{- if and $img (hasPrefix $img "/")}}{{$img = printf "https://%s%s" $.Domain $img}}{{end}}
+  {{- if $img}}, "image": "{{$img}}"{{end}}
+  {{- /* #1290: auto-composed default (type + dance styles + admission) when
+       the organizer left no description, computed once in Go and reused
+       verbatim for the visible "Description" section below — a crawler and
+       a human visitor always see the same text. Only when that composition
+       itself produced nothing (untagged, no dances, no pricing) does this
+       fall back to the old title/location/date placeholder. */}}
+  {{- if .Description}}, "description": "{{.Description | plainTextDesc}}"
+  {{- else if $.Data.DefaultDescription}}, "description": "{{$.Data.DefaultDescription | plainTextDesc}}"
+  {{- else}}, "description": "{{.Title}}{{with .Location}} – {{.Location}}{{end}}{{with .StartTime}}, {{formatDate $.LangCode $.DateFormat .}}{{end}}"
+  {{- end}}
+  {{- if and (not .NoLiveMusic) (or .Musicians .Instructors)}}, "performer": [
+    {{- $pfirst := true}}
+    {{- range .Musicians}}{{if not $pfirst}}, {{end}}{{$murl := printf "https://%s/musicians/%d" $.Domain .ID}}{"@type": "MusicGroup", "@id": "{{$murl}}", "name": "{{.Bandname}}", "url": "{{$murl}}"{{with websiteURL .Internetsite}}, "sameAs": ["{{.}}"]{{end}}}{{$pfirst = false}}{{end}}
+    {{- range .Instructors}}{{if not $pfirst}}, {{end}}{{$iurl := printf "https://%s/instructors/%d" $.Domain .ID}}{"@type": "Person", "@id": "{{$iurl}}", "name": "{{.Name}}", "url": "{{$iurl}}"{{with websiteURL .Website}}, "sameAs": ["{{.}}"]{{end}}}{{$pfirst = false}}{{end}}
+  ]{{end}}
+  {{- if $.Data.Org}}, "organizer": {"@id": "https://{{$.Domain}}/org/{{$.Data.OrgSlug}}"}{{end}}
+  {{- $keywords := eventKeywords $.Strings $.LangCode $.Data.TagMap .}}
+  {{- if $keywords}}, "keywords": [{{range $i, $k := $keywords}}{{if $i}}, {{end}}"{{$k}}"{{end}}]{{end}}
+  , "audience": {"@type": "Audience", "audienceType": "{{eventAudienceType .Tags}}"}
+  {{- $offersURL := $.CanonicalURL}}
+  {{- if .URL}}{{$offersURL = .URL}}{{end}}
+  {{- if .BookingURL}}{{$offersURL = .BookingURL}}{{end}}
+  {{- with .Pricing}}
+  {{- $curr := .Currency}}{{if not $curr}}{{$curr = "EUR"}}{{end}}
+  {{- $validFrom := isoDate $.Data.Event.CreatedAt}}
+  {{- $avail := "https://schema.org/InStock"}}{{if eq $ev.Availability "sold_out"}}{{$avail = "https://schema.org/SoldOut"}}{{end}}
+  {{- if eq .Type "free"}}, "isAccessibleForFree": true, "offers": {"@type": "Offer", "price": 0, "priceCurrency": "{{$curr}}", "availability": "{{$avail}}", "validFrom": "{{$validFrom}}", "url": "{{$offersURL}}"}
+  {{- else if eq .Type "donation"}}
+    {{- /* #1293: never assert isAccessibleForFree either way for a
+         donation event — no one checks payment at the door (so "false" is
+         wrong), but badging it "free" risks an in-person donation ask
+         reading as a bait-and-switch (so "true" is equally wrong). Only
+         emit an Offer when there's an actual suggested amount to report. */}}
+    {{- if gt .Amount 0.0}}, "offers": {"@type": "Offer", "price": {{.Amount}}, "priceCurrency": "{{$curr}}", "availability": "{{$avail}}", "validFrom": "{{$validFrom}}", "url": "{{$offersURL}}"}{{end}}
+  {{- else if eq .Type "single"}}, "offers": {"@type": "Offer", "price": {{.Amount}}, "priceCurrency": "{{$curr}}", "availability": "{{$avail}}", "validFrom": "{{$validFrom}}", "url": "{{$offersURL}}"}
+  {{- else if eq .Type "multiple"}}
+    {{- $low := 0.0}}{{$high := 0.0}}{{$first := true}}
+    {{- range .Prices}}
+      {{- if $first}}{{$low = .Amount}}{{$high = .Amount}}{{$first = false}}
+      {{- else}}
+        {{- if lt .Amount $low}}{{$low = .Amount}}{{end}}
+        {{- if gt .Amount $high}}{{$high = .Amount}}{{end}}
+      {{- end}}
+    {{- end}}
+    {{- if not $first}}, "offers": {"@type": "AggregateOffer", "lowPrice": {{$low}}, "highPrice": {{$high}}, "priceCurrency": "{{$curr}}", "offerCount": {{len .Prices}}, "availability": "{{$avail}}", "validFrom": "{{$validFrom}}", "url": "{{$offersURL}}"}{{end}}
+  {{- end}}
+  {{- else}}
+  {{- /* #1293: no structured Pricing at all, but a real ticket/registration
+       link exists — surface it without fabricating a price or availability
+       the site doesn't actually know. */}}
+  {{- if .BookingURL}}, "offers": {"@type": "Offer", "url": "{{.BookingURL}}", "availability": "{{if eq $ev.Availability "sold_out"}}https://schema.org/SoldOut{{else}}https://schema.org/InStock{{end}}"}{{end}}
+  {{- end}}
+  {{- /* Public import credit (#1485, compliance G9 phase-67) */}}
+  {{- if .FetchSourceID}}
+  {{- with .SourceAttribution}}, "creditText": "{{.}}"{{end}}
+  {{- if .SourceURL}}, "isBasedOn": "{{.SourceURL}}"{{else}}{{with .SourceTermsURL}}, "isBasedOn": "{{.}}"{{end}}{{end}}
+  {{- end}}
+  }
+  {{- if and .Location .ID}}, {
+    "@id": "https://{{$.Domain}}/location/{{.Location.ID}}",
+    "@type": "Place",
+    "name": "{{.Location.Location}}",
+    "url": "https://{{$.Domain}}/location/{{.Location.ID}}"
+    {{- with .Location.Address}}, "address": {"@type": "PostalAddress", "streetAddress": "{{.}}", "addressLocality": "{{$.Data.Event.Location.Town}}"{{with $.Data.Event.Location.Zipcode}}, "postalCode": "{{.}}"{{end}}{{with $.Data.Event.Location.DisplayRegion}}, "addressRegion": "{{.}}"{{end}}{{with $.Data.Event.Location.DisplayCountry}}, "addressCountry": "{{.}}"{{end}}}{{end}}
+    {{- if and .Location.Latitude .Location.Longitude}}, "geo": {"@type": "GeoCoordinates", "latitude": {{.Location.Latitude}}, "longitude": {{.Location.Longitude}}}{{end}}
+    {{- with locationSameAsJSON .Location}}, "sameAs": {{.}}{{end}}
+    {{- with placeAmenityJSON .Location}}, "amenityFeature": {{.}}{{end}}
+  }{{- end}}
+  {{- if $.Data.Org}}, {
+    "@id": "https://{{$.Domain}}/org/{{$.Data.OrgSlug}}",
+    "@type": "Organization",
+    "name": "{{$.Data.Org.Name}}"
+    {{- with websiteURL $.Data.Org.Website}}, "url": "{{.}}"{{end}}
+  }{{- end}}
+  ]
+}
+</script>
+<script type="application/ld+json">
+{
+  "@context": "https://schema.org",
+  "@type": "BreadcrumbList",
+  "itemListElement": [
+    {"@type": "ListItem", "position": 1, "name": "{{$.Strings.T "nav_events"}}", "item": "https://{{$.Domain}}/"}
+    {{- $pos := 2}}
+    {{- if $.Data.Org}}, {"@type": "ListItem", "position": {{$pos}}, "name": "{{$.Data.Org.Name}}", "item": "https://{{$.Domain}}/org/{{$.Data.OrgSlug}}"}{{$pos = add $pos 1}}{{end}}
+    {{- with .Location}}, {"@type": "ListItem", "position": {{$pos}}, "name": "{{if .ShortName}}{{.ShortName}}{{else}}{{.Location}}{{end}}{{with .Town}}, {{.}}{{end}}", "item": "https://{{$.Domain}}/location/{{.ID}}"}{{$pos = add $pos 1}}{{end}}
+    , {"@type": "ListItem", "position": {{$pos}}, "name": "{{.Title}}", "item": "{{$.CanonicalURL}}"}
+  ]
+}
+</script>
+{{end}}{{end}}
+{{define "evt_tt_row"}}
+<div class="tt-row{{with ttKindClass .Entry.EntryType}} {{.}}{{end}}" data-entry-id="{{.Entry.ID}}" data-fn="openTTDetail" data-args='["@this",true]'>
+  <button type="button" class="tt-star-btn" data-entry-id="{{.Entry.ID}}" data-fn="toggleStar" data-args='["@this"]' title="{{.Strings.T "tt_star_toggle"}}" aria-label="{{.Strings.T "tt_star_toggle"}}">☆</button>
+  <div class="tt-time">{{.Entry.StartTime}}{{if .Entry.EndTime}} – {{.Entry.EndTime}}{{end}}</div>
+  <div class="tt-body">
+    <div class="tt-title">{{.Entry.Title}}<span class="tt-badge-{{ttBadgeKind .Entry.EntryType}}">{{ttTypeLabel .Strings .Tracks .Entry.EntryType}}</span>{{if .Entry.Difficulty}}<span class="tt-badge-diff tt-badge-diff-{{.Entry.Difficulty}}">{{.Strings.T (print "workshop_difficulty_" .Entry.Difficulty)}}</span>{{end}}</div>
+    {{if .Entry.Room}}<div class="tt-meta">{{.Entry.Room}}</div>{{end}}
+    {{if .Entry.LocationName}}<div class="tt-meta">{{.Entry.LocationName}}</div>{{end}}
+    {{if .Entry.MusicianName}}<div class="tt-meta">{{if .Entry.MusicianID}}<a href="/musicians/{{.Entry.MusicianID}}" data-stop>{{.Entry.MusicianName}}</a>{{else}}{{.Entry.MusicianName}}{{end}}</div>{{end}}
+    {{if .Entry.InstructorName}}<div class="tt-meta">{{.Entry.InstructorName}}</div>{{end}}
+    {{if .Entry.Description}}<div class="tt-desc md-content">{{markdownHTML .Entry.Description}}</div>{{end}}
+  </div>
+</div>
+{{end}}
+{{define "evt-timetable"}}{{with .Data.Event}}{{if .Timetable}}
+    <section class="evt-section evt-panel" data-tab="timetable">
+      <h2>{{$.Strings.T "evt_timetable"}}</h2>
+      <div class="tt-toolbar">
+        <button type="button" id="tt-my-toggle" data-fn="toggleMyTimetable" data-args="[]">{{$.Strings.T "tt_my_timetable"}}</button>
+        <a id="tt-export-link" href="#" rel="nofollow" hidden>{{$.Strings.T "tt_export_starred"}}</a>
+      </div>
+      <div id="tt-nextup" class="tt-nextup" hidden></div>
+      {{$days := timetableDays .Timetable .StartTime .EndTime}}
+      {{$multiDay := gt (len $days) 1}}
+      {{range $days}}
+      {{$dayEntries := .Entries}}
+      <div class="tt-day">
+      {{if $multiDay}}<h3 class="tt-day-heading">{{formatDate $.LangCode $.DateFormat .Date}}</h3>{{end}}
+      {{if not $dayEntries}}
+      <p class="tt-day-empty">{{$.Strings.T "tt_day_empty"}}</p>
+      {{else}}
+      {{$grid := timetableGrid $dayEntries}}
+      {{if gt (len $grid.Columns) 1}}
+      <div class="tt-room-pills">
+        {{range $i, $col := $grid.Columns}}
+        <button type="button" class="tt-pill{{if eq $i 0}} active{{end}}" data-idx="{{$i}}">{{if $col.IsOther}}{{$.Strings.T "evt_timetable_other_room"}}{{else}}{{$col.Label}}{{end}}</button>
+        {{end}}
+      </div>
+      <div class="tt-cal">
+        <div class="tt-cal-axis" style="height:{{$grid.HeightPx}}px">
+          {{range $grid.Marks}}<div class="tt-cal-mark" style="top:{{.TopPx}}px">{{.Label}}</div>{{end}}
+        </div>
+        <div class="tt-columns">
+          {{range $i, $col := $grid.Columns}}
+          <div class="tt-column{{if eq $i 0}} tt-column-active{{end}}" data-idx="{{$i}}">
+            <h3 class="tt-column-title">{{if $col.IsOther}}{{$.Strings.T "evt_timetable_other_room"}}{{else}}{{$col.Label}}{{end}}</h3>
+            <div class="tt-column-body" style="height:{{$grid.HeightPx}}px">
+              {{range $col.Panels}}
+              <div class="tt-panel{{with ttKindClass .Entry.EntryType}} {{.}}{{end}}" style="top:{{.TopPx}}px;height:{{.HeightPx}}px{{if gt .TotalLanes 1}};left:calc({{.LeftPct}}% + 2px);width:calc({{.WidthPct}}% - 4px);right:auto{{end}}" data-entry-id="{{.Entry.ID}}" data-start="{{.Entry.StartTime}}" data-end="{{.Entry.EndTime}}" data-fn="openTTDetail" data-args='["@this",false]'>
+                <button type="button" class="tt-star-btn" data-entry-id="{{.Entry.ID}}" data-fn="toggleStar" data-args='["@this"]' title="{{$.Strings.T "tt_star_toggle"}}" aria-label="{{$.Strings.T "tt_star_toggle"}}">☆</button>
+                <div class="tt-panel-title">{{.Entry.Title}}<span class="tt-badge-{{ttBadgeKind .Entry.EntryType}}">{{ttTypeLabel $.Strings $.Data.Event.TimetableTracks .Entry.EntryType}}</span>{{if .Entry.Difficulty}}<span class="tt-badge-diff tt-badge-diff-{{.Entry.Difficulty}}">{{$.Strings.T (print "workshop_difficulty_" .Entry.Difficulty)}}</span>{{end}}</div>
+                {{if .Entry.Room}}<div class="tt-meta">{{.Entry.Room}}</div>{{end}}
+                {{if .Entry.MusicianName}}<div class="tt-meta">{{if .Entry.MusicianID}}<a href="/musicians/{{.Entry.MusicianID}}" data-stop>{{.Entry.MusicianName}}</a>{{else}}{{.Entry.MusicianName}}{{end}}</div>{{end}}
+                {{if .Entry.InstructorName}}<div class="tt-meta">{{.Entry.InstructorName}}</div>{{end}}
+                {{if .Entry.Description}}<div class="tt-desc md-content">{{markdownHTML .Entry.Description}}</div>{{end}}
+              </div>
+              {{end}}
+            </div>
+          </div>
+          {{end}}
+        </div>
+      </div>
+      {{else}}
+      <div class="evt-timetable">
+        {{range $dayEntries}}{{template "evt_tt_row" (dict "Entry" . "Strings" $.Strings "Tracks" $.Data.Event.TimetableTracks)}}{{end}}
+      </div>
+      {{end}}
+      {{end}}
+      </div>
+      {{end}}
+      {{template "tt-screen-print" (dict "S" $.Strings "ID" .ID "Lang" $.LangCode "Days" $days "DateFormat" $.DateFormat)}}
+      <dialog id="tt-detail-dialog" class="tt-detail-dialog">
+        <button type="button" class="tt-detail-close" data-fn="closeTTDetailDialog" data-args="[]" aria-label="Close">×</button>
+        <div id="tt-detail-body"></div>
+      </dialog>
+      <script nonce="{{$.Nonce}}">
+      var ttOpener=null;
+      function openTTDetail(el,hasTime){
+        var dlg=document.getElementById('tt-detail-dialog');
+        var body=document.getElementById('tt-detail-body');
+        var html='';
+        if(!hasTime){
+          var s=el.dataset.start,e=el.dataset.end;
+          if(s)html='<div class="tt-time">'+s+(e?' – '+e:'')+'</div>';
+        }
+        body.innerHTML=html+el.innerHTML;
+        // The entry is a div: tabindex -1 lets focus return to it on close.
+        if(!el.hasAttribute('tabindex')) el.tabIndex=-1;
+        ttOpener=el;
+        dlg.showModal();
+      }
+      (function(){
+        var dlg=document.getElementById('tt-detail-dialog');
+        if(!dlg)return;
+        dlg.addEventListener('click',function(e){if(e.target===dlg)dlg.close();});
+        // #1689: closing the popup returns focus to the entry that opened it.
+        dlg.addEventListener('close',function(){ if(ttOpener && ttOpener.focus) ttOpener.focus(); });
+      })();
+      // #2104: /events/{id}#tt-entry-N (the printed timetable's QR codes)
+      // opens that entry's details, on phones in the timetable tab.
+      function ttOpenFromHash(){
+        var m=/^#tt-entry-(\d+)$/.exec(location.hash);
+        if(!m)return;
+        var el=document.querySelector('.tt-panel[data-entry-id="'+m[1]+'"],.tt-row[data-entry-id="'+m[1]+'"]');
+        if(!el)return;
+        var tab=document.querySelector('.mtab[data-tab="timetable"]');
+        if(tab&&window.matchMedia('(max-width:680px)').matches)tab.click();
+        var dlg=document.getElementById('tt-detail-dialog');
+        if(dlg&&dlg.open)dlg.close();
+        openTTDetail(el,el.classList.contains('tt-row'));
+      }
+      ttOpenFromHash();
+      window.addEventListener('hashchange',ttOpenFromHash);
+      // Each multi-room day gets its own independent room-pill switcher —
+      // scoped per .tt-day so multiple festival days don't collide on ids.
+      document.querySelectorAll('.tt-day').forEach(function(dayEl){
+        var wrap=dayEl.querySelector('.tt-columns');
+        if(!wrap)return;
+        var cols=Array.prototype.slice.call(wrap.querySelectorAll('.tt-column'));
+        var pills=Array.prototype.slice.call(dayEl.querySelectorAll('.tt-room-pills .tt-pill'));
+        if(cols.length<2)return;
+        var active=0;
+        function show(i){
+          if(i<0)i=cols.length-1;
+          if(i>=cols.length)i=0;
+          active=i;
+          cols.forEach(function(c,idx){c.classList.toggle('tt-column-active',idx===active);});
+          pills.forEach(function(p,idx){p.classList.toggle('active',idx===active);});
+        }
+        pills.forEach(function(p,idx){p.addEventListener('click',function(){show(idx);});});
+        var sx=null;
+        wrap.addEventListener('touchstart',function(e){sx=e.touches[0].clientX;},{passive:true});
+        wrap.addEventListener('touchend',function(e){
+          if(sx===null)return;
+          var dx=e.changedTouches[0].clientX-sx;sx=null;
+          if(Math.abs(dx)>50&&window.matchMedia('(max-width:680px)').matches){
+            show(active+(dx<0?1:-1));
+          }
+        },{passive:true});
+      });
+
+      // ─── starred timetable entries (#1177) ──────────────────────────────
+      // Purely client-side: which entries are starred lives only in this
+      // browser's localStorage, keyed per event — dansal never learns who
+      // starred what. Highlighting, the "my timetable" filter, and the
+      // .ics export link are all derived from this one array.
+      var TT_EVENT_ID = {{.ID}};
+      var TT_STAR_KEY = 'dansal_starred_' + TT_EVENT_ID;
+      // Entry id -> {date,start,end,title,room}, resolved server-side by the
+      // same date-fallback rule the .ics/.csv/.json exports use (#1179).
+      var TT_ENTRY_DATA = {{timetableEntriesForNextUpJSON .Timetable .StartTime}};
+      function ttStars(){
+        try{
+          var raw = localStorage.getItem(TT_STAR_KEY);
+          return raw ? JSON.parse(raw) : [];
+        }catch(e){ return []; }
+      }
+      function ttSaveStars(ids){
+        try{ localStorage.setItem(TT_STAR_KEY, JSON.stringify(ids)); }catch(e){}
+      }
+      function ttApplyStarredUI(){
+        var stars = ttStars();
+        document.querySelectorAll('[data-entry-id]').forEach(function(el){
+          var starred = stars.indexOf(parseInt(el.dataset.entryId,10)) !== -1;
+          if(el.classList.contains('tt-star-btn')){
+            el.textContent = starred ? '★' : '☆';
+          } else {
+            el.classList.toggle('tt-starred', starred);
+          }
+        });
+        ttUpdateExportLink(stars);
+        ttNextUp(stars);
+      }
+      function toggleStar(btn){
+        var id = parseInt(btn.dataset.entryId,10);
+        if(!id && id!==0) return;
+        var stars = ttStars();
+        var idx = stars.indexOf(id);
+        if(idx===-1) stars.push(id); else stars.splice(idx,1);
+        ttSaveStars(stars);
+        ttApplyStarredUI();
+      }
+      function toggleMyTimetable(){
+        var section = document.getElementById('tt-my-toggle').closest('.evt-section');
+        var active = section.classList.toggle('tt-filter-my');
+        document.getElementById('tt-my-toggle').classList.toggle('active', active);
+      }
+      function ttUpdateExportLink(stars){
+        var link = document.getElementById('tt-export-link');
+        if(!link) return;
+        if(!stars.length){ link.hidden = true; return; }
+        link.hidden = false;
+        link.href = '/events/' + TT_EVENT_ID + '/timetable.ics?entries=' + stars.join(',');
+      }
+
+      // ─── "Now/Next" starred-entry indicator (#1179) ─────────────────────
+      // Purely client-side, comparing the browser's current time against
+      // TT_ENTRY_DATA — no new fetch, no new backend. Templates carry %s
+      // placeholders filled in order (title[, time][, room]); an entry
+      // without a room drops straight to the "_noroom" variant rather than
+      // rendering an empty " in " clause.
+      var TT_NEXTUP_NOW = '{{$.Strings.T "tt_nextup_now"}}';
+      var TT_NEXTUP_NOW_NOROOM = '{{$.Strings.T "tt_nextup_now_noroom"}}';
+      var TT_NEXTUP_NEXT = '{{$.Strings.T "tt_nextup_next"}}';
+      var TT_NEXTUP_NEXT_NOROOM = '{{$.Strings.T "tt_nextup_next_noroom"}}';
+      function ttFillTemplate(tmpl, args){
+        var i = 0;
+        return tmpl.replace(/%s/g, function(){ return args[i++]; });
+      }
+      function ttEntryWindow(id){
+        var d = TT_ENTRY_DATA[id];
+        if(!d || !d.date || !d.start || !d.end) return null;
+        var start = new Date(d.date + 'T' + d.start + ':00');
+        var end = new Date(d.date + 'T' + d.end + ':00');
+        if(isNaN(start.getTime()) || isNaN(end.getTime())) return null;
+        if(end <= start) end = new Date(end.getTime() + 24*60*60*1000); // crosses midnight
+        return {start: start, end: end, title: d.title, room: d.room, startLabel: d.start};
+      }
+      function ttNextUp(stars){
+        var el = document.getElementById('tt-nextup');
+        if(!el) return;
+        if(!stars || !stars.length){ el.hidden = true; return; }
+        var now = new Date();
+        var current = null, next = null;
+        stars.forEach(function(id){
+          var w = ttEntryWindow(id);
+          if(!w) return;
+          if(now >= w.start && now < w.end){
+            if(!current || w.start < current.start) current = w;
+          } else if(w.start > now){
+            if(!next || w.start < next.start) next = w;
+          }
+        });
+        if(current){
+          el.hidden = false;
+          el.textContent = current.room
+            ? ttFillTemplate(TT_NEXTUP_NOW, [current.title, current.room])
+            : ttFillTemplate(TT_NEXTUP_NOW_NOROOM, [current.title]);
+        } else if(next){
+          el.hidden = false;
+          el.textContent = next.room
+            ? ttFillTemplate(TT_NEXTUP_NEXT, [next.title, next.startLabel, next.room])
+            : ttFillTemplate(TT_NEXTUP_NEXT_NOROOM, [next.title, next.startLabel]);
+        } else {
+          el.hidden = true;
+        }
+      }
+      ttApplyStarredUI();
+      // Refresh every 30s so "Now" flips to the next entry (and "Next"'s
+      // countdown-relevant "now" comparison stays current) without a reload.
+      setInterval(function(){ ttNextUp(ttStars()); }, 30000);
+      </script>
+    </section>
+    {{end}}{{end}}{{end}}
+{{define "evt-booking"}}{{with .Data}}{{if and .Event.BookingEnabled (ne .Event.Availability "sold_out")}}
+<section class="booking-section evt-panel" data-tab="general">
+  <h2>{{$.Strings.T "book_title"}}</h2>
+
+  {{if .BookingOK}}
+  <p class="msg msg-ok">{{$.Strings.T "book_ok"}}</p>
+  {{end}}
+  {{if .BookingError}}
+  <p class="msg msg-error">{{if .BookingErrorMsg}}{{.BookingErrorMsg}}{{else}}{{$.Strings.T .BookingError}}{{end}}{{if .BookingErrorID}} <span class="err-id">({{$.Strings.T "error_id_label"}}: {{.BookingErrorID}})</span>{{end}}</p>
+  {{end}}
+
+  {{if not .BookingOK}}
+  <details class="booking-details">
+    <summary>{{$.Strings.T "book_summary"}}</summary>
+    <form class="booking-form" data-form-name="booking-form" method="post" action="/events/{{.Event.ID}}/book" data-form-check>
+      <input type="hidden" name="_form_token" value="{{$.Data.BookFormToken}}">
+      <div class="booking-form-row">
+        <label for="book-name">{{$.Strings.T "book_name_label"}}</label>
+        <input type="text" id="book-name" name="name" required placeholder="{{$.Strings.T "book_name_placeholder"}}">
+      </div>
+      <div class="booking-form-row">
+        <label for="book-email">{{$.Strings.T "book_email_label"}}</label>
+        <input type="email" id="book-email" name="email" required placeholder="{{$.Strings.T "book_email_placeholder"}}">
+        <span class="booking-hint">{{$.Strings.T "book_email_hint"}}</span>
+      </div>
+      <div class="booking-form-row">
+        <label for="book-persons">{{$.Strings.T "book_persons_label"}}</label>
+        <input type="number" id="book-persons" name="persons" value="1" min="1" max="20" class="booking-persons">
+      </div>
+      <div class="booking-form-row">
+        <label for="book-message">{{$.Strings.T "book_message_label"}}</label>
+        <textarea id="book-message" name="message" rows="2" placeholder="{{$.Strings.T "book_message_placeholder"}}"></textarea>
+      </div>
+      <input type="text" name="dansal_phone2" style="display:none" tabindex="-1" autocomplete="off">
+      <button type="submit" class="btn-booking-submit">{{$.Strings.T "book_submit_btn"}}</button>
+    </form>
+  </details>
+  {{end}}
+</section>
+{{end}}{{end}}{{end}}
+{{define "evt-board"}}{{with .Data}}<section class="board-section evt-panel" data-tab="board">
+  {{- $bc := parseBoardCounts .Event.BoardCounts}}
+  {{- $boardTitle := $.Strings.T "board_title"}}
+  {{- if $bc.Total}}
+    {{- $hasRide := gt $bc.Rides 0}}{{$hasSleep := gt $bc.Sleeps 0}}{{$hasTicket := gt $bc.Tickets 0}}{{$hasLost := gt $bc.Lost 0}}
+    {{- if and $hasTicket (not (or $hasRide $hasSleep $hasLost))}}{{$boardTitle = $.Strings.TF "board_title_tickets" .Event.Title}}
+    {{- else if and $hasRide (not (or $hasSleep $hasTicket $hasLost))}}{{$boardTitle = $.Strings.TF "board_title_rides" .Event.Title}}
+    {{- else if and $hasSleep (not (or $hasRide $hasTicket $hasLost))}}{{$boardTitle = $.Strings.TF "board_title_sleep" .Event.Title}}
+    {{- else}}{{$boardTitle = $.Strings.TF "board_title_mixed" .Event.Title}}
+    {{- end}}
+  {{- end}}
+  <h2>{{$boardTitle}}</h2>
+  {{/* #2136/#2159: the board's public Matrix room; without one yet the button has it created */}}
+  {{if .Event.MatrixRoomURL}}<p class="board-matrix"><a href="{{.Event.MatrixRoomURL}}" target="_blank" rel="noopener">💬 {{$.Strings.T "board_matrix_chat"}} ↗</a> <span class="board-matrix-hint">{{$.Strings.T "board_matrix_hint"}}</span></p>
+  {{else if .Event.MatrixChat}}<form class="board-matrix" method="post" action="/events/{{.Event.ID}}/matrix" target="_blank"><button type="submit" class="board-matrix-btn">💬 {{$.Strings.T "board_matrix_chat"}} ↗</button> <span class="board-matrix-hint">{{$.Strings.T "board_matrix_hint"}}</span></form>{{end}}
+
+  {{if .BoardPosted}}
+  {{if .BoardTelegramURL}}
+  <p class="msg msg-ok">{{$.Strings.T "board_posted_telegram"}}</p>
+  <a href="{{.BoardTelegramURL}}" class="btn-tg-verify" target="_blank" rel="noopener">{{$.Strings.T "board_verify_telegram_btn"}}</a>
+  {{else if $.User}}
+  <p class="msg msg-ok">{{$.Strings.T "board_posted_ok_loggedin"}}</p>
+  {{else}}
+  <p class="msg msg-ok">{{$.Strings.T "board_posted_ok"}}</p>
+  {{end}}
+  {{end}}
+  {{if .BoardContacted}}
+  {{if .BoardContactTgURL}}
+  <p class="msg msg-ok">{{$.Strings.T "board_contacted_telegram"}}</p>
+  <a href="{{.BoardContactTgURL}}" class="btn-tg-verify" target="_blank" rel="noopener">{{$.Strings.T "board_contact_verify_telegram_btn"}}</a>
+  {{else}}
+  <p class="msg msg-ok">{{$.Strings.T "board_contacted_ok"}}</p>
+  {{end}}
+  {{end}}
+  {{if .BoardError}}
+  <p class="msg msg-error">{{if .BoardErrorMsg}}{{.BoardErrorMsg}}{{else}}{{$.Strings.T .BoardError}}{{end}}{{if .BoardErrorID}} <span class="err-id">({{$.Strings.T "error_id_label"}}: {{.BoardErrorID}})</span>{{end}}</p>
+  {{end}}
+
+  {{if .ContactPosts}}
+  {{$geoPosts := boardPostsGeoJSON .ContactPosts}}
+  <div id="board-map" class="board-map" hidden></div>
+  <div class="board-filter-bar" id="board-filter-bar">
+    <button type="button" class="board-filter-btn active" data-filter="ride" title="{{$.Strings.T "board_ride_offer"}} / {{$.Strings.T "board_ride_request"}}">🚗</button>
+    <button type="button" class="board-filter-btn active" data-filter="sleep" title="{{$.Strings.T "board_sleep_offer"}} / {{$.Strings.T "board_sleep_request"}}">🏠</button>
+    <button type="button" class="board-filter-btn active" data-filter="ticket" title="{{$.Strings.T "board_ticket_offer"}} / {{$.Strings.T "board_ticket_request"}}">🎟️</button>
+    <button type="button" class="board-filter-btn active" data-filter="lost_item" title="{{$.Strings.T "board_lost_item"}}">🔍</button>
+    <button type="button" class="board-filter-btn active" data-filter="found_item" title="{{$.Strings.T "board_found_item"}}">📦</button>
+  </div>
+  <div class="board-list">
+    {{range .ContactPosts}}
+    <div class="board-item" data-type="{{.Type}}" id="board-post-{{.ID}}">
+      <div class="board-item-header">
+        <span class="board-type-icon">{{if eq .Type "ride_offer"}}🚗{{else if eq .Type "ride_request"}}🚗{{else if eq .Type "sleep_offer"}}🏠{{else if eq .Type "sleep_request"}}🏠{{else if eq .Type "ticket_offer"}}🎟️{{else if eq .Type "ticket_request"}}🎟️{{else if eq .Type "lost_item"}}🔍{{else}}📦{{end}}</span>
+        <span class="board-type-label">{{if eq .Type "ride_offer"}}{{$.Strings.T "board_ride_offer"}}{{else if eq .Type "ride_request"}}{{$.Strings.T "board_ride_request"}}{{else if eq .Type "sleep_offer"}}{{$.Strings.T "board_sleep_offer"}}{{else if eq .Type "sleep_request"}}{{$.Strings.T "board_sleep_request"}}{{else if eq .Type "ticket_offer"}}{{$.Strings.T "board_ticket_offer"}}{{else if eq .Type "ticket_request"}}{{$.Strings.T "board_ticket_request"}}{{else if eq .Type "lost_item"}}{{$.Strings.T "board_lost_item"}}{{else}}{{$.Strings.T "board_found_item"}}{{end}}</span>
+        {{if and .City (or (eq .Type "ride_offer") (eq .Type "ride_request") (eq .Type "sleep_offer") (eq .Type "sleep_request"))}}<span class="board-city">{{.City}}</span>{{end}}
+        {{if not (or (eq .Type "lost_item") (eq .Type "found_item"))}}<span class="board-persons">· {{if or (eq .Type "ticket_offer") (eq .Type "ticket_request")}}{{$.Strings.TF "board_persons_tickets" .Persons}}{{else}}{{$.Strings.TF "board_persons_n" .Persons}}{{end}}</span>{{end}}
+        <span class="board-nick">· {{.Nickname}}</span>
+      </div>
+      {{if .Message}}<p class="board-message">{{.Message}}</p>{{end}}
+      {{if and .ImageURLs (or (eq .Type "lost_item") (eq .Type "found_item"))}}
+      <div class="board-item-imgs">
+        {{/* #2108: alt from the post's text, else a generic description. */}}
+        {{$alt := or (metaDesc .Message 80) ($.Strings.T "board_image_alt")}}
+        {{range .ImageURLs}}<a href="{{.}}" target="_blank" rel="noopener"><img src="{{.}}" class="board-item-img" loading="lazy" alt="{{$alt}}"></a>{{end}}
+      </div>
+      {{end}}
+      <div class="board-actions">
+        {{if not .TelegramUsername}}<button class="btn-contact-toggle" data-target="contact-form-{{.ID}}">{{$.Strings.T "board_contact_btn"}}</button>{{end}}
+        {{if $.Data.CanManageBoard}}
+        <form method="post" action="/events/{{$.Data.Event.ID}}/board/{{.ID}}/delete" style="display:inline" data-on="submit" data-confirm="{{$.Strings.T "board_delete_confirm"}}">
+          <button type="submit" class="btn-board-del">{{$.Strings.T "board_delete_btn"}}</button>
+        </form>
+        {{end}}
+      </div>
+      <form id="contact-form-{{.ID}}" class="board-contact-form hidden" method="post" action="/events/{{$.Data.Event.ID}}/board/{{.ID}}/contact" data-form-check data-on="submit" data-fn="boardContactValidate" data-args="{{dargs "@this"}}">
+        <input type="hidden" name="_form_token" value="{{$.Data.BoardFormToken}}">
+        <div class="board-contact-method board-contact-method-icons">
+          <label class="board-method-icon active" data-value="email" title="{{$.Strings.T "board_email_label"}}">
+            <input type="radio" name="contact_method" value="email" checked data-on="change" data-fn="boardContactToggleFromRadio" data-args='["@this"]'><span aria-hidden="true">✉️</span>
+          </label>
+          <label class="board-method-icon" data-value="telegram" title="{{$.Strings.T "board_telegram_label"}}">
+            <input type="radio" name="contact_method" value="telegram" data-on="change" data-fn="boardContactToggleFromRadio" data-args='["@this"]'><span aria-hidden="true">✈️</span>
+          </label>
+        </div>
+        <div class="board-contact-email-row">
+          <label class="board-field-label" for="cf-email-{{.ID}}">{{$.Strings.T "board_email_label"}}</label>
+          <input type="email" id="cf-email-{{.ID}}" name="email" required placeholder="{{$.Strings.T "board_your_email"}}">
+        </div>
+        <div class="board-contact-tg-row" style="display:none">
+          <label class="board-field-label" for="cf-telegram-{{.ID}}">{{$.Strings.T "board_telegram_label"}}</label>
+          <input type="text" id="cf-telegram-{{.ID}}" name="telegram" disabled placeholder="{{$.Strings.T "board_telegram_placeholder"}}">
+        </div>
+        <label class="board-field-label" for="cf-message-{{.ID}}">{{$.Strings.T "board_contact_message_label"}}</label>
+        <textarea id="cf-message-{{.ID}}" name="message" required rows="3" placeholder="{{$.Strings.T "board_your_message"}}"></textarea>
+        <p class="board-hint board-verify-hint">{{$.Strings.T "board_contact_verify_hint"}}</p>
+        <input type="text" name="dansal_phone2" style="display:none" tabindex="-1" autocomplete="off">
+        <button type="submit">{{$.Strings.T "board_send_btn"}}</button>
+      </form>
+    </div>
+    {{end}}
+  </div>
+  <script nonce="{{$.Nonce}}">
+  window._boardMapPosts = {{$geoPosts}};
+  window._boardMapVenue = {{if and .Event.Location .Event.Location.Latitude}}[{{floatVal .Event.Location.Latitude}},{{floatVal .Event.Location.Longitude}}]{{else}}null{{end}};
+  window._boardMapVenueLabel = {{$.Strings.T "board_map_venue" | jsStr}};
+  window._boardMapViewLabel = {{$.Strings.T "board_map_view_post" | jsStr}};
+  </script>
+  {{else}}
+  <p class="board-empty">{{$.Strings.T "board_empty"}}</p>
+  {{end}}
+
+  <details class="board-post-details">
+    <summary>{{$.Strings.T "board_post_summary"}}</summary>
+    <form class="board-post-form" data-form-name="board-post-form" method="post" action="/events/{{.Event.ID}}/board" data-form-check data-field-map='{"email":["email","telegram"]}'>
+    {{with .BoardErrorField}}<span hidden data-server-field="{{.}}" data-server-msg="{{if eq $.Data.BoardErrorCode "required"}}{{else if eq $.Data.BoardErrorCode "duplicate"}}{{$.Strings.T "form_field_duplicate"}}{{else}}{{$.Data.BoardErrorMsg}}{{end}}"></span>{{end}}
+      <input type="hidden" name="_form_token" value="{{$.Data.BoardFormToken}}">
+      <div class="board-form-row">
+        <label>{{$.Strings.T "board_type_label"}}</label>
+        <div class="board-type-tabs" id="board-type-tabs">
+          <button type="button" class="board-type-tab active" data-type="ride_offer">🚗 {{$.Strings.T "board_ride_offer"}}</button>
+          <button type="button" class="board-type-tab" data-type="ride_request">🚗 {{$.Strings.T "board_ride_request"}}</button>
+          <button type="button" class="board-type-tab" data-type="sleep_offer">🏠 {{$.Strings.T "board_sleep_offer"}}</button>
+          <button type="button" class="board-type-tab" data-type="sleep_request">🏠 {{$.Strings.T "board_sleep_request"}}</button>
+          <button type="button" class="board-type-tab" data-type="ticket_offer">🎟️ {{$.Strings.T "board_ticket_offer"}}</button>
+          <button type="button" class="board-type-tab" data-type="ticket_request">🎟️ {{$.Strings.T "board_ticket_request"}}</button>
+          <button type="button" class="board-type-tab" data-type="lost_item">🔍 {{$.Strings.T "board_lost_item"}}</button>
+          <button type="button" class="board-type-tab" data-type="found_item">📦 {{$.Strings.T "board_found_item"}}</button>
+        </div>
+        <input type="hidden" name="type" id="board-type-input" value="ride_offer" required>
+      </div>
+      <div class="board-form-row" id="board-city-row">
+        <label for="board-city-input">{{$.Strings.T "board_city_label"}}</label>
+        <div class="board-city-search">
+          <input type="text" id="board-city-q" placeholder="{{$.Strings.T "suggest_location_search_placeholder"}}">
+          <button type="button" id="board-city-search-btn">{{$.Strings.T "suggest_location_search_btn"}}</button>
+        </div>
+        <ul id="board-city-results" hidden></ul>
+        <input type="text" name="city" id="board-city-input" required placeholder="{{$.Strings.T "board_city_placeholder"}}">
+        <input type="hidden" name="osm_id" id="board-osm-id">
+        <input type="hidden" name="lat" id="board-lat">
+        <input type="hidden" name="lon" id="board-lon">
+      </div>
+      <div class="board-form-row" id="board-persons-row">
+        <label id="board-persons-label">{{$.Strings.T "board_persons_label"}}</label>
+        <div class="board-persons-control" id="board-persons-control">
+          <button type="button" class="board-persons-btn" data-dir="-1" aria-label="-">−</button>
+          <span class="board-persons-value" id="board-persons-value">1</span>
+          <button type="button" class="board-persons-btn" data-dir="1" aria-label="+">+</button>
+        </div>
+        <input type="hidden" name="persons" id="board-persons-input" value="1">
+      </div>
+      <div class="board-form-row">
+        <label for="board-message">{{$.Strings.T "board_message_label"}}</label>
+        <textarea id="board-message" name="message" rows="2" placeholder="{{$.Strings.T "board_message_placeholder"}}"></textarea>
+      </div>
+      <div class="board-form-row">
+        <label for="board-nickname">{{$.Strings.T "board_nickname_label"}}</label>
+        <input type="text" id="board-nickname" name="nickname" required placeholder="{{$.Strings.T "board_nickname_placeholder"}}"{{if .BoardSessionNickname}} value="{{.BoardSessionNickname}}"{{end}}>
+      </div>
+      <div class="board-contact-method board-contact-method-icons">
+        <label class="board-method-icon active" data-value="email" title="{{$.Strings.T "board_email_label"}}">
+          <input type="radio" name="contact_method" value="email" checked data-on="change" data-fn="boardToggleMethod" data-args='["@value"]'><span aria-hidden="true">✉️</span>
+        </label>
+        <label class="board-method-icon" data-value="telegram" title="{{$.Strings.T "board_telegram_label"}}">
+          <input type="radio" name="contact_method" value="telegram" data-on="change" data-fn="boardToggleMethod" data-args='["@value"]'><span aria-hidden="true">✈️</span>
+        </label>
+      </div>
+      <div class="board-form-row" id="board-email-row">
+        {{if .BoardSessionEmail}}
+        <input type="email" name="email" value="{{.BoardSessionEmail}}" readonly>
+        {{else}}
+        <label class="board-field-label" for="board-post-email">{{$.Strings.T "board_email_label"}}</label>
+        <input type="email" id="board-post-email" name="email" required placeholder="{{$.Strings.T "board_email_placeholder"}}">
+        <span class="board-hint">{{$.Strings.T "board_email_hint"}}</span>
+        {{end}}
+      </div>
+      <div class="board-form-row" id="board-telegram-row" style="display:none">
+        <label class="board-field-label" for="board-post-telegram">{{$.Strings.T "board_telegram_label"}}</label>
+        <input type="text" id="board-post-telegram" name="telegram" disabled placeholder="{{$.Strings.T "board_telegram_placeholder"}}">
+        <span class="board-hint">{{$.Strings.T "board_telegram_hint"}}</span>
+      </div>
+      <input type="text" name="dansal_phone2" style="display:none" tabindex="-1" autocomplete="off">
+      <button type="submit" class="btn-board-submit">{{$.Strings.T "board_submit_btn"}}</button>
+      <p class="board-hint board-images-hint hidden" id="board-images-hint">{{$.Strings.T "board_images_hint"}}</p>
+    </form>
+  </details>
+</section>{{end}}{{end}}
+{{define "evt-script-main"}}<script nonce="{{$.Nonce}}">
+// #2002: "post text" dialog for logged-in users — the event announcement in
+// the Telegram post format, fetched on first open, editable, then copied or
+// handed to the native share sheet.
+(function(){
+  var btn = document.getElementById('post-text-btn'), dlg = document.getElementById('post-text-dialog');
+  if (!btn || !dlg) return;
+  var area = document.getElementById('post-text-area'), msg = document.getElementById('post-text-msg');
+  var copyBtn = document.getElementById('post-text-copy'), shareBtn = document.getElementById('post-text-share');
+  var loaded = false;
+  if (navigator.share) shareBtn.hidden = false;
+  btn.addEventListener('click', function(){
+    dlg.showModal();
+    if (loaded) { area.focus(); return; }
+    msg.textContent = '';
+    fetch('/admin/events/' + btn.getAttribute('data-event-id') + '/share-text', {headers: {'Accept': 'application/json'}})
+      .then(function(r){ if (!r.ok) throw new Error(r.status); return r.json(); })
+      .then(function(d){ area.value = d.text || ''; loaded = true; area.focus(); })
+      .catch(function(){ msg.textContent = dlg.getAttribute('data-msg-error'); });
+  });
+  dlg.addEventListener('close', function(){ btn.focus(); });
+  dlg.querySelector('[data-close]').addEventListener('click', function(){ dlg.close(); });
+  copyBtn.addEventListener('click', function(){
+    var done = function(){ msg.textContent = dlg.getAttribute('data-msg-copied'); };
+    if (navigator.clipboard) {
+      navigator.clipboard.writeText(area.value).then(done, function(){ area.select(); });
+    } else {
+      area.select();
+    }
+  });
+  shareBtn.addEventListener('click', function(){
+    navigator.share({text: area.value}).catch(function(){});
+  });
+})();
+function saveTpl(id, btn) {
+  var nameEl = document.getElementById('evt-tpl-name-'+id);
+  var orgEl  = document.getElementById('evt-tpl-org-'+id);
+  var msgEl  = document.getElementById('evt-tpl-msg-'+id);
+  var name = nameEl ? nameEl.value.trim() : '';
+  if (!name) { nameEl && nameEl.focus(); return; }
+  var body = new URLSearchParams({name: name});
+  if (orgEl && orgEl.value) body.set('org_id', orgEl.value);
+  btn.disabled = true;
+  fetch('/admin/events/'+id+'/save-template', {
+    method: 'POST',
+    headers: {'Content-Type': 'application/x-www-form-urlencoded', 'Accept': 'application/json'},
+    body: body.toString()
+  }).then(function(r){return r.json();}).then(function(d){
+    msgEl.textContent = d.ok ? '✓' : (d.error || 'Error');
+    msgEl.className = 'tpl-msg ' + (d.ok ? 'ok' : 'err');
+    if (d.ok) { document.getElementById('evt-tpl-details-'+id).removeAttribute('open'); if(nameEl) nameEl.value=''; }
+  }).catch(function(){ msgEl.textContent='Error'; msgEl.className='tpl-msg err'; })
+  .finally(function(){ btn.disabled=false; });
+}
+document.querySelectorAll('.btn-contact-toggle').forEach(function(btn){
+  btn.addEventListener('click',function(){
+    var form=document.getElementById(btn.dataset.target);
+    if(form) form.classList.toggle('hidden');
+  });
+});
+function boardToggleMethod(val) {
+  document.getElementById('board-email-row').style.display = val === 'email' ? '' : 'none';
+  document.getElementById('board-telegram-row').style.display = val === 'telegram' ? '' : 'none';
+  var emailInput = document.querySelector('#board-email-row input');
+  var tgInput = document.querySelector('#board-telegram-row input');
+  // #2200: the way not chosen is switched off -- not checked, not sent.
+  if (emailInput) { emailInput.required = val === 'email'; emailInput.disabled = val !== 'email'; }
+  if (tgInput) { tgInput.required = val === 'telegram'; tgInput.disabled = val !== 'telegram'; }
+}
+function boardContactToggle(form, val) {
+  var emailRow = form.querySelector('.board-contact-email-row');
+  var tgRow = form.querySelector('.board-contact-tg-row');
+  // #2200: the way not chosen is switched off -- not checked, not sent.
+  if (emailRow) { emailRow.style.display = val === 'email' ? '' : 'none'; var inp = emailRow.querySelector('input'); if(inp) { inp.required = val === 'email'; inp.disabled = val !== 'email'; } }
+  if (tgRow) { tgRow.style.display = val === 'telegram' ? '' : 'none'; var inp2 = tgRow.querySelector('input'); if(inp2) { inp2.required = val === 'telegram'; inp2.disabled = val !== 'telegram'; } }
+}
+function boardContactToggleFromRadio(radio) {
+  boardContactToggle(radio.closest('form'), radio.value);
+}
+// A page restored from history keeps the chosen contact way without a change
+// event: bring rows and the required/disabled state in line (#2200).
+window.addEventListener('pageshow', function(){
+  document.querySelectorAll('.board-post-form input[name="contact_method"]:checked').forEach(function(r){ boardToggleMethod(r.value); });
+  document.querySelectorAll('.board-contact-form input[name="contact_method"]:checked').forEach(function(r){ boardContactToggle(r.closest('form'), r.value); });
+});
+function historyBack() { history.back(); }
+function closeTTDetailDialog() { document.getElementById('tt-detail-dialog').close(); }
+var _boardLabelPersons = {{$.Strings.T "board_persons_label" | jsStr}};
+var _boardLabelPlaces  = {{$.Strings.T "board_num_places_label" | jsStr}};
+var _boardLabelTickets = {{$.Strings.T "board_num_tickets_label" | jsStr}};
+function boardTypeChanged(type) {
+  var cityRow = document.getElementById('board-city-row');
+  var cityInput = document.getElementById('board-city-input');
+  // city required only for ride_* and sleep_*; hidden (and not submitted) for ticket_* and lost/found
+  var cityRequired = type === 'ride_offer' || type === 'ride_request' || type === 'sleep_offer' || type === 'sleep_request';
+  if (cityRow) cityRow.style.display = cityRequired ? '' : 'none';
+  if (cityInput) { cityInput.required = cityRequired; if (!cityRequired) cityInput.value = ''; }
+  var isLostFound = type === 'lost_item' || type === 'found_item';
+  var personsRow = document.getElementById('board-persons-row');
+  if (personsRow) personsRow.style.display = isLostFound ? 'none' : '';
+  var imgsHint = document.getElementById('board-images-hint');
+  if (imgsHint) imgsHint.classList.toggle('hidden', !isLostFound);
+  var lbl = document.getElementById('board-persons-label');
+  var isTicket = type === 'ticket_offer' || type === 'ticket_request';
+  if (lbl) {
+    if (isTicket) lbl.textContent = _boardLabelTickets;
+    else if (type === 'ride_offer' || type === 'sleep_offer') lbl.textContent = _boardLabelPlaces;
+    else lbl.textContent = _boardLabelPersons;
+  }
+}
+document.querySelectorAll('.board-type-tab').forEach(function(btn){
+  btn.addEventListener('click', function(){
+    var tabs = btn.closest('#board-type-tabs');
+    if (tabs) tabs.querySelectorAll('.board-type-tab').forEach(function(b){ b.classList.remove('active'); });
+    btn.classList.add('active');
+    var input = document.getElementById('board-type-input');
+    if (input) input.value = btn.dataset.type;
+    boardTypeChanged(btn.dataset.type);
+  });
+});
+if (document.getElementById('board-type-input')) boardTypeChanged(document.getElementById('board-type-input').value);
+// Icon-based contact-method toggle (#1041): the radios still drive
+// boardToggleMethod/boardContactToggle unchanged, this just mirrors the
+// checked state onto the surrounding label's "active" class for styling.
+document.querySelectorAll('.board-method-icon input[type="radio"]').forEach(function(radio){
+  radio.addEventListener('change', function(){
+    var group = radio.closest('.board-contact-method-icons');
+    if (group) group.querySelectorAll('.board-method-icon').forEach(function(l){ l.classList.remove('active'); });
+    var label = radio.closest('.board-method-icon');
+    if (label) label.classList.add('active');
+  });
+});
+// Persons +/- control (#1041), click and horizontal swipe on mobile.
+document.querySelectorAll('.board-persons-control').forEach(function(ctrl){
+  var valueEl = ctrl.querySelector('.board-persons-value');
+  var input = document.getElementById('board-persons-input');
+  function setVal(n) {
+    n = Math.max(1, Math.min(20, n));
+    if (valueEl) valueEl.textContent = n;
+    if (input) input.value = n;
+  }
+  ctrl.querySelectorAll('.board-persons-btn').forEach(function(btn){
+    btn.addEventListener('click', function(){
+      setVal(parseInt(input.value, 10) + parseInt(btn.dataset.dir, 10));
+    });
+  });
+  var startX = null;
+  ctrl.addEventListener('touchstart', function(e){ startX = e.touches[0].clientX; }, {passive: true});
+  ctrl.addEventListener('touchend', function(e){
+    if (startX === null) return;
+    var dx = e.changedTouches[0].clientX - startX;
+    startX = null;
+    if (Math.abs(dx) < 30) return;
+    setVal(parseInt(input.value, 10) + (dx > 0 ? 1 : -1));
+  });
+});
+// Board type/list filter buttons (#1041) — client-side only, the API
+// already returns verified posts alone in creation order.
+(function(){
+  var bar = document.getElementById('board-filter-bar');
+  if (!bar) return;
+  function categoryOf(type) {
+    if (type.indexOf('ride') === 0) return 'ride';
+    if (type.indexOf('sleep') === 0) return 'sleep';
+    if (type.indexOf('ticket') === 0) return 'ticket';
+    return type; // lost_item / found_item
+  }
+  function applyFilter() {
+    var active = Array.prototype.map.call(bar.querySelectorAll('.board-filter-btn.active'), function(b){ return b.dataset.filter; });
+    document.querySelectorAll('.board-item').forEach(function(item){
+      item.style.display = active.indexOf(categoryOf(item.dataset.type)) !== -1 ? '' : 'none';
+    });
+  }
+  bar.querySelectorAll('.board-filter-btn').forEach(function(btn){
+    btn.addEventListener('click', function(){
+      btn.classList.toggle('active');
+      applyFilter();
+    });
+  });
+})();
+// Nominatim city search for the board post form (#1041), reusing the same
+// public API as events_suggest.html's location search.
+(function(){
+  var btn = document.getElementById('board-city-search-btn');
+  if (!btn) return;
+  var q = document.getElementById('board-city-q');
+  var ul = document.getElementById('board-city-results');
+  var cityInput = document.getElementById('board-city-input');
+  var osmInput = document.getElementById('board-osm-id');
+  var latInput = document.getElementById('board-lat');
+  var lonInput = document.getElementById('board-lon');
+  var noResultsMsg = {{$.Strings.T "suggest_location_no_results" | jsStr}};
+  function search() {
+    var query = q.value.trim();
+    if (!query) return;
+    btn.disabled = true;
+    osmInput.value = '';
+    latInput.value = '';
+    lonInput.value = '';
+    var lang = document.documentElement.lang || 'en';
+    var start = Date.now();
+    nominatimSearch(query, lang, 5, function(results){
+      ul.innerHTML = '';
+      if (!results.length) {
+        var li = document.createElement('li');
+        li.textContent = noResultsMsg;
+        ul.appendChild(li);
+      } else {
+        results.forEach(function(res){
+          var li = document.createElement('li');
+          li.textContent = res.display_name;
+          li.addEventListener('click', function(){
+            var a = res.address || {};
+            var city = a.city || a.town || a.village || a.municipality || '';
+            var district = a.suburb || a.city_district || a.neighbourhood || '';
+            cityInput.value = (city && district && district !== city) ? (city + ' - ' + district) : (city || res.display_name);
+            osmInput.value = res.osm_id || '';
+            latInput.value = res.lat || '';
+            lonInput.value = res.lon || '';
+            ul.hidden = true;
+          });
+          ul.appendChild(li);
+        });
+      }
+      ul.hidden = false;
+      // Same "disabled for at least 2s" anti-spam pacing as before, just
+      // measured around the callback instead of chained onto a fetch promise.
+      setTimeout(function(){ btn.disabled = false; }, Math.max(0, 2000 - (Date.now() - start)));
+    });
+  }
+  btn.addEventListener('click', search);
+  q.addEventListener('keydown', function(e){ if (e.key === 'Enter') { e.preventDefault(); search(); } });
+  document.addEventListener('click', function(e){
+    if (!e.target.closest('#board-city-results') && e.target !== q) ul.hidden = true;
+  });
+})();
+function boardContainsLink(s) {
+  var l = s.toLowerCase();
+  return l.indexOf('http://') !== -1 || l.indexOf('https://') !== -1 || l.indexOf('mailto:') !== -1;
+}
+// goToBoardPost (#1077, #1078) scrolls the board list to a post and briefly
+// highlights it — used by board-map marker popup links, and by the
+// #board-post-N hash left by the aggregate /board map (#1078) when it links
+// through to a specific event.
+function goToBoardPost(id) {
+  var el = document.getElementById('board-post-' + id);
+  if (!el) return;
+  el.scrollIntoView({behavior: 'smooth', block: 'center'});
+  el.classList.add('board-item-highlight');
+  setTimeout(function(){ el.classList.remove('board-item-highlight'); }, 2000);
+}
+(function(){
+  var m = /^#board-post-(\d+)$/.exec(location.hash);
+  if (m) goToBoardPost(m[1]);
+})();
+function boardContactValidate(form) {
+  var msg = form.querySelector('textarea[name="message"]');
+  if (msg && boardContainsLink(msg.value)) { alert('{{$.Strings.T "board_no_links_error"}}'); return false; }
+  var method = form.querySelector('input[name="contact_method"]:checked');
+  if (!method || method.value === 'email') {
+    var email = form.querySelector('input[name="email"]');
+    if (!email || !email.value.trim()) { alert('{{$.Strings.T "board_email_required"}}'); return false; }
+  }
+  return true;
+}
+document.querySelectorAll('.board-post-form').forEach(function(form){
+  form.addEventListener('submit', function(e){
+    var msg = form.querySelector('textarea[name="message"]');
+    if (msg && boardContainsLink(msg.value)) { e.preventDefault(); alert('{{$.Strings.T "board_no_links_error"}}'); }
+  });
+});
+// Refresh the board-post form token when the panel is opened (#979): the
+// page-rendered token can already be past its max age by the time a visitor
+// who read the page first gets around to filling this out. Failure is
+// silent — the page-rendered token is left in place and submission still
+// works if it hasn't actually expired yet.
+(function(){
+  var details = document.querySelector('.board-post-details');
+  if (!details) return;
+  var form = details.querySelector('.board-post-form');
+  var tokenInput = form && form.querySelector('input[name="_form_token"]');
+  var submitBtn = form && form.querySelector('.btn-board-submit');
+  // Derived from the form's own action (".../board") rather than a Go
+  // template value — this script runs outside the page-data template scope.
+  if (!tokenInput || !form || !/\/board$/.test(form.action)) return;
+  var tokenURL = form.action.replace(/\/board$/, '/board/form-token');
+  var refreshed = false;
+  details.addEventListener('toggle', function(){
+    if (!details.open || refreshed) return;
+    refreshed = true;
+    if (submitBtn) submitBtn.disabled = true;
+    fetch(tokenURL, {credentials:'same-origin'})
+      .then(function(r){ return r.ok ? r.json() : null; })
+      .then(function(data){ if (data && data.form_token) tokenInput.value = data.form_token; })
+      .catch(function(){})
+      .finally(function(){ if (submitBtn) submitBtn.disabled = false; });
+  });
+})();
+// Booking form token (#1211) + geo_token (#1314) setup.
+// Board-post token is handled separately (on-panel-open, above).
+// base.js is deferred (#1326): setGeoToken() only exists once it has run,
+// so this must wait for DOMContentLoaded (#1379).
+// #1486: booking form token issued lazily on first focusin so bot/crawler
+// page views don't consume the form_token_cap. keepFormTokensFresh still
+// handles 10-min background refresh after the first token is in place.
+document.addEventListener('DOMContentLoaded', function(){
+  setGeoToken({{$.Data.GeoToken | jsStr}});
+  var bookingInput = document.querySelector('.booking-form input[name="_form_token"]');
+  if (bookingInput) {
+    var bookingForm = bookingInput.form || bookingInput.closest('form');
+    if (bookingForm) {
+      bookingForm.addEventListener('focusin', function onFirstFocus() {
+        bookingForm.removeEventListener('focusin', onFirstFocus);
+        fetch('/api-internal/refresh-form-token', {credentials: 'same-origin'})
+          .then(function(r){ return r.ok ? r.json() : null; })
+          .then(function(d){ if (d && d.token) bookingInput.value = d.token; if (d && d.geo_token) setGeoToken(d.geo_token); })
+          .catch(function(){});
+      });
+    }
+  }
+  keepFormTokensFresh([bookingInput], function(d){
+    if (d.geo_token) setGeoToken(d.geo_token);
+  });
+});
+</script>{{end}}
+{{define "evt-script-maps"}}{{with .Data}}
+{{$hasGeoPosts := false}}
+{{range .ContactPosts}}{{if and .Lat .Lon}}{{$hasGeoPosts = true}}{{end}}{{end}}
+{{if or (and .Event.Location .Event.Location.Latitude) $hasGeoPosts}}
+<!-- defer (#1130): deferring the external tag below doesn't change execution
+     order (it's the last element on the page) — it just lets the browser
+     finish parsing the rest of the document instead of blocking on the
+     Leaflet download here. `defer` has NO effect on an inline script without
+     `src` (it always runs synchronously at its parse position regardless of
+     the attribute) — so the map-init script below is wrapped in a
+     DOMContentLoaded listener instead, which is what actually delays it
+     until after the deferred external script has run and L is defined. -->
+<script nonce="{{$.Nonce}}" defer src="/static/leaflet/leaflet.js"></script>
+<script nonce="{{$.Nonce}}">
+// #1166: same bfcache staleness as #1162 — an admin editing this event
+// elsewhere and coming back via history.back() restores this page's
+// pre-edit snapshot instead of re-fetching it. Read-only content page, so
+// a forced reload has no unsaved-state downside.
+window.addEventListener('pageshow', function(e){
+  if(e.persisted) location.reload();
+});
+document.addEventListener('DOMContentLoaded', function(){
+{{if and .Event.Location .Event.Location.Latitude}}
+(function(){
+  var el=document.getElementById('evt-map');
+  if(!el) return;
+  var lat=parseFloat(el.dataset.lat), lng=parseFloat(el.dataset.lng);
+  if(isNaN(lat)||isNaN(lng)) return;
+  dansalLeafletCss();
+  var map=L.map(el,{maxZoom:18,zoomControl:false,dragging:false,scrollWheelZoom:false,doubleClickZoom:false,boxZoom:false,keyboard:false,touchZoom:false}).setView([lat,lng],15);
+  attachTileLayer(map);
+  window.dansalEvtMap=map; // #1617: the location tab resizes it when it is shown
+  L.marker([lat,lng],{title:{{jsStr .Event.Location.Location}},alt:{{jsStr .Event.Location.Location}},keyboard:false}).addTo(map);
+  // Extra venue markers (festival additional buildings)
+  {{$primID := derefInt .Event.LocationID}}
+  {{$hasExtra := false}}
+  {{range .Event.Locations}}{{if and (ne .ID $primID) .Latitude .Longitude}}{{$hasExtra = true}}
+  (function(){
+    var xm=L.circleMarker([{{floatVal .Latitude}},{{floatVal .Longitude}}],{radius:8,color:'#3388ff',weight:2,fillColor:'#fff',fillOpacity:.9,opacity:.8});
+    xm.bindTooltip({{(or .ShortName .Location) | jsStr}},{permanent:false,direction:'top'});
+    xm.addTo(map);
+  })();
+  {{end}}{{end}}
+  // Fit map to all markers when multiple locations exist
+  {{if $hasExtra}}
+  var bounds=[[lat,lng]{{range .Event.Locations}}{{if and (ne .ID $primID) .Latitude .Longitude}},[{{floatVal .Latitude}},{{floatVal .Longitude}}]{{end}}{{end}}];
+  map.fitBounds(bounds,{padding:[20,20]});
+  {{end}}
+  el.addEventListener('click',function(){window.open('https://www.openstreetmap.org/?mlat='+lat+'&mlon='+lng+'#map=16/'+lat+'/'+lng,'_blank');});
+  el.style.cursor='pointer';
+})();
+{{end}}
+{{if $hasGeoPosts}}
+(function(){
+  var el=document.getElementById('board-map');
+  if(!el) return;
+  var posts=window._boardMapPosts||[];
+  if(!posts.length) return;
+  el.hidden=false;
+  dansalLeafletCss();
+  // #1286: give the map a default view before any marker is added — Leaflet
+  // throws "Set map center and zoom first" on the first addTo(map) otherwise,
+  // aborting the rest of this block (including the real setView/fitBounds
+  // below, which refines this default once the marker bounds are known).
+  var map=L.map(el,{scrollWheelZoom:false,maxZoom:18}).setView([50,10],5);
+  attachTileLayer(map);
+  var bounds=[];
+  function esc(s){
+    return String(s).replace(/[&<>"']/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c];});
+  }
+  var venue=window._boardMapVenue;
+  if(venue){
+    var vIcon=L.divIcon({className:'board-map-venue-icon',html:'📍',iconSize:[26,26]});
+    L.marker(venue,{icon:vIcon,title:window._boardMapVenueLabel||'',alt:window._boardMapVenueLabel||''}).addTo(map).bindPopup('<b>'+esc(window._boardMapVenueLabel)+'</b>');
+    bounds.push(venue);
+  }
+  var typeMeta={
+    ride_offer:{icon:'🚗',color:'#2e7d32'},
+    ride_request:{icon:'🚗',color:'#a5d6a7'},
+    sleep_offer:{icon:'🏠',color:'#1565c0'},
+    sleep_request:{icon:'🏠',color:'#90caf9'}
+  };
+  posts.forEach(function(p){
+    var meta=typeMeta[p.type]||{icon:'📌',color:'#888'};
+    var icon=L.divIcon({className:'board-map-marker',html:'<span style="background:'+meta.color+'">'+meta.icon+'</span>',iconSize:[28,28]});
+    var mk=L.marker([p.lat,p.lon],{icon:icon,title:(p.nickname||p.city||''),alt:(p.nickname||p.city||'')}).addTo(map);
+    var popupHtml='<b>'+esc(p.city)+'</b><br>'+esc(p.nickname)+
+      '<br><a href="#board-post-'+p.id+'" class="board-map-goto" data-post-id="'+p.id+'">'+esc(window._boardMapViewLabel)+'</a>';
+    mk.bindPopup(popupHtml);
+    bounds.push([p.lat,p.lon]);
+  });
+  if(bounds.length===1){ map.setView(bounds[0],14); }
+  else if(bounds.length>1){ map.fitBounds(bounds,{padding:[30,30]}); }
+  map.on('popupopen',function(e){
+    var pel=e.popup.getElement();
+    var link=pel&&pel.querySelector('.board-map-goto');
+    if(link) link.addEventListener('click',function(ev){ ev.preventDefault(); goToBoardPost(link.dataset.postId); });
+  });
+})();
+{{end}}
+});
+</script>
+{{end}}
+{{end}}{{end}}

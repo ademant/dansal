@@ -888,8 +888,8 @@ var templateVariantDirs = map[templateFamily]map[templateVariant]string{
 // variant lacks fall back to v1 (resolvePage).
 var templateSharedFiles = map[templateFamily]map[templateVariant][]string{
 	familyPages: {
-		variantV1: {"templates/v1/base.html", "templates/v1/partials_admin_event_rows.html"},
-		variantV2: {"templates/v1/base.html", "templates/v1/partials_admin_event_rows.html", "templates/v2/base.html"},
+		variantV1: {"templates/v1/base.html", "templates/v1/partials_admin_event_rows.html", "templates/v1/partials_event.html"},
+		variantV2: {"templates/v1/base.html", "templates/v1/partials_admin_event_rows.html", "templates/v1/partials_event.html", "templates/v2/base.html"},
 	},
 	familyEmbed: {variantV1: {"templates/embed/embed_tokens.html"}},
 }
@@ -946,7 +946,7 @@ func loadVariantSet(family templateFamily, variant templateVariant) map[string]*
 		page := strings.TrimSuffix(name, ".html")
 		switch family {
 		case familyPages:
-			if name == "base.html" || name == "partials_admin_event_rows.html" {
+			if name == "base.html" || strings.HasPrefix(name, "partials_") {
 				continue
 			}
 			files := append(append([]string{}, shared...), dir+"/"+name)
@@ -1531,7 +1531,7 @@ func eventHandler(cfg *Config, db *sql.DB, tmpls *Templates, client *DansalClien
 		for _, d := range evDances {
 			evStyles = append(evStyles, d.Name)
 		}
-		renderPage(w, cfg, tmpls.event, td, padDescription(eventMetaDesc(event, epd.posts, lang), strings.Join(evStyles, ", "), evStrs.T("seo_tail_event")), ogImg)
+		renderPage(w, cfg, tmpls.page(r, "event"), td, padDescription(eventMetaDesc(event, epd.posts, lang), strings.Join(evStyles, ", "), evStrs.T("seo_tail_event")), ogImg)
 	}
 }
 

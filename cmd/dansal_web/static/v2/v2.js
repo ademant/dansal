@@ -359,4 +359,20 @@ V2.rowMatches = function (r, st) {
   });
 })();
 
+
+// ── Event page (#2287) ────────────────────────────────────────────────────
+(function () {
+  if (typeof document === 'undefined') return;
+  document.addEventListener('click', function (e) {
+    if (e.target instanceof Element && e.target.closest('[data-v2-print]')) window.print();
+  });
+  document.addEventListener('DOMContentLoaded', function () {
+    // Site-plan markers: positions come as data attributes (no inline style=).
+    Array.prototype.forEach.call(document.querySelectorAll('.siteplan-marker[data-plan-x]'), function (m) {
+      m.style.left = m.getAttribute('data-plan-x') + '%';
+      m.style.top = m.getAttribute('data-plan-y') + '%';
+    });
+  });
+})();
+
 if (typeof module !== 'undefined' && module.exports) module.exports = V2;

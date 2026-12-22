@@ -70,4 +70,24 @@ test.describe("v2 design @public-smoke", () => {
       await expect(page.locator(`#v2-tbody tr.v2-row:not([hidden])[data-kinds="${key} "]`)).toHaveCount(0);
     }
   });
+
+  test("event page: sections, venue and board form", async ({ page }) => {
+    await page.goto(V2 + "/?lang=de");
+    const first = page.locator("#v2-tbody tr.v2-row .v2-row-link").first();
+    test.skip((await first.count()) === 0, "no upcoming events on this target");
+    await first.click();
+    await expect(page.locator(".v2-evt-title")).toBeVisible();
+    for (const id of ["info", "details", "programm", "veranstalter", "pinnwand"]) {
+      await expect(page.locator(`#${id}`)).toHaveCount(1);
+    }
+    // Section nav jumps to the board; its post form opens with required marks.
+    await page.locator('.v2-evt-tabs a[href="#pinnwand"]').click();
+    await page.locator("#pinnwand .board-post-details > summary").click();
+    const form = page.locator("#pinnwand form.board-post-form");
+    await expect(form).toBeVisible();
+    await expect(form.locator("#board-nickname")).toHaveAttribute("required", "");
+    // Print and watchlist actions are present in the band.
+    await expect(page.locator("[data-v2-print]")).toBeVisible();
+    await expect(page.locator(".v2-evt-actions [data-wl-star]")).toBeVisible();
+  });
 });

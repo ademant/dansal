@@ -531,7 +531,7 @@ function growSDTable(inp){
 {{/* #2044: "🌐 Online" / "🏠+🌐 Hybrid" badge. Args: M (attendance mode), S. */}}
 {{define "online-badge"}}{{if eq .M "online"}}<span class="badge online" title="{{.S.T "badge_online"}}">🌐 {{.S.T "badge_online"}}</span>{{else if eq .M "mixed"}}<span class="badge online" title="{{.S.T "badge_hybrid"}}">🏠+🌐 {{.S.T "badge_hybrid"}}</span>{{end}}{{end}}
 {{define "nav-links"}}{{with .N}}
-<details class="nav-choice">
+<details class="nav-choice"{{if $.Open}} open{{end}}>
   <summary title="{{$.S.T "loc_navigate_hint"}}">🧭 {{$.S.T "loc_navigate_with"}}</summary>
   <ul class="nav-choice-list">
     <li><a href="{{.OSM}}" target="_blank" rel="nofollow noopener" data-nav="osm">🗺 OpenStreetMap</a></li>

@@ -37,7 +37,7 @@ func TestEventListSelectInheritsZipcodeParkingGeohash(t *testing.T) {
 	}
 
 	row := db.QueryRow(eventListSelect+" WHERE e.id=?", eventID)
-	event, err := scanEventRow(row)
+	event, err := scanOneEvent(db, row)
 	if err != nil {
 		t.Fatalf("scanEventRow: %v", err)
 	}
@@ -84,7 +84,7 @@ func TestEventListSelectIncludesRegionCountryCode(t *testing.T) {
 			t.Fatalf("insert event: %v", err)
 		}
 
-		event, err := scanEventRow(db.QueryRow(eventListSelect+" WHERE e.id=?", eventID))
+		event, err := scanOneEvent(db, db.QueryRow(eventListSelect+" WHERE e.id=?", eventID))
 		if err != nil {
 			t.Fatalf("scanEventRow: %v", err)
 		}
@@ -123,7 +123,7 @@ func TestEventListSelectIncludesRegionCountryCode(t *testing.T) {
 			t.Fatalf("insert event: %v", err)
 		}
 
-		event, err := scanEventRow(db.QueryRow(eventListSelect+" WHERE e.id=?", eventID))
+		event, err := scanOneEvent(db, db.QueryRow(eventListSelect+" WHERE e.id=?", eventID))
 		if err != nil {
 			t.Fatalf("scanEventRow: %v", err)
 		}

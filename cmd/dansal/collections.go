@@ -473,22 +473,17 @@ func previewCollection(w http.ResponseWriter, r *http.Request) {
 	where := "WHERE e.is_published = 1 AND e.end_time >= ?"
 	args := []any{now.Unix()}
 	applyCollectionFilter(f, now, &where, &args)
-	rows, err := db.Query(eventListSelect+" "+where+" ORDER BY e.start_time ASC LIMIT 1000", args...)
+	// The radius needs rooms' inherited coordinates: queryEvents resolves them.
+	events, err := queryEvents(db, eventListSelect+" "+where+" ORDER BY e.start_time ASC LIMIT 1000", args...)
 	if err != nil {
 		writeInternalError(w, err)
 		return
 	}
-	defer rows.Close()
 	out := struct {
 		Count  int                      `json:"count"`
 		Events []collectionPreviewEvent `json:"events"`
 	}{Events: []collectionPreviewEvent{}}
-	for rows.Next() {
-		ev, err := scanEventRow(rows)
-		if err != nil {
-			writeInternalError(w, err)
-			return
-		}
+	for _, ev := range events {
 		if !collectionInRadius(f, ev) {
 			continue
 		}

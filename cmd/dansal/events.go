@@ -599,6 +599,92 @@ func isReschedule(oldStart, newStart int64, wasPublished, wasCancelled bool) boo
 }
 
 // scanEventRow decodes one row from the eventListSelect query.
+// setEventGeohash fills an event location's geohash from its coordinates
+// when the row carries none (after a room inherited its building's).
+func setEventGeohash(loc *Location) {
+	if loc.Geohash == "" && loc.Latitude != nil && loc.Longitude != nil {
+		loc.Geohash = geohashEncode(*loc.Latitude, *loc.Longitude, 7)
+	}
+}
+
+// queryEvents runs an eventListSelect query and returns its events with room
+// locations resolved (#2295). The buildings are looked up in one query after
+// rows is closed, never while it still holds its connection.
+func queryEvents(q querier, query string, args ...any) ([]Event, error) {
+	rows, err := q.Query(query, args...)
+	if err != nil {
+		return nil, err
+	}
+	var events []Event
+	for rows.Next() {
+		e, err := scanEventRow(rows)
+		if err != nil {
+			rows.Close()
+			return nil, err
+		}
+		events = append(events, e)
+	}
+	err = rows.Err()
+	rows.Close()
+	if err != nil {
+		return nil, err
+	}
+	resolveEventLocations(q, events)
+	return events, nil
+}
+
+// scanOneEvent is scanEventRow for a single row: Scan has released the
+// connection, so the building can be looked up right away.
+func scanOneEvent(q querier, row *sql.Row) (Event, error) {
+	e, err := scanEventRow(row)
+	if err != nil {
+		return e, err
+	}
+	resolveEventLocations(q, []Event{e})
+	return e, nil
+}
+
+// resolveEventLocations gives every event in a room its building's address,
+// coordinates, parking and name (#687), with one query for all buildings.
+// Must not run while a rows of the same pool is open (#2295).
+func resolveEventLocations(q querier, events []Event) {
+	var ids []any
+	seen := map[int]bool{}
+	for _, e := range events {
+		if e.Location != nil && e.Location.ParentID != nil && !seen[*e.Location.ParentID] {
+			seen[*e.Location.ParentID] = true
+			ids = append(ids, *e.Location.ParentID)
+		}
+	}
+	if len(ids) == 0 {
+		return
+	}
+	rows, err := q.Query(`SELECT `+locationCols+`
+		FROM locations l LEFT JOIN location_organizations lo ON l.id=lo.location_id
+		WHERE l.id IN (`+strings.TrimSuffix(strings.Repeat("?,", len(ids)), ",")+`) GROUP BY l.id`, ids...)
+	if err != nil {
+		return
+	}
+	parents := map[int]Location{}
+	for rows.Next() {
+		var p Location
+		if scanLocation(rows, &p) == nil {
+			parents[p.ID] = p
+		}
+	}
+	rows.Close()
+	for _, e := range events {
+		loc := e.Location
+		if loc == nil || loc.ParentID == nil {
+			continue
+		}
+		if p, ok := parents[*loc.ParentID]; ok {
+			adoptParent(loc, &p)
+			setEventGeohash(loc)
+		}
+	}
+}
+
 func scanEventRow(s scanner) (Event, error) {
 	var event Event
 	var loc Location
@@ -712,13 +798,11 @@ func scanEventRow(s scanner) (Event, error) {
 			json.Unmarshal([]byte(locAttrsJSON), &loc.Attributes)
 		}
 		// A room (loc.ParentID set) inherits address/coordinates from its
-		// building at read time (#687) — same rule as getLocation().
-		if loc.ParentID != nil {
-			resolvedLocation(&loc)
-		}
-		if loc.Geohash == "" && loc.Latitude != nil && loc.Longitude != nil {
-			loc.Geohash = geohashEncode(*loc.Latitude, *loc.Longitude, 7)
-		}
+		// building at read time (#687), but not here: scanEventRow may run
+		// inside an open rows loop, and a second query there needs a second
+		// pooled connection — parallel list requests deadlocked the pool
+		// (#2295). Callers resolve afterwards: queryEvents / scanOneEvent.
+		setEventGeohash(&loc)
 		event.Location = &loc
 	}
 	if event.TagsJSON != "" {
@@ -750,7 +834,7 @@ func scanEventRow(s scanner) (Event, error) {
 
 // getEventByID loads a single event by primary key using the shared eventListSelect query.
 func getEventByID(q querier, id int) (Event, error) {
-	return scanEventRow(q.QueryRow(eventListSelect+" WHERE e.id = ?", id))
+	return scanOneEvent(q, q.QueryRow(eventListSelect+" WHERE e.id = ?", id))
 }
 
 // ── iCal helpers ───────────────────────────────────────────────────────────
@@ -2197,7 +2281,7 @@ func getEvents(w http.ResponseWriter, r *http.Request) {
 	if !isAuthorizedAdmin {
 		if shortCode := r.URL.Query().Get("code"); shortCode != "" {
 			w.Header().Set("Content-Type", "application/json")
-			event, err := scanEventRow(db.QueryRow(
+			event, err := scanOneEvent(db, db.QueryRow(
 				eventListSelect+" WHERE e.short_code = ? AND e.is_published = 1", shortCode,
 			))
 			if !rowOr404(w, err, "Event not found") {
@@ -2359,21 +2443,10 @@ func getEvents(w http.ResponseWriter, r *http.Request) {
 	query := eventListSelect + " " + where
 	applyListPagination(r, orderBy, &query, &args)
 
-	rows, err := db.Query(query, args...)
+	events, err := queryEvents(db, query, args...)
 	if err != nil {
 		writeInternalError(w, err)
 		return
-	}
-	defer rows.Close()
-
-	var events []Event
-	for rows.Next() {
-		event, err := scanEventRow(rows)
-		if err != nil {
-			writeInternalError(w, err)
-			return
-		}
-		events = append(events, event)
 	}
 
 	annotateEditable(events, userRole, callerID)
@@ -2773,7 +2846,7 @@ func getEvent(w http.ResponseWriter, r *http.Request) {
 	} else {
 		query = eventListSelect + " WHERE e.id = ? AND e.is_published = 1"
 	}
-	event, err := scanEventRow(db.QueryRow(query, id))
+	event, err := scanOneEvent(db, db.QueryRow(query, id))
 	if err == sql.ErrNoRows {
 		// A row that exists but is hidden from this caller (an unpublished
 		// draft) is not gone: it may be published later, so answer 404, not
@@ -3943,14 +4016,19 @@ func cloneEvent(w http.ResponseWriter, r *http.Request) {
 	syncEventTags(tx, cloneID, cloneReq.Tags)
 
 	// Copy timetable times only (no description, no musicians).
+	// Read first, insert after rows is closed (#2295).
 	rows, err := tx.Query("SELECT start_time, end_time FROM timetable WHERE event_id=? ORDER BY start_time", srcID)
 	if err == nil {
-		defer rows.Close()
+		var slots [][2]int64
 		for rows.Next() {
 			var st, et int64
 			if rows.Scan(&st, &et) == nil {
-				tx.Exec("INSERT INTO timetable (event_id, start_time, end_time) VALUES (?, ?, ?)", cloneID, st, et)
+				slots = append(slots, [2]int64{st, et})
 			}
+		}
+		rows.Close()
+		for _, sl := range slots {
+			tx.Exec("INSERT INTO timetable (event_id, start_time, end_time) VALUES (?, ?, ?)", cloneID, sl[0], sl[1])
 		}
 	}
 
@@ -4003,21 +4081,14 @@ func getEventsICS(w http.ResponseWriter, r *http.Request) {
 
 	query += " ORDER BY e.start_time ASC"
 
-	rows, err := db.Query(query, args...)
+	events, err := queryEvents(db, query, args...)
 	if err != nil {
 		writeInternalError(w, err)
 		return
 	}
-	defer rows.Close()
-
 	cal := ics.NewCalendar()
 	cal.SetMethod(ics.MethodPublish)
-	for rows.Next() {
-		event, err := scanEventRow(rows)
-		if err != nil {
-			writeInternalError(w, err)
-			return
-		}
+	for _, event := range events {
 		addEventToCalendar(cal, event)
 	}
 
@@ -4069,21 +4140,14 @@ func getEventsByTagICS(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	query := eventListSelect + " WHERE e.is_published = 1 AND e.start_time >= ? AND EXISTS (SELECT 1 FROM event_tags et WHERE et.event_id = e.id AND et.tag = ?) ORDER BY e.start_time ASC"
-	rows, err := db.Query(query, now, tag)
+	events, err := queryEvents(db, query, now, tag)
 	if err != nil {
 		writeInternalError(w, err)
 		return
 	}
-	defer rows.Close()
-
 	cal := ics.NewCalendar()
 	cal.SetMethod(ics.MethodPublish)
-	for rows.Next() {
-		event, err := scanEventRow(rows)
-		if err != nil {
-			writeInternalError(w, err)
-			return
-		}
+	for _, event := range events {
 		addEventToCalendar(cal, event)
 	}
 
@@ -4104,21 +4168,14 @@ func getEventsByTownICS(w http.ResponseWriter, r *http.Request) {
 	}
 	// #2175: a room's events count for the building's town.
 	query := eventListSelect + ` WHERE e.is_published = 1 AND e.start_time >= ? AND ` + evTownSQL + ` LIKE ? ESCAPE '\' ORDER BY e.start_time ASC`
-	rows, err := db.Query(query, now, escapedTown)
+	events, err := queryEvents(db, query, now, escapedTown)
 	if err != nil {
 		writeInternalError(w, err)
 		return
 	}
-	defer rows.Close()
-
 	cal := ics.NewCalendar()
 	cal.SetMethod(ics.MethodPublish)
-	for rows.Next() {
-		event, err := scanEventRow(rows)
-		if err != nil {
-			writeInternalError(w, err)
-			return
-		}
+	for _, event := range events {
 		addEventToCalendar(cal, event)
 	}
 

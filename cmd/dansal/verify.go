@@ -50,11 +50,16 @@ func buildBaseURL(r *http.Request) string {
 	return scheme + "://" + r.Host
 }
 
-// buildVerifyURL constructs the verification link using buildBaseURL.
-// Uses /verify/{token} (served by dansal-web as an HTML page) rather than
-// the /api/ path, which nginx routes directly to the API returning raw JSON.
-func buildVerifyURL(r *http.Request, token string) string {
-	return buildBaseURL(r) + "/verify/" + token
+// linkBaseURL is the base for a token link whose request body may name one
+// (base_url): honoured only from an internal caller (dansal-web, for a
+// second domain #2283), like the X-Base-URL header (#1972). Anyone else
+// could otherwise mail a victim a valid token on their own host (#2300).
+// An external value is ignored silently, so callers learn nothing.
+func linkBaseURL(r *http.Request, bodyBase string) string {
+	if bodyBase = strings.TrimRight(bodyBase, "/"); bodyBase != "" && isInternalCaller(r) {
+		return bodyBase
+	}
+	return buildBaseURL(r)
 }
 
 func generateVerificationToken() (string, error) {
@@ -136,12 +141,7 @@ func sendVerification(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	var vURL string
-	if req.BaseURL != "" {
-		vURL = strings.TrimRight(req.BaseURL, "/") + "/verify/" + token
-	} else {
-		vURL = buildVerifyURL(r, token)
-	}
+	vURL := linkBaseURL(r, req.BaseURL) + "/verify/" + token
 
 	// Telegram uses a deep link: the bot cannot push to users who haven't started it.
 	// Return the link so the frontend can show it to the user.

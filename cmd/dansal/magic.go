@@ -206,11 +206,7 @@ func requestMagicLogin(w http.ResponseWriter, r *http.Request) {
 
 	db.Exec("UPDATE users SET last_magic_sent_at=? WHERE id=?", time.Now().UTC().Unix(), user.ID)
 
-	base := req.BaseURL
-	if base == "" {
-		base = buildBaseURL(r)
-	}
-	magicURL := base + "/login/magic/" + token
+	magicURL := linkBaseURL(r, req.BaseURL) + "/login/magic/" + token
 
 	msgText := fmt.Sprintf(
 		"Use the link below to sign in to dansal:\n\n%s\n\nThis link expires in %d minutes and can only be used once.",

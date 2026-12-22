@@ -60,10 +60,15 @@ func getSessions(w http.ResponseWriter, r *http.Request) {
 		s.ExpiresAt = epochStrToRFC3339(s.ExpiresAt)
 		s.Fingerprint = hasFP == 1
 		s.Current = s.ID == currentSessionID
-		if s.Current {
-			_, s.PasswordChangeWithoutOld = recentNonPasswordLogin(userID, s.ID)
-		}
 		sessions = append(sessions, s)
+	}
+	rows.Close()
+	// After the loop: a query inside it needs a second pooled connection
+	// while rows holds one (#2295).
+	for i := range sessions {
+		if sessions[i].Current {
+			_, sessions[i].PasswordChangeWithoutOld = recentNonPasswordLogin(userID, sessions[i].ID)
+		}
 	}
 	json.NewEncoder(w).Encode(sessions)
 }

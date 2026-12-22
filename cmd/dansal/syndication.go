@@ -292,7 +292,7 @@ func syndicateEventTo(w http.ResponseWriter, r *http.Request, target string) {
 		return
 	}
 
-	event, err := scanEventRow(db.QueryRow(eventListSelect+" WHERE e.id=?", id))
+	event, err := scanOneEvent(db, db.QueryRow(eventListSelect+" WHERE e.id=?", id))
 	if err != nil {
 		writeError(w, "event not found", http.StatusNotFound)
 		return

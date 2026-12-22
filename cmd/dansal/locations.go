@@ -237,7 +237,13 @@ func resolvedLocation(loc *Location) {
 	if err != nil {
 		return
 	}
-	inheritLocationFields(loc, &parent)
+	adoptParent(loc, &parent)
+}
+
+// adoptParent applies a room's building: inherited address/coordinates/
+// parking and the parent's names.
+func adoptParent(loc, parent *Location) {
+	inheritLocationFields(loc, parent)
 	loc.ParentName = parent.Location
 	loc.ParentShortName = parent.ShortName
 }

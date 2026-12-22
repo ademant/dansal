@@ -655,21 +655,9 @@ func (s socialOrgSpec) hash() string {
 // haven't ended, soonest first.
 func socialOrgUpcoming(orgID, count int) ([]Event, error) {
 	now := time.Now().Unix()
-	rows, err := db.Query(eventListSelect+` WHERE e.organization_id = ? AND e.is_published = 1
+	out, err := queryEvents(db, eventListSelect+` WHERE e.organization_id = ? AND e.is_published = 1
 		AND COALESCE(NULLIF(e.end_time,0), e.start_time) >= ? ORDER BY e.start_time ASC LIMIT ?`, orgID, now, count)
 	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	var out []Event
-	for rows.Next() {
-		e, err := scanEventRow(rows)
-		if err != nil {
-			return nil, err
-		}
-		out = append(out, e)
-	}
-	if err := rows.Err(); err != nil {
 		return nil, err
 	}
 	attachMusiciansToEvents(out)

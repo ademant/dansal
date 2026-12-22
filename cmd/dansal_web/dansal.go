@@ -2670,6 +2670,8 @@ func (c *DansalClient) RequestMagicLogin(ctx context.Context, email, channel, ba
 		return err
 	}
 	req.Header.Set("Content-Type", "application/json")
+	// The API honours base_url only from an internal caller (#2300).
+	c.setInternalHeader(req)
 	resp, err := c.HTTP.Do(req)
 	if err != nil {
 		return err

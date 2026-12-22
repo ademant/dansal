@@ -166,7 +166,7 @@ func TestEventVenueCheck(t *testing.T) {
 	// #2221: the list column says the same as the check.
 	listFlag := func(id int) bool {
 		t.Helper()
-		e, err := scanEventRow(db.QueryRow(eventListSelect+" WHERE e.id=?", id))
+		e, err := scanOneEvent(db, db.QueryRow(eventListSelect+" WHERE e.id=?", id))
 		if err != nil {
 			t.Fatal(err)
 		}

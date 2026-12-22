@@ -184,11 +184,7 @@ func requestBoardSessionRenewHandler(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	base := req.BaseURL
-	if base == "" {
-		base = publicBaseURL()
-	}
-	renewURL := fmt.Sprintf("%s/board/renew-session/%s", base, raw)
+	renewURL := fmt.Sprintf("%s/board/renew-session/%s", linkBaseURL(r, req.BaseURL), raw)
 	body := fmt.Sprintf(
 		"Hello,\n\nUse this link to restore your board access on this browser:\n\n%s\n\nThe link expires in 30 minutes. If you did not request this, you can ignore this email.\n",
 		renewURL,

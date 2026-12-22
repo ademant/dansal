@@ -561,6 +561,7 @@ paths:
             schema:
               properties:
                 base_url:
+                  description: Base of the emailed link. Honoured only from the internal web frontend (loopback + X-Dansal-Internal); ignored for any other caller, which gets server.base_url (#2300).
                   type: string
                 email:
                   type: string
@@ -6431,6 +6432,7 @@ paths:
             schema:
               properties:
                 base_url:
+                  description: Base of the emailed link. Honoured only from the internal web frontend (loopback + X-Dansal-Internal); ignored for any other caller, which gets server.base_url (#2300).
                   type: string
                 channel:
                   description: '"email" (default) or "telegram"'
@@ -10582,6 +10584,7 @@ paths:
             schema:
               properties:
                 base_url:
+                  description: Base of the emailed link. Honoured only from the internal web frontend (loopback + X-Dansal-Internal); ignored for any other caller, which gets server.base_url (#2300).
                   type: string
                 channel:
                   type: string

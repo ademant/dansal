@@ -815,14 +815,23 @@ func readInboxActivity(w http.ResponseWriter, r *http.Request) (raw map[string]a
 		writeJSONError(w, r, http.StatusBadRequest, "missing actor")
 		return nil, false
 	}
+	actType, _ := raw["type"].(string)
+	selfDelete := actType == "Delete" && apObjectID(raw["object"]) == actorField
+	// #2296: a deleted account's self-Delete goes to every server it ever
+	// reached. If we keep nothing about the actor there is nothing to delete,
+	// so acknowledge it without the key fetch (often a timeout against the
+	// big instances) and without processing; a forged one is harmless.
+	if selfDelete && !isKnownActor(actorField) {
+		logging.Debugf("inbox: acked self-Delete from unknown actor %s", actorField)
+		w.WriteHeader(http.StatusAccepted)
+		return nil, false
+	}
 	if err := verifyInboxRequest(r.Context(), fedHTTPClient, r, body, actorField); err != nil {
 		// Special case per SWICG/Mastodon guidance: when the actor's key
 		// endpoint returns 410 Gone and the activity is a self-directed
 		// Delete{actor}, treat this as confirmed deletion rather than an auth
 		// failure. The 410 is itself the signal that the actor is gone, so
 		// full signature verification is intentionally skipped here.
-		actType, _ := raw["type"].(string)
-		selfDelete := actType == "Delete" && apObjectID(raw["object"]) == actorField
 		// #2008: only the actor's own key being gone confirms its deletion.
 		var gone errActorGone
 		if selfDelete && errors.As(err, &gone) && isActorOwnKey(gone.keyID, actorField) {

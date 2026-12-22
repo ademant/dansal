@@ -72,6 +72,8 @@ func handleReactionActivity(ctx context.Context, cfg *Config, db *sql.DB, client
 			ON CONFLICT(event_id, actor, kind) DO UPDATE SET activity_id = excluded.activity_id`,
 			eventID, actor, kind, activityID, time.Now().Unix()); err != nil {
 			logging.Errorf("reactions: store %s of event %d: %v", kind, eventID, err)
+		} else {
+			noteActorKnown(actor) // #2296
 		}
 		return true
 

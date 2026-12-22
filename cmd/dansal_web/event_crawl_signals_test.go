@@ -68,7 +68,7 @@ func TestEventICSLinksAreNofollow(t *testing.T) {
 
 	// The timetable export anchor only renders with a timetable and gets its
 	// .ics href from JS, so check the template source.
-	for _, f := range []string{"templates/v1/event.html", "templates/embed/embed_timetable.html"} {
+	for _, f := range []string{"templates/v1/partials_event.html", "templates/embed/embed_timetable.html"} {
 		src, err := os.ReadFile(f)
 		if err != nil {
 			t.Fatal(err)

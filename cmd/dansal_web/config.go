@@ -38,6 +38,11 @@ type Config struct {
 	// UIVariantOIDCProviders lists, per ui_variants domain, the OIDC provider
 	// IDs whose redirect URI is registered for that domain; others are hidden.
 	UIVariantOIDCProviders map[string][]int `yaml:"ui_variant_oidc_providers"`
+	// CommunityURL/CommunityName (#2284): the v2 footer's "more community on
+	// <name>" link, e.g. a Mastodon/Fediverse instance. Empty URL hides it;
+	// empty name shows the URL's host.
+	CommunityURL  string `yaml:"community_url"`
+	CommunityName string `yaml:"community_name"`
 	// DocURL is the base URL of the dansal-doc site that the "how to" links
 	// point at (#1881, #1882). Empty hides those links.
 	DocURL string `yaml:"doc_url"`

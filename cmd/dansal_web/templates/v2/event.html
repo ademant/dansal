@@ -1,0 +1,301 @@
+{{/* v2 event page (#2287). Own band, section nav, "at a glance" card and
+     venue card; timetable, booking, board, JSON-LD and their scripts are the
+     shared partials of v1/partials_event.html, so both designs keep the same
+     behaviour. */}}
+{{define "head_extra"}}{{template "evt-head" .}}{{end}}
+{{define "head_styles"}}<link rel="stylesheet" href="/static/event.css?v={{.AppVersion}}">{{end}}
+
+{{define "v2_band"}}
+{{with .Data}}{{$e := .Event}}{{$groups := homeGroups $.Strings .TagMap}}{{$d := v2Day $.LangCode $e.StartTime}}
+<nav class="v2-crumbs" aria-label="Breadcrumb">
+  {{if .Org}}<a href="/org/{{.OrgSlug}}">{{.Org.Name}}</a>{{else}}<a href="/">{{$.Strings.T "nav_events"}}</a>{{end}}
+  <span aria-hidden="true">/</span>
+  <span>{{$e.Title}}{{with formatDate $.LangCode $.DateFormat $e.StartTime}} · {{.}}{{end}}{{with $e.Location}}{{if .Town}} {{$.Strings.T "breadcrumb_in"}} {{if and .Latitude .Longitude}}<a href="/city/{{townSlug .Town}}">{{.Town}}</a>{{else}}{{.Town}}{{end}}{{end}}{{end}}</span>
+</nav>
+<div class="v2-evt-head">
+  <div class="v2-evt-chips">
+    {{if $e.IsCancelled}}<span class="k k-x">{{$.Strings.T "badge_cancelled"}}</span>{{end}}
+    {{range $groups}}{{if tagsAnyOf $e.Tags .Members}}<span class="k {{v2KindClass .Key}}"><i></i>{{.Label}}</span>{{end}}{{end}}
+    {{range .DanceLinks}}<span class="k v2-k-band">{{.Name}}</span>{{end}}
+  </div>
+  <h1 class="v2-evt-title">{{$e.Title}}</h1>
+  <div class="v2-evt-strip">
+    <dl class="v2-evt-summary">
+      <div>{{template "v2-icon" "calendar"}}<dt>{{$.Strings.T "v2_evt_date"}}</dt><dd>{{if and $e.EndTime (not (sameDate $e.StartTime $e.EndTime))}}{{formatDateRange $.LangCode $.DateFormat $e.StartTime $e.EndTime}}{{else}}{{$d.Weekday}}, {{formatDate $.LangCode $.DateFormat $e.StartTime}}{{end}}</dd></div>
+      <div>{{template "v2-icon" "clock"}}<dt>{{$.Strings.T "v2_evt_start"}}</dt><dd>{{formatHourMin $.TimeFormat $e.StartTime}}{{if and $e.EndTime (sameDate $e.StartTime $e.EndTime)}} – {{formatHourMin $.TimeFormat $e.EndTime}}{{end}}</dd></div>
+      {{with $e.Location}}{{with .PublicName}}<div>{{template "v2-icon" "pin"}}<dt>{{$.Strings.T "v2_evt_place"}}</dt><dd><a href="#ort">{{.}}</a></dd></div>{{end}}{{end}}
+    </dl>
+    <div class="v2-evt-actions">
+      <button type="button" class="v2-btn v2-btn-amber" data-wl-star="{{$e.ID}}" data-fn="watchlistToggle" data-args="[{{$e.ID}}]" aria-pressed="false"><span class="wl-star-glyph" aria-hidden="true">☆</span>{{$.Strings.T "v2_watch"}}</button>
+      <details class="v2-pop v2-evt-more">
+        <summary class="v2-pill">{{template "v2-icon" "calendar"}}<span class="v2-pill-text">{{$.Strings.T "evt_add_to_calendar"}}</span></summary>
+        <div class="v2-pop-panel">
+          <a href="/events/{{$e.ID}}.ics" rel="nofollow">{{$.Strings.T "evt_add_to_calendar"}} (.ics)</a>
+          {{with googleCalendarURL $e $.CanonicalURL}}<a href="{{.}}" target="_blank" rel="nofollow noopener noreferrer">{{$.Strings.T "evt_add_google_calendar"}}</a>{{end}}
+          {{with outlookCalendarURL $e $.CanonicalURL}}<a href="{{.}}" target="_blank" rel="nofollow noopener noreferrer">{{$.Strings.T "evt_add_outlook"}}</a>{{end}}
+          {{if .Org}}<a href="webcal://{{$.Domain}}/feed/org/{{.OrgSlug}}/events.ics">{{$.Strings.T "cal_subscribe"}}</a>{{else}}<a href="webcal://{{$.Domain}}/feed/events.ics">{{$.Strings.T "cal_subscribe"}}</a>{{end}}
+          <button type="button" class="v2-linkbtn" data-fn="shareURL" data-args="{{dargs $.CanonicalURL "@this"}}">{{$.Strings.T "evt_share"}}</button>
+        </div>
+      </details>
+      <button type="button" class="v2-pill" data-v2-print>{{template "v2-icon" "print"}}<span class="v2-pill-text">{{$.Strings.T "v2_print"}}</span></button>
+    </div>
+  </div>
+</div>
+{{end}}
+{{end}}
+
+{{define "content"}}
+{{with .Data}}{{$e := .Event}}{{$groups := homeGroups $.Strings .TagMap}}{{$d := v2Day $.LangCode $e.StartTime}}
+{{$floor := $e.FloorCondition}}{{if not $floor}}{{if $e.Location}}{{$floor = $e.Location.FloorCondition}}{{end}}{{end}}
+<nav class="v2-evt-tabs" aria-label="{{$.Strings.T "evt_mtab_label"}}">
+  <div class="v2-wrap">
+    <a href="#info">{{$.Strings.T "evt_mtab_general"}}</a>
+    <a href="#details">{{$.Strings.T "evt_mtab_details"}}</a>
+    <a href="#programm">{{$.Strings.T "evt_mtab_timetable"}}</a>
+    {{if $e.Location}}<a href="#ort">{{$.Strings.T "evt_mtab_location"}}</a>{{end}}
+    <a href="#veranstalter">{{$.Strings.T "evt_mtab_org"}}</a>
+    <a href="#pinnwand">{{$.Strings.T "evt_mtab_board"}}{{with .ContactPosts}} <span class="v2-count-badge">{{len .}}</span>{{end}}</a>
+  </div>
+</nav>
+<div class="v2-wrap v2-evt">
+<div class="v2-evt-main">
+
+{{/* Editor tools (logged-in): the same actions as the v1 header icons. */}}
+{{if $.User}}
+<div class="v2-card v2-evt-tools">
+  {{if $e.Editable}}<a class="v2-lnk" href="/admin/events/{{$e.ID}}/edit">✏️ {{$.Strings.T "admin_edit"}}</a>{{end}}
+  {{if and $e.Cancelable (not $e.IsCancelled)}}<form method="post" action="/admin/events/{{$e.ID}}/cancel" data-on="submit" data-confirm="{{$.Strings.T "admin_event_confirm_cancel"}}"><button type="submit" class="v2-lnk">🚫 {{$.Strings.T "admin_event_cancel"}}</button></form>{{end}}
+  <a class="v2-lnk" href="/admin/events/new?clone_from={{$e.ID}}">📋 {{$.Strings.T "admin_clone"}}</a>
+  {{if and $e.Editable (not $e.SeriesID)}}<a class="v2-lnk" href="/admin/series/new?ids={{$e.ID}}&prefill_event_id={{$e.ID}}">🔁 {{$.Strings.T "series_new"}}</a>{{end}}
+  {{if $e.IsPublished}}<button type="button" class="v2-lnk" id="post-text-btn" data-event-id="{{$e.ID}}" aria-haspopup="dialog" aria-controls="post-text-dialog">📝 {{$.Strings.T "evt_post_text"}}</button>
+  <dialog id="post-text-dialog" class="post-text-dialog v2-dialog" aria-labelledby="post-text-title" data-msg-error="{{$.Strings.T "evt_post_text_error"}}" data-msg-copied="{{$.Strings.T "wl_copied"}}">
+    <h2 id="post-text-title" class="v2-dialog-title">{{$.Strings.T "evt_post_text"}}</h2>
+    <p class="v2-dialog-text" id="post-text-hint">{{$.Strings.T "evt_post_text_hint"}}</p>
+    <textarea id="post-text-area" class="v2-input" rows="7" aria-labelledby="post-text-title" aria-describedby="post-text-hint"></textarea>
+    <p class="v2-dialog-text" id="post-text-msg" role="status"></p>
+    <p class="v2-dialog-text">🖼 {{$.Strings.T "social_images"}}: <a href="/api/v1/events/{{$e.ID}}/social/post.jpg?lang={{$.LangCode}}" download>{{$.Strings.T "social_post"}}</a> · <a href="/api/v1/events/{{$e.ID}}/social/story.jpg?lang={{$.LangCode}}" download>{{$.Strings.T "social_story"}}</a></p>
+    <div class="v2-dialog-actions">
+      <button type="button" class="v2-btn v2-btn-primary" id="post-text-copy">{{$.Strings.T "admin_invite_copy"}}</button>
+      <button type="button" class="v2-btn v2-btn-outline" id="post-text-share" hidden>{{$.Strings.T "evt_share"}}</button>
+      <button type="button" class="v2-btn v2-btn-outline" data-close>{{$.Strings.T "index_about_close"}}</button>
+    </div>
+  </dialog>{{end}}
+  <details class="v2-evt-tpl">
+    <summary class="v2-lnk">🧩 {{$.Strings.T "admin_save_as_template"}}</summary>
+    <div class="v2-evt-tpl-form">
+      <input id="evt-tpl-name-{{$e.ID}}" class="v2-input" type="text" aria-label="{{$.Strings.T "admin_template_name_label"}}" placeholder="{{$.Strings.T "admin_template_name_label"}}">
+      {{if .UserOrgs}}<select id="evt-tpl-org-{{$e.ID}}" class="v2-input" aria-label="{{$.Strings.T "admin_template_personal"}}">
+        <option value="">{{$.Strings.T "admin_template_personal"}}</option>
+        {{range .UserOrgs}}<option value="{{.ID}}">{{.Name}}</option>{{end}}
+      </select>{{end}}
+      <button type="button" class="v2-btn v2-btn-outline" data-fn="saveTpl" data-args="{{dargs $e.ID "@this"}}">{{$.Strings.T "admin_template_save_btn"}}</button>
+      <span class="tpl-msg" id="evt-tpl-msg-{{$e.ID}}"></span>
+    </div>
+  </details>
+  {{if $e.NeedsDuplicateReview}}{{if eq $.User.Role "admin"}}<p class="v2-msg v2-msg-error">⚠ {{$.Strings.T "admin_duplicate_of"}} #{{derefInt $e.DuplicateOfID}} — <a href="/admin/duplicates/{{$e.ID}}">{{$.Strings.T "dup_solve"}}</a></p>{{end}}{{end}}
+  {{if $e.PendingEditJSON}}<p class="v2-msg">{{$.Strings.T "event_pending_edit_notice"}}</p>{{end}}
+  {{if or .FediBoosts .FediLikes}}<p class="v2-note">{{$.Strings.T "evt_fedi_reactions"}}: 🔁 {{$.Strings.T "evt_fedi_boosts"}} {{.FediBoosts}} · ⭐ {{$.Strings.T "evt_fedi_favourites"}} {{.FediLikes}}</p>{{end}}
+</div>
+{{end}}
+
+{{if not $e.IsPublished}}
+<div class="v2-msg v2-evt-draft">
+  <span>{{$.Strings.T "evt_draft_notice"}}</span>
+  {{if $.User}}{{with unusualDate $e.StartTime}}<span class="k k-x">⚠ {{if eq . "past"}}{{$.Strings.T "date_note_past"}}{{else}}{{$.Strings.T "date_note_far"}}{{end}}</span>{{end}}
+    {{if or (eq $.User.Role "admin") (and .UserOrgs $e.OrganizationID)}}
+    <form method="post" action="/admin/events/{{$e.ID}}/publish" class="form-inline" data-date-check="{{isoDate $e.StartTime}}" data-date-label="{{formatDate $.LangCode $.DateFormat $e.StartTime}}"><button type="submit" class="v2-btn v2-btn-primary">{{$.Strings.T "admin_event_publish"}}</button></form>
+    {{else if .UserOrgs}}
+    <form method="post" action="/events/{{$e.ID}}/assign-org" class="v2-evt-assign">
+      <select name="org_id" required class="v2-input" aria-label="{{$.Strings.T "evt_assign_org_label"}}">
+        <option value="">{{$.Strings.T "evt_assign_org_label"}}</option>
+        {{range .UserOrgs}}<option value="{{.ID}}">{{.Name}}</option>{{end}}
+      </select>
+      <button type="submit" class="v2-btn v2-btn-primary">{{$.Strings.T "evt_assign_org_btn"}}</button>
+    </form>
+    {{end}}
+  {{end}}
+</div>
+{{end}}
+
+<section id="info" class="v2-evt-sec" aria-labelledby="v2-glance-h">
+  {{if $e.IsCancelled}}<p class="v2-msg v2-msg-error">{{$.Strings.T "evt_cancelled"}}</p>
+  {{else if showRescheduledBadge $e.StartTime $e.PreviousStartTime}}<p class="v2-msg">{{$.Strings.T "evt_rescheduled"}}</p>{{end}}
+  {{if eventIsOver $e.EndTime}}
+  <div class="v2-msg">
+    <p>{{$.Strings.TF "evt_over_notice" (formatDate $.LangCode $.DateFormat $e.StartTime)}}</p>
+    {{with .NextDate}}<p><strong>{{$.Strings.T "evt_next_date_heading"}}:</strong> <a href="/events/{{.ID}}">{{.Title}}</a> · {{formatDate $.LangCode $.DateFormat .StartTime}}{{with .Location}}{{with .PublicLabel}} · {{.}}{{end}}{{end}}</p>{{end}}
+    {{if .ShowOrgUpcoming}}<p><a href="/org/{{.OrgSlug}}">{{$.Strings.TF "evt_over_hint_org" .OrgUpcomingCount .Org.Name}}</a></p>{{end}}
+    {{if .ShowVenueUpcoming}}<p><a href="/location/{{derefInt $e.LocationID}}">{{$.Strings.TF "evt_over_hint_venue" .VenueUpcomingCount $e.Location.Location}}</a></p>{{end}}
+  </div>
+  {{end}}
+
+  {{if or $e.ImageURL $e.RemoteImageURL}}
+  <figure class="v2-card v2-evt-figure">
+    {{if $e.ImageURL}}<img src="{{$e.ImageURL}}" fetchpriority="high" alt="{{$e.Title}}{{if $e.ImageAIGenerated}}; {{$.Strings.T "evt_image_ai_label"}}{{end}}">
+    {{if $e.ImageAIGenerated}}<figcaption class="v2-note">{{$.Strings.T "evt_image_ai_label"}}</figcaption>{{end}}
+    {{else}}<img src="{{$e.RemoteImageURL}}" referrerpolicy="no-referrer" alt="{{or $e.RemoteImageAlt $e.Title}}">
+    {{with $e.RemoteImageSource}}<figcaption class="v2-note"><a href="{{.}}" rel="nofollow noopener noreferrer" target="_blank">{{$.Strings.T "evt_remote_photo_credit"}}</a></figcaption>{{end}}{{end}}
+  </figure>
+  {{end}}
+
+  <div class="v2-card">
+    <h2 class="v2-sec" id="v2-glance-h">{{$.Strings.T "v2_evt_glance"}}</h2>
+    <dl class="v2-dl">
+      <dt>{{$.Strings.T "v2_evt_date"}}</dt>
+      <dd>{{$d.Weekday}}, {{formatDate $.LangCode $.DateFormat $e.StartTime}}{{if and $e.EndTime (not (sameDate $e.StartTime $e.EndTime))}} – {{formatDate $.LangCode $.DateFormat $e.EndTime}}{{end}}</dd>
+      <dt>{{$.Strings.T "v2_evt_start"}}</dt>
+      <dd>{{formatHourMin $.TimeFormat $e.StartTime}}{{if $e.EndTime}} <span class="v2-muted">({{$.Strings.T "v2_evt_end"}} {{if not (sameDate $e.StartTime $e.EndTime)}}{{formatDate $.LangCode $.DateFormat $e.EndTime}} {{end}}{{formatHourMin $.TimeFormat $e.EndTime}})</span>{{else}} <span class="v2-muted">({{$.Strings.T "v2_evt_end_unknown"}})</span>{{end}}</dd>
+      {{with $e.Location}}{{if or .Location .Town}}
+      <dt>{{$.Strings.T "v2_evt_place"}}</dt>
+      <dd><a href="#ort">{{.PublicName}}</a>{{if or .Address .Town}}<br><span class="v2-muted">{{with .Address}}{{.}}, {{end}}{{.Zipcode}} {{.Town}}</span>{{end}}</dd>
+      {{end}}{{end}}
+      {{with $e.Pricing}}{{$cur := .Currency}}
+      <dt>{{$.Strings.T "v2_evt_admission"}}</dt>
+      <dd>{{if eq .Type "free"}}{{$.Strings.T "evt_free"}}{{else if eq .Type "donation"}}{{if gt .Amount 0.0}}ca. {{.Amount}} {{or .Currency "€"}}{{else}}{{$.Strings.T "evt_donation"}}{{end}}{{else if eq .Type "single"}}{{.Amount}} {{or .Currency "€"}}{{else if eq .Type "multiple"}}{{range $i, $p := .Prices}}{{if $i}} · {{end}}{{$p.Label}}: {{$p.Amount}} {{or $cur "€"}}{{end}}{{end}}</dd>
+      {{end}}
+      {{if eq $e.Availability "limited"}}<dt>{{$.Strings.T "v2_evt_tickets"}}</dt><dd><span class="k w">{{$.Strings.T "badge_limited"}}</span></dd>{{end}}
+      {{if eq $e.Availability "sold_out"}}<dt>{{$.Strings.T "v2_evt_tickets"}}</dt><dd><span class="k k-x">{{$.Strings.T "badge_sold_out"}}</span></dd>{{end}}
+      {{$hasKind := false}}{{range $groups}}{{if tagsAnyOf $e.Tags .Members}}{{$hasKind = true}}{{end}}{{end}}
+      {{if $hasKind}}<dt>{{$.Strings.T "v2_filter_type"}}</dt>
+      <dd class="v2-chips">{{range $groups}}{{if tagsAnyOf $e.Tags .Members}}<span class="k {{v2KindClass .Key}}"><i></i>{{.Label}}</span>{{end}}{{end}}{{with $e.WorkshopDifficulty}} <span class="k">{{$.Strings.T (print "workshop_difficulty_" .)}}</span>{{end}}</dd>{{end}}
+      {{if onlineAttendance $e.AttendanceMode}}<dt>{{$.Strings.T "v2_evt_online"}}</dt>
+      <dd>{{template "online-badge" (dict "M" $e.AttendanceMode "S" $.Strings)}}{{if and $e.OnlineURL (not $e.IsCancelled) (not (eventIsOver $e.EndTime))}} <a href="{{$e.OnlineURL}}" target="_blank" rel="nofollow noopener">{{$.Strings.T "evt_join_online"}} ↗</a>{{end}}</dd>{{end}}
+    </dl>
+    {{if or $e.BookingURL $e.ReservationRequested}}
+    <div class="v2-evt-ctas">
+      {{with $e.BookingURL}}<a class="v2-btn v2-btn-primary" href="{{.}}" target="_blank" rel="noopener">{{$.Strings.T "evt_booking"}} {{template "v2-icon" "external"}}</a>{{end}}
+      {{if $e.ReservationRequested}}<p class="v2-note">{{$.Strings.T "evt_reservation_notice"}}</p>{{with $e.ContactEmail}}<a class="v2-btn v2-btn-outline" href="mailto:{{.}}">{{$.Strings.T "evt_reservation_cta"}}</a>{{end}}{{end}}
+    </div>
+    {{end}}
+    {{if and $e.FetchSourceID $e.SourceAttribution}}
+    <div class="v2-evt-source">
+      {{template "v2-icon" "info"}}
+      <p>{{$.Strings.T "evt_import_credit"}}: <strong>{{$e.SourceAttribution}}</strong>{{with $e.SourceLicence}} · {{.}}{{end}}{{with $e.SourceSyncedAt}} · {{$.Strings.TF "evt_source_synced" (formatDate $.LangCode $.DateFormat .)}}{{end}}
+      {{with $e.SourceURL}}<br><a href="{{.}}" target="_blank" rel="nofollow noopener">{{$.Strings.T "evt_source_check"}}</a>{{end}}
+      {{if and $e.SourceTermsURL (ne $e.SourceTermsURL $e.SourceURL)}} · <a href="{{$e.SourceTermsURL}}" target="_blank" rel="noopener">{{$.Strings.T "evt_import_terms"}}</a>{{end}}</p>
+    </div>
+    {{end}}
+  </div>
+
+  {{if $e.Musicians}}
+  <div class="v2-card">
+    <h2 class="v2-sec">{{$.Strings.T "evt_musicians"}}</h2>
+    <ul class="v2-people">{{range $e.Musicians}}<li><a href="/musicians/{{.ID}}">{{if .ImageURL}}<img src="{{.ImageURL}}" alt="" loading="lazy">{{end}}<span>{{.Bandname}}{{with .ShortName}} <span class="v2-muted">({{.}})</span>{{end}}</span></a></li>{{end}}</ul>
+  </div>
+  {{else if $e.NoLiveMusic}}<p class="v2-note">{{$.Strings.T "evt_no_live_music_display"}}</p>{{end}}
+  {{if $e.Instructors}}
+  <div class="v2-card">
+    <h2 class="v2-sec">{{$.Strings.T "evt_instructors"}}</h2>
+    <ul class="v2-people">{{range $e.Instructors}}<li><a href="/instructors/{{.ID}}"><span>{{.Name}}</span></a>{{with .Bio}}<div class="v2-prose v2-note">{{markdownPreviewHTML .}}</div>{{end}}</li>{{end}}</ul>
+  </div>
+  {{end}}
+  {{if and $e.BookingEnabled (ne $e.Availability "sold_out")}}<div class="v2-card v2-legacy">{{template "evt-booking" $}}</div>{{end}}
+</section>
+
+<section id="details" class="v2-evt-sec v2-card" aria-labelledby="v2-desc-h">
+  <h2 class="v2-sec" id="v2-desc-h">{{$.Strings.T "v2_evt_description"}}</h2>
+  {{if $e.Description}}<div class="v2-prose md-content">{{markdownHTML $e.Description}}</div>
+  {{else if .DefaultDescription}}<p>{{.DefaultDescription}}</p>{{end}}
+  {{if or .DanceLinks $e.Tags}}
+  <div class="v2-evt-tags">
+    <span class="v2-label">{{$.Strings.T "v2_evt_dance_tags"}}</span>
+    {{range .DanceLinks}}{{if .Slug}}<a class="k" href="/dances/{{.Slug}}">{{.Name}}</a>{{else}}<span class="k">{{.Name}}</span>{{end}}{{end}}
+    {{range $e.Tags}}<a class="k" href="/tags/{{.}}">{{tagLabel $.Strings $.Data.TagMap .}}</a>{{end}}
+  </div>
+  {{end}}
+  {{if or $floor $e.Food $e.Drink}}
+  <ul class="v2-evt-facts">
+    {{if $floor}}<li>{{$.Strings.T (print "floor_" $floor)}}</li>{{end}}
+    {{if eq $e.Food "sold"}}<li>{{$.Strings.T "food_sold"}}</li>{{else if eq $e.Food "potluck"}}<li>{{$.Strings.T "food_potluck"}}</li>{{else if eq $e.Food "none"}}<li>{{$.Strings.T "food_none"}}</li>{{end}}
+    {{if eq $e.Drink "alcohol"}}<li>{{$.Strings.T "drink_alcohol"}}</li>{{else if eq $e.Drink "soft"}}<li>{{$.Strings.T "drink_soft"}}</li>{{else if eq $e.Drink "none"}}<li>{{$.Strings.T "drink_none"}}</li>{{end}}
+  </ul>
+  {{end}}
+  {{with $e.URL}}<p><a class="v2-lnk" href="{{.}}" target="_blank" rel="noopener">{{$.Strings.T "evt_website"}} {{template "v2-icon" "external"}}</a></p>{{end}}
+  <p class="v2-evt-foot">{{if $e.ChangedAt}}{{$.Strings.T "evt_last_update"}}: {{formatTime $.LangCode $.TimeFormat $.DateFormat $e.ChangedAt}}{{if $.User}}{{if eq $e.ChangedBy "fetch"}}{{if $e.FetchSourceID}} · <a href="/admin/fetchurls/{{$e.FetchSourceID}}/edit">{{$.Strings.T "evt_import_source"}}</a>{{end}}{{else if $e.ChangedBy}} · {{$e.ChangedBy}}{{end}}{{end}} · {{end}}{{$.Strings.T "evt_disclaimer"}}</p>
+</section>
+
+<div class="v2-evt-pair{{if $e.Timetable}} is-wide{{end}}">
+  <section id="programm" class="v2-evt-sec v2-card{{if $e.Timetable}} v2-legacy{{end}}" aria-labelledby="v2-prog-h">
+    {{if $e.Timetable}}{{template "evt-timetable" $}}
+    {{else}}<h2 class="v2-sec" id="v2-prog-h">{{$.Strings.T "evt_mtab_timetable"}}</h2><p class="v2-muted">{{$.Strings.T "v2_evt_no_programme"}}</p>{{end}}
+    {{with .TimetableHistory}}
+    <details class="v2-evt-history"><summary>{{$.Strings.T "evt_timetable_history"}}</summary>
+      <ul>{{range .}}<li>{{formatTime $.LangCode $.TimeFormat $.DateFormat .ChangedAt}}{{if and $.User .ChangedBy}} · {{.ChangedBy}}{{end}}</li>{{end}}</ul>
+    </details>
+    {{end}}
+  </section>
+  <section id="veranstalter" class="v2-evt-sec v2-card" aria-labelledby="v2-org-h">
+    <h2 class="v2-sec" id="v2-org-h">{{$.Strings.T "evt_mtab_org"}}</h2>
+    {{with .Org}}
+    <p><a href="/org/{{$.Data.OrgSlug}}" class="v2-strong-link">{{.Name}}</a></p>
+    {{if .Description}}<div class="v2-prose md-content">{{markdownHTML .Description}}</div>{{end}}
+    <ul class="v2-linklist">
+      {{with $e.ContactName}}<li>{{.}}</li>{{end}}
+      {{with $e.ContactEmail}}<li><a href="mailto:{{.}}">{{.}}</a></li>{{end}}
+      {{with websiteURL .Website}}<li><a href="{{.}}" target="_blank" rel="noopener">{{$.Strings.T "evt_website"}}</a></li>{{end}}
+      {{with .Mastodon}}<li><a href="{{mastodonURL .}}" target="_blank" rel="noopener me">Mastodon</a></li>{{end}}
+      {{with .Instagram}}<li><a href="https://instagram.com/{{.}}" target="_blank" rel="noopener">Instagram</a></li>{{end}}
+      {{with .Facebook}}<li><a href="https://facebook.com/{{.}}" target="_blank" rel="noopener">Facebook</a></li>{{end}}
+    </ul>
+    {{else}}
+    <p class="v2-muted">{{if and $e.FetchSourceID $e.SourceAttribution}}{{$.Strings.TF "v2_evt_no_org_source" $e.SourceAttribution}}{{else}}{{$.Strings.T "v2_evt_no_org"}}{{end}}</p>
+    {{end}}
+  </section>
+</div>
+
+<section id="pinnwand" class="v2-evt-sec v2-card v2-legacy" aria-label="{{$.Strings.T "evt_mtab_board"}}">
+  {{template "evt-board" $}}
+</section>
+</div>
+
+<aside class="v2-evt-aside">
+  {{with $e.Location}}
+  <section id="ort" class="v2-card v2-evt-place" aria-labelledby="v2-place-h">
+    {{if and .Latitude .Longitude}}<div id="evt-map" data-lat="{{.Latitude}}" data-lng="{{.Longitude}}" class="v2-evt-map"></div>{{end}}
+    <div class="v2-evt-place-body">
+      <h2 class="v2-sec" id="v2-place-h">{{if .ID}}<a href="/location/{{.ID}}">{{.PublicName}}</a>{{else}}{{.PublicName}}{{end}}</h2>
+      {{if .ParentID}}<p class="v2-note"><a href="/location/{{derefInt .ParentID}}">← {{$.Strings.T "loc_back_to_building"}}</a></p>{{end}}
+      <address class="v2-evt-address">{{with .Address}}{{.}}<br>{{end}}{{if or .Zipcode .Town}}{{.Zipcode}} {{.Town}}{{end}}{{with .DisplayCountry}}<br>{{.}}{{end}}</address>
+      {{$attrs := mergeAttrs .Attributes $e.Attributes}}
+      <ul class="v2-evt-facts">
+        {{if index $attrs "wheelchair"}}<li>♿ {{$.Strings.T "access_wheelchair"}}</li>{{end}}
+        {{if index $attrs "hearing_loop"}}<li>{{$.Strings.T "access_hearing_loop"}}</li>{{end}}
+        {{if index $attrs "visual_support"}}<li>{{$.Strings.T "access_visual_support"}}</li>{{end}}
+        {{if index $attrs "smoke_free"}}<li>{{$.Strings.T "access_smoke_free"}}</li>{{end}}
+        {{if index $attrs "quiet_room"}}<li>{{$.Strings.T "access_quiet_room"}}</li>{{end}}
+        {{if index $attrs "bar"}}<li>{{$.Strings.T "attr_bar"}}</li>{{end}}
+        {{if index $attrs "kitchen"}}<li>{{$.Strings.T "attr_kitchen"}}</li>{{end}}
+        {{if eq (attrState $attrs "toilet") "1"}}<li>{{$.Strings.T "attr_toilet"}}</li>{{else if eq (attrState $attrs "toilet") "0"}}<li>{{$.Strings.T "access_no_toilet"}}</li>{{end}}
+        {{if eq .Parking "free"}}<li>{{$.Strings.T "parking_free"}}</li>{{else if eq .Parking "paid"}}<li>{{$.Strings.T "parking_paid"}}</li>{{else if eq .Parking "none"}}<li>{{$.Strings.T "parking_none"}}</li>{{end}}
+        {{if .NoStreetShoes}}<li>{{$.Strings.T "no_street_shoes_label"}}</li>{{end}}
+      </ul>
+      {{template "access-notes" (dict "L" . "S" $.Strings)}}
+      {{range $e.Locations}}{{with .NotesMd}}<div class="v2-prose v2-note">{{markdownHTML .}}</div>{{end}}{{end}}
+      {{if and .Latitude .Longitude}}<div class="v2-nav-links">{{template "nav-links" (dict "N" (navLinks .Latitude .Longitude (or .ShortName .Location)) "S" $.Strings "Open" true)}}</div>{{end}}
+      {{if and .Town .Latitude .Longitude}}<p><a href="/city/{{townSlug .Town}}">{{$.Strings.TF "v2_evt_all_in_town" .Town}}</a></p>{{end}}
+      {{$usedRooms := usedRoomIDs $e.Timetable}}
+      {{if and .SitePlanURL (gt (len $usedRooms) 1)}}
+      <details class="v2-evt-siteplan"><summary>{{$.Strings.T "loc_siteplan_section"}}</summary>
+        <div class="siteplan-canvas"><img src="{{.SitePlanURL}}" alt="{{$.Strings.T "loc_siteplan_section"}}">
+        {{range placedRooms .Children}}<a class="siteplan-marker{{if index $usedRooms .ID}} siteplan-marker-active{{end}}" href="/location/{{.ID}}" data-plan-x="{{pct .PlanX}}" data-plan-y="{{pct .PlanY}}"><span class="siteplan-marker-label">{{.Location}}</span></a>{{end}}
+        </div>
+      </details>
+      {{end}}
+    </div>
+  </section>
+  {{end}}
+  {{if or .PrevEvent .NextEvent $e.SeriesCadence}}
+  <section class="v2-card v2-evt-series" aria-label="{{$.Strings.T "badge_recurring"}}">
+    {{with $e.SeriesCadence}}<p>↻ {{.}}</p>{{end}}
+    <div class="v2-evt-series-nav">
+      {{with .PrevEvent}}<a class="v2-lnk" href="/events/{{.ID}}" title="{{.Title}}">← {{formatDate $.LangCode $.DateFormat .StartTime}}</a>{{end}}
+      {{with .NextEvent}}<a class="v2-lnk" href="/events/{{.ID}}" title="{{.Title}}">{{formatDate $.LangCode $.DateFormat .StartTime}} →</a>{{end}}
+    </div>
+  </section>
+  {{end}}
+</aside>
+</div>
+{{end}}
+{{template "evt-script-main" $}}
+{{template "evt-script-maps" $}}
+{{end}}

@@ -1,0 +1,161 @@
+{{/* v2 home page (#2285): hero with search, quick filters, stats and map in
+     the band; filterable list (table on desktop, cards on phones) below.
+     "event-row" is redefined here so /events-more and /events-past render
+     v2 rows for this page (they execute the page's own set). */}}
+{{define "event-row"}}
+{{- $groups := homeGroups .Strings .TagMap}}{{$s := .Strings}}{{$lang := .LangCode -}}
+{{with .Event}}{{$k := v2Kind .Tags $groups}}{{$d := v2Day $lang .StartTime}}{{$floor := .FloorCondition}}{{if not $floor}}{{if .Location}}{{$floor = .Location.FloorCondition}}{{end}}{{end}}
+<tr class="v2-row{{if .IsCancelled}} is-cancelled{{end}}" data-id="{{.ID}}" data-start="{{.StartTime}}"
+    data-date="{{isoDate .StartTime}}" data-end-date="{{isoEndDate .StartTime .EndTime}}"
+    data-country="{{if .Location}}{{.Location.DisplayCountry}}{{end}}" data-region="{{if .Location}}{{.Location.DisplayRegion}}{{end}}" data-town="{{if .Location}}{{.Location.Town}}{{end}}"
+    data-dances="{{range .DanceNames}}{{.}}|{{end}}" data-tags="{{range .Tags}}{{.}} {{end}}"
+    data-kinds="{{range $groups}}{{if tagsAnyOf $.Event.Tags .Members}}{{.Key}} {{end}}{{end}}"
+    data-title="{{.Title}}" data-place="{{if .Location}}{{.Location.PublicLabel}}{{end}}"
+    data-text="{{.Title}} {{if .Location}}{{.Location.PublicLabel}} {{.Location.Country}}{{end}}">
+  <td class="v2-c-when"><time datetime="{{$d.ISO}}"><strong>{{$d.Date}}</strong> <span>{{$d.Weekday}}{{if $d.Time}} · {{$d.Time}}{{end}}</span></time></td>
+  <td class="v2-c-title">
+    <a href="/events/{{.ID}}" class="v2-row-link">{{.Title}}</a>{{if .IsCancelled}} <span class="k k-x">{{$s.T "badge_cancelled"}}</span>{{end}}
+    <button type="button" class="v2-star" data-wl-star="{{.ID}}" data-fn="watchlistToggle" data-args="[{{.ID}}]" aria-pressed="false" aria-label="{{$s.T "wl_header_title"}}: {{.Title}}"><span class="wl-star-glyph" aria-hidden="true">☆</span></button>
+  </td>
+  <td class="v2-c-where">{{if .Location}}{{.Location.PublicLabel}}{{end}}</td>
+  <td class="v2-c-kind">{{with $k}}<span class="k {{v2KindClass .Key}}"><i></i>{{.Label}}</span>{{end}}</td>
+  <td class="v2-c-info"><span class="v2-info">
+    {{- if eq $floor "parquet"}}<span class="v2-ic-box" role="img" aria-label="{{$s.T "floor_parquet"}}" title="{{$s.T "floor_parquet"}}">▦</span>{{end -}}
+    {{- if .SeriesID}}<span class="v2-ic-box" role="img" aria-label="{{$s.T "badge_recurring"}}" title="{{$s.T "badge_recurring"}}">↻</span>{{end -}}
+    {{- if .Pricing}}{{if or (eq .Pricing.Type "single") (eq .Pricing.Type "multiple")}}<span class="v2-ic-box" role="img" aria-label="{{$s.T "filter_fee_paid"}}" title="{{$s.T "filter_fee_paid"}}">€</span>{{end}}{{end -}}
+  </span></td>
+</tr>
+{{- end}}
+{{- end}}
+
+{{define "v2_band"}}
+{{$groups := homeGroups .Strings .Data.TagMap}}
+<div class="v2-hero">
+  <div class="v2-hero-text">
+    {{with v2Kicker .Strings .LangCode}}<p class="v2-band-kicker">{{.}}</p>{{end}}
+    <h1 class="v2-hero-title">{{.Strings.T "v2_home_headline"}}</h1>
+    <p class="v2-band-lead">{{.Strings.T "v2_home_lead"}}</p>
+    <form class="v2-search" role="search" action="/" method="get" id="v2-search">
+      <label for="v2-q" class="v2-sr">{{.Strings.T "v2_search_placeholder"}}</label>
+      <input id="v2-q" name="q" type="search" placeholder="{{.Strings.T "v2_search_placeholder"}}" autocomplete="off">
+      <div class="v2-search-btns">
+        <button type="button" class="v2-btn v2-btn-soft" id="v2-near" hidden>{{template "v2-icon" "pin"}}{{.Strings.T "v2_near_me"}}</button>
+        <button type="submit" class="v2-btn v2-btn-amber">{{.Strings.T "v2_search_btn"}}</button>
+      </div>
+    </form>
+    <p id="v2-geo-hint" class="v2-geo-hint" hidden aria-live="polite">{{.Strings.T "js_geo_denied"}}</p>
+    <div class="v2-quick" role="group" aria-label="{{.Strings.T "v2_quick_filters"}}">
+      <button type="button" class="v2-qf" data-qf="today" aria-pressed="false">{{.Strings.T "v2_qf_today"}}</button>
+      <button type="button" class="v2-qf" data-qf="weekend" aria-pressed="false">{{.Strings.T "v2_qf_weekend"}}</button>
+      {{if index .Data.TagMap "beginners"}}<button type="button" class="v2-qf" data-qf="beginners" aria-pressed="false">{{.Strings.T "v2_qf_beginners"}}</button>{{end}}
+      {{range $groups}}{{if eq .Key "festival"}}<button type="button" class="v2-qf" data-qf="festival" aria-pressed="false">{{$.Strings.T "v2_qf_festivals"}}</button>{{end}}{{end}}
+    </div>
+    {{$towns := v2Towns .Data.Events}}
+    <dl class="v2-stats">
+      {{if gt .Data.TotalEvents 0}}<div><dt>{{.Strings.T "v2_stat_events"}}</dt><dd>{{.Data.TotalEvents}}</dd></div>{{end}}
+      {{if gt $towns 0}}<div><dt>{{.Strings.T "v2_stat_towns"}}</dt><dd>{{$towns}}</dd></div>{{end}}
+      {{with .Languages}}<div><dt>{{$.Strings.T "v2_stat_langs"}}</dt><dd>{{len .}}</dd></div>{{end}}
+    </dl>
+  </div>
+  <div class="v2-hero-map" id="karte">
+    <div id="v2-map" class="v2-map" role="region" aria-label="{{.Strings.T "v2_map_label"}}"></div>
+    {{with $groups}}<div class="v2-map-kinds" role="group" aria-label="{{$.Strings.T "v2_filter_type"}}">
+      {{range .}}<button type="button" class="k {{v2KindClass .Key}}" data-kind="{{.Key}}" aria-pressed="true"><i></i>{{.Label}}</button>{{end}}
+    </div>{{end}}
+    <button type="button" class="v2-map-locate" id="v2-map-locate" hidden aria-label="{{.Strings.T "map_locate"}}" title="{{.Strings.T "map_locate"}}">{{template "v2-icon" "locate"}}</button>
+  </div>
+</div>
+{{end}}
+
+{{define "content"}}
+{{$groups := homeGroups .Strings .Data.TagMap}}
+<section class="v2-wrap v2-events" id="termine" aria-labelledby="v2-events-h">
+  <div class="v2-events-head">
+    <div>
+      <h2 class="v2-h2" id="v2-events-h" data-list-title="{{.Strings.T "events_title"}}" data-cal-title="{{.Strings.T "v2_cal_title"}}">{{.Strings.T "events_title"}}</h2>
+      <p class="v2-note">{{.Strings.T "index_travel_notice"}}</p>
+    </div>
+    <div class="v2-events-tools">
+      <button type="button" class="v2-btn v2-btn-outline v2-toggle" id="v2-bounds" aria-pressed="false">{{template "v2-icon" "check"}}{{.Strings.T "v2_only_map_area"}}</button>
+      <div class="v2-seg" role="group" aria-label="{{.Strings.T "v2_view"}}">
+        <button type="button" data-view="list" aria-pressed="true">{{.Strings.T "v2_view_list"}}</button>
+        <button type="button" data-view="calendar" aria-pressed="false">{{.Strings.T "v2_view_calendar"}}</button>
+      </div>
+    </div>
+  </div>
+  {{with .Data.Collections}}
+  <nav class="v2-collections" aria-label="{{$.Strings.T "coll_home_label"}}">
+    {{range .}}<a href="/c/{{.Slug}}" class="v2-lnk">{{.Name}} <span class="v2-muted">{{.UpcomingCount}}</span></a>{{end}}
+  </nav>
+  {{end}}
+  <div class="v2-card v2-filters">
+    <button type="button" class="v2-btn v2-btn-outline v2-filters-toggle" aria-expanded="false" aria-controls="v2-filter-fields">{{template "v2-icon" "filter"}}{{.Strings.T "v2_filter_toggle"}}</button>
+    <div class="v2-filter-fields" id="v2-filter-fields">
+      <label class="v2-fld">{{.Strings.T "v2_filter_country"}}<select id="v2-f-country" data-all="{{.Strings.T "filter_all_countries"}}"><option value="">{{.Strings.T "filter_all_countries"}}</option></select></label>
+      <label class="v2-fld">{{.Strings.T "v2_filter_region"}}<select id="v2-f-region" data-all="{{.Strings.T "v2_all_regions"}}"><option value="">{{.Strings.T "v2_all_regions"}}</option></select></label>
+      <label class="v2-fld">{{.Strings.T "v2_filter_town"}}<select id="v2-f-town" data-all="{{.Strings.T "filter_all_towns"}}"><option value="">{{.Strings.T "filter_all_towns"}}</option></select></label>
+      <label class="v2-fld">{{.Strings.T "v2_filter_dance"}}<select id="v2-f-dance"><option value="">{{.Strings.T "filter_all_dances"}}</option>{{range .Data.Dances}}<option>{{.Name}}</option>{{end}}</select></label>
+    </div>
+    {{with $groups}}<div class="v2-type-row" role="group" aria-labelledby="v2-type-label">
+      <span id="v2-type-label">{{$.Strings.T "v2_filter_type"}}</span>
+      {{range .}}<button type="button" class="k {{v2KindClass .Key}}" data-kind="{{.Key}}" aria-pressed="true"><i></i>{{.Label}}</button>{{end}}
+    </div>{{end}}
+  </div>
+  <p class="v2-count" id="v2-count" aria-live="polite" data-fmt="{{.Strings.T "v2_count_events"}}" data-one="{{.Strings.T "v2_count_event_one"}}"></p>
+  <div class="v2-list" id="v2-list">
+    <table class="v2-table">
+      <thead><tr>
+        <th scope="col">{{.Strings.T "col_time"}}</th>
+        <th scope="col">{{.Strings.T "col_title"}}</th>
+        <th scope="col">{{.Strings.T "col_location"}}</th>
+        <th scope="col">{{.Strings.T "v2_filter_type"}}</th>
+        <th scope="col">{{.Strings.T "v2_col_info"}}</th>
+      </tr></thead>
+      <tbody id="v2-tbody">
+        {{range .Data.Events}}{{template "event-row" (dict "Event" . "OrgMap" $.Data.OrgMap "TagMap" $.Data.TagMap "Strings" $.Strings "LangCode" $.LangCode)}}{{end}}
+      </tbody>
+    </table>
+    <p class="v2-empty" id="v2-empty" hidden>{{.Strings.T "no_events_found"}}</p>
+  </div>
+  <div class="v2-cal" id="v2-cal" hidden
+       data-day-n="{{.Strings.T "v2_cal_day_n"}}" data-cont="{{.Strings.T "v2_cal_cont"}}" data-beyond="{{.Strings.T "v2_cal_beyond"}}"
+       data-week="{{.Strings.T "v2_cal_week"}}" data-days="{{.Strings.T "v2_cal_days"}}">
+    <div class="v2-card v2-cal-nav">
+      <button type="button" class="v2-btn v2-btn-outline" data-week-step="-1" aria-label="{{.Strings.T "v2_prev_week"}}">{{template "v2-icon" "chevron-left"}}<span class="v2-pill-text">{{.Strings.T "v2_prev_week"}}</span></button>
+      <div class="v2-cal-label" aria-live="polite"><strong id="v2-cal-range"></strong> <span id="v2-cal-kw"></span></div>
+      <button type="button" class="v2-btn v2-btn-soft" data-week-step="0">{{.Strings.T "v2_this_week"}}</button>
+      <button type="button" class="v2-btn v2-btn-outline" data-week-step="1" aria-label="{{.Strings.T "v2_next_week"}}"><span class="v2-pill-text">{{.Strings.T "v2_next_week"}}</span>{{template "v2-icon" "chevron-right"}}</button>
+    </div>
+    <div class="v2-cal-grid" id="v2-cal-grid"></div>
+    <div class="v2-cal-days" id="v2-cal-days"></div>
+    <p class="v2-empty" id="v2-cal-empty" hidden>{{.Strings.T "v2_cal_empty"}}</p>
+    <p class="v2-note v2-cal-legend">{{.Strings.T "v2_cal_legend"}}</p>
+  </div>
+  <div class="v2-list-foot">
+    <ul class="v2-legend">
+      <li><span class="v2-ic-box" aria-hidden="true">▦</span>{{.Strings.T "floor_parquet"}}</li>
+      <li><span class="v2-ic-box" aria-hidden="true">↻</span>{{.Strings.T "badge_recurring"}}</li>
+      <li><span class="v2-ic-box" aria-hidden="true">€</span>{{.Strings.T "filter_fee_paid"}}</li>
+    </ul>
+    <button type="button" class="v2-btn v2-btn-outline" id="v2-more"{{if ge (len .Data.Events) .Data.TotalEvents}} hidden{{end}}>{{.Strings.T "v2_load_more"}}</button>
+  </div>
+</section>
+<section class="v2-wrap" aria-labelledby="v2-newhere-h">
+  <div class="v2-newhere">
+    <div>
+      <h2 class="v2-h2" id="v2-newhere-h">{{.Strings.T "nav_guide"}}</h2>
+      <p>{{.Strings.T "v2_newhere_text"}}</p>
+    </div>
+    <div class="v2-newhere-actions">
+      <a class="v2-btn v2-btn-primary" href="{{if .GuideURL}}{{.GuideURL}}{{else}}/help{{end}}">{{.Strings.T "v2_to_guide"}}</a>
+      <a class="v2-btn v2-btn-outline" href="/board">{{.Strings.T "v2_to_board"}}</a>
+    </div>
+  </div>
+</section>
+<script type="application/json" id="events-geo">{{eventsGeoJSON .Data.Events}}</script>
+<div id="v2-home" hidden data-total="{{.Data.TotalEvents}}" data-to-event="{{.Strings.T "v2_to_event"}}"></div>
+{{end}}
+
+{{define "v2_scripts"}}
+<script nonce="{{$.Nonce}}" defer src="/static/leaflet/leaflet.js"></script>
+{{end}}

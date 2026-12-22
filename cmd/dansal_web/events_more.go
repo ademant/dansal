@@ -83,7 +83,7 @@ func eventsMoreHandler(tmpls *Templates, i18n *I18n, client *DansalClient) http.
 			target, _ = strconv.ParseInt(t, 10, 64) // 0 on parse failure: single-batch fallback
 		}
 
-		events, rowsHTML, err := fetchAndRenderEventRows(r, tmpls.index, i18n, client, func() ([]Event, error) {
+		events, rowsHTML, err := fetchAndRenderEventRows(r, tmpls.page(r, "index"), i18n, client, func() ([]Event, error) {
 			return fetchEventsUntil(r.Context(), client, after, target)
 		})
 		if err != nil {

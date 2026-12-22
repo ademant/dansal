@@ -209,6 +209,6 @@ func helpHandler(cfg *Config, tmpls *Templates, i18n *I18n, help *HelpSystem) ht
 
 		title := i18n.Strings(lang).T("nav_help")
 		td := tmplData(r, cfg, i18n, title, data)
-		renderTemplate(w, tmpls.help, td)
+		renderTemplate(w, tmpls.page(r, "help"), td)
 	}
 }

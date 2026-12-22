@@ -1,0 +1,135 @@
+{{template "base" .}}
+{{/* v2 bulletin board (#2288): same handler and data as v1/board.html.
+     Category and offer/request chips filter client-side (all posts are on
+     the page); replies use the per-post contact route, new entries
+     POST /board/post with the event chosen in the form. */}}
+{{define "v2_band"}}<div class="v2-band-head v2-board-head">
+  <div>
+    <p class="v2-band-kicker">{{.Strings.T "v2_board_kicker"}}</p>
+    <h1 class="v2-band-title">{{.Strings.T "nav_board"}}</h1>
+    <p class="v2-band-lead">{{.Strings.T "v2_board_intro"}}</p>
+  </div>
+  <a class="v2-btn v2-btn-amber" href="#neu">{{template "v2-icon" "plus"}}{{.Strings.T "v2_board_new"}}</a>
+</div>{{end}}
+{{define "content"}}{{with .Data}}{{$n := boardCounts .Posts}}
+<div class="v2-wrap v2-board">
+<div class="v2-board-main">
+  {{if .ResendSent}}<p class="v2-notice v2-notice-ok" role="status">{{$.Strings.T "board_resend_ok"}}</p>{{end}}
+  {{if .RenewSent}}<p class="v2-notice v2-notice-ok" role="status">{{$.Strings.T "board_renew_ok"}}</p>{{end}}
+  {{if .RenewDone}}<p class="v2-notice v2-notice-ok" role="status">{{$.Strings.T "board_session_active"}} ✓</p>{{end}}
+  <h2 class="v2-h2">{{$.Strings.T "v2_board_current"}}</h2>
+  {{if or .TownFilter .Query}}<p class="v2-notice">{{$.Strings.TF "v2_board_filtered" (or .TownFilter .Query)}} <a href="/board">{{$.Strings.T "filter_clear"}}</a></p>{{end}}
+  <div class="v2-chips v2-board-cats" role="group" aria-label="{{$.Strings.T "board_type_label"}}">
+    <button type="button" class="v2-chip" data-bcat="" aria-pressed="true">{{$.Strings.T "v2_board_all"}} <b>{{index $n "all"}}</b></button>
+    <button type="button" class="v2-chip" data-bcat="ride" aria-pressed="false">{{$.Strings.T "board_type_group_rides"}} <b>{{index $n "ride"}}</b></button>
+    <button type="button" class="v2-chip" data-bcat="sleep" aria-pressed="false">{{$.Strings.T "board_type_group_accommodation"}} <b>{{index $n "sleep"}}</b></button>
+    <button type="button" class="v2-chip" data-bcat="ticket" aria-pressed="false">{{$.Strings.T "board_type_group_tickets"}} <b>{{index $n "ticket"}}</b></button>
+    <button type="button" class="v2-chip" data-bcat="lostfound" aria-pressed="false">{{$.Strings.T "board_type_group_lost_found"}} <b>{{index $n "lostfound"}}</b></button>
+  </div>
+  <div class="v2-seg v2-board-dirs" role="group" aria-label="{{$.Strings.T "v2_board_dir_group"}}">
+    <button type="button" data-bdir="" aria-pressed="true">{{$.Strings.T "v2_board_all"}}</button>
+    <button type="button" data-bdir="offer" aria-pressed="false">{{$.Strings.T "v2_board_offers"}}</button>
+    <button type="button" data-bdir="request" aria-pressed="false">{{$.Strings.T "v2_board_requests"}}</button>
+  </div>
+  <p class="v2-card v2-empty" id="v2-board-empty"{{if .Posts}} hidden{{end}}>{{if .Posts}}{{$.Strings.T "v2_board_filter_empty"}}{{else}}{{$.Strings.T "board_global_empty"}}{{end}}</p>
+  {{range .Posts}}{{$cat := boardCategory .Type}}
+  <article class="v2-card v2-post" id="board-post-{{.ID}}" data-cat="{{$cat}}" data-dir="{{if boardIsOffer .Type}}offer{{else}}request{{end}}">
+    <div class="v2-post-top">
+      <span class="k {{if eq $cat "ride"}}s{{else if eq $cat "sleep"}}b{{else if eq $cat "ticket"}}c{{else}}w{{end}}"><i></i>{{if eq $cat "ride"}}{{$.Strings.T "board_type_group_rides"}}{{else if eq $cat "sleep"}}{{$.Strings.T "board_type_group_accommodation"}}{{else if eq $cat "ticket"}}{{$.Strings.T "board_type_group_tickets"}}{{else}}{{$.Strings.T "board_type_group_lost_found"}}{{end}}</span>
+      <span class="v2-post-dir">{{if boardIsOffer .Type}}{{$.Strings.T "v2_board_offer"}}{{else}}{{$.Strings.T "v2_board_request"}}{{end}}</span>
+      {{with formatDate $.LangCode $.DateFormat .CreatedAt}}<span class="v2-post-when">{{.}}</span>{{end}}
+    </div>
+    <h3 class="v2-post-title">{{$.Strings.T (print "board_" .Type)}}{{if gt .Persons 1}} · {{.Persons}} {{$.Strings.TN "board_persons" .Persons}}{{end}}</h3>
+    {{if .Message}}<p class="v2-post-text">{{.Message}}</p>{{end}}
+    {{if and .ImageURLs (eq $cat "lostfound")}}
+    <div class="v2-post-imgs">{{range .ImageURLs}}<a href="{{.}}" target="_blank" rel="noopener"><img src="{{.}}" alt="{{$.Strings.T "board_images_title"}}" loading="lazy"></a>{{end}}</div>
+    {{end}}
+    <div class="v2-post-meta">
+      {{if .City}}<span>{{template "v2-icon" "pin"}}{{.City}}</span>{{end}}
+      <span>{{template "v2-icon" "user"}}{{.Nickname}}</span>
+      <span>{{template "v2-icon" "calendar"}}<a href="/events/{{.EventID}}">{{if .Event}}{{.Event.Title}}{{with formatDate $.LangCode $.DateFormat .Event.StartTime}} · {{.}}{{end}}{{else}}#{{.EventID}}{{end}}</a></span>
+    </div>
+    {{if not .TelegramUsername}}
+    <button type="button" class="v2-btn v2-btn-outline" data-reply="{{.ID}}" aria-expanded="false" aria-controls="bgc-cf-{{.ID}}">{{$.Strings.T "v2_board_reply"}}</button>
+    <form id="bgc-cf-{{.ID}}" class="v2-reply" data-form-name="board-contact" method="post" action="/events/{{.EventID}}/board/{{.ID}}/contact" data-form-check hidden>
+      <input type="hidden" name="_form_token" value="">
+      <div class="v2-seg" role="radiogroup" aria-label="{{$.Strings.T "v2_board_reply_via"}}">
+        <label><input type="radio" name="contact_method" value="email" checked data-reply-way> {{$.Strings.T "board_email_label"}}</label>
+        <label><input type="radio" name="contact_method" value="telegram" data-reply-way> {{$.Strings.T "board_telegram_label"}}</label>
+      </div>
+      <div class="v2-fld" data-disable-hidden data-way="email"><label for="bgc-email-{{.ID}}">{{$.Strings.T "board_email_label"}}</label><input id="bgc-email-{{.ID}}" type="email" name="email" required placeholder="{{$.Strings.T "board_email_placeholder"}}"></div>
+      <div class="v2-fld" data-disable-hidden data-way="telegram" hidden><label for="bgc-telegram-{{.ID}}">{{$.Strings.T "board_telegram_label"}}</label><input id="bgc-telegram-{{.ID}}" type="text" name="telegram" required placeholder="{{$.Strings.T "board_telegram_placeholder"}}"></div>
+      <div class="v2-fld"><label for="bgc-message-{{.ID}}">{{$.Strings.T "board_contact_message_label"}}</label><textarea id="bgc-message-{{.ID}}" name="message" required rows="3" placeholder="{{$.Strings.T "board_your_message"}}"></textarea></div>
+      <p class="v2-note">{{$.Strings.T "board_contact_verify_hint"}}</p>
+      <input type="text" name="dansal_phone2" class="v2-hp" tabindex="-1" autocomplete="off" aria-hidden="true">
+      <button type="submit" class="v2-btn v2-btn-primary">{{$.Strings.T "board_send_btn"}}</button>
+    </form>
+    {{end}}
+  </article>
+  {{end}}
+</div>
+
+<aside class="v2-board-aside">
+  <section class="v2-card" id="neu" aria-labelledby="v2-board-new-h">
+    <h2 class="v2-h2" id="v2-board-new-h">{{$.Strings.T "v2_board_form_title"}}</h2>
+    <p class="v2-muted">{{$.Strings.T "v2_board_form_note"}}</p>
+    <form class="v2-board-form" data-form-name="board-new-post" method="post" action="/board/post" data-form-check data-field-map='{"email":["email","telegram"]}'>
+      <input type="hidden" name="_form_token" value="">
+      <div class="v2-fld"><label for="bn-category">{{$.Strings.T "board_type_label"}}
+        </label><select id="bn-category" name="category" required>
+          <option value="ride">{{$.Strings.T "board_type_group_rides"}}</option>
+          <option value="sleep">{{$.Strings.T "board_type_group_accommodation"}}</option>
+          <option value="ticket">{{$.Strings.T "board_type_group_tickets"}}</option>
+          <option value="lostfound">{{$.Strings.T "board_type_group_lost_found"}}</option>
+        </select>
+      </div>
+      <div class="v2-board-pair">
+        <div class="v2-fld"><label for="bn-dir">{{$.Strings.T "v2_board_dir_label"}}
+          </label><select id="bn-dir" name="dir"><option value="offer">{{$.Strings.T "v2_board_dir_offer"}}</option><option value="request">{{$.Strings.T "v2_board_dir_request"}}</option></select>
+        </div>
+        <div class="v2-fld"><label for="bn-persons">{{$.Strings.T "board_persons_label"}}</label><input id="bn-persons" type="number" name="persons" min="1" max="99" value="1" required></div>
+      </div>
+      <div class="v2-fld"><label for="bn-event_id">{{$.Strings.T "v2_board_event"}}
+        </label><select id="bn-event_id" name="event_id" required>
+          <option value="">{{$.Strings.T "v2_board_event_choose"}}</option>
+          {{range .Events}}<option value="{{.ID}}">{{.Title}}{{with formatDate $.LangCode $.DateFormat .StartTime}} · {{.}}{{end}}{{with .Location}}{{if .Town}} · {{.Town}}{{end}}{{end}}</option>{{end}}
+        </select>
+      </div>
+      <div class="v2-board-pair">
+        <div class="v2-fld"><label for="bn-city">{{$.Strings.T "board_city_label"}}</label><input id="bn-city" type="text" name="city" required placeholder="{{$.Strings.T "board_city_placeholder"}}"></div>
+        <div class="v2-fld"><label for="bn-nickname">{{$.Strings.T "board_nickname_label"}}</label><input id="bn-nickname" type="text" name="nickname" required placeholder="{{$.Strings.T "board_nickname_placeholder"}}"></div>
+      </div>
+      <div class="v2-fld"><label for="bn-message">{{$.Strings.T "board_message_label"}}</label><textarea id="bn-message" name="message" rows="4" placeholder="{{$.Strings.T "board_message_placeholder"}}"></textarea></div>
+      <div class="v2-fld" data-disable-hidden data-way="email"><label for="bn-email">{{$.Strings.T "v2_board_email"}}</label><input id="bn-email" type="email" name="email" required placeholder="{{$.Strings.T "board_email_placeholder"}}"></div>
+      <div class="v2-fld" data-disable-hidden data-way="telegram" hidden><label for="bn-telegram">{{$.Strings.T "board_telegram_label"}}</label><input id="bn-telegram" type="text" name="telegram" required placeholder="{{$.Strings.T "board_telegram_placeholder"}}"><span class="v2-note">{{$.Strings.T "board_telegram_hint"}}</span></div>
+      <label class="v2-check"><input type="checkbox" name="contact_method" value="telegram" data-post-tg> {{$.Strings.T "v2_board_via_telegram"}}</label>
+      <input type="text" name="dansal_phone2" class="v2-hp" tabindex="-1" autocomplete="off" aria-hidden="true">
+      <button type="submit" class="v2-btn v2-btn-primary v2-btn-block">{{$.Strings.T "v2_board_publish"}}</button>
+    </form>
+  </section>
+
+  <section class="v2-card v2-board-manage">
+    <details>
+      <summary>{{$.Strings.T "board_resend_btn"}}</summary>
+      <p class="v2-muted">{{$.Strings.T "board_resend_title"}}</p>
+      <form method="post" action="/board/resend-manage">
+        <input type="hidden" name="_form_token" value="">
+        <input type="text" name="_hp" class="v2-hp" tabindex="-1" autocomplete="off" aria-hidden="true">
+        <div class="v2-fld"><label for="resend-email">{{$.Strings.T "board_resend_email_label"}}</label><input id="resend-email" type="email" name="email" required placeholder="you@example.com"></div>
+        <button type="submit" class="v2-btn v2-btn-outline">{{$.Strings.T "board_resend_submit"}}</button>
+      </form>
+    </details>
+    <details>
+      <summary>{{$.Strings.T "board_renew_title"}}</summary>
+      <p class="v2-muted">{{$.Strings.T "board_renew_body"}}</p>
+      <form method="post" action="/board/renew-session">
+        <input type="hidden" name="_form_token" value="">
+        <input type="text" name="phone2" class="v2-hp" tabindex="-1" autocomplete="off" aria-hidden="true">
+        <div class="v2-fld"><label for="renew-email">{{$.Strings.T "board_resend_email_label"}}</label><input id="renew-email" type="email" name="email" required placeholder="you@example.com"></div>
+        <button type="submit" class="v2-btn v2-btn-outline">{{$.Strings.T "board_renew_submit"}}</button>
+      </form>
+    </details>
+  </section>
+</aside>
+</div>
+{{end}}{{end}}

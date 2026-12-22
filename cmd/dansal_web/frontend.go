@@ -96,6 +96,13 @@ type TemplateData struct {
 	SiteSameAs             []string        // #1296: webmin-configured external profile URLs, emitted as the site-wide WebSite JSON-LD's sameAs
 	SitePublisher          *SitePublisher  // #2109: the WebSite JSON-LD's publisher, nil when not configured
 	UIVariant              templateVariant // #2283: v1 on the main domain, the ui_variants value on a second domain
+	// #2284: v2 frame. WordmarkName/WordmarkTLD split the visitor's (allowlisted)
+	// domain at its first dot ("balfolk" + ".today"); CommunityURL/CommunityName feed the footer's
+	// "more community on …" line (empty URL hides it).
+	WordmarkName  string
+	WordmarkTLD   string
+	CommunityURL  string
+	CommunityName string
 }
 
 // attentionCache serves the scoped "needs attention" counts from a short-TTL
@@ -227,6 +234,7 @@ func tmplData(r *http.Request, cfg *Config, i18n *I18n, title string, data any) 
 	// visitor is on.
 	hreflangBase := cfg.requestBaseURL(r) + r.URL.Path
 	canonical := cfg.publicBaseURL() + r.URL.Path
+	wmName, wmTLD := wordmarkParts(cfg.requestBaseURL(r))
 
 	var relayActorURL string
 	if cfg.RelayActorName != "" {
@@ -301,6 +309,10 @@ func tmplData(r *http.Request, cfg *Config, i18n *I18n, title string, data any) 
 		SiteSameAs:             siteCfg.SameAs(),
 		SitePublisher:          siteCfg.Publisher(),
 		UIVariant:              variantForRequest(r),
+		WordmarkName:           wmName,
+		WordmarkTLD:            wmTLD,
+		CommunityURL:           cfg.CommunityURL,
+		CommunityName:          communityName(cfg),
 	}
 }
 
@@ -821,7 +833,7 @@ func fetchAndRenderEventRows(r *http.Request, tmpl *template.Template, i18n *I18
 	var rowsHTML strings.Builder
 	for _, e := range events {
 		tmpl.ExecuteTemplate(&rowsHTML, "event-row", map[string]any{
-			"Event": e, "OrgMap": orgMap, "TagMap": tagMap, "Strings": strs,
+			"Event": e, "OrgMap": orgMap, "TagMap": tagMap, "Strings": strs, "LangCode": i18n.detectLang(r), // LangCode: v2 rows (#2285)
 		})
 	}
 	return events, rowsHTML.String(), nil
@@ -865,8 +877,21 @@ const (
 )
 
 var templateVariantDirs = map[templateFamily]map[templateVariant]string{
-	familyPages: {variantV1: "templates/v1"}, // v2 (#2283) has no own templates yet: it falls back to v1
+	familyPages: {variantV1: "templates/v1", variantV2: "templates/v2"},
 	familyEmbed: {variantV1: "templates/embed"},
+}
+
+// templateSharedFiles lists the files parsed before each page of a family and
+// variant, in order. A v2 page (#2284) parses the v1 shared partials first and
+// then v2/base.html, whose "base" replaces v1's; the v1 partials
+// (nav-links, event-attr-icons, …) stay available to v2 pages. Pages a
+// variant lacks fall back to v1 (resolvePage).
+var templateSharedFiles = map[templateFamily]map[templateVariant][]string{
+	familyPages: {
+		variantV1: {"templates/v1/base.html", "templates/v1/partials_admin_event_rows.html", "templates/v1/partials_event.html"},
+		variantV2: {"templates/v1/base.html", "templates/v1/partials_admin_event_rows.html", "templates/v1/partials_event.html", "templates/v2/base.html"},
+	},
+	familyEmbed: {variantV1: {"templates/embed/embed_tokens.html"}},
 }
 
 func withUIVariant(r *http.Request, variant templateVariant) *http.Request {
@@ -892,6 +917,12 @@ func (t *Templates) pageTemplate(r *http.Request, family templateFamily, page st
 	return t.resolvePage(variantForRequest(r), family, page)
 }
 
+// page is pageTemplate for the pages family: the request's variant of a
+// page (#2284), else the v1 page.
+func (t *Templates) page(r *http.Request, name string) *template.Template {
+	return t.pageTemplate(r, familyPages, name)
+}
+
 func (t *Templates) resolvePage(variant templateVariant, family templateFamily, page string) *template.Template {
 	if tpl := t.variantSets[variant][family][page]; tpl != nil {
 		return tpl
@@ -905,13 +936,7 @@ func loadVariantSet(family templateFamily, variant templateVariant) map[string]*
 	if err != nil {
 		log.Fatalf("read %s templates in %s: %v", family, dir, err)
 	}
-	var shared []string
-	switch family {
-	case familyPages:
-		shared = []string{dir + "/base.html", dir + "/partials_admin_event_rows.html"}
-	case familyEmbed:
-		shared = []string{dir + "/embed_tokens.html"}
-	}
+	shared := templateSharedFiles[family][variant]
 	set := map[string]*template.Template{}
 	for _, e := range entries {
 		name := e.Name()
@@ -921,7 +946,7 @@ func loadVariantSet(family templateFamily, variant templateVariant) map[string]*
 		page := strings.TrimSuffix(name, ".html")
 		switch family {
 		case familyPages:
-			if name == "base.html" || name == "partials_admin_event_rows.html" {
+			if name == "base.html" || strings.HasPrefix(name, "partials_") {
 				continue
 			}
 			files := append(append([]string{}, shared...), dir+"/"+name)
@@ -1322,7 +1347,7 @@ func indexHandler(cfg *Config, tmpls *Templates, db *sql.DB, client *DansalClien
 		}
 		homeIntro := HomeIntroHTML(siteCfg.HomeIntro(i18n.detectLang(r)), effectiveSiteName(cfg))
 		td.Data = IndexData{Events: events, TotalEvents: client.EventsTotal(), OrgMap: orgMap, TagMap: tagMap, FederatedEvents: fedEvents, Dances: dances, HolidayDates: holidayDates, ExternalOverlayJSON: template.JS(currentExternalOverlayJSON()), HomeIntro: homeIntro, Collections: collections}
-		renderTemplate(w, tmpls.index, td)
+		renderTemplate(w, tmpls.page(r, "index"), td)
 	}
 }
 
@@ -1506,7 +1531,7 @@ func eventHandler(cfg *Config, db *sql.DB, tmpls *Templates, client *DansalClien
 		for _, d := range evDances {
 			evStyles = append(evStyles, d.Name)
 		}
-		renderPage(w, cfg, tmpls.event, td, padDescription(eventMetaDesc(event, epd.posts, lang), strings.Join(evStyles, ", "), evStrs.T("seo_tail_event")), ogImg)
+		renderPage(w, cfg, tmpls.page(r, "event"), td, padDescription(eventMetaDesc(event, epd.posts, lang), strings.Join(evStyles, ", "), evStrs.T("seo_tail_event")), ogImg)
 	}
 }
 
@@ -2111,12 +2136,13 @@ type BoardData struct {
 	ShowSleep     bool
 	ShowTickets   bool
 	ShowLostFound bool
-	FormToken     string // shared token for the per-post contact forms (one per page)
-	ResendToken   string // dedicated token for POST /board/resend-manage (#1303)
-	RenewToken    string // dedicated token for POST /board/renew-session (#1303)
-	ResendSent    bool   // true when redirected back from POST /board/resend-manage
-	RenewSent     bool   // true when redirected back from POST /board/renew-session
-	RenewDone     bool   // true when redirected back from GET /board/renew-session/{token} (session set)
+	FormToken     string  // shared token for the per-post contact forms (one per page)
+	ResendToken   string  // dedicated token for POST /board/resend-manage (#1303)
+	RenewToken    string  // dedicated token for POST /board/renew-session (#1303)
+	ResendSent    bool    // true when redirected back from POST /board/resend-manage
+	RenewSent     bool    // true when redirected back from POST /board/renew-session
+	RenewDone     bool    // true when redirected back from GET /board/renew-session/{token} (session set)
+	Events        []Event // v2 (#2288): upcoming events for the new-entry form's picker
 }
 
 func boardHandler(cfg *Config, tmpls *Templates, client *DansalClient, i18n *I18n) http.HandlerFunc {
@@ -2219,9 +2245,15 @@ func boardHandler(cfg *Config, tmpls *Templates, client *DansalClient, i18n *I18
 			RenewSent:  q.Get("renew") == "1",
 			RenewDone:  q.Get("renewed") == "1",
 		}
+		if variantForRequest(r) != variantV1 {
+			// The cached upcoming list; without it the form only lacks choices.
+			if evs, err := client.GetEvents(r.Context(), ""); err == nil {
+				data.Events = evs
+			}
+		}
 		td := tmplData(r, cfg, i18n, title, data)
 		td.MetaDescription = boardMetaDesc(allPosts, strs, i18n.detectLang(r))
-		renderTemplate(w, tmpls.board, td)
+		renderTemplate(w, tmpls.page(r, "board"), td)
 	}
 }
 

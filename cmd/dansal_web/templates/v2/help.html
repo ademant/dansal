@@ -1,0 +1,21 @@
+{{template "base" .}}
+{{define "v2_band"}}<div class="v2-band-head">
+  <h1 class="v2-band-title">{{.Strings.T "nav_help"}}</h1>
+  {{if $.GuideURL}}<p class="v2-band-lead">{{.Strings.T "help_guide_link"}} <a href="{{$.GuideURL}}">{{.Strings.T "nav_guide"}}</a></p>{{end}}
+</div>{{end}}
+{{define "content"}}
+<div class="v2-wrap v2-help">
+  <nav class="v2-help-nav" aria-label="{{.Strings.T "nav_help"}}">
+    <div class="v2-help-group">{{.Strings.T "help_section_public"}}</div>
+    {{range .Data.PublicTopics}}<a href="#{{.ID}}">{{.Title}}</a>{{end}}
+    {{if and $.User .Data.AdminTopics}}
+    <div class="v2-help-group">{{.Strings.T "help_section_admin"}}</div>
+    {{range .Data.AdminTopics}}<a href="#{{.ID}}">{{.Title}}</a>{{end}}
+    {{end}}
+  </nav>
+  <div class="v2-help-body">
+    {{range .Data.PublicTopics}}<section id="{{.ID}}" class="v2-card v2-prose">{{.Content}}</section>{{end}}
+    {{if $.User}}{{range .Data.AdminTopics}}<section id="{{.ID}}" class="v2-card v2-prose">{{.Content}}</section>{{end}}{{end}}
+  </div>
+</div>
+{{end}}

@@ -1,0 +1,156 @@
+{{define "base"}}<!DOCTYPE html>
+<html lang="{{.LangCode}}" class="v2{{if eq .DarkMode "dark"}} dark{{else if eq .DarkMode "light"}} light{{end}}">
+<head>
+<script nonce="{{$.Nonce}}">
+(function(){
+  var s=localStorage.getItem('colorScheme');
+  var h=document.documentElement;
+  if(s==='dark'){h.classList.add('dark');h.classList.remove('light')}
+  else if(s==='light'){h.classList.add('light');h.classList.remove('dark')}
+  else if(s==='auto'){h.classList.remove('dark');h.classList.remove('light')}
+})();
+</script>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>{{.DocTitle}}</title>
+{{- $desc := .MetaDescription}}{{if eq $desc ""}}{{$desc = .Strings.T "meta_description"}}{{end}}
+<meta name="description" content="{{$desc}}">
+<link rel="canonical" href="{{.CanonicalURL}}">
+{{- if .SiteNoIndex}}
+<meta name="robots" content="noindex, nofollow">
+{{- end}}
+<meta property="og:site_name" content="{{.SiteName}}">
+<meta property="og:title" content="{{.Title}}">
+<meta property="og:description" content="{{$desc}}">
+<meta property="og:url" content="{{.CanonicalURL}}">
+<meta property="og:type" content="{{if .OGType}}{{.OGType}}{{else}}website{{end}}">
+{{- if .OGLocale}}<meta property="og:locale" content="{{.OGLocale}}">{{end}}
+{{- if .OGImage}}<meta property="og:image" content="{{.OGImage}}">{{end}}
+{{- if and .OGImage .OGImageAlt}}<meta property="og:image:alt" content="{{.OGImageAlt}}">{{end}}
+<meta name="twitter:card" content="summary{{if .OGImage}}_large_image{{end}}">
+<meta name="twitter:title" content="{{.Title}}">
+<meta name="twitter:description" content="{{$desc}}">
+{{- if .OGImage}}<meta name="twitter:image" content="{{.OGImage}}">{{end}}
+{{block "head_extra" .}}{{end}}
+<link rel="icon" href="/favicon.svg">
+<link rel="apple-touch-icon" href="/apple-touch-icon.png">
+<link rel="manifest" href="/manifest.json">
+<link rel="search" type="application/opensearchdescription+xml" href="/opensearch.xml" title="{{.SiteName}}">
+<meta name="theme-color" content="#1B2340">
+<link rel="preload" href="/static/v2/fonts/inter-latin-wght-normal.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="/static/v2/fonts/fraunces-latin-opsz-normal.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="/static/v2/v2.css?v={{.AppVersion}}">
+{{block "head_styles" .}}{{end}}
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"WebSite","@id":"https://{{.Domain}}/#website","url":"https://{{.Domain}}/","name":"{{.SiteName}}"{{if .SiteKeywords}},"alternateName":[{{range $i, $k := .SiteKeywords}}{{if $i}},{{end}}"{{$k}}"{{end}}]{{end}},"description":"{{.Strings.T "meta_description"}}","inLanguage":"{{.LangCode}}","version":"{{.AppVersion}}","audience":{"@type":"PeopleAudience","typicalAgeRange":"12-"}{{if .SiteSameAs}},"sameAs":[{{range $i, $u := .SiteSameAs}}{{if $i}},{{end}}"{{$u}}"{{end}}]{{end}}{{with .SitePublisher}},"publisher":{"@type":"{{.Type}}","name":"{{.Name}}"{{if .URL}},"url":"{{.URL}}"{{end}}{{if eq .Type "Organization"}},"logo":"https://{{$.Domain}}/apple-touch-icon.png"{{end}}{{if $.SiteSameAs}},"sameAs":[{{range $i, $u := $.SiteSameAs}}{{if $i}},{{end}}"{{$u}}"{{end}}]{{end}}}{{end}}}</script>
+</head>
+<body>
+<a class="v2-skip" href="#main">{{.Strings.T "v2_skip_to_content"}}</a>
+<div class="v2-band">
+  <div class="v2-wrap">
+    <header class="v2-header">
+      <a class="v2-brand" href="/">{{template "v2-logo"}}<span>{{.WordmarkName}}<span class="v2-brand-tld">{{.WordmarkTLD}}</span></span></a>
+      <nav class="v2-nav" aria-label="{{.Strings.T "v2_nav_main"}}">
+        <a href="/"{{if eq .Path "/"}} aria-current="page"{{end}}>{{.Strings.T "nav_events"}}</a>
+        <a href="/#karte">{{.Strings.T "v2_nav_map"}}</a>
+        <a href="/board"{{if eq .Path "/board"}} aria-current="page"{{end}}>{{.Strings.T "nav_board"}}</a>
+        <a href="{{if .GuideURL}}{{.GuideURL}}{{else}}/help{{end}}"{{if or (eq .Path "/guide") (eq .Path "/help")}} aria-current="page"{{end}}>{{.Strings.T "nav_guide"}}</a>
+      </nav>
+      <div class="v2-tools">
+        <a class="v2-pill" href="/watchlist" id="wl-header-star-v2" aria-label="{{.Strings.T "wl_header_title"}}"{{if eq .Path "/watchlist"}} aria-current="page"{{end}}>{{template "v2-icon" "star"}}<span class="v2-pill-text">{{.Strings.T "wl_header_title"}}</span></a>
+        {{if .Languages}}<details class="v2-pop v2-lang">
+          <summary class="v2-pill" aria-label="{{.Strings.T "v2_lang_choose"}}">{{upper .LangCode}}{{template "v2-icon" "chevron-down"}}</summary>
+          <ul class="v2-pop-panel" role="list">{{range .Languages}}<li><a href="{{$.HreflangBaseURL}}?lang={{.Code}}" rel="nofollow" hreflang="{{.Code}}" lang="{{.Code}}"{{if .Active}} aria-current="true"{{end}}>{{.Name}}</a></li>{{end}}</ul>
+        </details>{{end}}
+        <details class="v2-pop v2-menu">
+          <summary class="v2-pill v2-icon-btn" aria-label="{{.Strings.T "v2_menu_open"}}">{{template "v2-icon" "menu"}}</summary>
+          <div class="v2-pop-panel v2-menu-panel">
+            <nav aria-label="{{.Strings.T "v2_nav_main"}}" class="v2-menu-nav">
+              <a href="/">{{.Strings.T "nav_events"}}</a>
+              <a href="/#karte">{{.Strings.T "v2_nav_map"}}</a>
+              <a href="/board">{{.Strings.T "nav_board"}}</a>
+              <a href="{{if .GuideURL}}{{.GuideURL}}{{else}}/help{{end}}">{{.Strings.T "nav_guide"}}</a>
+              <a href="/watchlist">{{.Strings.T "wl_header_title"}}</a>
+              <a href="/festivals">{{.Strings.T "nav_festivals"}}</a>
+              <a href="/search">{{.Strings.T "search_title"}}</a>
+              {{if .SuggestAvailable}}<a href="/events/suggest">{{.Strings.T "nav_suggest"}}</a>{{end}}
+            </nav>
+            <div class="v2-menu-nav">
+              {{if .User}}
+              <a href="/dashboard">{{.Strings.T "dashboard_title"}}</a>
+              <a href="/settings">{{.Strings.T "settings_title"}}</a>
+              <form method="post" action="/logout"><button type="submit" class="v2-linkbtn">{{.Strings.T "nav_logout"}}</button></form>
+              {{else}}
+              <a href="/login">{{.Strings.T "nav_login"}}</a>
+              {{if .RegistrationEnabled}}<a href="/register">{{.Strings.T "register_btn"}}</a>{{end}}
+              {{end}}
+              <button type="button" class="v2-linkbtn" data-fn="cycleTheme" data-args="[]" title="{{.Strings.T "nav_theme_title"}}">{{.Strings.T "nav_theme"}}</button>
+            </div>
+          </div>
+        </details>
+      </div>
+    </header>
+    {{block "v2_band" .}}{{end}}
+  </div>
+</div>
+<main id="main" class="v2-main">
+{{block "breadcrumb" .}}{{end}}
+{{block "content" .}}{{end}}
+</main>
+<div id="form-check-msgs" hidden
+     data-missing="{{.Strings.T "sg_err_missing"}}" data-url="{{.Strings.T "sg_err_url"}}"
+     data-email="{{.Strings.T "sg_err_email"}}" data-number="{{.Strings.T "sg_err_number"}}"
+     data-time="{{.Strings.T "sg_err_time"}}" data-list-title="{{.Strings.T "form_err_list_title"}}"
+     data-required="{{.Strings.T "form_required"}}"></div>
+<footer class="v2-footer">
+  <div class="v2-wrap">
+    <div class="v2-footer-cols">
+      <div class="v2-footer-about">
+        <div class="v2-footer-brand">{{.WordmarkName}}<span class="v2-brand-tld">{{.WordmarkTLD}}</span></div>
+        <p>{{.Strings.T "v2_footer_tagline"}}</p>
+        {{if .CommunityURL}}<p>{{.Strings.T "v2_footer_community"}} <a href="{{.CommunityURL}}" rel="noopener">{{.CommunityName}}</a></p>{{end}}
+        {{if .Contact}}<p>{{.Contact}}</p>{{end}}
+      </div>
+      <nav aria-label="{{.Strings.T "v2_footer_discover"}}" class="v2-footer-nav v2-desktop-only"><strong>{{.Strings.T "v2_footer_discover"}}</strong>
+        <a href="/">{{.Strings.T "nav_events"}}</a><a href="/search">{{.Strings.T "search_title"}}</a><a href="/board">{{.Strings.T "nav_board"}}</a><a href="/watchlist">{{.Strings.T "wl_header_title"}}</a></nav>
+      <nav aria-label="{{.Strings.T "nav_help"}}" class="v2-footer-nav"><strong class="v2-desktop-only">{{.Strings.T "nav_help"}}</strong>
+        <a href="/help">{{.Strings.T "nav_help"}}</a>{{if .GuideURL}}<a href="{{.GuideURL}}">{{.Strings.T "nav_guide"}}</a>{{end}}</nav>
+      {{if or .PrivacyURL .TermsURL .ImpressumURL}}<nav aria-label="{{.Strings.T "v2_footer_legal"}}" class="v2-footer-nav"><strong class="v2-desktop-only">{{.Strings.T "v2_footer_legal"}}</strong>
+        {{if .PrivacyURL}}<a href="{{.PrivacyURL}}">{{.Strings.T "nav_privacy"}}</a>{{end}}{{if .TermsURL}}<a href="{{.TermsURL}}">{{.Strings.T "nav_terms"}}</a>{{end}}{{if .ImpressumURL}}<a href="{{.ImpressumURL}}">{{.Strings.T "nav_impressum"}}</a>{{end}}</nav>{{end}}
+    </div>
+    <div class="v2-footer-bottom">
+      {{if .Languages}}<ul class="v2-footer-langs" aria-label="{{.Strings.T "v2_lang_label"}}">{{range .Languages}}<li><a href="{{$.HreflangBaseURL}}?lang={{.Code}}" rel="nofollow" hreflang="{{.Code}}" lang="{{.Code}}"{{if .Active}} aria-current="true"{{end}}>{{upper .Code}}</a></li>{{end}}</ul>{{end}}
+      <p>{{.Strings.T "v2_footer_open_source"}} <a href="https://github.com/ademant/dansal" rel="noopener">{{.Strings.T "v2_footer_github"}}</a></p>
+    </div>
+    {{if ne .UIVariant "v1"}}<p class="footer-alt-view"><a href="{{.CanonicalURL}}">{{.Strings.TF "footer_alt_view" .Domain}}</a></p>{{end}}
+  </div>
+</footer>
+{{template "v2-dialog" .}}
+<script nonce="{{$.Nonce}}">
+var I18N={event:"{{.Strings.T "js_event"}}",events:"{{.Strings.T "js_events"}}",showing:"{{.Strings.T "js_showing"}}",of:"{{.Strings.T "js_of"}}",noEventsDay:"{{.Strings.T "js_no_events_day"}}",cancel:"{{.Strings.T "js_cancel"}}",select:"{{.Strings.T "js_select"}}",prevWeek:"{{.Strings.T "js_prev_week"}}",nextWeek:"{{.Strings.T "js_next_week"}}",tableModeWeek:"{{.Strings.T "table_mode_week"}}",tableModeAll:"{{.Strings.T "table_mode_all"}}",mapExternalVia:"{{.Strings.T "js_map_external_via"}}"};
+var DANSAL_TILE_TOKEN="{{$.TileToken}}";
+</script>
+<script nonce="{{$.Nonce}}" defer src="/static/base.js?v={{.AppVersion}}"></script>
+<script nonce="{{$.Nonce}}" defer src="/static/v2/v2.js?v={{.AppVersion}}"></script>
+{{block "v2_scripts" .}}{{end}}
+</body>
+</html>{{end}}
+{{/* v2-logo: the round dance mark of the wordmark (decorative). */}}
+{{define "v2-logo"}}<svg class="v2-logo" width="36" height="36" viewBox="0 0 36 36" aria-hidden="true"><circle cx="18" cy="18" r="11" fill="none" stroke="#F2A93B" stroke-width="2"/><circle cx="18" cy="5" r="3.5" fill="#F2A93B"/><circle cx="29.3" cy="24.5" r="3.5" fill="#F6C3B5"/><circle cx="6.7" cy="24.5" r="3.5" fill="#fff"/></svg>{{end}}
+{{/* v2-icon: inline stroke icons by name, decorative (the control carries the label). */}}
+{{define "v2-icon"}}<svg class="v2-ic" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">{{if eq . "star"}}<path d="M12 3l2.7 5.6 6.1.8-4.5 4.2 1.1 6-5.4-2.9-5.4 2.9 1.1-6-4.5-4.2 6.1-.8z"/>{{else if eq . "chevron-down"}}<path d="M6 9l6 6 6-6"/>{{else if eq . "chevron-left"}}<path d="M15 6l-6 6 6 6"/>{{else if eq . "chevron-right"}}<path d="M9 6l6 6-6 6"/>{{else if eq . "menu"}}<path d="M4 7h16M4 12h16M4 17h16"/>{{else if eq . "close"}}<path d="M6 6l12 12M18 6L6 18"/>{{else if eq . "calendar"}}<rect x="3.5" y="5" width="17" height="15" rx="2"/><path d="M3.5 10h17M8 3v4M16 3v4"/>{{else if eq . "clock"}}<circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 2"/>{{else if eq . "pin"}}<path d="M12 21s7-6.2 7-11.5A7 7 0 0 0 5 9.5C5 14.8 12 21 12 21z"/><circle cx="12" cy="9.5" r="2.5"/>{{else if eq . "locate"}}<circle cx="12" cy="12" r="3.5"/><path d="M12 2v4M12 18v4M2 12h4M18 12h4"/>{{else if eq . "print"}}<path d="M6 9V3h12v6M6 18H4v-7h16v7h-2M7 14h10v7H7z"/>{{else if eq . "arrow-right"}}<path d="M5 12h14M13 6l6 6-6 6"/>{{else if eq . "external"}}<path d="M14 4h6v6M20 4l-9 9M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5"/>{{else if eq . "check"}}<path d="M5 12.5l4.5 4.5L19 7"/>{{else if eq . "plus"}}<path d="M12 5v14M5 12h14"/>{{else if eq . "user"}}<circle cx="12" cy="8" r="3.5"/><path d="M5 20c1-4 4-6 7-6s6 2 7 6"/>{{else if eq . "chat"}}<path d="M4 5h16v11H9l-5 4z"/>{{else if eq . "info"}}<circle cx="12" cy="12" r="8.5"/><path d="M12 11v5M12 8h.01"/>{{else if eq . "search"}}<circle cx="11" cy="11" r="6.5"/><path d="M20 20l-4-4"/>{{else if eq . "filter"}}<path d="M4 6h16M7 12h10M10 18h4"/>{{end}}</svg>{{end}}
+{{/* v2-dialog (#2284, "Fenster"): one quick-view window per page, filled by
+     v2.js (v2Dialog.open). Desktop: modal; phone: bottom sheet (CSS). Native
+     <dialog> gives the focus trap, Escape and the return of focus. */}}
+{{define "v2-dialog"}}<dialog id="v2-dialog" class="v2-dialog" aria-labelledby="v2-dialog-title">
+  <div class="v2-dialog-grip" aria-hidden="true"></div>
+  <button type="button" class="v2-dialog-close" data-v2-close aria-label="{{.Strings.T "v2_dialog_close"}}">{{template "v2-icon" "close"}}</button>
+  <span class="k v2-dialog-kind"></span>
+  <h2 id="v2-dialog-title" class="v2-dialog-title"></h2>
+  <div class="v2-dialog-line v2-dialog-when">{{template "v2-icon" "calendar"}}<span></span></div>
+  <div class="v2-dialog-line v2-dialog-where">{{template "v2-icon" "pin"}}<span></span></div>
+  <p class="v2-dialog-text"></p>
+  <div class="v2-dialog-actions">
+    <a class="v2-btn v2-btn-primary v2-dialog-go" href="/">{{.Strings.T "v2_to_event"}}</a>
+    <button type="button" class="v2-btn v2-btn-outline v2-dialog-wl" data-wl-star="0" aria-pressed="false"><span class="wl-star-glyph" aria-hidden="true">☆</span> {{.Strings.T "v2_watch"}}</button>
+  </div>
+</dialog>{{end}}

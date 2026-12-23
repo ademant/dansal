@@ -151,6 +151,7 @@ type CityData struct {
 	Intro           CityIntro   // #1891: today / this weekend / generated intro
 	Aliases         []string    // #2231: the town's names in other languages (city_aliases, display = 1)
 	PlaceJSON       template.JS // #2231: schema.org Place with alternateName; empty without aliases
+	EventListJSON   template.JS // #2293: schema.org ItemList of the upcoming events; empty without
 }
 
 // cityPlaceJSON is a schema.org Place for the town with its other-language
@@ -353,6 +354,7 @@ func cityHubHandler(cfg *Config, tmpls *Templates, db *sql.DB, client *DansalCli
 			Banner:          banner,
 			Intro:           intro,
 			Aliases:         aliases,
+			EventListJSON:   eventItemListJSON(cfg.Domain, upcoming),
 		})
 		// #1891: the description names today's / this weekend's events or the
 		// next dates; without upcoming events the last past date (#2227).

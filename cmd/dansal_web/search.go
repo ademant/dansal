@@ -131,6 +131,7 @@ func searchPageHandler(cfg *Config, tmpls *Templates, client *DansalClient, i18n
 			InitialRadius: validRadiusParam(q.Get("radius")),
 			InitialLabel:  q.Get("label"),
 		})
+		td.MetaDescription = searchMetaDescription(i18n.Strings(i18n.detectLang(r))) // #2294
 		renderTemplate(w, tmpls.search, td)
 	}
 }

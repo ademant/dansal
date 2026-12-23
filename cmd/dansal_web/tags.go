@@ -77,6 +77,8 @@ type TagPageData struct {
 	// (#1094) — without it, tag.html's per-event badges fall back to the
 	// bare slug.
 	TagMap map[string]Tag
+	// EventListJSON is a schema.org ItemList of the upcoming events (#2293).
+	EventListJSON template.JS
 }
 
 // tagHandler serves GET /tags/{slug} — content-negotiated like /org/{name}
@@ -100,7 +102,9 @@ func tagHandler(cfg *Config, tmpls *Templates, client *DansalClient, i18n *I18n)
 			return
 		}
 
-		events, err := client.GetEventsFiltered(r.Context(), (EventFilter{IsPublished: true, Tag: slug}).Values())
+		// The total (X-Total-Count) counts the upcoming events beyond the
+		// list's page; tag.EventCount counts every event ever tagged.
+		events, total, err := client.GetEventsFilteredWithTotal(r.Context(), (EventFilter{IsPublished: true, Tag: slug}).Values())
 		if err != nil {
 			logHTTPError(w, r, err, "could not load tag events", http.StatusBadGateway)
 			return
@@ -124,11 +128,19 @@ func tagHandler(cfg *Config, tmpls *Templates, client *DansalClient, i18n *I18n)
 			return
 		}
 
-		strs := i18n.Strings(i18n.detectLang(r))
-		title := tagLabel(strs, slug, tag.Name)
-		td := tmplData(r, cfg, i18n, title, TagPageData{Tag: tag, Events: events, TagMap: tagMap})
-		// #1588: the description states how many events are coming up for the tag.
-		td.MetaDescription = metaDesc(strs.TF("tag_meta_desc", title, tag.EventCount), metaDescMaxLen)
+		lang := i18n.detectLang(r)
+		strs := i18n.Strings(lang)
+		label := tagLabel(strs, slug, tag.Name)
+		upcoming := notEndedEvents(events, client.InstanceNow(r.Context()))
+		if total < len(upcoming) {
+			total = len(upcoming)
+		}
+		// #2294: title and description from the page's facts — upcoming
+		// count, next dates, towns; #2293: their links as an ItemList.
+		td := tmplData(r, cfg, i18n, tagPageTitle(strs, label, total), TagPageData{
+			Tag: tag, Events: events, TagMap: tagMap, EventListJSON: eventItemListJSON(cfg.Domain, upcoming),
+		})
+		td.MetaDescription = tagMetaDescription(strs, lang, siteCfg.DateFormat(), label, upcoming, total)
 		renderTemplate(w, tmpls.tag, td)
 	}
 }

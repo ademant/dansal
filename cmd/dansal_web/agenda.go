@@ -162,18 +162,16 @@ type agendaDay struct {
 	Entries []agendaEntry
 }
 
-// agendaDays builds the day-grouped agenda for the window that starts today.
-// Cancelled events are left out; entries are sorted by start time within each
-// day. Times are read in the server's local zone, which is the instance zone.
-func agendaDays(events []Event, orgNames map[int]string, now time.Time, lang, dateFormat string) []agendaDay {
+// agendaWindowEvents are the events the agenda shows: not cancelled, starting
+// within agendaWindowDays from today (local zone), in start order.
+func agendaWindowEvents(events []Event, now time.Time) []Event {
 	today := time.Date(now.Year(), now.Month(), now.Day(), 0, 0, 0, 0, now.Location())
 	end := today.AddDate(0, 0, agendaWindowDays)
-
 	type timed struct {
 		ev Event
 		t  time.Time
 	}
-	var inWindow []timed
+	var in []timed
 	for _, e := range events {
 		if e.IsCancelled {
 			continue
@@ -186,9 +184,29 @@ func agendaDays(events []Event, orgNames map[int]string, now time.Time, lang, da
 		if t.Before(today) || !t.Before(end) {
 			continue
 		}
-		inWindow = append(inWindow, timed{ev: e, t: t})
+		in = append(in, timed{e, t})
 	}
-	sort.SliceStable(inWindow, func(i, j int) bool { return inWindow[i].t.Before(inWindow[j].t) })
+	sort.SliceStable(in, func(i, j int) bool { return in[i].t.Before(in[j].t) })
+	out := make([]Event, len(in))
+	for i, x := range in {
+		out[i] = x.ev
+	}
+	return out
+}
+
+// agendaDays builds the day-grouped agenda for the window that starts today.
+// Cancelled events are left out; entries are sorted by start time within each
+// day. Times are read in the server's local zone, which is the instance zone.
+func agendaDays(events []Event, orgNames map[int]string, now time.Time, lang, dateFormat string) []agendaDay {
+	type timed struct {
+		ev Event
+		t  time.Time
+	}
+	var inWindow []timed
+	for _, e := range agendaWindowEvents(events, now) {
+		t, _ := parseTime(e.StartTime)
+		inWindow = append(inWindow, timed{ev: e, t: t.In(now.Location())})
+	}
 
 	var days []agendaDay
 	index := map[string]int{}
@@ -266,8 +284,11 @@ func agendaHandler(cfg *Config, tmpls *Templates, client *DansalClient, i18n *I1
 			orgNames[o.ID] = o.Name
 		}
 		lang := i18n.detectLang(r)
-		days := agendaDays(events, orgNames, time.Now(), lang, siteCfg.DateFormat())
+		now := time.Now()
+		days := agendaDays(events, orgNames, now, lang, siteCfg.DateFormat())
 		title := i18n.T(r, "agenda_title")
-		renderTemplate(w, tmpls.agenda, tmplData(r, cfg, i18n, title, agendaPageData{Days: days}))
+		td := tmplData(r, cfg, i18n, title, agendaPageData{Days: days})
+		td.MetaDescription = agendaMetaDescription(i18n.Strings(lang), agendaWindowEvents(events, now)) // #2294
+		renderTemplate(w, tmpls.agenda, td)
 	}
 }

@@ -23,7 +23,7 @@
   ]
 }
 </script>
-{{with .Data}}{{with .PlaceJSON}}<script type="application/ld+json">{{.}}</script>{{end}}{{end}}
+{{with .Data}}{{with .PlaceJSON}}<script type="application/ld+json">{{.}}</script>{{end}}{{with .EventListJSON}}<script type="application/ld+json">{{.}}</script>{{end}}{{end}}
 {{end}}
 {{define "breadcrumb"}}
 <nav class="breadcrumb" aria-label="Breadcrumb">

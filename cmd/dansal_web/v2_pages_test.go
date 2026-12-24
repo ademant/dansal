@@ -468,3 +468,21 @@ func TestV2SeriesTokenPage(t *testing.T) {
 		"Manage dates", "Monthly bal · Default Times: 20:00 – 23:00", `data-v2-series`, `data-start="2030-05-01T20:00:00Z"`,
 		`action="/series_token/st/events/5/description"`, `<label for="sd-5">`, ">Live</textarea>", "Saal")
 }
+
+// #2360: feed suggestion — the shared form in both frames.
+func TestV2FeedSuggestPage(t *testing.T) {
+	tm := loadTemplates()
+	d := FetchSuggestPageData{FormToken: "ft", Orgs: []Organization{{ID: 3, Name: "Folk e.V."}}, OrgChoice: "new"}
+	out := v2RenderTpl(t, tm.suggestFetch, d)
+	wantAll(t, "feed suggest v2", out, `class="v2-card v2-auth v2-feedsug"`, "Join in", `data-form-name="feed-suggest"`, `id="field-feed-url"`,
+		`id="org-existing-fields" data-disable-hidden hidden`, `function switchOrgTab`, `class="hp-field" tabindex="-1"`)
+	if strings.Contains(out, `style="display:none!important"`) {
+		t.Error("honeypot inline style still there")
+	}
+	cfg := v2Config(t)
+	rec := httptest.NewRecorder()
+	renderTemplate(rec, tm.suggestFetch, tmplData(httptest.NewRequest(http.MethodGet, "/feeds/suggest?lang=en", nil), cfg, loadI18n(""), "T", d))
+	if v1 := rec.Body.String(); !strings.Contains(v1, `id="field-feed-url"`) || !strings.Contains(v1, `class="suggest-wrap"`) {
+		t.Errorf("v1 feed suggest page lost the shared form")
+	}
+}

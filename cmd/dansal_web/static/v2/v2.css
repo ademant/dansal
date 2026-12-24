@@ -908,3 +908,21 @@ html.dark .v2-suggest .btn-primary{color:#10162B}
 .v2-series-form label{font-size:13px;font-weight:600;color:var(--v2-muted-2)}
 .v2-series-form button{align-self:flex-start}
 @media (max-width:640px){.v2-series-row{grid-template-columns:1fr}}
+
+/* ── Feed suggestion (#2360): the shared feed-suggest-body ─────────────── */
+.v2-feedsug{max-width:600px;margin:0 auto;width:100%}
+.v2-feedsug .form-group{display:flex;flex-direction:column;gap:6px}
+.v2-feedsug .form-hint{margin:0;font-size:14px;color:var(--v2-muted)}
+.v2-feedsug .tab-bar{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.v2-feedsug .tab-bar .tab-btn{min-height:56px;color:var(--v2-text)!important;border:2px solid var(--v2-line-strong)!important;border-radius:12px;font-weight:600}
+.v2-feedsug .tab-bar .tab-btn.active{border-color:var(--v2-accent)!important;background:var(--v2-accent-soft)!important;box-shadow:inset 0 0 0 1px var(--v2-accent)}
+.v2-feedsug [data-disable-hidden]:not([hidden]){display:flex;flex-direction:column;gap:10px}
+.v2-feedsug .fetch-preview-box{padding:12px 16px;border-radius:12px;background:var(--v2-k-c-bg);color:var(--v2-k-c)}
+.v2-feedsug .fetch-preview-box .form-hint{color:inherit;font-weight:600}
+.v2-feedsug .fetch-preview-list{margin:6px 0 0;padding-left:20px;font-size:15px}
+.v2-feedsug .fetch-loc-mapping{display:flex;flex-direction:column;gap:10px}
+.v2-feedsug .fetch-loc-row{display:flex;flex-direction:column;gap:6px;padding:12px;border:1px solid var(--v2-line);border-radius:12px}
+.v2-feedsug .fetch-loc-name{font-weight:700}
+.v2-feedsug .fetch-loc-new-fields:not([hidden]){display:grid;grid-template-columns:repeat(auto-fill,minmax(140px,1fr));gap:6px}
+.v2-feedsug button[type=submit]{width:100%}
+@media (max-width:480px){.v2-feedsug .tab-bar{grid-template-columns:1fr}}

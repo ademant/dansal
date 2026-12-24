@@ -706,3 +706,13 @@ html.dark .v2-auth button,html.dark .v2-auth .btn-primary{color:#10162B}
 .v2-auth-why{margin:0 0 12px}
 .v2-auth-why dt{font-weight:700;margin-top:10px}
 .v2-auth-why dd{margin:2px 0 0;color:var(--v2-muted-2);font-size:15px}
+.v2-reg .tab-bar{display:inline-flex;flex-wrap:wrap;gap:4px;padding:4px;margin-bottom:16px;border:0;border-radius:12px;background:var(--v2-surface-3)}
+.v2-reg .tab-bar .tab-btn{min-height:44px;border:0!important;border-radius:9px;background:transparent!important;color:var(--v2-muted-2)!important;font-weight:500}
+.v2-reg .tab-bar .tab-btn.active,.v2-reg .tab-bar .tab-btn[aria-selected="true"]{background:var(--v2-surface)!important;color:var(--v2-text)!important;font-weight:600;box-shadow:0 1px 2px rgba(0,0,0,.08)}
+.v2-reg .form-group{display:flex;flex-direction:column;gap:6px;margin-bottom:14px}
+.v2-reg .form-hint,.v2-reg .hint{font-size:14px;font-weight:400;color:var(--v2-muted)}
+.v2-reg .radio-group{display:flex;flex-wrap:wrap;gap:16px}
+.v2-reg .radio-group label{display:inline-flex;align-items:center;gap:8px;min-height:44px;font-size:15px;color:var(--v2-text)}
+.v2-reg .pending-reg-notice,.v2-reg .passkey-bind-box,.v2-reg .anon-notice{padding:16px;border-radius:12px;background:var(--v2-surface-2)}
+.v2-reg .dedup-offer{padding:14px 16px;border-radius:12px;background:var(--v2-k-f-bg);color:var(--v2-k-f)}
+.v2-reg .btn-link{background:transparent;border:0;color:var(--v2-accent);padding:0;min-height:44px}

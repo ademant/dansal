@@ -224,3 +224,13 @@ func TestV2LoginPage(t *testing.T) {
 		t.Error("v2 domain offers passkeys")
 	}
 }
+
+func TestV2RegisterPage(t *testing.T) {
+	cfg := v2Config(t)
+	prev := tokenThrottle
+	tokenThrottle = newSubmissionThrottle(100, time.Minute)
+	t.Cleanup(func() { tokenThrottle = prev })
+	client := v2FakeAPI(t, map[string]string{"/api/v1/organizations": `[{"id":1,"name":"Folk Club"}]`, "/api/v1/info": `{"self_registration_enabled":true}`})
+	body := v2Get(t, cfg, registerPageHandler(cfg, loadTemplates(), client, loadI18n("")), "/register?lang=en")
+	wantAll(t, "register", body, `class="v2-card v2-auth v2-reg"`, `data-fn="submitRegForm"`, `id="actor-preview"`, "What happens next", `class="v2-steps"`, `href="/login"`)
+}

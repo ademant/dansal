@@ -302,6 +302,7 @@ var tmplFuncsMisc = template.FuncMap{
 	"v2Venues":      v2Venues,
 	"v2VenuePins":   v2VenuePins,
 	"v2Initial":     v2Initial,
+	"v2TagLabel":    v2TagLabel,
 	"v2TagKind":     func(slug string, groups []HomeGroup) *HomeGroup { return v2Kind([]string{slug}, groups) },
 	"tagSynonyms":   tagSynonyms,
 	"v2KindClass":   v2KindClass,

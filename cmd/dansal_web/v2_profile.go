@@ -106,3 +106,10 @@ func v2Initial(name string) string {
 	}
 	return ""
 }
+
+// v2TagLabel is a tag's public name from the cached vocabulary, for pages
+// that only hold slugs (collection filter, #2353).
+func v2TagLabel(strs I18nStrings, slug string) string {
+	t, _ := vocabTag(slug)
+	return tagLabel(strs, slug, t.Name)
+}

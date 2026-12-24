@@ -400,3 +400,12 @@ func TestV2MusicianInstructorPages(t *testing.T) {
 	wantAll(t, "instructor", v2RenderTpl(t, tm.instructor, in), "Dance teacher", "Mazurka · 1 upcoming workshop", "/feed/instructor/5/events.ics",
 		"About me", "I teach.", "Upcoming workshops", "Teaches", `href="/dances/mazurka"`, "https://ana.example")
 }
+
+// #2353: collection page.
+func TestV2CollectionPage(t *testing.T) {
+	d := CollectionData{Collection: Collection{Slug: "north", Name: "North", Filter: CollectionFilter{TagsAny: []string{"bal-folk"}, Town: "Ort"}},
+		Paragraphs: []string{"Balls up north."}, Events: v2ProfileEvents(), Federated: []FederatedEvent{{Name: "Remote bal", URL: "https://r.example/e/1", StartTime: "2030-05-02T20:00:00Z"}}}
+	wantAll(t, "collection", v2RenderTpl(t, loadTemplates().collection, d), "Collection", "North", "Balls up north. · 2 upcoming dates",
+		"webcal://", "/c/north.ics", `href="#v2-p-fed"`, "Remote bal", "About this collection", "Contains", `href="/tags/bal-folk"`, `href="/city/`,
+		"/embed/collection/north", "data-v2-pinmap")
+}

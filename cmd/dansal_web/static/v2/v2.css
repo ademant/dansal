@@ -824,3 +824,4 @@ html.dark .v2-suggest .btn-primary{color:#10162B}
 .v2-initial{display:grid;place-items:center;width:40px;height:40px;border-radius:50%;background:var(--v2-surface-2);font-weight:700;text-transform:uppercase}
 .v2-gallery{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin:0;padding:0;list-style:none}
 .v2-gallery img{display:block;width:100%;height:auto;aspect-ratio:1;object-fit:cover;border-radius:8px}
+.v2-code{display:block;padding:8px 10px;border-radius:8px;background:var(--v2-surface-2);font-size:13px;overflow-x:auto;white-space:nowrap}

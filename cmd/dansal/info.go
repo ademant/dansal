@@ -25,6 +25,9 @@ type ServiceInfo struct {
 	ImagesSizeBytes          int64  `json:"images_size_bytes"`
 	SelfRegistrationEnabled  bool   `json:"self_registration_enabled"`
 	TelegramChannelAvailable bool   `json:"telegram_channel_available"`
+	// MatrixAvailable: a Matrix bot is configured, so login links and
+	// verification can go via Matrix (#2335).
+	MatrixAvailable bool `json:"matrix_available"`
 	// PasswordPolicy lets the web forms show the rules before submission (#1739).
 	PasswordPolicy PasswordConfig `json:"password_policy"`
 	// Timezone is the instance's IANA zone (server.timezone), so the web
@@ -91,6 +94,7 @@ func getInfo(w http.ResponseWriter, r *http.Request) {
 		ImagesSizeBytes:          imagesSize,
 		SelfRegistrationEnabled:  selfRegEnabled(),
 		TelegramChannelAvailable: config.Server.TelegramBotToken != "",
+		MatrixAvailable:          config.Server.MatrixHomeserver != "" && config.Server.MatrixAccessToken != "",
 		PasswordPolicy:           activePasswordPolicy(),
 		Timezone:                 instanceTimezone.String(),
 	}

@@ -554,6 +554,8 @@ type fakeMastodonInstance struct {
 	// request carrying more than one; "fail" always rejects. Read at
 	// request time, so it can be changed after the server starts.
 	appsMode string
+	// lastRedirectURIs is the redirect_uris of the last POST /api/v1/apps.
+	lastRedirectURIs string
 }
 
 func newFakeMastodonInstance(t *testing.T, clientID string) *fakeMastodonInstance {
@@ -568,6 +570,7 @@ func newFakeMastodonInstance(t *testing.T, clientID string) *fakeMastodonInstanc
 	mux.HandleFunc("/api/v1/apps", func(w http.ResponseWriter, r *http.Request) {
 		r.ParseForm()
 		redirectURIs := r.FormValue("redirect_uris")
+		f.lastRedirectURIs = redirectURIs
 		switch f.appsMode {
 		case "fail":
 			http.Error(w, "registration disabled", http.StatusForbidden)
@@ -838,5 +841,57 @@ func TestMastodonAutoRegisterTotalFailure(t *testing.T) {
 	}
 	if count != 0 {
 		t.Fatalf("expected reserved row to be rolled back, found %d rows", count)
+	}
+}
+
+// TestMastodonAutoRegisterLoginDomains (#2334): dansal-web's login domains
+// each get a login and a link callback, main first; an external caller's
+// list and malformed entries are ignored.
+func TestMastodonAutoRegisterLoginDomains(t *testing.T) {
+	withPlainSafeClient(t)
+	setupOIDCTestDB(t)
+	old := config
+	defer func() { config = old }()
+	cfg := *config
+	cfg.Server.BaseURL = "https://balfolk.jetzt"
+	cfg.Server.InternalSharedSecret = "s3cr3t"
+	config = &cfg
+	instance := newFakeMastodonInstance(t, "")
+	defer instance.Close()
+	res, err := db.Exec("INSERT INTO users (email, display_name, password_hash, role) VALUES ('admin9@example.com','Admin9','x','admin')")
+	if err != nil {
+		t.Fatal(err)
+	}
+	adminID, _ := res.LastInsertId()
+	create := func(internal bool) string {
+		body, _ := json.Marshal(map[string]any{
+			"kind": "mastodon", "issuer_url": instance.baseURL, "display_name": "M",
+			"login_base_urls": []string{"https://balfolk.jetzt", "https://balfolk.today", "https://evil.example/x", "http://dev2.balfolk.jetzt"},
+		})
+		r := authedRequest(t, http.MethodPost, "/api/v1/oidc/providers", body, int(adminID), RoleAdmin)
+		if internal {
+			r.RemoteAddr = "127.0.0.1:5555"
+			r.Header.Set("X-Dansal-Internal", "s3cr3t")
+		}
+		w := httptest.NewRecorder()
+		createOIDCProvider(w, r)
+		if w.Code != http.StatusCreated {
+			t.Fatalf("status %d: %s", w.Code, w.Body.String())
+		}
+		var p OIDCProvider
+		json.Unmarshal(w.Body.Bytes(), &p)
+		return strconv.Itoa(p.ID)
+	}
+	id := create(true)
+	want := strings.Join([]string{
+		"https://balfolk.jetzt/oidc/" + id + "/callback", "https://balfolk.today/oidc/" + id + "/callback",
+		"https://balfolk.jetzt/settings/oidc/" + id + "/link-callback", "https://balfolk.today/settings/oidc/" + id + "/link-callback",
+	}, "\n")
+	if instance.lastRedirectURIs != want {
+		t.Errorf("internal caller redirect_uris:\n%s\nwant:\n%s", instance.lastRedirectURIs, want)
+	}
+	id = create(false)
+	if want := "https://balfolk.jetzt/oidc/" + id + "/callback\nhttps://balfolk.jetzt/settings/oidc/" + id + "/link-callback"; instance.lastRedirectURIs != want {
+		t.Errorf("external caller redirect_uris = %q, want main only", instance.lastRedirectURIs)
 	}
 }

@@ -107,7 +107,7 @@ func scanAuthUserRow(row interface{ Scan(...any) error }, u *authUserRow) error 
 }
 
 // resolveLoginUser resolves a login identifier to a user row: first by exact
-// email match, then falling back to a case-insensitive display_name match
+// email match (case-insensitive, #2335), then falling back to a case-insensitive display_name match
 // when exactly one account has it (rejecting the login as ambiguous
 // otherwise). This is the shared implementation of the same
 // security-sensitive resolution algorithm previously duplicated between
@@ -123,7 +123,9 @@ func scanAuthUserRow(row interface{ Scan(...any) error }, u *authUserRow) error 
 // a DB failure.
 func resolveLoginUser(identifier string, requirePassword bool) (authUserRow, error) {
 	var u authUserRow
-	err := scanAuthUserRow(db.QueryRow("SELECT "+authUserCols+" FROM users WHERE email = ?", identifier), &u)
+	// #2335: e-mail case-insensitively, an exact match first (an old
+	// database may hold two addresses that differ only in case).
+	err := scanAuthUserRow(db.QueryRow("SELECT "+authUserCols+" FROM users WHERE email = ? COLLATE NOCASE ORDER BY email = ? DESC LIMIT 1", identifier, identifier), &u)
 	if err == nil {
 		return u, nil
 	}

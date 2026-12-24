@@ -272,6 +272,10 @@ func createOIDCProvider(w http.ResponseWriter, r *http.Request) {
 		ClientSecret string `json:"client_secret"`
 		DisplayName  string `json:"display_name"`
 		Enabled      *bool  `json:"enabled"`
+		// LoginBaseURLs (#2334): the domains users sign in on (dansal-web's
+		// main domain + login-capable ui_variants), for the Mastodon app's
+		// callbacks. Honoured only from dansal-web (internal caller).
+		LoginBaseURLs []string `json:"login_base_urls"`
 	}
 	if !decodeJSONBody(w, r, &req) {
 		return
@@ -311,7 +315,11 @@ func createOIDCProvider(w http.ResponseWriter, r *http.Request) {
 	}
 
 	if autoRegister {
-		provider, err := createMastodonProviderAutoRegistered(ctx, orgVal, req.IssuerURL, req.DisplayName, enabled)
+		var extra []string
+		if isInternalCaller(r) {
+			extra = req.LoginBaseURLs
+		}
+		provider, err := createMastodonProviderAutoRegistered(ctx, orgVal, req.IssuerURL, req.DisplayName, enabled, mastodonCallbackBases(publicBaseURL(), extra))
 		if err != nil {
 			writeError(w, err.Error(), http.StatusBadRequest)
 			return
@@ -361,7 +369,7 @@ func createOIDCProvider(w http.ResponseWriter, r *http.Request) {
 // button for this provider rather than sending users into a redirect the
 // instance will reject. On total failure the reserved row is deleted, and
 // the caller falls back to entering client_id/client_secret manually.
-func createMastodonProviderAutoRegistered(ctx context.Context, orgVal any, issuerURL, displayName string, enabled bool) (OIDCProvider, error) {
+func createMastodonProviderAutoRegistered(ctx context.Context, orgVal any, issuerURL, displayName string, enabled bool, bases []string) (OIDCProvider, error) {
 	if err := mastodonCheckReachable(ctx, issuerURL); err != nil {
 		return OIDCProvider{}, fmt.Errorf("could not reach Mastodon instance: %w", err)
 	}
@@ -375,15 +383,23 @@ func createMastodonProviderAutoRegistered(ctx context.Context, orgVal any, issue
 	}
 	id, _ := result.LastInsertId()
 
-	base := publicBaseURL()
-	loginCallback := base + "/oidc/" + strconv.FormatInt(id, 10) + "/callback"
-	linkCallback := base + "/settings/oidc/" + strconv.FormatInt(id, 10) + "/link-callback"
-	clientName := "dansal @ " + base
+	// #2334: one login and one link callback per sign-in domain, the main
+	// domain first; Mastodon cannot add redirect URIs to an app later.
+	if len(bases) == 0 {
+		bases = []string{publicBaseURL()}
+	}
+	idStr := strconv.FormatInt(id, 10)
+	var loginCallbacks, linkCallbacks []string
+	for _, b := range bases {
+		loginCallbacks = append(loginCallbacks, b+"/oidc/"+idStr+"/callback")
+		linkCallbacks = append(linkCallbacks, b+"/settings/oidc/"+idStr+"/link-callback")
+	}
+	clientName := "dansal @ " + bases[0]
 
-	clientID, clientSecret, err := mastodonRegisterApp(ctx, issuerURL, clientName, []string{loginCallback, linkCallback})
+	clientID, clientSecret, err := mastodonRegisterApp(ctx, issuerURL, clientName, append(append([]string{}, loginCallbacks...), linkCallbacks...))
 	linkEnabled := true
 	if err != nil {
-		clientID, clientSecret, err = mastodonRegisterApp(ctx, issuerURL, clientName, []string{loginCallback})
+		clientID, clientSecret, err = mastodonRegisterApp(ctx, issuerURL, clientName, loginCallbacks)
 		linkEnabled = false
 	}
 	if err != nil {
@@ -407,6 +423,24 @@ func createMastodonProviderAutoRegistered(ctx context.Context, orgVal any, issue
 		ID: int(id), OrgID: orgID, Kind: oidcProviderKindMastodon, IssuerURL: issuerURL, ClientID: clientID,
 		DisplayName: displayName, Enabled: enabled, LinkEnabled: linkEnabled,
 	}, nil
+}
+
+// mastodonCallbackBases is the list of origins a Mastodon app gets callbacks
+// for (#2334): main first, then each extra bare origin of main's scheme
+// (no path, query or user info), deduplicated, at most 10.
+func mastodonCallbackBases(main string, extra []string) []string {
+	main = strings.TrimRight(main, "/")
+	out := []string{main}
+	seen := map[string]bool{main: true}
+	for _, e := range extra {
+		o, ok := relatedOrigin(e, main)
+		if !ok || seen[o] || len(out) >= 10 {
+			continue
+		}
+		seen[o] = true
+		out = append(out, o)
+	}
+	return out
 }
 
 // mastodonRegisterApp calls Mastodon's self-service app registration

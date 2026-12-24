@@ -63,9 +63,10 @@ func danceLinks(ctx context.Context, client *DansalClient, strs I18nStrings, nam
 
 // DanceStyleItem is one style on /dances.
 type DanceStyleItem struct {
-	Name     string
-	Slug     string
-	Upcoming int
+	Name        string
+	Slug        string
+	Upcoming    int
+	Description string // first line, for the v2 cards (#2348)
 }
 
 // DancesIndexData is the template data for GET /dances.
@@ -80,7 +81,8 @@ func publicDanceStyles(strs I18nStrings, dances []Dance) []DanceStyleItem {
 	var out []DanceStyleItem
 	for _, d := range dances {
 		if d.EventCount > 0 && d.Slug != "" {
-			out = append(out, DanceStyleItem{Name: danceDisplayName(strs, d.Name), Slug: d.Slug, Upcoming: d.UpcomingCount})
+			desc, _, _ := strings.Cut(strings.TrimSpace(d.Description), "\n")
+			out = append(out, DanceStyleItem{Name: danceDisplayName(strs, d.Name), Slug: d.Slug, Upcoming: d.UpcomingCount, Description: desc})
 		}
 	}
 	sort.SliceStable(out, func(i, j int) bool {
@@ -90,6 +92,15 @@ func publicDanceStyles(strs I18nStrings, dances []Dance) []DanceStyleItem {
 		return strings.ToLower(out[i].Name) < strings.ToLower(out[j].Name)
 	})
 	return out
+}
+
+// UpcomingTotal is the number of upcoming dates over all styles (v2 lead).
+func (d DancesIndexData) UpcomingTotal() int {
+	n := 0
+	for _, s := range d.Styles {
+		n += s.Upcoming
+	}
+	return n
 }
 
 func dancesIndexHandler(cfg *Config, tmpls *Templates, client *DansalClient, i18n *I18n) http.HandlerFunc {

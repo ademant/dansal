@@ -301,3 +301,26 @@ func TestV2SmallPages(t *testing.T) {
 		wantAll(t, c.name, v2RenderTpl(t, c.tpl, c.data), append(c.want, `/static/v2/v2.css`)...)
 	}
 }
+
+// #2346, #2348, #2349: index pages.
+func TestV2IndexPages(t *testing.T) {
+	tm := loadTemplates()
+	prev := tagVocab.Load()
+	t.Cleanup(func() { tagVocab.Store(prev) })
+	setTagVocab([]Tag{{Slug: "bal-folk", Name: "Bal folk", Category: "format", Emoji: "💃", SortOrder: 1}})
+	for _, c := range []struct {
+		name string
+		tpl  *template.Template
+		data any
+		want []string
+	}{
+		{"dances", tm.dances, DancesIndexData{Styles: []DanceStyleItem{{Name: "Mazurka", Slug: "mazurka", Upcoming: 3, Description: "In three"}, {Name: "Scottish", Slug: "scottish"}}},
+			[]string{`href="/dances/mazurka"`, "In three", "3 upcoming dates", "No dates at the moment", "3 upcoming dates</p>"}},
+		{"tags", tm.tagsIndex, TagsIndexData{Groups: []TagCatalogGroup{{Category: "format", Tags: []Tag{{Slug: "bal-folk", Name: "Bal folk", EventCount: 5}}}, {Category: "level", Tags: []Tag{{Slug: "beginners", Name: "Beginners"}}}}},
+			[]string{"Event type", "Level", `href="/tags/bal-folk"`, "<b>5</b>", "v2-dot", "own feed"}},
+		{"instructors", tm.instructors, InstructorsPageData{Instructors: []Instructor{{ID: 2, Name: "Ana", FutureEventCount: 1}, {ID: 3, Name: "Ben"}}},
+			[]string{`data-v2-dir`, `href="/instructors/2"`, "1 upcoming workshop", `data-name="Ben"`, `data-upcoming="0"`}},
+	} {
+		wantAll(t, c.name, v2RenderTpl(t, c.tpl, c.data), c.want...)
+	}
+}

@@ -156,3 +156,11 @@ func TestV2TagPage(t *testing.T) {
 	wantAll(t, "tag", body, `class="v2-band-kicker">Event type</p>`, `href="/tags/fest-noz.atom"`, `class="v2-month">Jan 2099</h3>`,
 		`class="v2-month">Feb 2099</h3>`, "Fest-Noz im Kulturhaus", `href="/tags/bal-folk"`, `href="/city/freiburg"`, "2 events", "@fest-noz@main.example")
 }
+
+func TestV2WatchlistPage(t *testing.T) {
+	cfg := v2Config(t)
+	body := v2Get(t, cfg, watchlistPageHandler(cfg, nil, loadTemplates(), loadI18n("")), "/watchlist?lang=en")
+	// base.js drives these ids and attributes; they must stay.
+	wantAll(t, "watchlist", body, `id="wl-list"`, `data-endpoint="/watchlist/events"`, `id="wl-empty"`, `id="wl-feed-btn"`,
+		`id="wl-key-in"`, `id="wl-import"`, `id="wl-io-msg"`, `id="wl-offline-note"`, `class="wl-hp"`, "How the watchlist works", `v2-split v2-wl"`)
+}

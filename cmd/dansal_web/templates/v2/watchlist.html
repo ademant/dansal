@@ -1,0 +1,72 @@
+{{template "base" .}}
+{{/* v2 watchlist (#2329): same handler as v1/watchlist.html and the same
+     element ids and data attributes, which base.js fills and drives (list,
+     export/import, server copy, calendar feed); v2.css styles its rows. */}}
+{{define "v2_band"}}<div class="v2-band-head v2-loc-head">
+  <div class="v2-loc-headrow">
+    <div>
+      <p class="v2-band-kicker">{{.Strings.T "v2_wl_kicker"}}</p>
+      <h1 class="v2-band-title">{{.Title}}</h1>
+      <p class="v2-band-lead">{{.Strings.T "wl_local_note"}}</p>
+    </div>
+    <div class="v2-loc-ctas"><a class="v2-btn v2-btn-amber" href="#wl-server-title">{{template "v2-icon" "calendar"}}{{.Strings.T "wl_feed_btn"}}</a></div>
+  </div>
+</div>{{end}}
+{{define "content"}}
+<div class="v2-wrap v2-split v2-wl">
+<div class="v2-split-main">
+  <h2 class="v2-sec">{{.Strings.T "v2_wl_saved"}}</h2>
+  <div id="wl-empty" class="v2-card v2-empty" hidden><p>{{.Strings.T "wl_empty"}}</p><a class="v2-btn v2-btn-outline" href="/">{{.Strings.T "v2_wl_discover"}}</a></div>
+  <p id="wl-offline-note" class="v2-msg" role="status" hidden data-offline-snapshot="{{.Strings.T "wl_offline_snapshot"}}"></p>
+  <ul id="wl-list" class="wl-list" data-endpoint="/watchlist/events" data-navigate-label="{{.Strings.T "loc_navigate"}}" data-navigate-hint="{{.Strings.T "loc_navigate_hint"}}" data-copy-label="{{.Strings.T "wl_copy_coords"}}" data-copied-label="{{.Strings.T "wl_copied"}}" data-offline-unavailable="{{.Strings.T "wl_offline_unavailable"}}"data-remove-label="{{.Strings.T "wl_remove_btn"}}" data-cancelled-label="{{.Strings.T "wl_cancelled"}}" data-msg-ok="{{.Strings.T "wl_msg_ok"}}" data-msg-bad="{{.Strings.T "wl_msg_bad"}}" data-msg-instance="{{.Strings.T "wl_msg_instance"}}" data-msg-capped="{{.Strings.T "wl_msg_capped"}}" data-msg-saved="{{.Strings.T "wl_msg_saved"}}" data-msg-loaded="{{.Strings.T "wl_msg_loaded"}}" data-msg-rate="{{.Strings.T "wl_msg_rate"}}" data-msg-key-unknown="{{.Strings.T "wl_msg_key_unknown"}}" data-msg-server-bad="{{.Strings.T "wl_msg_server_bad"}}" data-msg-feed="{{.Strings.T "wl_msg_feed"}}"></ul>
+</div>
+<aside class="v2-split-aside">
+  <section class="v2-card" aria-labelledby="v2-wl-how">
+    <h2 class="v2-sec" id="v2-wl-how">{{.Strings.T "v2_wl_how"}}</h2>
+    <ul class="v2-wl-how">
+      <li>{{.Strings.T "v2_wl_how_local"}}</li>
+      <li>{{.Strings.T "v2_wl_how_share"}}</li>
+      <li>{{.Strings.T "v2_wl_how_cal"}}</li>
+    </ul>
+  </section>
+  <section class="v2-card wl-server" aria-labelledby="wl-server-title">
+  <h2 class="v2-sec" id="wl-server-title">{{.Strings.T "wl_server_title"}}</h2>
+  <button type="button" class="v2-btn v2-btn-outline" data-fn="watchlistSaveServer" data-args="[]">{{.Strings.T "wl_save_btn"}}</button>
+  <p id="wl-key-box" class="wl-key-box" hidden>
+    <span>{{.Strings.T "wl_key_label"}}:</span> <code id="wl-key-out"></code>
+    <span class="wl-key-warning">{{.Strings.T "wl_key_warning"}}</span>
+  </p>
+  <label class="wl-key-lbl">{{.Strings.T "wl_load_label"}}
+    <input type="text" id="wl-key-in" autocomplete="off" spellcheck="false" maxlength="32">
+  </label>
+  <button type="button" class="v2-btn v2-btn-outline" data-fn="watchlistLoadServer" data-args="[]">{{.Strings.T "wl_load_btn"}}</button>
+  {{/* #2029: subscribe as a calendar. The address has its own token. */}}
+  <div class="wl-feed">
+    <button type="button" id="wl-feed-btn" class="v2-btn v2-btn-outline" data-fn="watchlistSubscribe" data-args="[]">📅 {{.Strings.T "wl_feed_btn"}}</button>
+    <div id="wl-feed-box" class="wl-feed-box" hidden>
+      <label for="wl-feed-url">{{.Strings.T "wl_feed_label"}}</label>
+      <input type="text" id="wl-feed-url" readonly spellcheck="false">
+      <div class="wl-feed-actions">
+        <a id="wl-feed-webcal" class="v2-btn v2-btn-outline" href="#">{{.Strings.T "wl_feed_open"}}</a>
+        <button type="button" class="v2-btn v2-btn-outline" data-fn="watchlistCopyFeed" data-args='["@this"]' data-copied="{{.Strings.T "wl_copied"}}">{{.Strings.T "wl_feed_copy"}}</button>
+        <button type="button" id="wl-feed-regen" class="v2-btn v2-btn-outline" data-fn="watchlistSubscribe" data-args="[]" data-confirm="{{.Strings.T "wl_feed_regen_confirm"}}" hidden>{{.Strings.T "wl_feed_regen"}}</button>
+      </div>
+    </div>
+    <p class="wl-feed-hint">{{.Strings.TF "wl_feed_hint" .Data.RetentionMonths}}</p>
+    <p id="wl-sync-note" class="wl-offline-note" role="status" hidden>{{.Strings.T "wl_feed_stale"}}</p>
+  </div>
+  {{/* Honeypot (#1554): humans never see or fill this; bots that do get a fake success. */}}
+  <input type="text" name="dansal_phone2" class="wl-hp" tabindex="-1" autocomplete="off" aria-hidden="true">
+</section>
+  <section class="v2-card wl-io" aria-label="{{.Strings.T "wl_export_btn"}}">
+    <div class="v2-wl-io-btns">
+      <button type="button" class="v2-btn v2-btn-outline" data-fn="watchlistExport" data-args="[]">{{.Strings.T "wl_export_btn"}}</button>
+      <label class="v2-btn v2-btn-outline wl-import-lbl">{{.Strings.T "wl_import_btn"}}
+        <input type="file" id="wl-import" class="v2-sr" accept=".json,application/json" data-fn="watchlistImport" data-args='["@this"]' data-on="change">
+      </label>
+    </div>
+    <p id="wl-io-msg" class="v2-note" role="status"></p>
+  </section>
+</aside>
+</div>
+{{end}}

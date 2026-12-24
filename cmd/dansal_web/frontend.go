@@ -16,11 +16,13 @@ import (
 	"net/http"
 	"net/url"
 	"regexp"
+	"runtime"
 	"sort"
 	"strconv"
 	"strings"
 	"sync"
 	"time"
+	"weak"
 )
 
 type webContextKey int
@@ -892,8 +894,8 @@ var templateVariantDirs = map[templateFamily]map[templateVariant]string{
 // variant lacks fall back to v1 (resolvePage).
 var templateSharedFiles = map[templateFamily]map[templateVariant][]string{
 	familyPages: {
-		variantV1:   {"templates/v1/base.html", "templates/v1/partials_admin_event_rows.html", "templates/v1/partials_event.html"},
-		variantV2:   {"templates/v1/base.html", "templates/v1/partials_admin_event_rows.html", "templates/v1/partials_event.html", "templates/v2/base.html"},
+		variantV1:   {"templates/v1/base.html", "templates/v1/partials_admin_event_rows.html", "templates/v1/partials_event.html", "templates/v1/partials_login.html", "templates/v1/partials_register.html", "templates/v1/partials_search.html", "templates/v1/partials_suggest.html"},
+		variantV2:   {"templates/v1/base.html", "templates/v1/partials_admin_event_rows.html", "templates/v1/partials_event.html", "templates/v1/partials_login.html", "templates/v1/partials_register.html", "templates/v1/partials_search.html", "templates/v1/partials_suggest.html", "templates/v2/base.html", "templates/v2/partials_v2.html"},
 		variantPage: {"templates/page/base.html"},
 	},
 	familyEmbed: {variantV1: {"templates/embed/embed_tokens.html"}},
@@ -1106,7 +1108,7 @@ func loadTemplates() *Templates {
 		}
 		return t
 	}
-	return &Templates{
+	t := &Templates{
 		variantSets:               sets,
 		index:                     load("index"),
 		search:                    load("search"),
@@ -1206,6 +1208,47 @@ func loadTemplates() *Templates {
 		festivals:                 load("festivals"),
 		errorPage:                 load("error"),
 	}
+	for family, set := range sets[variantV1] {
+		for page, tpl := range set {
+			vs := map[templateVariant]*template.Template{}
+			for v := range sets {
+				if v != variantV1 && sets[v][family][page] != nil {
+					vs[v] = sets[v][family][page]
+				}
+			}
+			if len(vs) == 0 {
+				continue
+			}
+			key := weak.Make(tpl)
+			variantRegistry.Store(key, vs)
+			runtime.AddCleanup(tpl, func(k weak.Pointer[template.Template]) { variantRegistry.Delete(k) }, key)
+		}
+	}
+	return t
+}
+
+// variantRegistry maps every loaded v1 page template that has a version in
+// another ui variant to those versions, so renderTemplate can serve the
+// request's variant of a page a handler picked as tmpls.<page>
+// (#2319–#2331) without each handler calling tmpls.page. The key is weak and
+// the entry is dropped with its v1 template (tests load templates many
+// times); the entry holds only the variant templates, never the key.
+var variantRegistry sync.Map // weak.Pointer[template.Template] → map[templateVariant]*template.Template
+
+// variantTemplate returns the variant's version of a v1 page template, or
+// tmpl itself (v1 request, unknown template, page the variant lacks).
+func variantTemplate(tmpl *template.Template, variant templateVariant) *template.Template {
+	if variant == "" || variant == variantV1 {
+		return tmpl
+	}
+	e, ok := variantRegistry.Load(weak.Make(tmpl))
+	if !ok {
+		return tmpl
+	}
+	if v := e.(map[templateVariant]*template.Template)[variant]; v != nil {
+		return v
+	}
+	return tmpl
 }
 
 func federatedEventHandler(db *sql.DB) http.HandlerFunc {

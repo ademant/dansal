@@ -1,0 +1,16 @@
+{{template "base" .}}
+{{/* v2 confirmation steps (#2330): feed suggestion sent. */}}
+{{define "content"}}
+<div class="v2-wrap v2-state-wrap">
+<section class="v2-card v2-state" aria-labelledby="v2-state-h">
+  <span class="v2-state-ic is-mail">{{template "v2-icon" "mail"}}</span>
+  <p class="v2-state-kicker">{{.Strings.T "v2_state_sent"}}</p>
+  <h1 class="v2-state-title" id="v2-state-h">{{.Strings.T "fetch_suggest_done_title"}}</h1>
+  <p>{{.Strings.T "fetch_suggest_done_body"}}</p>
+  <div class="v2-state-actions">
+    {{with .Data.RegisterURL}}<a class="v2-btn v2-btn-primary" href="{{.}}">{{$.Strings.T "fetch_suggest_done_create_account"}}</a>{{end}}
+    <a class="v2-btn v2-btn-outline" href="/">{{.Strings.T "suggest_done_back"}}</a>
+  </div>
+</section>
+</div>
+{{end}}

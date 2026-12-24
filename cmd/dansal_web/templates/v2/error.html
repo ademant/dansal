@@ -1,0 +1,28 @@
+{{template "base" .}}
+{{/* v2 error page (#2331): same data as v1/error.html (htmlError,
+     renderErrorPage); the 410 legacy-URL suggestions and links stay. */}}
+{{define "content"}}{{with .Data}}
+<div class="v2-wrap v2-error">
+  <svg class="v2-error-art" width="220" height="220" viewBox="0 0 36 36" role="img" aria-label="{{$.Strings.T "v2_error_art"}}"><circle cx="18" cy="18" r="11" fill="none" stroke="#F2A93B" stroke-width="1.2" stroke-dasharray="3 2"/><circle cx="18" cy="5" r="3.2" fill="#F2A93B"/><circle cx="29.3" cy="24.5" r="3.2" fill="#C0473A"/><circle cx="6.7" cy="24.5" r="3.2" fill="none" stroke="currentColor" stroke-width="1" stroke-dasharray="1.5 1"/></svg>
+  <div class="v2-error-body">
+    {{if .Status}}<p class="v2-state-kicker">{{$.Strings.TF "v2_error_kicker" .Status}}</p>{{end}}
+    <h1 class="v2-error-title">{{.Title}}</h1>
+    <p class="v2-error-msg">{{.Message}}</p>
+    {{if .Suggestions}}
+    <h2 class="v2-sec">{{.SuggestHeading}}</h2>
+    <ul class="v2-linklist">{{range .Suggestions}}<li><a href="{{.URL}}">{{.Title}}</a>{{if .StartTime}} <span class="v2-muted">· {{formatDate $.LangCode $.DateFormat .StartTime}}</span>{{else if .Sub}} <span class="v2-muted">· {{.Sub}}</span>{{end}}</li>{{end}}</ul>
+    {{end}}
+    <form class="v2-error-search" role="search" action="/" method="get">
+      <label class="v2-sr" for="v2-err-q">{{$.Strings.T "v2_search_placeholder"}}</label>
+      <input id="v2-err-q" class="v2-input" type="search" name="q" placeholder="{{$.Strings.T "v2_search_placeholder"}}">
+      <button type="submit" class="v2-btn v2-btn-primary">{{template "v2-icon" "search"}}{{$.Strings.T "v2_search_btn"}}</button>
+    </form>
+    <nav class="v2-error-links" aria-label="{{$.Strings.T "v2_nav_main"}}">
+      <a class="v2-lnk" href="/">{{.BackHome}}{{template "v2-icon" "chevron-right"}}</a>
+      <a class="v2-lnk" href="/#karte">{{$.Strings.T "v2_nav_map"}}{{template "v2-icon" "chevron-right"}}</a>
+      <a class="v2-lnk" href="/help">{{$.Strings.T "nav_help"}}{{template "v2-icon" "chevron-right"}}</a>
+      {{range .Links}}<a class="v2-lnk" href="{{.URL}}">{{.Label}}{{template "v2-icon" "chevron-right"}}</a>{{end}}
+    </nav>
+  </div>
+</div>
+{{end}}{{end}}

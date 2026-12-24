@@ -1,0 +1,62 @@
+{{template "base" .}}
+{{/* v2 festivals (#2322): same handler and data as v1/festivals.html. Year
+     timeline (bars placed by v2.js from data-s/-d/-n) and a map of the year's
+     festivals plus, greyed, venues without an edition this year. */}}
+{{define "head_extra"}}{{with .Data.ItemListJSON}}<script type="application/ld+json">{{.}}</script>{{end}}{{end}}
+{{define "v2_band"}}<div class="v2-band-head v2-fest-head">
+  <div>
+    <p class="v2-band-kicker">{{.Strings.T "v2_fest_kicker"}}</p>
+    <h1 class="v2-band-title">{{if or (not .Data.Heading) (eq .Data.Heading (.Strings.T "festivals_title"))}}{{.Strings.TF "festivals_page_title" .Data.Year}}{{else}}{{.Data.Heading}}{{end}}</h1>
+    <p class="v2-band-lead">{{.Strings.T "festivals_intro"}}</p>
+  </div>
+  <nav class="v2-fest-years" aria-label="{{.Strings.T "v2_fest_years"}}">
+    <a class="v2-pill" href="/festivals?year={{.Data.PrevYear}}" rel="nofollow">{{template "v2-icon" "chevron-left"}}{{.Data.PrevYear}}</a>
+    <span class="v2-fest-year" aria-current="page">{{.Data.Year}}</span>
+    <a class="v2-pill" href="/festivals?year={{.Data.NextYear}}" rel="nofollow">{{.Data.NextYear}}{{template "v2-icon" "chevron-right"}}</a>
+  </nav>
+</div>{{end}}
+{{define "content"}}{{with .Data}}{{$groups := homeGroups $.Strings .TagMap}}
+<div class="v2-wrap v2-dir v2-fest" data-v2-dir>
+  <div class="v2-dir-tools">
+    <div class="v2-seg" role="group" aria-label="{{$.Strings.T "v2_view_label"}}">
+      <button type="button" data-dir-view="list" aria-pressed="true">{{$.Strings.T "v2_view_calendar"}}</button>
+      <button type="button" data-dir-view="map" aria-pressed="false">{{$.Strings.T "v2_nav_map"}}</button>
+    </div>
+    {{if .ShowPastToggle}}<label class="v2-check"><input type="checkbox" id="v2-fest-past"> {{$.Strings.TF "festivals_show_past" .PastCount}}</label>{{end}}
+  </div>
+  <div data-dir-panel="list">
+    {{if .YearEvents}}
+    <p class="v2-count">{{$.Strings.TF "v2_fest_count" (len .YearEvents)}}</p>
+    <div class="v2-fest-cal">
+      <div class="v2-fest-months" aria-hidden="true"><span></span><div>{{range v2MonthNames $.LangCode}}<span>{{.}}</span>{{end}}</div></div>
+      {{range .V2Bars}}{{$e := .Row.Event}}{{$kind := .Row.CountdownKind}}
+      <div class="v2-fest-row{{if .Row.Past}} is-past{{end}}"{{if .Row.Hidden}} data-fest-past hidden{{end}}>
+        <div class="v2-fest-info">
+          <a class="v2-row-link" href="/events/{{$e.ID}}">{{$e.Title}}</a>{{if $e.IsCancelled}} <span class="k k-x">{{$.Strings.T "badge_cancelled"}}</span>{{end}}
+          {{if $e.Location}}<span class="v2-fest-where">{{$e.Location.PublicLabel}}</span>{{end}}
+          <span class="v2-fest-chips">{{range $groups}}{{if tagsAnyOf $e.Tags .Members}}<span class="k {{v2KindClass .Key}}"><i></i>{{.Label}}</span>{{end}}{{end}}</span>
+          <span class="v2-fest-when">{{formatDateRange $.LangCode $.DateFormat $e.StartTime $e.EndTime}}{{with .Row.Countdown}} · <span class="v2-fest-cd v2-fest-cd-{{$kind}}">{{.}}</span>{{end}}</span>
+        </div>
+        <div class="v2-fest-track" aria-hidden="true"><span class="v2-fest-bar" data-fest-bar data-s="{{.Start}}" data-d="{{.Days}}" data-n="{{.YearDays}}"></span></div>
+      </div>
+      {{end}}
+    </div>
+    {{else}}
+    <p class="v2-card v2-empty">{{$.Strings.TF "festivals_empty" .Year}}</p>
+    {{end}}
+    {{if .FoldedEvents}}
+    <h2 class="v2-sec v2-fest-folded-h">{{$.Strings.TF "festivals_not_yet_scheduled" .Year}}</h2>
+    <div class="v2-fest-folded">{{template "v2-etable" (dict "Events" .FoldedEvents "G" $groups "S" $.Strings "L" $.LangCode "DF" $.DateFormat "Range" true)}}</div>
+    {{end}}
+  </div>
+  <div data-dir-panel="map" hidden>
+    <div class="v2-dir-map" data-dir-map data-pins="dir-pins" data-pin-title="t" data-pin-sub="when" data-pin-url="/events/{slug}" data-pin-color="#C0473A" data-open="{{$.Strings.T "v2_to_event"}}"></div>
+    {{if .FoldedEvents}}<p class="v2-note v2-dir-foot">{{$.Strings.TF "v2_fest_grey" .Year}}</p>{{end}}
+  </div>
+  <script type="application/json" id="dir-pins">{{.V2PinsJSON $.LangCode $.DateFormat}}</script>
+</div>
+{{end}}{{end}}
+{{define "v2_scripts"}}
+<script nonce="{{$.Nonce}}" defer src="/static/leaflet/leaflet.js"></script>
+<script nonce="{{$.Nonce}}" defer src="/static/leaflet.markercluster/leaflet.markercluster.js"></script>
+{{end}}

@@ -89,4 +89,14 @@ eq('dayPlan Fri beyond', days[4].items.find(x => x.id === 3).note, { t: 'beyond'
 eq('dayPlan Sat day 4 of 4', days[5].items.find(x => x.id === 1).note, { t: 'day', k: 4, n: 4 });
 eq('dayPlan Sun count', days[6].items.map(x => x.id), [3, 5, 10]);
 
+// Directory pages (#2319–#2321).
+eq('dirMatch empty', V2.dirMatch({ text: 'Bordun e.V. Bad Kreuznach', upcoming: false }, '', false), true);
+eq('dirMatch folded', V2.dirMatch({ text: 'Fête à Gand', upcoming: true }, 'fete', false), true);
+eq('dirMatch miss', V2.dirMatch({ text: 'Dresden', upcoming: true }, 'leipzig', false), false);
+eq('dirMatch upcoming only', V2.dirMatch({ text: 'Aachen', upcoming: false }, '', true), false);
+const dir = [{ name: 'b', count: 1, next: '' }, { name: 'A', count: 5, next: '2027-01-03' }, { name: 'c', count: 5, next: '2027-01-01' }];
+eq('dirCompare name', dir.slice().sort(V2.dirCompare('name')).map(x => x.name), ['A', 'b', 'c']);
+eq('dirCompare count', dir.slice().sort(V2.dirCompare('count')).map(x => x.name), ['A', 'c', 'b']);
+eq('dirCompare next', dir.slice().sort(V2.dirCompare('next')).map(x => x.name), ['c', 'A', 'b']);
+
 if (fails) process.exit(1);

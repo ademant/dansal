@@ -582,6 +582,144 @@ V2.dayPlan = function (items, weekStart) {
   });
 })();
 
+// ── Directory pages: organizations, towns, musicians (#2319–#2321) ───────
+// Pure: does item it ({text, upcoming}) pass the search q and the
+// "only upcoming" switch; and the comparator for a sort key.
+V2.dirMatch = function (it, q, upcomingOnly) {
+  if (upcomingOnly && !it.upcoming) return false;
+  return !q || V2.fold(it.text).indexOf(V2.fold(q).trim()) >= 0;
+};
+V2.dirCompare = function (key) {
+  function byName(a, b) { return a.name.localeCompare(b.name, undefined, { sensitivity: 'base' }); }
+  if (key === 'count') return function (a, b) { return (b.count - a.count) || byName(a, b); };
+  if (key === 'next') return function (a, b) {
+    if (a.next === b.next) return byName(a, b);
+    if (!a.next) return 1;
+    if (!b.next) return -1;
+    return a.next < b.next ? -1 : 1;
+  };
+  return byName;
+};
+
+(function () {
+  if (typeof document === 'undefined') return;
+  // A directory: [data-v2-dir] with items [data-dir-item] (data-text,
+  // data-name, data-count, data-next, data-upcoming="0|1") in
+  // [data-dir-list]; optional search [data-dir-q], sort buttons
+  // [data-dir-sort], switch [data-dir-upcoming], count [data-dir-count]
+  // (data-fmt with %d, data-one), empty note [data-dir-empty], view buttons
+  // [data-dir-view] for panels [data-dir-panel], and a map [data-dir-map]
+  // drawn from the JSON in #<data-pins> when its panel is first shown.
+  function initDir(root) {
+    var list = root.querySelector('[data-dir-list]');
+    var data = Array.prototype.map.call(root.querySelectorAll('[data-dir-item]'), function (el) {
+      return {
+        el: el, text: el.getAttribute('data-text') || el.textContent, name: el.getAttribute('data-name') || '',
+        count: +(el.getAttribute('data-count') || 0), next: el.getAttribute('data-next') || '',
+        upcoming: el.getAttribute('data-upcoming') !== '0'
+      };
+    });
+    var q = root.querySelector('[data-dir-q]'), up = root.querySelector('[data-dir-upcoming]');
+    var count = root.querySelector('[data-dir-count]'), empty = root.querySelector('[data-dir-empty]');
+    function apply() {
+      var n = 0;
+      data.forEach(function (d) { var ok = V2.dirMatch(d, q ? q.value : '', up && up.checked); d.el.hidden = !ok; if (ok) n++; });
+      if (count) count.textContent = n === 1 ? count.getAttribute('data-one') : (count.getAttribute('data-fmt') || '%d').replace('%d', n);
+      if (empty) empty.hidden = n > 0;
+    }
+    if (q) q.addEventListener('input', apply);
+    if (up) up.addEventListener('change', apply);
+    root.querySelectorAll('[data-dir-sort]').forEach(function (b) {
+      b.addEventListener('click', function () {
+        root.querySelectorAll('[data-dir-sort]').forEach(function (o) { o.setAttribute('aria-pressed', o === b ? 'true' : 'false'); });
+        data.sort(V2.dirCompare(b.getAttribute('data-dir-sort')));
+        if (list) data.forEach(function (d) { list.appendChild(d.el); });
+      });
+    });
+    var mapDone = false;
+    function showView(v) {
+      root.querySelectorAll('[data-dir-view]').forEach(function (o) { o.setAttribute('aria-pressed', o.getAttribute('data-dir-view') === v ? 'true' : 'false'); });
+      root.querySelectorAll('[data-dir-panel]').forEach(function (p) { p.hidden = p.getAttribute('data-dir-panel') !== v; });
+      if (v === 'map' && !mapDone) { mapDone = true; V2.pinMap(root.querySelector('[data-dir-map]')); }
+    }
+    root.querySelectorAll('[data-dir-view]').forEach(function (b) {
+      b.addEventListener('click', function () { showView(b.getAttribute('data-dir-view')); });
+    });
+    var panels = root.querySelectorAll('[data-dir-panel]');
+    if (!panels.length && root.querySelector('[data-dir-map]')) V2.pinMap(root.querySelector('[data-dir-map]'));
+    apply();
+  }
+  // V2.pinMap draws the pins of #<el.data-pins> ([{lat, lng, …}]) on el:
+  // title from data-pin-title (field name), link data-pin-url with {slug},
+  // second line data-pin-sub (field name, through data-pin-sub-fmt with %d
+  // when set), link text data-open.
+  V2.pinMap = function (el) {
+    if (!el || typeof L === 'undefined') return;
+    var raw = document.getElementById(el.getAttribute('data-pins'));
+    var pins = [];
+    try { pins = JSON.parse(raw.textContent) || []; } catch (_) { return; }
+    if (!pins.length) return;
+    if (typeof dansalLeafletCss === 'function') dansalLeafletCss(true);
+    var map = L.map(el, { scrollWheelZoom: false, maxZoom: 18 });
+    attachTileLayer(map);
+    var layer = typeof L.markerClusterGroup === 'function' ? L.markerClusterGroup({ maxClusterRadius: 40 }) : L.layerGroup();
+    var tKey = el.getAttribute('data-pin-title'), sKey = el.getAttribute('data-pin-sub');
+    var urlTpl = el.getAttribute('data-pin-url') || '', open = el.getAttribute('data-open') || '', subFmt = el.getAttribute('data-pin-sub-fmt');
+    if (urlTpl) {
+      var safeTpl = false;
+      if (/^(\/(?!\/)|\.\/|\.\.\/|#)/.test(urlTpl)) safeTpl = true;
+      else {
+        try {
+          var parsedTpl = new URL(urlTpl, window.location.origin);
+          safeTpl = parsedTpl.protocol === 'http:' || parsedTpl.protocol === 'https:';
+        } catch (_) { safeTpl = false; }
+      }
+      if (!safeTpl) urlTpl = '';
+    }
+    var pts = [];
+    pins.forEach(function (p) {
+      if (typeof p.lat !== 'number' || typeof p.lng !== 'number') return;
+      pts.push([p.lat, p.lng]);
+      var m = L.circleMarker([p.lat, p.lng], { radius: 9, weight: 2, color: '#fff', fillColor: p.muted ? '#8C8799' : (el.getAttribute('data-pin-color') || '#1F4E8C'), fillOpacity: 1 });
+      m.bindPopup(function () {
+        var box = document.createElement('div'); box.className = 'v2-pop-card';
+        var t = document.createElement('strong'); t.textContent = p[tKey] || ''; box.appendChild(t);
+        if (sKey && p[sKey] !== undefined && p[sKey] !== '') { var s = document.createElement('span'); s.textContent = subFmt ? subFmt.replace('%d', p[sKey]) : String(p[sKey]); box.appendChild(s); }
+        if (urlTpl && p.slug) { var a = document.createElement('a'); a.href = urlTpl.replace('{slug}', encodeURIComponent(p.slug)); a.textContent = open + ' →'; box.appendChild(a); }
+        return box;
+      }, { className: 'v2-popup', maxWidth: 280 });
+      layer.addLayer(m);
+    });
+    map.addLayer(layer);
+    if (pts.length === 1) map.setView(pts[0], 11);
+    else map.fitBounds(pts, { padding: [30, 30], maxZoom: 9 });
+  };
+  document.addEventListener('DOMContentLoaded', function () {
+    // Year timeline bars (#2322): position from data-s / data-d / data-n.
+    document.querySelectorAll('[data-fest-bar]').forEach(function (b) {
+      var n = +b.getAttribute('data-n') || 365;
+      b.style.setProperty('--s', (100 * (+b.getAttribute('data-s') || 0) / n) + '%');
+      b.style.setProperty('--d', Math.max(100 * (+b.getAttribute('data-d') || 1) / n, 0.8) + '%');
+    });
+    var past = document.getElementById('v2-fest-past');
+    if (past) {
+      var showPast = function () { document.querySelectorAll('[data-fest-past]').forEach(function (r) { r.hidden = !past.checked; }); };
+      past.addEventListener('change', showPast);
+      showPast();
+    }
+    document.querySelectorAll('[data-v2-dir]').forEach(initDir);
+    // A single place (venue page #2326): [data-v2-point] with data-lat/-lng.
+    document.querySelectorAll('[data-v2-point]').forEach(function (el) {
+      var lat = parseFloat(el.getAttribute('data-lat')), lng = parseFloat(el.getAttribute('data-lng'));
+      if (isNaN(lat) || isNaN(lng) || typeof L === 'undefined') return;
+      if (typeof dansalLeafletCss === 'function') dansalLeafletCss();
+      var map = L.map(el, { scrollWheelZoom: false, maxZoom: 18 }).setView([lat, lng], 15);
+      attachTileLayer(map);
+      L.circleMarker([lat, lng], { radius: 10, weight: 3, color: '#1B2340', fillColor: '#F2A93B', fillOpacity: 1, keyboard: false }).addTo(map);
+    });
+  });
+})();
+
 if (typeof module !== 'undefined' && module.exports) module.exports = V2;
 
 // ── Bulletin board (#2288) ──────────────────────────────────────────────

@@ -1,0 +1,98 @@
+{{template "base" .}}
+{{/* v2 venue page (#2326): same handler and data as v1/location.html. */}}
+{{define "head_extra"}}{{with .Data.Location}}
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"Place","@id":"https://{{$.Domain}}/location/{{.ID}}","name":"{{.Location}}","url":"https://{{$.Domain}}/location/{{.ID}}"{{with .Address}},"address":{"@type":"PostalAddress","streetAddress":"{{.}}"{{with $.Data.Location.Town}},"addressLocality":"{{.}}"{{end}}{{with $.Data.Location.Zipcode}},"postalCode":"{{.}}"{{end}}{{with $.Data.Location.CountryCode}},"addressCountry":"{{.}}"{{end}}}{{end}}{{if and .Latitude .Longitude}},"geo":{"@type":"GeoCoordinates","latitude":{{.Latitude}},"longitude":{{.Longitude}}}{{end}}{{with locationSameAsJSON .}},"sameAs":{{.}}{{end}}{{with placeAmenityJSON .}},"amenityFeature":{{.}}{{end}}}</script>
+{{end}}{{end}}
+{{define "v2_band"}}{{with .Data.Location}}<div class="v2-band-head v2-loc-head">
+  <nav class="v2-crumbs" aria-label="Breadcrumb">{{if .Town}}<a href="/cities">{{$.Strings.T "cities_title"}}</a> › <a href="/city/{{townSlug .Town}}">{{.Town}}</a>{{else}}<a href="/">{{$.Strings.T "nav_events"}}</a>{{end}}</nav>
+  <div class="v2-loc-headrow">
+    <div>
+      <p class="v2-band-kicker">{{$.Strings.T "v2_loc_kicker"}}</p>
+      <h1 class="v2-band-title">{{.PublicName}}</h1>
+      <p class="v2-band-lead">{{with .Address}}{{.}} · {{end}}{{if or .Zipcode .Town}}{{.Zipcode}} {{.Town}}{{end}}{{with .DisplayCountry}} · {{.}}{{end}}</p>
+    </div>
+    <div class="v2-loc-ctas">
+      {{if and .Latitude .Longitude}}<a class="v2-btn v2-btn-amber" href="#v2-loc-way">{{template "v2-icon" "pin"}}{{$.Strings.T "loc_navigate_with"}}</a>{{end}}
+      <a class="v2-pill" href="webcal://{{$.Domain}}/feed/location/{{orgSlug .Location}}/events.ics">{{template "v2-icon" "calendar"}}{{$.Strings.T "cal_subscribe"}}</a>
+      {{if $.User}}<a class="v2-pill" href="/admin/locations/{{.ID}}/edit?from={{urlquery $.Path}}">{{$.Strings.T "admin_edit"}}</a>{{end}}
+    </div>
+  </div>
+</div>{{end}}{{end}}
+{{define "content"}}{{with .Data}}{{$loc := .Location}}{{$groups := v2Groups $.Strings}}
+<div class="v2-wrap v2-split">
+<div class="v2-split-main">
+  <section aria-labelledby="v2-loc-up">
+    <h2 class="v2-sec" id="v2-loc-up">{{$.Strings.T "v2_loc_upcoming"}}</h2>
+    {{if .Events}}
+    {{template "v2-etable" (dict "Events" .Events "G" $groups "S" $.Strings "L" $.LangCode "DF" $.DateFormat)}}
+    {{else}}
+    <p class="v2-card v2-empty">{{$.Strings.T "loc_no_upcoming"}}{{with .NearbyHint}} <a href="{{.SearchURL}}">{{$.Strings.TF "loc_nearby_hint" .Count .RadiusKm}}</a>{{end}}</p>
+    {{end}}
+    {{if .PastEvents}}
+    <details class="v2-card v2-loc-past"{{if not .Events}} open{{end}}>
+      <summary>{{$.Strings.T "org_show_past"}} ({{len .PastEvents}})</summary>
+      <ul class="v2-linklist">{{range .PastEvents}}<li><a href="/events/{{.ID}}">{{.Title}}</a> <span class="v2-muted">· {{formatDate $.LangCode $.DateFormat .StartTime}}</span>{{if .IsCancelled}} <span class="k k-x">{{$.Strings.T "badge_cancelled"}}</span>{{end}}</li>{{end}}</ul>
+      {{with .PastEventsTotal}}<p class="v2-note">{{$.Strings.TF "loc_events_total" .}}</p>{{end}}
+    </details>
+    {{end}}
+  </section>
+  {{with $loc}}
+  {{if .Children}}
+  <section aria-labelledby="v2-loc-rooms">
+    <h2 class="v2-sec" id="v2-loc-rooms">{{$.Strings.T "loc_rooms_title"}}</h2>
+    <div class="v2-dir-grid">{{range .Children}}
+      <a class="v2-dcard" href="/location/{{.ID}}"><span class="v2-dcard-name">{{.Location}}</span>{{with .FloorCondition}}<span class="v2-dcard-sub">{{$.Strings.T (print "floor_" .)}}</span>{{end}}</a>
+    {{end}}</div>
+    {{if .SitePlanURL}}
+    <details class="v2-card v2-loc-plan"><summary>{{$.Strings.T "loc_siteplan_section"}}</summary>
+      <div class="siteplan-canvas"><img src="{{.SitePlanURL}}" alt="{{$.Strings.T "loc_siteplan_section"}}">
+      {{range placedRooms .Children}}<a class="siteplan-marker" href="/location/{{.ID}}" data-plan-x="{{pct .PlanX}}" data-plan-y="{{pct .PlanY}}"><span class="siteplan-marker-label">{{.Location}}</span></a>{{end}}</div>
+    </details>
+    {{end}}
+  </section>
+  {{end}}
+  {{if or .NotesMd .Media}}
+  <section class="v2-card" aria-labelledby="v2-loc-about">
+    <h2 class="v2-sec" id="v2-loc-about">{{$.Strings.T "v2_loc_about"}}</h2>
+    {{with .NotesMd}}<div class="v2-prose md-content">{{markdownHTML .}}</div>{{end}}
+    {{template "media-links-list" (dict "S" $.Strings "Links" .Media)}}
+  </section>
+  {{end}}
+  {{if .ParentID}}<p><a href="/location/{{derefInt .ParentID}}">← {{$.Strings.T "loc_back_to_building"}}</a></p>{{end}}
+  {{end}}
+</div>
+<aside class="v2-split-aside">{{with $loc}}
+  {{if and .Latitude .Longitude}}
+  <section class="v2-card v2-evt-place" id="v2-loc-way" aria-labelledby="v2-loc-way-h">
+    <div class="v2-evt-map" data-v2-point data-lat="{{.Latitude}}" data-lng="{{.Longitude}}" data-title="{{.PublicName}}" role="img" aria-label="{{$.Strings.T "v2_nav_map"}}: {{.PublicName}}"></div>
+    <div class="v2-evt-place-body">
+      <h2 class="v2-sec" id="v2-loc-way-h">{{$.Strings.T "v2_loc_way"}}</h2>
+      <address class="v2-evt-address">{{with .Address}}{{.}}<br>{{end}}{{if or .Zipcode .Town}}{{.Zipcode}} {{.Town}}{{end}}{{with .DisplayCountry}}<br>{{.}}{{end}}</address>
+      <div class="v2-nav-links">{{template "nav-links" (dict "N" (navLinks .Latitude .Longitude (or .ShortName .Location)) "S" $.Strings "Open" true)}}</div>
+      {{if .Town}}<p><a href="/city/{{townSlug .Town}}">{{$.Strings.TF "v2_evt_all_in_town" .Town}}</a></p>{{end}}
+    </div>
+  </section>
+  {{end}}
+  <section class="v2-card" aria-labelledby="v2-loc-facts">
+    <h2 class="v2-sec" id="v2-loc-facts">{{$.Strings.T "v2_loc_facts"}}</h2>
+    <ul class="v2-evt-facts">
+      {{if index .Attributes "wheelchair"}}<li>♿ {{$.Strings.T "access_wheelchair"}}</li>{{end}}
+      {{if index .Attributes "hearing_loop"}}<li>{{$.Strings.T "access_hearing_loop"}}</li>{{end}}
+      {{if index .Attributes "visual_support"}}<li>{{$.Strings.T "access_visual_support"}}</li>{{end}}
+      {{if index .Attributes "smoke_free"}}<li>{{$.Strings.T "access_smoke_free"}}</li>{{end}}
+      {{if index .Attributes "quiet_room"}}<li>{{$.Strings.T "access_quiet_room"}}</li>{{end}}
+      {{if index .Attributes "bar"}}<li>{{$.Strings.T "attr_bar"}}</li>{{end}}
+      {{if index .Attributes "kitchen"}}<li>{{$.Strings.T "attr_kitchen"}}</li>{{end}}
+      {{if eq (attrState .Attributes "toilet") "1"}}<li>{{$.Strings.T "attr_toilet"}}</li>{{else if eq (attrState .Attributes "toilet") "0"}}<li>{{$.Strings.T "access_no_toilet"}}</li>{{end}}
+      {{if eq .Parking "free"}}<li>{{$.Strings.T "parking_free"}}</li>{{else if eq .Parking "paid"}}<li>{{$.Strings.T "parking_paid"}}</li>{{else if eq .Parking "none"}}<li>{{$.Strings.T "parking_none"}}</li>{{end}}
+      {{with .FloorCondition}}<li>{{$.Strings.T (print "floor_" .)}}</li>{{end}}
+      {{if .Capacity}}<li>{{$.Strings.T "loc_capacity"}}: {{derefInt .Capacity}}</li>{{end}}
+      {{if .SizeSqm}}<li>{{derefInt .SizeSqm}} m²</li>{{end}}
+    </ul>
+    {{template "access-notes" (dict "L" . "S" $.Strings)}}
+    {{with websiteURL .Internetsite}}<p><a href="{{.}}" target="_blank" rel="noopener">{{$.Strings.T "btn_website"}} ↗</a></p>{{end}}
+  </section>
+{{end}}</aside>
+</div>
+{{end}}{{end}}
+{{define "v2_scripts"}}{{with .Data.Location}}{{if and .Latitude .Longitude}}<script nonce="{{$.Nonce}}" defer src="/static/leaflet/leaflet.js"></script>{{end}}{{end}}{{end}}

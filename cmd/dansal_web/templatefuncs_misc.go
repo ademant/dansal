@@ -297,6 +297,9 @@ var tmplFuncsMisc = template.FuncMap{
 	"upper":     strings.ToUpper, // #2284: v2 language codes (DE, EN, …)
 	// #2285: v2 home page / event lists.
 	"v2Day":         v2Day,
+	"v2MonthNames":  v2MonthNames,
+	"v2Groups":      v2Groups,
+	"tagSynonyms":   tagSynonyms,
 	"v2KindClass":   v2KindClass,
 	"v2Kind":        v2Kind,
 	"v2Kicker":      v2Kicker,

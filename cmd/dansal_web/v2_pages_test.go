@@ -1,0 +1,266 @@
+package main
+
+import (
+	"html/template"
+	"net/http"
+	"net/http/httptest"
+	"strings"
+	"testing"
+	"time"
+)
+
+// v2Get serves h for host "alt.example" (the v2 domain of v2Config) and
+// returns the body; it fails on a non-200 status.
+func v2Get(t *testing.T, cfg *Config, h http.Handler, path string) string {
+	t.Helper()
+	rec := httptest.NewRecorder()
+	r := httptest.NewRequest(http.MethodGet, path, nil)
+	r.Host = "alt.example"
+	uiVariantMiddleware(cfg)(h).ServeHTTP(rec, r)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("%s: status %d", path, rec.Code)
+	}
+	return rec.Body.String()
+}
+
+func wantAll(t *testing.T, page, body string, want ...string) {
+	t.Helper()
+	for _, w := range want {
+		if !strings.Contains(body, w) {
+			t.Errorf("%s lacks %q", page, w)
+		}
+	}
+	if strings.Contains(body, "/static/base.css") {
+		t.Errorf("%s links the v1 stylesheet", page)
+	}
+	if strings.Contains(body, "%!") {
+		t.Errorf("%s has a broken format verb", page)
+	}
+}
+
+// renderTemplate serves the variant's page for a handler that picked the v1
+// template, and keeps v1 for the main domain (#2319).
+func TestVariantTemplateLookup(t *testing.T) {
+	tmpls := loadTemplates()
+	if got := variantTemplate(tmpls.orgs, variantV2); got == tmpls.orgs || got != tmpls.resolvePage(variantV2, familyPages, "orgs") {
+		t.Error("v2 request does not get the v2 orgs page")
+	}
+	if variantTemplate(tmpls.orgs, variantV1) != tmpls.orgs {
+		t.Error("v1 request changed template")
+	}
+	if variantTemplate(tmpls.adminUsers, variantV2) != tmpls.adminUsers {
+		t.Error("page without a v2 file must stay v1")
+	}
+}
+
+// v2FakeAPI answers the API paths in routes (path without query → JSON) and
+// "[]" for any other request.
+func v2FakeAPI(t *testing.T, routes map[string]string) *DansalClient {
+	t.Helper()
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		if body, ok := routes[r.URL.Path]; ok {
+			w.Write([]byte(body))
+			return
+		}
+		w.Write([]byte("[]"))
+	}))
+	t.Cleanup(srv.Close)
+	return &DansalClient{BaseURL: srv.URL, HTTP: srv.Client()}
+}
+
+func TestV2OrgsPage(t *testing.T) {
+	cfg := v2Config(t)
+	client := v2FakeAPI(t, map[string]string{
+		"/api/v1/organizations":       `[{"id":5,"name":"Folk Club","actor_name":"folkclub","future_event_count":3},{"id":9,"name":"Quiet Society","future_event_count":0}]`,
+		"/api/v1/organizations/stats": `[{"id":5,"event_count":200,"location_count":2},{"id":9,"event_count":150,"location_count":1}]`,
+		"/api/v1/locations":           `[{"id":1,"location":"Hall","town":"Gent","latitude":51.05,"longitude":3.72,"organization_ids":[5]}]`,
+	})
+	dbConn := initDB(":memory:")
+	defer dbConn.Close()
+	siteCfg = newSiteSettingsCache(dbConn)
+	body := v2Get(t, cfg, orgsHandler(cfg, loadTemplates(), dbConn, client, loadI18n("")), "/organizations?lang=en")
+	wantAll(t, "orgs", body, `class="v2-band-title">Organizations</h1>`, "1 organizers with upcoming events.",
+		`data-v2-dir`, `data-dir-item data-name="Folk Club"`, `data-upcoming="0"`, "3 events", "2 venues", "1 venue",
+		`data-dir-view="map"`, `id="dir-pins"`, "1 entries without a location are not on the map.", "leaflet.markercluster.js")
+}
+
+func TestV2CitiesPage(t *testing.T) {
+	cfg := v2Config(t)
+	client := v2FakeAPI(t, map[string]string{
+		"/api/v1/locations/cities": `[{"town":"Gent","slug":"gent","event_count":4,"latitude":51.05,"longitude":3.72,"next_event_start":"2099-01-02T20:00:00Z"},{"town":"Aachen","slug":"aachen","event_count":0}]`,
+	})
+	body := v2Get(t, cfg, citiesHandler(cfg, loadTemplates(), client, loadI18n("")), "/cities?lang=en")
+	wantAll(t, "cities", body, `class="v2-band-title">Cities</h1>`, `data-dir-item data-name="Gent"`, `data-next="2099-01-02T20:00"`,
+		`data-name="Aachen" data-text="Aachen" data-count="0" data-next="" data-upcoming="0"`, "4 events", "No upcoming events",
+		`data-pin-url="/city/{slug}"`, `"town":"Gent"`)
+}
+
+func TestV2MusiciansPage(t *testing.T) {
+	cfg := v2Config(t)
+	client := v2FakeAPI(t, map[string]string{
+		"/api/v1/musicians": `[{"id":3,"bandname":"Triaz","country":"DE","begin_year":2025,"future_event_count":1,"next_event_at":"2099-12-27T20:00:00Z"},{"id":4,"bandname":"Quiet Duo"}]`,
+	})
+	body := v2Get(t, cfg, musiciansHandler(cfg, loadTemplates(), client, loadI18n("")), "/musicians?lang=en")
+	wantAll(t, "musicians", body, `class="v2-band-title">Musicians</h1>`, "1 bands and musicians with upcoming events.",
+		`data-name="Triaz"`, "DE · since 2025", "1 event", `data-next="2099-12-27T20:00:00Z"`, `data-name="Quiet Duo"`, `data-upcoming="0"`)
+}
+
+func TestV2FestivalsPage(t *testing.T) {
+	cfg := v2Config(t)
+	client := v2FakeAPI(t, map[string]string{
+		"/api/v1/events": `[{"id":7,"title":"Folk Camp","start_time":"2099-07-24T14:00:00+02:00","end_time":"2099-07-31T12:00:00+02:00","tags":["festival","bal-folk"],"is_published":true,"location_id":1,
+			"location":{"id":1,"location":"Schloss","town":"Kolitzheim","latitude":49.9,"longitude":10.2}}]`,
+	})
+	body := v2Get(t, cfg, festivalsPageHandler(cfg, loadTemplates(), client, loadI18n("")), "/festivals?year=2099&lang=en")
+	wantAll(t, "festivals", body, `class="v2-fest-cal"`, `data-fest-bar data-s="204" data-d="8" data-n="365"`, "Folk Camp",
+		`href="/festivals?year=2100"`, `"t":"Folk Camp"`, `data-dir-view="map"`, ">Jan<", ">Dec<")
+}
+
+func TestFestBars(t *testing.T) {
+	d := FestivalsData{Year: 2024, Rows: []FestivalRow{
+		{Event: Event{StartTime: "2024-12-30T20:00:00+01:00", EndTime: "2025-01-02T02:00:00+01:00"}}, // clipped at 31 Dec
+		{Event: Event{StartTime: "2024-03-01T20:00:00+01:00", EndTime: "2024-03-02T01:00:00+01:00"}}, // one evening
+	}}
+	b := d.V2Bars()
+	if b[0].YearDays != 366 || b[0].Start != 364 || b[0].Days != 2 {
+		t.Errorf("clipped bar = %+v", b[0])
+	}
+	if b[1].Start != 60 || b[1].Days != 1 {
+		t.Errorf("evening bar = %+v", b[1])
+	}
+}
+
+func TestV2LocationPage(t *testing.T) {
+	cfg := v2Config(t)
+	client := v2FakeAPI(t, map[string]string{
+		"/api/v1/locations/4": `{"id":4,"location":"Landgasthof Schmid","address":"Chamerstr. 1","zipcode":"94377","town":"Steinach","latitude":48.95,"longitude":12.6,"parking":"free","attributes":{"wheelchair":true},
+			"children":[{"id":5,"location":"Großer Saal","floor_condition":"parquet"}]}`,
+		"/api/v1/events": `[{"id":7,"title":"Weihnachtstanz","start_time":"2099-12-26T19:30:00+01:00","end_time":"2099-12-26T23:30:00+01:00","is_published":true}]`,
+	})
+	mux := http.NewServeMux()
+	mux.HandleFunc("GET /location/{id}", locationPageHandler(cfg, loadTemplates(), client, loadI18n("")))
+	body := v2Get(t, cfg, mux, "/location/4?lang=en")
+	wantAll(t, "location", body, `class="v2-band-title">Landgasthof Schmid</h1>`, "Chamerstr. 1 · 94377 Steinach", `href="/city/steinach"`,
+		`data-v2-point data-lat="48.95"`, `class="v2-nav-links"`, "Weihnachtstanz", `class="v2-table"`, "Großer Saal", "Getting there", "Good to know", "leaflet.js")
+}
+
+func TestV2TagPage(t *testing.T) {
+	cfg := v2Config(t)
+	client := v2FakeAPI(t, map[string]string{
+		"/api/v1/tags": `[{"slug":"fest-noz","name":"Fest-Noz","category":"format","sort_order":2},{"slug":"bal-folk","name":"Bal folk","category":"format","sort_order":1},{"slug":"beginners","name":"Beginners","category":"level"}]`,
+		"/api/v1/events": `[{"id":7,"title":"Fest-Noz im Kulturhaus","start_time":"2099-01-09T20:00:00+01:00","tags":["fest-noz"],"is_published":true,"location":{"id":1,"location":"Kulturhaus","town":"Freiburg"}},
+			{"id":8,"title":"Fest-Noz mit Live-Musik","start_time":"2099-02-13T20:00:00+01:00","tags":["fest-noz"],"is_published":true,"location":{"id":1,"location":"Kulturhaus","town":"Freiburg"}}]`,
+	})
+	mux := http.NewServeMux()
+	mux.HandleFunc("GET /tags/{slug}", tagHandler(cfg, loadTemplates(), client, loadI18n("")))
+	body := v2Get(t, cfg, mux, "/tags/fest-noz?lang=en")
+	wantAll(t, "tag", body, `class="v2-band-kicker">Event type</p>`, `href="/tags/fest-noz.atom"`, `class="v2-month">Jan 2099</h3>`,
+		`class="v2-month">Feb 2099</h3>`, "Fest-Noz im Kulturhaus", `href="/tags/bal-folk"`, `href="/city/freiburg"`, "2 events", "@fest-noz@main.example")
+}
+
+func TestV2WatchlistPage(t *testing.T) {
+	cfg := v2Config(t)
+	body := v2Get(t, cfg, watchlistPageHandler(cfg, nil, loadTemplates(), loadI18n("")), "/watchlist?lang=en")
+	// base.js drives these ids and attributes; they must stay.
+	wantAll(t, "watchlist", body, `id="wl-list"`, `data-endpoint="/watchlist/events"`, `id="wl-empty"`, `id="wl-feed-btn"`,
+		`id="wl-key-in"`, `id="wl-import"`, `id="wl-io-msg"`, `id="wl-offline-note"`, `class="wl-hp"`, "How the watchlist works", `v2-split v2-wl"`)
+}
+
+// v2RenderTpl renders the v1 page template tpl the way a handler does, for a
+// request on the v2 domain, and returns the body.
+func v2RenderTpl(t *testing.T, tpl *template.Template, data any) string {
+	t.Helper()
+	cfg := v2Config(t)
+	r := withUIVariant(httptest.NewRequest(http.MethodGet, "/x?lang=en", nil), variantV2)
+	r.Host = "alt.example"
+	rec := httptest.NewRecorder()
+	renderTemplate(rec, tpl, tmplData(r, cfg, loadI18n(""), "T", data))
+	return rec.Body.String()
+}
+
+func TestV2ConfirmationPages(t *testing.T) {
+	tm := loadTemplates()
+	for _, c := range []struct {
+		name string
+		tpl  *template.Template
+		data any
+		want []string
+	}{
+		{"suggest done", tm.suggestDone, SuggestDoneData{}, []string{"Step 1: sent", `class="v2-steps"`, `href="/events/suggest?next=1"`}},
+		{"suggest done review", tm.suggestDone, SuggestDoneData{NeedsReview: true}, []string{"is-bell"}},
+		{"suggest verified", tm.suggestVerified, SuggestVerifiedData{}, []string{"Step 2: confirmed", "is-ok"}},
+		{"suggest verified error", tm.suggestVerified, SuggestVerifiedData{Error: "x"}, []string{"is-error"}},
+		{"register done tg", tm.registerDone, RegisterDoneData{Channel: "telegram", TelegramToken: "abc"}, []string{"/register abc"}},
+		{"register verified", tm.registerVerified, true, []string{"is-ok"}},
+		{"register verified fail", tm.registerVerified, false, []string{"is-error", "v2-msg-error"}},
+		{"fetch done", tm.suggestFetchDone, FetchSuggestDoneData{RegisterURL: "/register?x=1"}, []string{`href="/register?x=1"`}},
+		{"verify board", tm.verify, VerifyData{Success: true, BoardVerify: true}, []string{`data-fn="closeWindow"`}},
+		{"verify error", tm.verify, VerifyData{ErrorKey: "verify_error_invalid"}, []string{`href="/login"`}},
+		{"confirm link", tm.confirmLink, ConfirmLinkData{HeadingKey: "nav_login", IntroKey: "nav_login", ButtonKey: "nav_login", FormToken: "tok"}, []string{`name="_form_token" value="tok"`, `method="post"`}},
+	} {
+		body := v2RenderTpl(t, c.tpl, c.data)
+		wantAll(t, c.name, body, append(c.want, `class="v2-card v2-state"`, `/static/v2/v2.css`)...)
+	}
+}
+
+func TestV2ErrorPage(t *testing.T) {
+	tm := loadTemplates()
+	body := v2RenderTpl(t, tm.errorPage, ErrorPageData{Status: 404, Title: "Not here", Message: "Gone.", BackHome: "Home",
+		Suggestions: []ErrorPageSuggestion{{Title: "Folk Ball", URL: "/events/3"}}, SuggestHeading: "Maybe"})
+	wantAll(t, "error", body, "Error 404", `class="v2-error-title">Not here</h1>`, `href="/events/3"`, `action="/"`, `name="q"`, `href="/help"`)
+}
+
+func TestV2LoginPage(t *testing.T) {
+	cfg := v2Config(t)
+	prev := tokenThrottle
+	tokenThrottle = newSubmissionThrottle(100, time.Minute)
+	t.Cleanup(func() { tokenThrottle = prev })
+	client := v2FakeAPI(t, nil)
+	body := v2Get(t, cfg, loginPageHandler(cfg, loadTemplates(), client, loadI18n("")), "/login?lang=en")
+	wantAll(t, "login", body, `class="v2-card v2-auth"`, `id="pw-form"`, `id="magic-form"`, `id="btn-login"`, `data-fn="submitMagic"`,
+		"With an account", `class="v2-band-title">Login</h1>`)
+	if strings.Contains(body, `data-fn="passkeyLoginDiscoverable"`) {
+		t.Error("v2 domain offers passkeys")
+	}
+}
+
+func TestV2RegisterPage(t *testing.T) {
+	cfg := v2Config(t)
+	prev := tokenThrottle
+	tokenThrottle = newSubmissionThrottle(100, time.Minute)
+	t.Cleanup(func() { tokenThrottle = prev })
+	client := v2FakeAPI(t, map[string]string{"/api/v1/organizations": `[{"id":1,"name":"Folk Club"}]`, "/api/v1/info": `{"self_registration_enabled":true}`})
+	body := v2Get(t, cfg, registerPageHandler(cfg, loadTemplates(), client, loadI18n("")), "/register?lang=en")
+	wantAll(t, "register", body, `class="v2-card v2-auth v2-reg"`, `data-fn="submitRegForm"`, `id="actor-preview"`, "What happens next", `class="v2-steps"`, `href="/login"`)
+}
+
+func TestV2SearchPage(t *testing.T) {
+	cfg := v2Config(t)
+	client := v2FakeAPI(t, nil)
+	body := v2Get(t, cfg, searchPageHandler(cfg, loadTemplates(), client, loadI18n("")), "/search?lang=en")
+	// The shared script drives these ids.
+	wantAll(t, "search", body, `class="v2-wrap v2-searchpage"`, `id="sf-date-btn"`, `id="sf-town"`, `id="map-container"`, `id="sf-event-tbody"`,
+		`id="sf-towns"`, "leaflet.markercluster.js", `class="v2-band-title">Search`, "Tips")
+}
+
+func TestV2SuggestPage(t *testing.T) {
+	cfg := v2Config(t)
+	cfg.TelegramBotToken, cfg.FormTokenMaxAgeMins = "x", 30 // suggestAvailable
+	prevT, prevE := tokenThrottle, globalEmailSendRate
+	tokenThrottle = newSubmissionThrottle(100, time.Minute)
+	globalEmailSendRate = newEmailSendThrottle(time.Minute, 1000, 2000)
+	t.Cleanup(func() { tokenThrottle, globalEmailSendRate = prevT, prevE })
+	client := v2FakeAPI(t, nil)
+	body := v2Get(t, cfg, suggestPageHandler(cfg, loadTemplates(), client, loadI18n("")), "/events/suggest?lang=en")
+	wantAll(t, "suggest", body, `class="v2-card v2-suggest suggest-wrap"`, `/static/v2/suggest.css`, `data-wiz-steps=`, `class="wiz-step`,
+		`class="v2-band-title">`)
+	checkInlineJS(t, body)
+}
+
+// The v2 suggest stylesheet is served like the other v2 assets.
+func TestV2SuggestCSSServed(t *testing.T) {
+	if _, ok := v2Assets["suggest.css"]; !ok {
+		t.Fatal("static/v2/suggest.css not embedded")
+	}
+}

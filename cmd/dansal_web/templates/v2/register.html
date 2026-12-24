@@ -1,0 +1,29 @@
+{{template "base" .}}
+{{/* v2 registration (#2325): the shared form and scripts
+     (partials_register.html) in the v2 frame; v2.css restyles them. */}}
+{{define "v2_band"}}<div class="v2-band-head">
+  <h1 class="v2-band-title">{{.Strings.T "register_title"}}</h1>
+  <p class="v2-band-lead">{{.Strings.T "v2_register_lead"}}</p>
+</div>{{end}}
+{{define "content"}}
+<div class="v2-wrap v2-split v2-auth-page">
+<div class="v2-split-main">
+  <section class="v2-card v2-auth v2-reg" aria-label="{{.Strings.T "register_title"}}">{{template "register-body" .}}</section>
+</div>
+<aside class="v2-split-aside">
+  <section class="v2-card" aria-labelledby="v2-reg-next">
+    <h2 class="v2-sec" id="v2-reg-next">{{.Strings.T "v2_register_next"}}</h2>
+    <ol class="v2-steps">
+      <li>{{.Strings.T "v2_register_step_confirm"}}</li>
+      <li>{{.Strings.T "v2_register_step_approve"}}</li>
+      <li>{{.Strings.T "v2_register_step_invite"}}</li>
+    </ol>
+  </section>
+  <section class="v2-card">
+    <p class="v2-note">{{.Strings.T "v2_login_have_account"}} <a href="/login">{{.Strings.T "nav_login"}}</a></p>
+    <p class="v2-note">{{.Strings.T "v2_register_invite_hint"}}</p>
+  </section>
+</aside>
+</div>
+{{template "register-script" .}}
+{{end}}

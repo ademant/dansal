@@ -1,0 +1,20 @@
+{{template "base" .}}
+{{/* v2 confirmation steps (#2330): registration contact confirmed. */}}
+{{define "content"}}
+<div class="v2-wrap v2-state-wrap">
+<section class="v2-card v2-state" aria-labelledby="v2-state-h">
+  {{if .Data}}
+  <span class="v2-state-ic is-ok">{{template "v2-icon" "check"}}</span>
+  <p class="v2-state-kicker">{{.Strings.T "v2_state_done"}}</p>
+  <h1 class="v2-state-title" id="v2-state-h">{{.Strings.T "register_verified_title"}}</h1>
+  <p>{{.Strings.T "register_verified_ok"}}</p>
+  {{else}}
+  <span class="v2-state-ic is-error">{{template "v2-icon" "alert"}}</span>
+  <p class="v2-state-kicker">{{.Strings.T "v2_state_error"}}</p>
+  <h1 class="v2-state-title" id="v2-state-h">{{.Strings.T "register_verified_title"}}</h1>
+  <p class="v2-msg v2-msg-error">{{.Strings.T "register_verified_fail"}}</p>
+  {{end}}
+  <div class="v2-state-actions"><a class="v2-btn v2-btn-outline" href="/">{{.Strings.T "register_done_back"}}</a></div>
+</section>
+</div>
+{{end}}

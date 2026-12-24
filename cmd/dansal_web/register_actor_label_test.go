@@ -13,7 +13,7 @@ import (
 // its hint says the value becomes the Fediverse address in every language, and
 // the live handle preview is wired to the template's domain.
 func TestRegisterOrgActorNameIsLabelledActivityPub(t *testing.T) {
-	src, err := os.ReadFile("templates/v1/register.html")
+	src, err := os.ReadFile("templates/v1/partials_register.html") // the form lives there (#2325)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -25,7 +25,7 @@ func TestRegisterOrgActorNameIsLabelledActivityPub(t *testing.T) {
 		`data-host="{{$.Domain}}"`,
 	} {
 		if !strings.Contains(tpl, want) {
-			t.Errorf("register.html is missing %s", want)
+			t.Errorf("partials_register.html is missing %s", want)
 		}
 	}
 	if strings.Contains(tpl, `{{$.Strings.T "register_org_actor_name"}}`) {

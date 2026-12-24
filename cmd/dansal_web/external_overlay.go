@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"github.com/ademant/dansal/internal/logging"
 	"mime/multipart"
+	"net/url"
 	"sync"
 	"time"
 )
@@ -127,8 +128,8 @@ func fetchExternalOverlaySource(cfg *Config, client *DansalClient, src ExternalO
 		if ev.Location.Latitude == nil || ev.Location.Longitude == nil {
 			continue
 		}
-		if ev.URL == "" {
-			continue
+		if !isHTTPURL(ev.URL) {
+			continue // #2312: no URL, or not one a popup may link to
 		}
 		pins = append(pins, geoEvent{
 			Title: ev.Title, Start: ev.StartTime, End: ev.EndTime,
@@ -139,4 +140,11 @@ func fetchExternalOverlaySource(cfg *Config, client *DansalClient, src ExternalO
 		})
 	}
 	return pins, nil
+}
+
+// isHTTPURL reports whether raw is an absolute http(s) URL with a host —
+// the only kind an overlay pin (third-party feed data) may link to (#2312).
+func isHTTPURL(raw string) bool {
+	u, err := url.Parse(raw)
+	return err == nil && (u.Scheme == "http" || u.Scheme == "https") && u.Host != ""
 }

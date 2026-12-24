@@ -642,7 +642,7 @@ var DANSAL_TILE_TOKEN="";
   function pad(n){ return n < 10 ? '0'+n : ''+n; }
   function dateToIso(d){ return d.getFullYear()+'-'+pad(d.getMonth()+1)+'-'+pad(d.getDate()); }
   function todayIso(){ return dateToIso(new Date()); }
-  function escHtml(s){ return s.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;'); }
+  function escHtml(s){ return s.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;').replace(/'/g,'&#39;'); }
   
   
   
@@ -1303,14 +1303,15 @@ var DANSAL_TILE_TOKEN="";
     if(e.hl) extras+='<span class="food-icon" title="Hearing loop">🦻</span>';
     
     
-    var detailUrl=e.ext ? (e.url||'#') : ('/events/'+e.id);
+    
+    var detailUrl=e.ext ? (/^https?:\/\//i.test(e.url||'') ? e.url : '#') : ('/events/'+e.id);
     var srcLine=(e.ext && e.src) ? '<div style="font-size:.78rem;margin-top:.2rem;color:var(--fg-hint,#888)">'+escHtml(I18N.mapExternalVia)+' '+escHtml(e.src)+'</div>' : '';
     var isMobile=isPhone();
     var outerStyle='min-width:200px;max-width:280px';
     var outerClick='';
-    if(isMobile){ outerStyle+=';cursor:pointer'; outerClick=' data-fn="navigateTo" data-args=\'["'+detailUrl.replace(/"/g,'\\"')+'"]\''; }
+    if(isMobile){ outerStyle+=';cursor:pointer'; outerClick=' data-fn="navigateTo" data-args="'+escHtml(JSON.stringify([detailUrl]))+'"'; }
     return '<div style="'+outerStyle+'"'+outerClick+'>'+
-      '<a href="'+detailUrl+'"'+(e.ext?' target="_blank" rel="noopener"':'')+' style="font-size:.95rem;display:block;margin-bottom:.25rem;font-weight:bold;color:inherit;text-decoration:none">'+escHtml(e.t)+'</a>'+
+      '<a href="'+escHtml(detailUrl)+'"'+(e.ext?' target="_blank" rel="noopener"':'')+' style="font-size:.95rem;display:block;margin-bottom:.25rem;font-weight:bold;color:inherit;text-decoration:none">'+escHtml(e.t)+'</a>'+
       (time?'<div style="font-size:.82rem;margin-bottom:.2rem">'+escHtml(time)+'</div>':'')+
       (place?'<div style="font-size:.82rem;margin-bottom:.35rem">'+place+'</div>':'')+
       (badges||feeHtml?'<div style="margin-bottom:.2rem">'+badges+(feeHtml?' '+feeHtml:'')+'</div>':'')+

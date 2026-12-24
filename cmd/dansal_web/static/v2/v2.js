@@ -720,6 +720,95 @@ V2.dirCompare = function (key) {
   });
 })();
 
+// ── Venue maps on profile pages (#2343, #2344, #2353) ───────────────────
+(function () {
+  if (typeof document === 'undefined') return;
+  document.addEventListener('DOMContentLoaded', function () {
+    document.querySelectorAll('[data-v2-pinmap]').forEach(function (el) { V2.pinMap(el); });
+  });
+})();
+
+// ── Town quick filters (#2344): rows carry data-quick tokens ─────────────
+(function () {
+  if (typeof document === 'undefined') return;
+  document.addEventListener('change', function (e) {
+    var t = e.target;
+    if (t instanceof HTMLInputElement && t.hasAttribute('data-v2-submit') && t.form) t.form.submit();
+  });
+  document.addEventListener('click', function (e) {
+    var b = e.target instanceof Element && e.target.closest('[data-v2-quick]');
+    if (!b) return;
+    var root = b.closest('[data-v2-quick-root]');
+    if (!root) return;
+    var want = b.getAttribute('data-v2-quick'), n = 0;
+    root.querySelectorAll('[data-v2-quick]').forEach(function (x) { x.setAttribute('aria-pressed', x === b ? 'true' : 'false'); });
+    root.querySelectorAll('tr.v2-row').forEach(function (r) {
+      var ok = !want || (' ' + (r.getAttribute('data-quick') || '') + ' ').indexOf(' ' + want + ' ') !== -1;
+      r.hidden = !ok;
+      if (ok) n++;
+    });
+    var empty = root.querySelector('[data-v2-quick-empty]');
+    if (empty) empty.hidden = n > 0;
+  });
+})();
+
+// ── Series dates (#2359): hide past dates unless asked ──────────────────
+(function () {
+  if (typeof document === 'undefined') return;
+  document.addEventListener('DOMContentLoaded', function () {
+    var root = document.querySelector('[data-v2-series]');
+    if (!root) return;
+    var box = root.querySelector('[data-series-past]'), now = Date.now();
+    var rows = root.querySelectorAll('[data-start]');
+    function apply() {
+      rows.forEach(function (r) { r.hidden = new Date(r.getAttribute('data-start')).getTime() < now && !box.checked; });
+    }
+    if (box) { box.addEventListener('change', apply); apply(); }
+  });
+})();
+
+// ── Help (#2350): search over the topics, open the one a link points to ──
+(function () {
+  if (typeof document === 'undefined') return;
+  function openHash() {
+    var id = decodeURIComponent(location.hash.slice(1));
+    var el = id && document.getElementById(id);
+    if (el && el.matches('details[data-help-topic]')) el.open = true;
+  }
+  window.addEventListener('hashchange', openHash);
+  document.addEventListener('DOMContentLoaded', function () {
+    var root = document.querySelector('[data-v2-help]');
+    if (!root) return;
+    openHash();
+    var q = root.querySelector('[data-help-q]'), empty = root.querySelector('[data-help-empty]');
+    var topics = Array.prototype.slice.call(root.querySelectorAll('[data-help-topic]'));
+    if (!q) return;
+    q.addEventListener('input', function () {
+      var term = q.value, n = 0;
+      topics.forEach(function (t) {
+        var ok = V2.dirMatch({ text: t.textContent, upcoming: true }, term, false);
+        t.hidden = !ok;
+        if (ok) { n++; if (term.trim()) t.open = true; }
+      });
+      if (empty) empty.hidden = n > 0;
+    });
+  });
+})();
+
+// ── Small helpers: reload button (offline #2354), QR codes (booking #2357) ─
+(function () {
+  if (typeof document === 'undefined') return;
+  document.addEventListener('click', function (e) {
+    if (e.target instanceof Element && e.target.closest('[data-v2-reload]')) location.reload();
+  });
+  document.addEventListener('DOMContentLoaded', function () {
+    document.querySelectorAll('[data-v2-qr]').forEach(function (el) {
+      if (typeof QRCode === 'undefined') return;
+      new QRCode(el, { text: el.getAttribute('data-v2-qr'), width: 220, height: 220, correctLevel: QRCode.CorrectLevel.M });
+    });
+  });
+})();
+
 if (typeof module !== 'undefined' && module.exports) module.exports = V2;
 
 // ── Bulletin board (#2288) ──────────────────────────────────────────────

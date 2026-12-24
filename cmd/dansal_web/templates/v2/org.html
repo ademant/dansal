@@ -1,0 +1,125 @@
+{{template "base" .}}
+{{/* v2 organisation page (#2343): same handler and data as v1/org.html
+     (the handler also answers ActivityPub requests for this URL). */}}
+{{define "head_extra"}}
+{{with $.Data.Slug}}<link rel="alternate" type="application/activity+json" href="https://{{$.Domain}}/org/{{.}}">{{end}}
+{{with .Data.Org}}
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"Organization","@id":"https://{{$.Domain}}/org/{{$.Data.Slug}}","name":"{{.Name}}"{{with websiteURL .Website}},"url":"{{.}}"{{end}}{{with .ImageURL}},"logo":"{{.}}"{{end}}{{with .Description}},"description":"{{. | plainTextDesc}}"{{end}}{{if or (websiteURL .Website) .Mastodon .Instagram .Facebook}},"sameAs":[{{$first := true}}{{with websiteURL .Website}}{{if not $first}},{{end}}"{{.}}"{{$first = false}}{{end}}{{with .Mastodon}}{{if not $first}},{{end}}"{{mastodonURL .}}"{{$first = false}}{{end}}{{with .Instagram}}{{if not $first}},{{end}}"{{printf "https://instagram.com/%s" .}}"{{$first = false}}{{end}}{{with .Facebook}}{{if not $first}},{{end}}"{{printf "https://facebook.com/%s" .}}"{{$first = false}}{{end}}]{{end}}}</script>
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"{{$.Strings.T "nav_events"}}","item":"https://{{$.Domain}}/"},{"@type":"ListItem","position":2,"name":"{{.Name}}","item":"{{$.CanonicalURL}}"}]}</script>
+{{end}}{{end}}
+{{define "v2_band"}}{{with .Data}}{{$o := .Org}}<div class="v2-band-head v2-prof-head">
+  <nav class="v2-crumbs" aria-label="Breadcrumb"><a href="/organizations">{{$.Strings.T "nav_orgs"}}</a>{{with $o.HomeTown}} › <a href="/city/{{townSlug .}}">{{.}}</a>{{end}}</nav>
+  <div class="v2-loc-headrow">
+    <div class="v2-prof-id">
+      {{with or $o.AvatarURL $o.ImageURL}}<img class="v2-avatar v2-avatar-lg" src="{{.}}" alt="">{{end}}
+      <div>
+        <p class="v2-band-kicker">{{$.Strings.T "v2_org_kicker"}}</p>
+        <h1 class="v2-band-title">{{$o.Name}}</h1>
+        <p class="v2-band-lead">{{with $o.HomeTown}}{{.}} · {{end}}{{$n := len .UpcomingEvents}}{{if $n}}{{$.Strings.TNF "v2_n_dates" $n $n}}{{else}}{{$.Strings.T "v2_no_dates_now"}}{{end}}</p>
+      </div>
+    </div>
+    <div class="v2-loc-ctas">
+      <a class="v2-btn v2-btn-amber" href="webcal://{{$.Domain}}/feed/org/{{.Slug}}/events.ics">{{template "v2-icon" "calendar"}}{{$.Strings.T "v2_subscribe_dates"}}</a>
+      {{with .Handle}}<a class="v2-pill" href="#v2-fedi">{{$.Strings.T "v2_follow_fedi"}}</a>{{end}}
+      {{if $.User}}<a class="v2-pill" href="/admin/organization/{{.Slug}}">{{$.Strings.T "admin_dashboard"}}</a><a class="v2-pill" href="/admin/organizations/{{$o.ID}}/edit?from={{urlquery $.Path}}">{{$.Strings.T "admin_edit"}}</a>{{end}}
+    </div>
+  </div>
+</div>{{end}}{{end}}
+{{define "content"}}{{with .Data}}{{$o := .Org}}{{$groups := v2Groups $.Strings}}{{$venues := v2Venues .AllEvents}}{{$pins := v2VenuePins .AllEvents}}{{$hasMap := ne (printf "%s" $pins) "[]"}}
+<nav class="v2-tabs" aria-label="{{$.Strings.T "mtab_label"}}">
+  <a href="#v2-p-info">{{$.Strings.T "mtab_info"}}</a>
+  <a href="#v2-p-events">{{$.Strings.T "mtab_events"}}</a>
+  {{if .RecurringSeries}}<a href="#v2-p-series">{{$.Strings.T "mtab_series"}}</a>{{end}}
+  {{if .Musicians}}<a href="#v2-p-musicians">{{$.Strings.T "mtab_musicians"}}</a>{{end}}
+  {{if $hasMap}}<a href="#v2-p-map">{{$.Strings.T "mtab_map"}}</a>{{end}}
+</nav>
+<div class="v2-wrap v2-split" id="v2-p-info">
+<div class="v2-split-main">
+  {{with $o.ImageURL}}<figure class="v2-prof-banner"><img src="{{.}}" fetchpriority="high" alt="{{$o.Name}}{{if $o.ImageAIGenerated}}; {{$.Strings.T "evt_image_ai_label"}}{{end}}"></figure>{{end}}
+  <section id="v2-p-events" aria-labelledby="v2-p-events-h">
+    <h2 class="v2-sec" id="v2-p-events-h">{{$.Strings.T "v2_upcoming"}}</h2>
+    {{if .UpcomingEvents}}
+    {{template "v2-etable" (dict "Events" .UpcomingEvents "G" $groups "S" $.Strings "L" $.LangCode "DF" $.DateFormat)}}
+    {{else}}<p class="v2-card v2-empty">{{$.Strings.T "v2_no_dates_now"}}</p>{{end}}
+    {{if .PastEvents}}
+    <details class="v2-card v2-loc-past"{{if not .UpcomingEvents}} open{{end}}>
+      <summary>{{$.Strings.T "org_show_past"}} ({{len .PastEvents}})</summary>
+      <ul class="v2-linklist">{{range .PastEvents}}<li><a href="/events/{{.ID}}">{{.Title}}</a> <span class="v2-muted">· {{formatDate $.LangCode $.DateFormat .StartTime}}</span>{{if .IsCancelled}} <span class="k k-x">{{$.Strings.T "badge_cancelled"}}</span>{{end}}</li>{{end}}</ul>
+    </details>
+    {{end}}
+  </section>
+  {{if .RecurringSeries}}
+  <section id="v2-p-series" aria-labelledby="v2-p-series-h">
+    <h2 class="v2-sec" id="v2-p-series-h">{{$.Strings.T "org_recurring_title"}}</h2>
+    <div class="v2-dir-grid">{{range .RecurringSeries}}
+      <a class="v2-dcard" href="/events/{{.NextEventID}}">
+        <span class="v2-dcard-name">{{.Title}}</span>
+        <span class="v2-dcard-desc">{{.Cadence}}</span>
+        <span class="v2-dcard-meta"><span class="v2-meta v2-meta-strong">{{$.Strings.TF "v2_next_date" (formatDate $.LangCode $.DateFormat .NextStart)}}</span>{{with .LocationName}}<span class="v2-meta">{{.}}</span>{{end}}</span>
+      </a>
+    {{end}}</div>
+  </section>
+  {{end}}
+  {{if or $o.Description $o.NotesMd}}
+  <section class="v2-card" aria-labelledby="v2-p-about">
+    <h2 class="v2-sec" id="v2-p-about">{{$.Strings.T "v2_org_about"}}</h2>
+    {{with $o.Description}}<div class="v2-prose md-content">{{markdownHTML .}}</div>{{end}}
+    {{with $o.NotesMd}}<div class="v2-prose md-content">{{markdownHTML .}}</div>{{end}}
+  </section>
+  {{end}}
+  {{if $hasMap}}
+  <section id="v2-p-map" aria-labelledby="v2-p-map-h">
+    <h2 class="v2-sec" id="v2-p-map-h">{{$.Strings.T "mtab_map"}}</h2>
+    <div class="v2-dir-map v2-card" data-v2-pinmap data-pins="v2-pins" data-pin-title="t" data-pin-sub="n" data-pin-sub-fmt="{{$.Strings.T "v2_pin_n_dates"}}" data-pin-url="/location/{slug}" data-open="{{$.Strings.T "v2_to_venue"}}" role="img" aria-label="{{$.Strings.T "v2_nav_map"}}: {{$.Strings.T "v2_venues"}}"></div>
+    <script type="application/json" id="v2-pins">{{$pins}}</script>
+  </section>
+  {{end}}
+</div>
+<aside class="v2-split-aside">
+  {{if or (websiteURL $o.Website) $o.ContactEmail $o.HomeTown}}
+  <section class="v2-card" aria-labelledby="v2-p-contact">
+    <h2 class="v2-sec" id="v2-p-contact">{{$.Strings.T "v2_contact"}}</h2>
+    <ul class="v2-linklist">
+      {{with websiteURL $o.Website}}<li><a href="{{.}}" target="_blank" rel="noopener">{{$.Strings.T "org_website"}} ↗</a></li>{{end}}
+      {{with $o.ContactEmail}}<li><a href="mailto:{{.}}">{{.}}</a></li>{{end}}
+      {{with $o.HomeTown}}<li><a href="/city/{{townSlug .}}">{{.}}</a></li>{{end}}
+    </ul>
+  </section>
+  {{end}}
+  {{if $venues}}
+  <section class="v2-card" aria-labelledby="v2-p-venues">
+    <h2 class="v2-sec" id="v2-p-venues">{{$.Strings.T "v2_venues"}}</h2>
+    <ul class="v2-linklist">{{range $venues}}<li><a href="/location/{{.ID}}">{{.PublicName}}</a>{{with .Town}} <span class="v2-muted">· {{.}}</span>{{end}}</li>{{end}}</ul>
+  </section>
+  {{end}}
+  {{if .Musicians}}
+  <section class="v2-card" id="v2-p-musicians" aria-labelledby="v2-p-musicians-h">
+    <h2 class="v2-sec" id="v2-p-musicians-h">{{$.Strings.T "org_musicians_title"}}</h2>
+    <ul class="v2-tag-pills">{{range .Musicians}}<li><a class="v2-chip" href="/musicians/{{.ID}}">{{if .ShortName}}{{.ShortName}}{{else}}{{.Bandname}}{{end}}</a></li>{{end}}</ul>
+  </section>
+  {{end}}
+  {{if or $o.Mastodon $o.Instagram $o.Facebook $o.ChatLinks $o.Media}}
+  <section class="v2-card" aria-labelledby="v2-p-links">
+    <h2 class="v2-sec" id="v2-p-links">{{$.Strings.T "v2_links"}}</h2>
+    <ul class="v2-linklist">
+      {{with $o.Mastodon}}<li><a href="{{mastodonURL .}}" target="_blank" rel="noopener me">Mastodon</a></li>{{end}}
+      {{with $o.Instagram}}<li><a href="https://instagram.com/{{.}}" target="_blank" rel="noopener">Instagram</a></li>{{end}}
+      {{with $o.Facebook}}<li><a href="https://facebook.com/{{.}}" target="_blank" rel="noopener">Facebook</a></li>{{end}}
+      {{range $o.ChatLinks}}<li><a href="{{.URL}}" target="_blank" rel="noopener">{{if eq .Platform "mailing_list"}}{{$.Strings.T "org_chat_mailing_list"}}{{else}}{{chatPlatformLabel .Platform}}{{end}}</a></li>{{end}}
+    </ul>
+    {{template "media-links-list" (dict "S" $.Strings "Links" $o.Media)}}
+  </section>
+  {{end}}
+  {{with .Handle}}
+  <section class="v2-card" id="v2-fedi" aria-labelledby="v2-fedi-h">
+    <h2 class="v2-sec" id="v2-fedi-h">{{$.Strings.T "v2_follow_fedi"}}</h2>
+    <p><code class="v2-handle">{{.}}</code></p>
+    <p class="v2-note">{{$.Strings.TF "org_fediverse_hint" .}} {{$.Strings.TF "org_followers" $.Data.FollowerCount}}</p>
+    {{if $.Data.Follows}}<p class="v2-note">{{$.Strings.T "org_follows"}} {{range $i, $f := $.Data.Follows}}{{if $i}}, {{end}}<a href="{{$f.URL}}" rel="nofollow noopener">{{$f.Handle}}</a>{{end}}</p>{{end}}
+    <p class="v2-note"><a href="/feed/org/{{$.Data.Slug}}/events.ics">{{$.Strings.T "cal_download"}}</a> · <a href="/feed/org/{{$.Data.Slug}}/events.rss">RSS</a> · <a href="/feed/org/{{$.Data.Slug}}/events.json">JSON</a></p>
+  </section>
+  {{end}}
+</aside>
+</div>
+{{end}}{{end}}
+{{define "v2_scripts"}}<script nonce="{{$.Nonce}}" defer src="/static/leaflet/leaflet.js"></script>{{end}}

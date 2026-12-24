@@ -1,0 +1,14 @@
+{{template "base" .}}
+{{/* v2 board entry management (#2358): the shared form, photos, remember
+     and delete blocks (contact-manage-body in partials_forms.html) in a
+     centred v2 card. */}}
+{{define "v2_band"}}<div class="v2-band-head">
+  <p class="v2-band-kicker">{{.Strings.T "nav_board"}}</p>
+  <h1 class="v2-band-title">{{.Strings.T "board_manage_title"}}</h1>
+  {{with .Data}}{{if and (not .NotFound) (not .Deleted) .Post.EventID}}<p class="v2-band-lead">{{$.Strings.T "v2_board_manage_intro"}} <a href="/events/{{.Post.EventID}}#board">{{$.Strings.T "v2_to_event"}} →</a></p>{{end}}{{end}}
+</div>{{end}}
+{{define "content"}}
+<div class="v2-wrap v2-state-wrap">
+  <section class="v2-card v2-auth v2-manage" aria-label="{{.Strings.T "board_manage_title"}}">{{template "contact-manage-body" .}}</section>
+</div>
+{{end}}

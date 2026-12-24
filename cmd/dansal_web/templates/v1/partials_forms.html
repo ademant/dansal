@@ -1,0 +1,488 @@
+{{/* Shared form bodies for v1 and v2 pages (#2355, #2358, #2359, #2360):
+     each is called with the root template data, so $ is the page's
+     TemplateData in both frames. v1 keeps its own <style>; v2 restyles the
+     same classes in v2.css under a page wrapper. */}}
+
+{{/* /invites/{token} (#2355): the passkey / password tracks and their
+     WebAuthn script. */}}
+{{define "invite-body"}}{{with .Data}}
+<div class="invite-wrap">
+
+{{if .Expired}}
+  <p class="invite-err invite-expired">{{$.Strings.T "invite_expired"}}</p>
+  <p class="invite-back"><a href="/">{{$.Strings.T "register_done_back"}}</a></p>
+{{else}}
+
+  <p class="invite-intro">{{$.Strings.T "invite_intro"}}</p>
+
+  {{if .OIDCError}}<p class="invite-msg invite-err">{{$.Strings.T "login_oidc_error"}}</p>{{end}}
+
+  {{if .OIDCProviders}}
+  <div class="oidc-btns">
+    {{range .OIDCProviders}}
+    <a class="track-btn" href="/oidc/{{.ID}}/start?invite={{$.Data.Token}}">{{$.Strings.TF "login_oidc_continue" .DisplayName}}</a>
+    {{end}}
+  </div>
+  <div class="invite-or"><span>{{$.Strings.T "login_or"}}</span></div>
+  {{end}}
+
+  <!-- Track selector -->
+  <div class="invite-tracks">
+    <button type="button" id="btn-passkey" class="track-btn track-active" data-fn="showTrack" data-args='["passkey"]'>
+      🔑 {{$.Strings.T "invite_use_passkey"}}
+    </button>
+    <button type="button" id="btn-password" class="track-btn" data-fn="showTrack" data-args='["password"]'>
+      🔒 {{$.Strings.T "invite_use_password"}}
+    </button>
+  </div>
+
+  <!-- Shared fields (email + display name) -->
+  <div class="invite-form-wrap">
+    <div class="invite-field">
+      <label for="inv-display-name">{{$.Strings.T "invite_display_name"}} <span class="hint">({{$.Strings.T "invite_display_name_hint"}})</span></label>
+      <input id="inv-display-name" type="text" autocomplete="name" placeholder="{{if .PresetEmail}}{{emailLocal .PresetEmail}}{{end}}">
+    </div>
+    <div class="invite-field">
+      <label for="inv-email">{{$.Strings.T "invite_email"}} <span class="hint">({{$.Strings.T "invite_email_optional"}})</span></label>
+      {{if .PresetEmail}}
+      <input id="inv-email" type="email" value="{{.PresetEmail}}" readonly class="invite-input-preset" autocomplete="email">
+      <p class="form-hint">{{$.Strings.T "invite_preset_hint"}}</p>
+      {{else}}
+      <input id="inv-email" type="email" autocomplete="email">
+      {{end}}
+    </div>
+
+    <!-- Passkey track -->
+    <div id="track-passkey">
+      <p class="track-hint">{{$.Strings.T "invite_passkey_what"}}</p>
+      <p class="track-hint">{{$.Strings.T "invite_passkey_hint"}}</p>
+      <button type="button" class="btn-primary" id="btn-register-passkey" data-fn="registerPasskey" data-args="[]">
+        {{$.Strings.T "invite_create_passkey"}}
+      </button>
+    </div>
+
+    <!-- Password track -->
+    <div id="track-password" hidden>
+      <p class="track-hint">{{$.Strings.T "invite_password_optional"}}</p>
+      <form id="inv-pw-form">
+        <div class="invite-field">
+          <label for="inv-password">{{$.Strings.T "invite_password"}}</label>
+          <input id="inv-password" type="password" autocomplete="new-password" {{template "password-attrs" $}} aria-describedby="pw-hint">
+          {{template "password-rules" $}}
+        </div>
+        <div class="invite-field">
+          <label for="inv-password-confirm">{{$.Strings.T "invite_password_confirm"}}</label>
+          <input id="inv-password-confirm" type="password" autocomplete="new-password" {{template "password-attrs" $}}>
+        </div>
+        <button type="submit" class="btn-primary">{{$.Strings.T "invite_submit_password"}}</button>
+      </form>
+    </div>
+
+    <div id="invite-msg" class="invite-msg" hidden></div>
+  </div>
+</div>
+
+<script nonce="{{$.Nonce}}">
+(function(){
+  var TOKEN = {{jsStr .Token}};
+
+  window.showTrack = function(t){
+    document.getElementById('track-passkey').hidden  = (t !== 'passkey');
+    document.getElementById('track-password').hidden = (t !== 'password');
+    document.getElementById('btn-passkey').classList.toggle('track-active', t==='passkey');
+    document.getElementById('btn-password').classList.toggle('track-active', t==='password');
+  };
+
+  // Hide passkey option and default to password when WebAuthn is unavailable.
+  // On a ui_variants domain (#2333) it starts on password; base.js shows the
+  // passkey option when the browser supports related origins.
+  if (!window.PublicKeyCredential || {{ne $.UIVariant "v1"}}) {
+    var pkBtn = document.getElementById('btn-passkey');
+    pkBtn.hidden = true;
+    if (window.PublicKeyCredential) pkBtn.setAttribute('data-related-origin', '');
+    showTrack('password');
+  }
+
+  function msg(text, isErr){
+    var el = document.getElementById('invite-msg');
+    el.hidden = false;
+    el.className = 'invite-msg ' + (isErr ? 'invite-err' : 'invite-ok');
+    el.textContent = text;
+  }
+
+  function email()       { return document.getElementById('inv-email').value.trim(); }
+  function displayName() { return document.getElementById('inv-display-name').value.trim(); }
+
+  // ── Passkey registration ────────────────────────────────────────────────────
+
+  function b64url(buf){
+    return btoa(String.fromCharCode.apply(null, new Uint8Array(buf)))
+      .replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/,'');
+  }
+  function b64urlDecode(s){
+    s = s.replace(/-/g,'+').replace(/_/g,'/');
+    var bin = atob(s);
+    var out = new Uint8Array(bin.length);
+    for(var i=0;i<bin.length;i++) out[i]=bin.charCodeAt(i);
+    return out.buffer;
+  }
+
+  window.registerPasskey = async function(){
+    var e = email(), dn = displayName();
+
+    var btn = document.getElementById('btn-register-passkey');
+    btn.disabled = true;
+    btn.textContent = '…';
+
+    try {
+      // 1. Begin
+      var beginResp = await fetch('/invites/'+TOKEN+'/webauthn/begin', {
+        method: 'POST',
+        headers: {'Content-Type':'application/json'},
+        body: JSON.stringify({email: e, display_name: dn})
+      });
+      if(!beginResp.ok){
+        var e2 = await beginResp.json();
+        throw new Error(e2.error || beginResp.statusText);
+      }
+      var beginData = await beginResp.json();
+      var sessionID = beginData.session_id;
+      var opts = beginData.options.publicKey;
+
+      // Decode base64url fields required by the browser API
+      opts.challenge = b64urlDecode(opts.challenge);
+      opts.user.id   = b64urlDecode(opts.user.id);
+      if(opts.excludeCredentials){
+        opts.excludeCredentials = opts.excludeCredentials.map(function(c){
+          return Object.assign({},c,{id: b64urlDecode(c.id)});
+        });
+      }
+
+      // 2. Browser ceremony
+      var cred = await navigator.credentials.create({publicKey: opts});
+
+      // 3. Encode result
+      var credJSON = {
+        id:    cred.id,
+        rawId: b64url(cred.rawId),
+        type:  cred.type,
+        response: {
+          clientDataJSON:    b64url(cred.response.clientDataJSON),
+          attestationObject: b64url(cred.response.attestationObject)
+        }
+      };
+
+      // 4. Finish
+      var finishResp = await fetch('/invites/'+TOKEN+'/webauthn/finish?session_id='+encodeURIComponent(sessionID), {
+        method: 'POST',
+        headers: {'Content-Type':'application/json'},
+        body: JSON.stringify(credJSON)
+      });
+      var finishData = await finishResp.json();
+      if(!finishResp.ok) throw new Error(finishData.error || finishResp.statusText);
+
+      // Session cookie set by the dansal_web proxy — redirect logged in.
+      msg('{{$.Strings.T "invite_success"}}', false);
+      setTimeout(function(){ window.location.href = '/'; }, 1200);
+
+    } catch(err) {
+      msg(err.message || '{{$.Strings.T "invite_passkey_error"}}', true);
+      btn.disabled = false;
+      btn.textContent = '{{$.Strings.T "invite_create_passkey"}}';
+    }
+  };
+
+  // ── Password registration ───────────────────────────────────────────────────
+
+  document.getElementById('inv-pw-form').addEventListener('submit', async function(ev){
+    ev.preventDefault();
+    var e = email(), dn = displayName();
+    var pw = document.getElementById('inv-password').value;
+    var pwc = document.getElementById('inv-password-confirm').value;
+    if(!pw){ msg('{{$.Strings.T "invite_password_required"}}', true); return; }
+    if(pw !== pwc){ msg('{{$.Strings.T "invite_password_mismatch"}}', true); return; }
+    if(!e && !dn){ msg('{{$.Strings.T "invite_username_email_required"}}', true); return; }
+
+    try {
+      var resp = await fetch('/invites/'+TOKEN+'/password', {
+        method: 'POST',
+        headers: {'Content-Type':'application/json'},
+        body: JSON.stringify({email: e, display_name: dn, password: pw})
+      });
+      var data = await resp.json();
+      if(!resp.ok) throw new Error(data.error || resp.statusText);
+      msg('{{$.Strings.T "invite_success"}}', false);
+      setTimeout(function(){ window.location.href = data.redirect || '/'; }, 1200);
+    } catch(err) {
+      msg(err.message, true);
+    }
+  });
+})();
+</script>
+
+{{end}}{{/* end if .Expired else */}}
+{{end}}
+{{end}}
+
+{{/* /contact-posts/manage/{token} (#2358): edit, photos, remember browser,
+     delete; with the form-token refresh script. */}}
+{{define "contact-manage-body"}}  {{with .Data}}
+  {{if .NotFound}}
+  <div class="manage-box manage-error">
+    <p>{{$.Strings.T "board_manage_not_found"}}</p>
+  </div>
+  {{else if .Post.Expired}}
+  <div class="manage-box manage-info">
+    <p>{{$.Strings.T "board_manage_expired"}}</p>
+  </div>
+  {{else if .Deleted}}
+  <div class="manage-box manage-ok">
+    <p>{{$.Strings.T "board_delete_success"}}</p>
+  </div>
+  {{else}}
+  {{if .Updated}}
+  <p class="msg msg-ok">{{$.Strings.T "board_manage_updated"}}</p>
+  {{end}}
+  {{if .Post.JustVerified}}
+  <p class="msg msg-ok">{{$.Strings.T "board_verify_success"}}</p>
+  {{end}}
+
+  {{if ne $.UIVariant "v2"}}<h1>{{$.Strings.T "board_manage_title"}}</h1>{{end}}{{/* v2: the band holds the h1 */}}
+
+  <form class="manage-form" data-save-gate data-form-name="contact-manage" data-form-ref="{{.Post.EventID}}" method="post" action="/contact-posts/manage/{{.Token}}">
+    <input type="hidden" name="_form_token" value="{{.FormToken}}">
+    <input type="hidden" name="post_id" value="{{.Post.ID}}">
+
+    <div class="form-row">
+      <label>{{$.Strings.T "board_type_label"}}</label>
+      <select name="type">
+        <option value="ride_offer"{{if eq .Post.Type "ride_offer"}} selected{{end}}>{{$.Strings.T "board_ride_offer"}}</option>
+        <option value="ride_request"{{if eq .Post.Type "ride_request"}} selected{{end}}>{{$.Strings.T "board_ride_request"}}</option>
+        <option value="sleep_offer"{{if eq .Post.Type "sleep_offer"}} selected{{end}}>{{$.Strings.T "board_sleep_offer"}}</option>
+        <option value="sleep_request"{{if eq .Post.Type "sleep_request"}} selected{{end}}>{{$.Strings.T "board_sleep_request"}}</option>
+        <option value="ticket_offer"{{if eq .Post.Type "ticket_offer"}} selected{{end}}>{{$.Strings.T "board_ticket_offer"}}</option>
+        <option value="ticket_request"{{if eq .Post.Type "ticket_request"}} selected{{end}}>{{$.Strings.T "board_ticket_request"}}</option>
+        <option value="lost_item"{{if eq .Post.Type "lost_item"}} selected{{end}}>{{$.Strings.T "board_lost_item"}}</option>
+        <option value="found_item"{{if eq .Post.Type "found_item"}} selected{{end}}>{{$.Strings.T "board_found_item"}}</option>
+      </select>
+    </div>
+
+    <div class="form-row">
+      <label for="cm-city">{{$.Strings.T "board_city_label"}}</label>
+      <input type="text" id="cm-city" name="city" value="{{.Post.City}}" required>
+    </div>
+
+    <div class="form-row">
+      <label>{{$.Strings.T "board_persons_label"}}</label>
+      <input type="number" name="persons" value="{{.Post.Persons}}" min="1" class="manage-persons">
+    </div>
+
+    <div class="form-row">
+      <label>{{$.Strings.T "board_message_label"}}</label>
+      <textarea name="message" rows="3">{{.Post.Message}}</textarea>
+    </div>
+
+    <div class="form-row">
+      <label for="cm-nickname">{{$.Strings.T "board_nickname_label"}}</label>
+      <input type="text" id="cm-nickname" name="nickname" value="{{.Post.Nickname}}" required>
+    </div>
+
+    <div class="manage-actions">
+      <button type="submit" class="btn-primary">{{$.Strings.T "board_manage_save"}}</button>
+    </div>
+  </form>
+
+  {{if or (eq .Post.Type "lost_item") (eq .Post.Type "found_item")}}
+  <div class="manage-images">
+    <h3 class="manage-images-title">{{$.Strings.T "board_images_title"}}</h3>
+    {{if .ImageUploadError}}<p class="manage-inline-error" role="alert">{{$.Strings.T .ImageUploadError}}</p>{{end}}
+    {{if .Post.Images}}
+    <div class="manage-img-grid">
+      {{$alt := or (metaDesc .Post.Message 80) ($.Strings.T "board_image_alt")}}
+      {{range .Post.Images}}
+      <div class="manage-img-item">
+        <a href="{{.URL}}" target="_blank" rel="noopener"><img src="{{.URL}}" class="manage-img-thumb" loading="lazy" alt="{{$alt}}"></a>
+        <form method="post" action="/contact-posts/manage/{{$.Data.Token}}/images/{{.ID}}/delete" class="manage-img-del-form">
+          <button type="submit" class="manage-img-del-btn" aria-label="Delete photo" title="Delete photo">×</button>
+        </form>
+      </div>
+      {{end}}
+    </div>
+    {{end}}
+    {{if lt (len .Post.Images) 5}}
+    <form method="post" action="/contact-posts/manage/{{$.Data.Token}}/images" enctype="multipart/form-data" class="manage-img-add-form">
+      <label class="manage-img-add-label">
+        <input type="file" name="image" accept="image/*" capture="environment" required data-on="change" data-fn="submitParentForm" data-args='["@this"]'>
+        <span class="manage-img-add-btn">+ {{$.Strings.T "board_images_add"}}</span>
+      </label>
+    </form>
+    {{else}}
+    <p class="manage-img-cap">{{$.Strings.T "board_images_cap"}}</p>
+    {{end}}
+  </div>
+  {{end}}
+
+  {{if .ShowRemember}}
+  <div class="board-remember-box">
+    <p class="board-remember-title">{{$.Strings.T "board_remember_title"}}</p>
+    <p class="board-remember-body">{{$.Strings.T "board_remember_body"}}</p>
+    <form method="post" action="/contact-posts/manage/{{.Token}}/remember">
+      <input type="hidden" name="_form_token" value="{{.FormToken}}">
+      <button type="submit" class="btn-primary">{{$.Strings.T "board_remember_yes"}}</button>
+    </form>
+  </div>
+  {{end}}
+  {{if .BoardSession}}
+  <div class="board-session-box">
+    <p>{{$.Strings.T "board_session_active"}} <strong>{{.BoardSession.Email}}</strong></p>
+    <form method="post" action="/contact-posts/manage/{{.Token}}/forget">
+      <input type="hidden" name="_form_token" value="{{.FormToken}}">
+      <button type="submit" class="btn-forget">{{$.Strings.T "board_forget_btn"}}</button>
+    </form>
+  </div>
+  {{end}}
+
+  <form class="manage-delete-form" method="post" action="/contact-posts/manage/{{.Token}}"
+        data-on="submit" data-confirm="{{$.Strings.T "board_manage_delete_confirm"}}">
+    <input type="hidden" name="_form_token" value="{{.FormToken}}">
+    <input type="hidden" name="_action" value="delete">
+    <button type="submit" class="btn-danger">{{$.Strings.T "board_manage_delete"}}</button>
+  </form>
+  {{end}}
+  {{end}}
+<script nonce="{{$.Nonce}}">
+// Background form-token refresh (#1211).
+document.addEventListener('DOMContentLoaded', function(){
+  keepFormTokensFresh([document.querySelector('form.manage-form input[name="_form_token"]')]);
+});
+</script>
+{{end}}
+
+{{/* /feeds/suggest (#2360): the feed URL, organisation choice, preview and
+     venue mapping, with switchOrgTab / toggleNewLocFields. */}}
+{{define "feed-suggest-body"}}  {{with .Data}}
+  {{if .Error}}<p class="form-error" role="alert">{{$.Strings.T .Error}}</p>{{end}}
+
+  <form method="post" action="{{if .PreviewEvents}}/feeds/suggest/submit{{else}}/feeds/suggest{{end}}" data-form-name="feed-suggest" data-form-check data-field-map='{"url":["feed_url"],"org_id":["org_id","org_name"]}'>
+    {{with .ErrorField}}<span hidden data-server-field="{{.}}" data-server-msg="{{$.Strings.T $.Data.Error}}"></span>{{end}}
+    <input type="hidden" name="_form_token" value="{{.FormToken}}">
+    <input type="text" name="dansal_phone2" class="hp-field" tabindex="-1" autocomplete="off">
+
+    <div class="form-group">
+      <label for="field-email">{{$.Strings.T "fetch_suggest_email"}}</label>
+      <input type="email" id="field-email" name="email" required class="form-input" value="{{.Email}}">
+      <p class="form-hint">{{$.Strings.T "fetch_suggest_email_hint"}}</p>
+    </div>
+
+    <div class="tab-bar">
+      <button type="button" class="tab-btn{{if ne .OrgChoice "new"}} active{{end}}" data-fn="switchOrgTab" data-args='["existing"]'>{{$.Strings.T "register_tab_join"}}</button>
+      <button type="button" class="tab-btn{{if eq .OrgChoice "new"}} active{{end}}" data-fn="switchOrgTab" data-args='["new"]'>{{$.Strings.T "register_tab_new"}}</button>
+    </div>
+    <input type="hidden" id="field-org-choice" name="org_choice" value="{{if eq .OrgChoice "new"}}new{{else}}existing{{end}}">
+
+    {{/* #2216: the chosen tab's field is required; the other tab's block is
+         hidden and so taken out of the checks (data-disable-hidden). */}}
+    <div id="org-existing-fields" data-disable-hidden{{if eq .OrgChoice "new"}} hidden{{end}}>
+      <div class="form-group">
+        <label for="field-org-id">{{$.Strings.T "register_org"}}</label>
+        <select id="field-org-id" name="org_id" class="form-input" required>
+          <option value="">—</option>
+          {{range .Orgs}}<option value="{{.ID}}"{{if eq .ID $.Data.OrgID}} selected{{end}}>{{.Name}}</option>{{end}}
+        </select>
+      </div>
+    </div>
+    <div id="org-new-fields" data-disable-hidden{{if ne .OrgChoice "new"}} hidden{{end}}>
+      <div class="form-group">
+        <label for="field-org-name">{{$.Strings.T "register_org_name"}}</label>
+        <input type="text" id="field-org-name" name="org_name" class="form-input" required value="{{.OrgName}}">
+      </div>
+      <div class="form-group">
+        <label for="field-org-actor-name">{{$.Strings.T "register_org_actor_name"}}</label>
+        <input type="text" id="field-org-actor-name" name="org_actor_name" class="form-input" pattern="[a-zA-Z0-9_-]+" value="{{.OrgActorName}}">
+        <p class="form-hint">{{$.Strings.T "register_org_actor_name_hint"}}</p>
+      </div>
+      <div class="form-group">
+        <label for="field-org-desc">{{$.Strings.T "register_org_desc"}}</label>
+        <textarea id="field-org-desc" name="org_description" class="form-input" rows="3">{{.OrgDescription}}</textarea>
+      </div>
+      <div class="form-group">
+        <label for="field-org-website">{{$.Strings.T "register_org_website"}}</label>
+        <input type="url" id="field-org-website" name="org_website" class="form-input" value="{{.OrgWebsite}}">
+      </div>
+      <div class="form-group">
+        <label for="field-org-email">{{$.Strings.T "register_org_email"}}</label>
+        <input type="email" id="field-org-email" name="org_contact_email" class="form-input" value="{{.OrgContactEmail}}">
+      </div>
+    </div>
+
+    <div class="form-group">
+      <label for="field-feed-url">{{$.Strings.T "fetch_suggest_url_label"}}</label>
+      <input type="url" id="field-feed-url" name="feed_url" required class="form-input" value="{{.FeedURL}}" placeholder="https://example.com/calendar.ics">
+      <p class="form-hint">{{$.Strings.T "fetch_suggest_url_hint"}}</p>
+    </div>
+    <div class="form-group">
+      <label for="field-feed-type">{{$.Strings.T "fetch_type"}}</label>
+      <select id="field-feed-type" name="feed_type" class="form-input">
+        <option value="" {{if eq .FeedType ""}}selected{{end}}>{{$.Strings.T "fetch_type_auto"}}</option>
+        <option value="ical" {{if eq .FeedType "ical"}}selected{{end}}>iCal</option>
+        <option value="json" {{if eq .FeedType "json"}}selected{{end}}>JSON</option>
+        <option value="rss" {{if eq .FeedType "rss"}}selected{{end}}>{{$.Strings.T "fetch_type_rss"}}</option>
+        <option value="jsonld" {{if eq .FeedType "jsonld"}}selected{{end}}>{{$.Strings.T "fetch_type_jsonld"}}</option>
+      </select>
+      <!-- jsonld cannot be auto-detected from a generic text/html response
+           (#1376) — a submitter who wants it must pick it explicitly. -->
+    </div>
+
+    {{if .PreviewEvents}}
+    <div class="fetch-preview-box">
+      <p class="form-hint">{{$.Strings.TF "fetch_suggest_preview_summary" .EventCount}}</p>
+      <ul class="fetch-preview-list">
+        {{range .PreviewEvents}}
+        <li>{{formatDate $.LangCode $.DateFormat .StartTime}} — {{.Title}}</li>
+        {{end}}
+      </ul>
+    </div>
+
+    {{if .UniqueFeedLocs}}
+    <div class="fetch-loc-mapping">
+      <p class="form-hint">{{$.Strings.T "fetch_suggest_locations_intro"}}</p>
+      {{range $fl := .UniqueFeedLocs}}
+      <div class="fetch-loc-row">
+        <input type="hidden" name="loc_feed_{{$fl.Idx}}" value="{{$fl.Name}}">
+        <span class="fetch-loc-name">{{$fl.Display}}</span>
+        <select name="loc_map_{{$fl.Idx}}" class="form-input" data-on="change" data-fn="toggleNewLocFields" data-args="[{{$fl.Idx}}]">
+          <option value="">{{$.Strings.T "fetch_suggest_loc_create_new"}}</option>
+          {{range $.Data.Locations}}<option value="{{.ID}}"{{if eq .ID $fl.MatchedDBLocID}} selected{{end}}>{{if .ShortName}}{{.ShortName}}{{else}}{{.Location}}{{end}}{{if .Town}}, {{.Town}}{{end}}</option>{{end}}
+        </select>
+        <div id="loc-new-{{$fl.Idx}}" class="fetch-loc-new-fields"{{if $fl.MatchedDBLocID}} hidden{{end}}>
+          <input type="text" name="loc_new_name_{{$fl.Idx}}" placeholder="{{$.Strings.T "loc_name"}}" class="form-input" value="{{$fl.Name}}">
+          <input type="text" name="loc_new_address_{{$fl.Idx}}" placeholder="{{$.Strings.T "loc_address"}}" class="form-input">
+          <input type="text" name="loc_new_zipcode_{{$fl.Idx}}" placeholder="{{$.Strings.T "loc_zipcode"}}" class="form-input">
+          <input type="text" name="loc_new_town_{{$fl.Idx}}" placeholder="{{$.Strings.T "loc_town"}}" class="form-input">
+          <input type="text" name="loc_new_country_{{$fl.Idx}}" placeholder="{{$.Strings.T "loc_country"}}" class="form-input">
+        </div>
+      </div>
+      {{end}}
+    </div>
+    {{end}}
+
+    <button type="submit" class="btn-primary">{{$.Strings.T "fetch_suggest_submit_btn"}}</button>
+    {{else}}
+    <button type="submit" class="btn-primary">{{$.Strings.T "fetch_suggest_preview_btn"}}</button>
+    {{end}}
+  </form>
+  {{end}}
+<script nonce="{{$.Nonce}}">
+function switchOrgTab(tab) {
+  document.getElementById('org-existing-fields').hidden = tab !== 'existing';
+  document.getElementById('org-new-fields').hidden = tab !== 'new';
+  document.getElementById('field-org-choice').value = tab === 'existing' ? 'existing' : 'new';
+  document.querySelectorAll('.tab-btn').forEach(function(b,i){b.classList.toggle('active', (i===0&&tab==='existing')||(i===1&&tab==='new'));});
+}
+function toggleNewLocFields(idx) {
+  var sel = document.querySelector('select[name="loc_map_' + idx + '"]');
+  var box = document.getElementById('loc-new-' + idx);
+  if (sel && box) box.hidden = sel.value !== '';
+}
+</script>
+{{end}}

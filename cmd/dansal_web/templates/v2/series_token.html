@@ -1,0 +1,33 @@
+{{template "base" .}}
+{{/* v2 series dates (#2359): same handler and per-date description forms
+     as v1/series_token.html. */}}
+{{define "v2_band"}}{{$series := index .Data "Series"}}<div class="v2-band-head">
+  <p class="v2-band-kicker">{{.Strings.T "mtab_series"}}</p>
+  <h1 class="v2-band-title">{{.Strings.T "v2_series_manage"}}</h1>
+  <p class="v2-band-lead">{{$series.Title}}{{if $series.DefaultStartTime}} · {{.Strings.T "series_default_times"}}: {{$series.DefaultStartTime}} – {{$series.DefaultEndTime}}{{end}}</p>
+</div>{{end}}
+{{define "content"}}{{$series := index .Data "Series"}}{{$token := index .Data "Token"}}
+<div class="v2-wrap v2-series" data-v2-series>
+  {{with $series.Description}}<div class="v2-card v2-prose md-content">{{markdownHTML .}}</div>{{end}}
+  <label class="v2-check"><input type="checkbox" data-series-past> {{.Strings.T "series_show_past"}}</label>
+  {{if $series.Events}}
+  <ul class="v2-series-list">
+    {{range $series.Events}}
+    <li class="v2-card v2-series-row{{if .IsCancelled}} is-cancelled{{end}}" data-start="{{.StartTime}}">
+      <div class="v2-series-when">
+        <strong>{{formatDate $.LangCode $.DateFormat .StartTime}}</strong>
+        <span>{{isoTime .StartTime}}–{{isoTime .EndTime}}</span>
+        {{with .LocationName}}<span class="v2-muted">{{.}}</span>{{end}}
+        {{if .IsCancelled}}<span class="k k-x">{{$.Strings.T "badge_cancelled"}}</span>{{end}}
+      </div>
+      <form method="post" action="/series_token/{{$token}}/events/{{.ID}}/description" class="v2-series-form">
+        <label for="sd-{{.ID}}">{{$.Strings.T "series_description"}}</label>
+        <textarea id="sd-{{.ID}}" name="description" rows="2" class="v2-input">{{.Description}}</textarea>
+        <button type="submit" class="v2-btn v2-btn-outline">{{$.Strings.T "series_save_description"}}</button>
+      </form>
+    </li>
+    {{end}}
+  </ul>
+  {{else}}<p class="v2-card v2-empty">{{.Strings.T "v2_no_dates_now"}}</p>{{end}}
+</div>
+{{end}}

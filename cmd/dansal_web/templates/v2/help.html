@@ -1,21 +1,47 @@
 {{template "base" .}}
+{{/* v2 help (#2350): the help topics (help system markdown, unchanged) as
+     expandable cards with a search, a topic menu and a contact card. */}}
 {{define "v2_band"}}<div class="v2-band-head">
-  <h1 class="v2-band-title">{{.Strings.T "nav_help"}}</h1>
-  {{if $.GuideURL}}<p class="v2-band-lead">{{.Strings.T "help_guide_link"}} <a href="{{$.GuideURL}}">{{.Strings.T "nav_guide"}}</a></p>{{end}}
+  <p class="v2-band-kicker">{{.Strings.T "nav_help"}}</p>
+  <h1 class="v2-band-title">{{.Strings.T "v2_help_title"}}</h1>
+  <p class="v2-band-lead">{{.Strings.T "v2_help_lead"}}{{if $.GuideURL}} <a href="{{$.GuideURL}}">{{.Strings.T "nav_guide"}} →</a>{{end}}</p>
 </div>{{end}}
 {{define "content"}}
-<div class="v2-wrap v2-help">
-  <nav class="v2-help-nav" aria-label="{{.Strings.T "nav_help"}}">
-    <div class="v2-help-group">{{.Strings.T "help_section_public"}}</div>
-    {{range .Data.PublicTopics}}<a href="#{{.ID}}">{{.Title}}</a>{{end}}
-    {{if and $.User .Data.AdminTopics}}
-    <div class="v2-help-group">{{.Strings.T "help_section_admin"}}</div>
-    {{range .Data.AdminTopics}}<a href="#{{.ID}}">{{.Title}}</a>{{end}}
-    {{end}}
-  </nav>
+<div class="v2-wrap v2-help" data-v2-help>
   <div class="v2-help-body">
-    {{range .Data.PublicTopics}}<section id="{{.ID}}" class="v2-card v2-prose">{{.Content}}</section>{{end}}
-    {{if $.User}}{{range .Data.AdminTopics}}<section id="{{.ID}}" class="v2-card v2-prose">{{.Content}}</section>{{end}}{{end}}
+    <div class="v2-card v2-help-search">
+      <label for="v2-help-q" class="v2-label">{{.Strings.T "v2_help_search"}}</label>
+      <input id="v2-help-q" class="v2-input" type="search" data-help-q autocomplete="off">
+    </div>
+    <h2 class="v2-sec">{{.Strings.T "v2_help_faq"}}</h2>
+    {{range $i, $t := .Data.PublicTopics}}
+    <details class="v2-card v2-help-topic" id="{{.ID}}" data-help-topic{{if eq $i 0}} open{{end}}>
+      <summary>{{.Title}}</summary>
+      <div class="v2-prose">{{.Content}}</div>
+    </details>
+    {{end}}
+    {{if $.User}}{{range .Data.AdminTopics}}
+    <details class="v2-card v2-help-topic" id="{{.ID}}" data-help-topic>
+      <summary>{{.Title}}</summary>
+      <div class="v2-prose">{{.Content}}</div>
+    </details>
+    {{end}}{{end}}
+    <p class="v2-card v2-empty" data-help-empty hidden>{{.Strings.T "v2_dir_empty"}}</p>
   </div>
+  <aside class="v2-help-aside">
+    <nav class="v2-help-nav" aria-label="{{.Strings.T "v2_help_topics"}}">
+      <div class="v2-help-group">{{.Strings.T "help_section_public"}}</div>
+      {{range .Data.PublicTopics}}<a href="#{{.ID}}">{{.Title}}</a>{{end}}
+      {{if and $.User .Data.AdminTopics}}
+      <div class="v2-help-group">{{.Strings.T "help_section_admin"}}</div>
+      {{range .Data.AdminTopics}}<a href="#{{.ID}}">{{.Title}}</a>{{end}}
+      {{end}}
+    </nav>
+    {{if or .HelpEmail .Contact}}<section class="v2-card v2-help-contact" aria-labelledby="v2-help-contact-h">
+      <h2 class="v2-sec" id="v2-help-contact-h">{{.Strings.T "v2_help_more"}}</h2>
+      <p class="v2-note">{{.Strings.T "v2_help_more_text"}}</p>
+      {{if .HelpEmail}}<a class="v2-btn v2-btn-outline v2-btn-block" href="mailto:{{.HelpEmail}}">{{.Strings.T "v2_help_contact"}}</a>{{else}}<p>{{.Contact}}</p>{{end}}
+    </section>{{end}}
+  </aside>
 </div>
 {{end}}

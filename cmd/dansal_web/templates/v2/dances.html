@@ -1,0 +1,25 @@
+{{template "base" .}}
+{{/* v2 dance styles index (#2348): same handler and data as v1/dances.html. */}}
+{{define "head_extra"}}
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"{{$.Strings.T "nav_events"}}","item":"https://{{$.Domain}}/"},{"@type":"ListItem","position":2,"name":"{{$.Strings.T "dances_title"}}","item":"{{$.CanonicalURL}}"}]}</script>
+{{with .Data.ItemListJSON}}<script type="application/ld+json">{{.}}</script>{{end}}
+{{end}}
+{{define "v2_band"}}<div class="v2-band-head">
+  <p class="v2-band-kicker">{{.Strings.T "v2_discover"}}</p>
+  <h1 class="v2-band-title">{{.Strings.T "dances_title"}}</h1>
+  <p class="v2-band-lead">{{.Strings.T "dances_intro"}} {{.Strings.TNF "v2_n_dates" .Data.UpcomingTotal .Data.UpcomingTotal}}</p>
+</div>{{end}}
+{{define "content"}}
+<div class="v2-wrap v2-dir">
+  <div class="v2-dir-grid">
+    {{range .Data.Styles}}
+    <a class="v2-dcard{{if not .Upcoming}} is-quiet{{end}}" href="/dances/{{.Slug}}">
+      <span class="v2-dcard-name">{{.Name}}</span>
+      {{with .Description}}<span class="v2-dcard-desc">{{.}}</span>{{end}}
+      <span class="v2-dcard-meta">{{if .Upcoming}}<span class="v2-meta v2-meta-strong">{{$.Strings.TNF "v2_n_dates" .Upcoming .Upcoming}}</span>{{else}}<span class="v2-meta">{{$.Strings.T "v2_no_dates_now"}}</span>{{end}}</span>
+    </a>
+    {{end}}
+    {{if .SuggestAvailable}}<div class="v2-dcard v2-dcard-cta"><span class="v2-dcard-name">{{.Strings.T "v2_dances_missing"}}</span><span class="v2-dcard-desc">{{.Strings.T "v2_dances_missing_text"}}</span><a class="v2-btn v2-btn-outline" href="/events/suggest">{{.Strings.T "nav_suggest"}}</a></div>{{end}}
+  </div>
+</div>
+{{end}}

@@ -1,0 +1,15 @@
+{{template "base" .}}
+{{/* v2 invite / account setup (#2355): the shared form and WebAuthn script
+     (invite-body in partials_forms.html) in a centred v2 card. */}}
+{{define "v2_band"}}<div class="v2-band-head">
+  <p class="v2-band-kicker">{{.Strings.T "v2_invite_kicker"}}</p>
+  <h1 class="v2-band-title">{{.Strings.T "invite_page_title"}}</h1>
+</div>{{end}}
+{{define "content"}}
+<div class="v2-wrap v2-state-wrap">
+  <section class="v2-card v2-auth v2-invite" aria-label="{{.Strings.T "invite_page_title"}}">
+    {{if not .Data.Expired}}<p class="v2-sec">{{.Strings.T "v2_invite_how"}}</p>{{end}}
+    {{template "invite-body" .}}
+  </section>
+</div>
+{{end}}

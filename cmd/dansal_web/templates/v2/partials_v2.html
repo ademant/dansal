@@ -4,7 +4,7 @@
      "L" .LangCode "DF" .DateFormat), optional "Range" true (date span
      instead of weekday/time), "Note" (chip under the date), "Past" true. */}}
 {{define "v2-erow"}}{{$s := .S}}{{$e := .E}}{{$d := v2Day .L $e.StartTime}}{{$floor := $e.FloorCondition}}{{if not $floor}}{{if $e.Location}}{{$floor = $e.Location.FloorCondition}}{{end}}{{end}}
-<tr class="v2-row{{if $e.IsCancelled}} is-cancelled{{end}}{{if .Past}} is-past{{end}}"{{if .Past}} data-fest-past{{end}}>
+<tr class="v2-row{{if $e.IsCancelled}} is-cancelled{{end}}{{if .Past}} is-past{{end}}"{{if .Past}} data-fest-past{{end}}{{with .Q}}{{with index . $e.ID}} data-quick="{{.}}"{{end}}{{end}}>
   <td class="v2-c-when"><time datetime="{{$d.ISO}}">{{if .Range}}<strong>{{formatDateRange .L .DF $e.StartTime $e.EndTime}}</strong>{{else}}<strong>{{$d.Date}}</strong> <span>{{$d.Weekday}}{{if $d.Time}} · {{$d.Time}}{{end}}</span>{{end}}</time>{{with .Note}}<span class="v2-note-chip">{{.}}</span>{{end}}</td>
   <td class="v2-c-title">
     <a href="/events/{{$e.ID}}" class="v2-row-link">{{$e.Title}}</a>{{if $e.IsCancelled}} <span class="k k-x">{{$s.T "badge_cancelled"}}</span>{{end}}
@@ -22,5 +22,5 @@
      Same dict as v2-erow plus "Events" (the slice) instead of "E". */}}
 {{define "v2-etable"}}{{$a := .}}<div class="v2-list"><table class="v2-table">
   <thead><tr><th scope="col">{{.S.T "col_date"}}</th><th scope="col">{{.S.T "col_title"}}</th><th scope="col">{{.S.T "col_location"}}</th><th scope="col">{{.S.T "col_type"}}</th><th scope="col">{{.S.T "col_attr"}}</th></tr></thead>
-  <tbody>{{range .Events}}{{template "v2-erow" (dict "E" . "G" $a.G "S" $a.S "L" $a.L "DF" $a.DF "Range" $a.Range)}}{{end}}</tbody>
+  <tbody>{{range .Events}}{{template "v2-erow" (dict "E" . "G" $a.G "S" $a.S "L" $a.L "DF" $a.DF "Range" $a.Range "Q" $a.Q)}}{{end}}</tbody>
 </table></div>{{end}}

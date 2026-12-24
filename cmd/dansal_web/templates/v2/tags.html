@@ -1,0 +1,26 @@
+{{template "base" .}}
+{{/* v2 tags index (#2349): same handler and data as v1/tags.html. */}}
+{{define "head_extra"}}
+<link rel="alternate" type="application/activity+json" href="https://{{$.Domain}}/tags">
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"Tags","item":"https://{{$.Domain}}/tags"}]}</script>
+{{with .Data.ItemListJSON}}<script type="application/ld+json">{{.}}</script>{{end}}
+{{end}}
+{{define "v2_band"}}<div class="v2-band-head">
+  <p class="v2-band-kicker">{{.Strings.T "v2_discover"}}</p>
+  <h1 class="v2-band-title">{{.Strings.T "tags_title"}}</h1>
+</div>{{end}}
+{{define "content"}}{{$groups := v2Groups .Strings}}
+<div class="v2-wrap v2-dir v2-tags">
+  {{range .Data.Groups}}
+  <section class="v2-card" aria-labelledby="v2-tags-{{.Category}}">
+    <h2 class="v2-sec" id="v2-tags-{{.Category}}">{{$.Strings.T (print "v2_tag_cat_" (or .Category "format"))}}</h2>
+    <ul class="v2-tag-pills">
+      {{range .Tags}}{{$k := v2TagKind .Slug $groups}}
+      <li><a class="v2-chip" href="/tags/{{.Slug}}">{{with $k}}<span class="k {{v2KindClass .Key}} v2-dot"><i></i></span>{{end}}{{tagLabelOf $.Strings .}}{{if .EventCount}} <b>{{.EventCount}}</b>{{end}}</a></li>
+      {{end}}
+    </ul>
+  </section>
+  {{end}}
+  <p class="v2-note">{{.Strings.T "v2_tags_hint"}}</p>
+</div>
+{{end}}

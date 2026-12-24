@@ -1,0 +1,33 @@
+{{template "base" .}}
+{{/* v2 instructor list (#2346): same handler and data as
+     v1/instructors.html; search and sort are client-side (data-v2-dir). */}}
+{{define "v2_band"}}<div class="v2-band-head">
+  <p class="v2-band-kicker">{{.Strings.T "v2_discover"}}</p>
+  <h1 class="v2-band-title">{{.Strings.T "instructors_title"}}</h1>
+  <p class="v2-band-lead">{{.Strings.T "v2_instructors_lead"}}</p>
+</div>{{end}}
+{{define "content"}}{{with .Data}}
+<div class="v2-wrap v2-dir" data-v2-dir>
+  <div class="v2-dir-tools">
+    <label class="v2-sr" for="dir-q">{{$.Strings.T "v2_instructors_search"}}</label>
+    <input id="dir-q" class="v2-input" type="search" data-dir-q placeholder="{{$.Strings.T "v2_instructors_search"}}" autocomplete="off">
+    <div class="v2-seg" role="group" aria-label="{{$.Strings.T "v2_sort_label"}}">
+      <button type="button" data-dir-sort="count" aria-pressed="false">{{$.Strings.T "v2_sort_workshops"}}</button>
+      <button type="button" data-dir-sort="name" aria-pressed="true">{{$.Strings.T "cities_sort_alpha"}}</button>
+    </div>
+    <label class="v2-check"><input type="checkbox" data-dir-upcoming> {{$.Strings.T "v2_only_upcoming"}}</label>
+  </div>
+  <p class="v2-count" data-dir-count data-fmt="{{$.Strings.T "v2_dir_count"}}" data-one="{{$.Strings.T "v2_dir_count_one"}}" aria-live="polite"></p>
+  <div class="v2-dir-grid" data-dir-list>
+    {{range .Instructors}}
+    <a class="v2-dcard{{if not .FutureEventCount}} is-quiet{{end}}" href="/instructors/{{.ID}}" data-dir-item data-name="{{.Name}}" data-text="{{.Name}} {{.Bio}}" data-count="{{.FutureEventCount}}" data-upcoming="{{if .FutureEventCount}}1{{else}}0{{end}}">
+      {{if .AvatarURL}}<img class="v2-avatar" src="{{.AvatarURL}}" alt="" loading="lazy">{{end}}
+      <span class="v2-dcard-name">{{.Name}}</span>
+      {{if .Bio}}<div class="v2-dcard-desc md-content">{{markdownPreviewHTML .Bio}}</div>{{end}}
+      <span class="v2-dcard-meta">{{if .FutureEventCount}}<span class="v2-meta v2-meta-strong">{{$.Strings.TNF "v2_n_workshops" .FutureEventCount .FutureEventCount}}</span>{{else}}<span class="v2-meta">{{$.Strings.T "v2_no_dates_now"}}</span>{{end}}</span>
+    </a>
+    {{end}}
+  </div>
+  <p class="v2-card v2-empty" data-dir-empty{{if .Instructors}} hidden{{end}}>{{if .Instructors}}{{$.Strings.T "v2_dir_empty"}}{{else}}{{$.Strings.T "instructors_none"}}{{end}}</p>
+</div>
+{{end}}{{end}}

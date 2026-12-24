@@ -148,6 +148,16 @@ func padDescription(desc string, parts ...string) string {
 // style. Cancelled events never count. Names are shown through
 // danceDisplayName.
 func danceStyles(strs I18nStrings, upcoming, past []Event) []string {
+	names := topDanceNames(upcoming, past)
+	for i, d := range names {
+		names[i] = danceDisplayName(strs, d)
+	}
+	return names
+}
+
+// topDanceNames is danceStyles without the display mapping: the stored
+// dance names, for danceLinks (v2 town page, #2344).
+func topDanceNames(upcoming, past []Event) []string {
 	count := func(events []Event) map[string]int {
 		n := map[string]int{}
 		for _, e := range events {
@@ -178,9 +188,6 @@ func danceStyles(strs I18nStrings, upcoming, past []Event) []string {
 	})
 	if len(names) > maxSEOStyles {
 		names = names[:maxSEOStyles]
-	}
-	for i, d := range names {
-		names[i] = danceDisplayName(strs, d)
 	}
 	return names
 }

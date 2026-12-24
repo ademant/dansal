@@ -1,0 +1,10 @@
+{{template "base" .}}
+{{/* v2 legal pages (#2351): /impressum, /privacy and /terms share this
+     template (legalPageHandler); .Data is the rendered text. */}}
+{{define "v2_band"}}<div class="v2-band-head">
+  <p class="v2-band-kicker">{{.Strings.T "v2_footer_legal"}}</p>
+  <h1 class="v2-band-title">{{.Title}}</h1>
+</div>{{end}}
+{{define "content"}}
+<div class="v2-wrap v2-legal"><article class="v2-card v2-prose">{{.Data}}</article></div>
+{{end}}

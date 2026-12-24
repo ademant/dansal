@@ -1,0 +1,80 @@
+{{template "base" .}}
+{{/* v2 collection page (#2353): same handler and data as v1/collection.html
+     (GET /c/{slug}; feeds at /c/{slug}.ics/.rss/.json). Collections are no
+     fediverse actors, so there is no follow button. */}}
+{{define "head_extra"}}
+{{with .Data}}
+<link rel="alternate" type="application/rss+xml" title="{{.Collection.Name}}" href="/c/{{.Collection.Slug}}.rss">
+<link rel="alternate" type="application/feed+json" title="{{.Collection.Name}}" href="/c/{{.Collection.Slug}}.json">
+<link rel="alternate" type="text/calendar" title="{{.Collection.Name}}" href="/c/{{.Collection.Slug}}.ics">
+<script type="application/ld+json" nonce="{{$.Nonce}}">{{.ItemListLD}}</script>
+{{end}}
+{{end}}
+{{define "v2_band"}}{{with .Data}}{{$c := .Collection}}<div class="v2-band-head v2-prof-head">
+  <div class="v2-loc-headrow">
+    <div>
+      <p class="v2-band-kicker">{{$.Strings.T "v2_coll_kicker"}}</p>
+      <h1 class="v2-band-title">{{$c.Name}}</h1>
+      <p class="v2-band-lead">{{with .Paragraphs}}{{index . 0}} · {{end}}{{$n := len .Events}}{{if $n}}{{$.Strings.TNF "v2_n_dates" $n $n}}{{else}}{{$.Strings.T "v2_no_dates_now"}}{{end}}</p>
+    </div>
+    <div class="v2-loc-ctas">
+      <a class="v2-btn v2-btn-amber" href="webcal://{{$.Domain}}/c/{{$c.Slug}}.ics">{{template "v2-icon" "calendar"}}{{$.Strings.T "v2_subscribe_dates"}}</a>
+    </div>
+  </div>
+</div>{{end}}{{end}}
+{{define "content"}}{{with .Data}}{{$c := .Collection}}{{$groups := v2Groups $.Strings}}{{$pins := v2VenuePins .Events}}{{$hasMap := ne (printf "%s" $pins) "[]"}}
+<nav class="v2-tabs" aria-label="{{$.Strings.T "mtab_label"}}">
+  <a href="#v2-p-events">{{$.Strings.T "mtab_events"}}</a>
+  {{if $hasMap}}<a href="#v2-p-map">{{$.Strings.T "mtab_map"}}</a>{{end}}
+  {{if .Federated}}<a href="#v2-p-fed">{{$.Strings.T "coll_federated"}}</a>{{end}}
+</nav>
+<div class="v2-wrap v2-split">
+<div class="v2-split-main">
+  <section id="v2-p-events" aria-labelledby="v2-p-events-h">
+    <h2 class="v2-sec" id="v2-p-events-h">{{$.Strings.T "v2_upcoming"}}</h2>
+    {{if .Events}}{{template "v2-etable" (dict "Events" .Events "G" $groups "S" $.Strings "L" $.LangCode "DF" $.DateFormat)}}
+    {{else}}<p class="v2-card v2-empty">{{$.Strings.T "coll_empty"}}</p>{{end}}
+  </section>
+  {{if $hasMap}}
+  <section id="v2-p-map" aria-labelledby="v2-p-map-h">
+    <h2 class="v2-sec" id="v2-p-map-h">{{$.Strings.T "mtab_map"}}</h2>
+    <div class="v2-dir-map v2-card" data-v2-pinmap data-pins="v2-pins" data-pin-title="t" data-pin-sub="n" data-pin-sub-fmt="{{$.Strings.T "v2_pin_n_dates"}}" data-pin-url="/location/{slug}" data-open="{{$.Strings.T "v2_to_venue"}}" role="img" aria-label="{{$.Strings.T "v2_nav_map"}}: {{$c.Name}}"></div>
+    <script type="application/json" id="v2-pins">{{$pins}}</script>
+  </section>
+  {{end}}
+  {{if .Federated}}
+  <section id="v2-p-fed" aria-labelledby="v2-p-fed-h">
+    <h2 class="v2-sec" id="v2-p-fed-h">{{$.Strings.T "coll_federated"}}</h2>
+    <ul class="v2-card v2-linklist">{{range .Federated}}<li><a href="{{.URL}}" rel="noopener nofollow">{{.Name}}</a> <span class="v2-muted">· {{formatDate $.LangCode $.DateFormat .StartTime}}{{with .LocationName}} · {{.}}{{end}}</span></li>{{end}}</ul>
+  </section>
+  {{end}}
+</div>
+<aside class="v2-split-aside">
+  {{if .Paragraphs}}
+  <section class="v2-card" aria-labelledby="v2-p-about">
+    <h2 class="v2-sec" id="v2-p-about">{{$.Strings.T "v2_coll_about"}}</h2>
+    <div class="v2-prose">{{range .Paragraphs}}<p>{{.}}</p>{{end}}</div>
+  </section>
+  {{end}}
+  {{with $c.Filter}}{{if or .TagsAny .Town .Countries .Regions}}
+  <section class="v2-card" aria-labelledby="v2-p-contains">
+    <h2 class="v2-sec" id="v2-p-contains">{{$.Strings.T "v2_coll_contains"}}</h2>
+    <ul class="v2-tag-pills">
+      {{range .TagsAny}}<li><a class="v2-chip" href="/tags/{{.}}">{{v2TagLabel $.Strings .}}</a></li>{{end}}
+      {{with .Town}}<li><a class="v2-chip" href="/city/{{townSlug .}}">{{.}}</a></li>{{end}}
+      {{range .Regions}}<li><span class="v2-chip">{{.}}</span></li>{{end}}
+      {{range .Countries}}<li><span class="v2-chip">{{.}}</span></li>{{end}}
+    </ul>
+  </section>
+  {{end}}{{end}}
+  <section class="v2-card" aria-labelledby="v2-p-share">
+    <h2 class="v2-sec" id="v2-p-share">{{$.Strings.T "coll_share"}}</h2>
+    <p class="v2-note">{{$.Strings.T "coll_embed_hint"}}</p>
+    <code class="v2-code">&lt;iframe src="https://{{$.Domain}}/embed/collection/{{$c.Slug}}" width="100%" height="500" loading="lazy"&gt;&lt;/iframe&gt;</code>
+    <p><a href="/display?collection={{$c.Slug}}">{{$.Strings.T "coll_display"}}</a></p>
+    <p class="v2-note"><a href="/c/{{$c.Slug}}.ics">{{$.Strings.T "cal_download"}}</a> · <a href="/c/{{$c.Slug}}.rss">RSS</a> · <a href="/c/{{$c.Slug}}.json">JSON Feed</a></p>
+  </section>
+</aside>
+</div>
+{{end}}{{end}}
+{{define "v2_scripts"}}<script nonce="{{$.Nonce}}" defer src="/static/leaflet/leaflet.js"></script>{{end}}

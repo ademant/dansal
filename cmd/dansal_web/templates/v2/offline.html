@@ -1,0 +1,18 @@
+{{template "base" .}}
+{{/* v2 offline page (#2354): served by the service worker without a
+     network; v2.css is precached, fonts fall back to system ones. */}}
+{{define "content"}}
+<div class="v2-wrap v2-state-wrap">
+<section class="v2-card v2-state" aria-labelledby="v2-state-h">
+  <span class="v2-state-ic is-mail" aria-hidden="true">{{template "v2-icon" "info"}}</span>
+  <p class="v2-state-kicker">{{.Strings.T "v2_offline_kicker"}}</p>
+  <h1 class="v2-state-title" id="v2-state-h">{{.Strings.T "pwa_offline_title"}}</h1>
+  <p>{{.Strings.T "pwa_offline_text"}}</p>
+  <p class="v2-note">{{.Strings.T "v2_offline_saved"}}</p>
+  <div class="v2-state-actions">
+    <button type="button" class="v2-btn v2-btn-primary" data-v2-reload>{{.Strings.T "v2_offline_retry"}}</button>
+    <a class="v2-btn v2-btn-outline" href="/watchlist">{{.Strings.T "wl_header_title"}}</a>
+  </div>
+</section>
+</div>
+{{end}}

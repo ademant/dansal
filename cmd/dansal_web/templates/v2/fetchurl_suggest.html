@@ -1,0 +1,13 @@
+{{template "base" .}}
+{{/* v2 feed suggestion (#2360): the shared form and script
+     (feed-suggest-body in partials_forms.html) in a centred v2 card. */}}
+{{define "v2_band"}}<div class="v2-band-head">
+  <p class="v2-band-kicker">{{.Strings.T "v2_join_in"}}</p>
+  <h1 class="v2-band-title">{{.Strings.T "fetch_suggest_title"}}</h1>
+  <p class="v2-band-lead">{{.Strings.T "fetch_suggest_intro"}}</p>
+</div>{{end}}
+{{define "content"}}
+<div class="v2-wrap v2-state-wrap">
+  <section class="v2-card v2-auth v2-feedsug" aria-label="{{.Strings.T "fetch_suggest_title"}}">{{template "feed-suggest-body" .}}</section>
+</div>
+{{end}}

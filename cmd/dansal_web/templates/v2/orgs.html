@@ -1,0 +1,52 @@
+{{template "base" .}}
+{{/* v2 organizations list (#2319): same handler and data as v1/orgs.html.
+     Search, sort and the "only upcoming" switch work client-side (v2.js,
+     data-v2-dir); the map view draws the venue pins of each organization. */}}
+{{define "v2_band"}}<div class="v2-band-head">
+  <p class="v2-band-kicker">{{.Strings.T "v2_orgs_kicker"}}</p>
+  <h1 class="v2-band-title">{{.Strings.T "orgs_title"}}</h1>
+  <p class="v2-band-lead">{{.Strings.TF "v2_orgs_lead" .Data.UpcomingCount}}</p>
+</div>{{end}}
+{{define "content"}}{{with .Data}}
+<div class="v2-wrap v2-dir" data-v2-dir>
+  <div class="v2-dir-tools">
+    <label class="v2-sr" for="dir-q">{{$.Strings.T "v2_orgs_search"}}</label>
+    <input id="dir-q" class="v2-input" type="search" data-dir-q placeholder="{{$.Strings.T "v2_orgs_search"}}" autocomplete="off">
+    <div class="v2-seg" role="group" aria-label="{{$.Strings.T "v2_sort_label"}}">
+      <button type="button" data-dir-sort="name" aria-pressed="true">{{$.Strings.T "cities_sort_alpha"}}</button>
+      <button type="button" data-dir-sort="count" aria-pressed="false">{{$.Strings.T "v2_sort_most"}}</button>
+    </div>
+    {{if .MapPins}}<div class="v2-seg" role="group" aria-label="{{$.Strings.T "v2_view_label"}}">
+      <button type="button" data-dir-view="list" aria-pressed="true">{{$.Strings.T "v2_view_list"}}</button>
+      <button type="button" data-dir-view="map" aria-pressed="false">{{$.Strings.T "v2_nav_map"}}</button>
+    </div>{{end}}
+    <label class="v2-check"><input type="checkbox" data-dir-upcoming> {{$.Strings.T "v2_only_upcoming"}}</label>
+  </div>
+  <div data-dir-panel="list">
+    <p class="v2-count" data-dir-count data-fmt="{{$.Strings.T "v2_dir_count"}}" data-one="{{$.Strings.T "v2_dir_count_one"}}" aria-live="polite"></p>
+    <div class="v2-dir-grid" data-dir-list>
+      {{range .Items}}
+      <a href="/org/{{.Slug}}" class="v2-dcard{{if not .FutureEventCount}} is-quiet{{end}}" data-dir-item data-name="{{.Org.Name}}" data-text="{{.Org.Name}} {{.FirstTown}}" data-count="{{.FutureEventCount}}" data-upcoming="{{if .FutureEventCount}}1{{else}}0{{end}}">
+        <span class="v2-dcard-name">{{.Org.Name}}</span>
+        {{if .FirstTown}}<span class="v2-dcard-sub">{{.FirstTown}}</span>{{end}}
+        {{if .Org.Description}}<div class="v2-dcard-desc md-content">{{markdownPreviewHTML .Org.Description}}</div>{{end}}
+        <span class="v2-dcard-meta">
+          {{if .FutureEventCount}}<span class="v2-meta v2-meta-strong">{{$.Strings.TNF "v2_n_events" .FutureEventCount .FutureEventCount}}</span>{{end}}
+          {{if .LocationCount}}<span class="v2-meta">{{$.Strings.TNF "v2_n_venues" .LocationCount .LocationCount}}</span>{{end}}
+        </span>
+      </a>
+      {{end}}
+    </div>
+    <p class="v2-card v2-empty" data-dir-empty hidden>{{$.Strings.T "v2_dir_empty"}}</p>
+  </div>
+  {{if .MapPins}}<div data-dir-panel="map" hidden>
+    <div class="v2-dir-map" data-dir-map data-pins="dir-pins" data-pin-title="org" data-pin-sub="loc" data-pin-url="/org/{slug}" data-open="{{$.Strings.T "v2_orgs_open"}}"></div>
+    {{with .UnmappedCount}}<p class="v2-note v2-dir-foot">{{$.Strings.TF "v2_dir_unmapped" .}}</p>{{end}}
+  </div>
+  <script type="application/json" id="dir-pins">{{orgsMapJSON .MapPins}}</script>{{end}}
+</div>
+{{end}}{{end}}
+{{define "v2_scripts"}}{{if .Data.MapPins}}
+<script nonce="{{$.Nonce}}" defer src="/static/leaflet/leaflet.js"></script>
+<script nonce="{{$.Nonce}}" defer src="/static/leaflet.markercluster/leaflet.markercluster.js"></script>
+{{end}}{{end}}

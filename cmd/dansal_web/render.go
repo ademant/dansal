@@ -46,6 +46,9 @@ func render(w http.ResponseWriter, tmpl *template.Template, data any, withBase b
 }
 
 func renderTemplate(w http.ResponseWriter, tmpl *template.Template, data any) {
+	if td, ok := data.(TemplateData); ok {
+		tmpl = variantTemplate(tmpl, td.UIVariant)
+	}
 	render(w, tmpl, data, true)
 }
 

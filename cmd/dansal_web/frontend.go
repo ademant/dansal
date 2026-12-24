@@ -16,11 +16,13 @@ import (
 	"net/http"
 	"net/url"
 	"regexp"
+	"runtime"
 	"sort"
 	"strconv"
 	"strings"
 	"sync"
 	"time"
+	"weak"
 )
 
 type webContextKey int
@@ -1106,7 +1108,7 @@ func loadTemplates() *Templates {
 		}
 		return t
 	}
-	return &Templates{
+	t := &Templates{
 		variantSets:               sets,
 		index:                     load("index"),
 		search:                    load("search"),
@@ -1206,6 +1208,46 @@ func loadTemplates() *Templates {
 		festivals:                 load("festivals"),
 		errorPage:                 load("error"),
 	}
+	tw := weak.Make(t)
+	for family, set := range sets[variantV1] {
+		for page, tpl := range set {
+			key := weak.Make(tpl)
+			variantRegistry.Store(key, variantEntry{t: tw, family: family, page: page})
+			runtime.AddCleanup(tpl, func(k weak.Pointer[template.Template]) { variantRegistry.Delete(k) }, key)
+		}
+	}
+	return t
+}
+
+// variantRegistry maps every loaded v1 page template to its page name, so
+// renderTemplate can serve the request's ui variant of a page a handler
+// picked as tmpls.<page> (#2319–#2331) without each handler calling
+// tmpls.page. Weak on both sides: tests load templates hundreds of times,
+// and a strong reference would keep every set alive.
+var variantRegistry sync.Map // weak.Pointer[template.Template] → variantEntry
+
+type variantEntry struct {
+	t      weak.Pointer[Templates]
+	family templateFamily
+	page   string
+}
+
+// variantTemplate returns the variant's version of a v1 page template, or
+// tmpl itself (v1 request, unknown template, page the variant lacks).
+func variantTemplate(tmpl *template.Template, variant templateVariant) *template.Template {
+	if variant == "" || variant == variantV1 {
+		return tmpl
+	}
+	e, ok := variantRegistry.Load(weak.Make(tmpl))
+	if !ok {
+		return tmpl
+	}
+	v := e.(variantEntry)
+	t := v.t.Value()
+	if t == nil {
+		return tmpl
+	}
+	return t.resolvePage(variant, v.family, v.page)
 }
 
 func federatedEventHandler(db *sql.DB) http.HandlerFunc {

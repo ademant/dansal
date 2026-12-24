@@ -103,12 +103,19 @@ func safeNext(next string) string {
 	if u.Scheme != "" || u.Host != "" || u.User != nil {
 		return "/"
 	}
-	if !strings.HasPrefix(u.Path, "/") {
+	if !strings.HasPrefix(u.Path, "/") || strings.HasPrefix(u.Path, "//") {
 		return "/"
 	}
 
-	// Return canonical parsed form, not raw user input.
-	return u.String()
+	// Build a canonical local redirect target from vetted components.
+	safe := u.Path
+	if u.RawQuery != "" {
+		safe += "?" + u.RawQuery
+	}
+	if u.Fragment != "" {
+		safe += "#" + u.Fragment
+	}
+	return safe
 }
 
 // isLocalPath reports whether next is a local path: a leading "/" not followed

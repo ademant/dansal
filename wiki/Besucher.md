@@ -94,6 +94,23 @@ Jede Veranstaltung hat eine Pinnwand für:
 - **Städte** (`/cities`): alle Orte mit einer Veranstaltung. Jede Kachel zeigt die nächste Veranstaltung („in X Tagen“) und die Zahl kommender Veranstaltungen. Standard ist die nächste Veranstaltung zuerst; „A–Z“ sortiert alphabetisch. Orte ohne kommende Veranstaltung sind ausgegraut. Deine Wahl bleibt im Browser gespeichert. Auf den Ortsseiten erscheinen auch alternative Namen der Stadt in anderen Sprachen (z. B. „München" auch als „Munich").
 - **Drucken:** Im Benutzermenü (Symbol oben rechts) findest du „Drucken“. Die Druckansicht blendet Navigation, Karte und Filter aus. Auf Organisations- und Ortsseiten erscheint zusätzlich ein QR-Code zur Seite.
 
+## 🔔 Erinnerungen
+
+dansal verschickt selbst keine Erinnerungen. Die stellst du in deiner eigenen Kalender-App ein – so, wie du es möchtest:
+
+1. Hol die Veranstaltung in deinen Kalender: 📅 → „Zum Kalender hinzufügen“ für einen einzelnen Termin, oder „Kalender abonnieren“ für alle Veranstaltungen einer Organisation, eines Orts, einer Musikgruppe oder deiner Merkliste (siehe oben).
+2. Stell in der Kalender-App beim Termin eine Erinnerung ein, z. B. „1 Tag vorher“. Bei einem abonnierten Kalender lässt sich in vielen Apps auch eine Standard-Erinnerung für den ganzen Kalender festlegen.
+
+**Abonnieren je nach App:**
+- **Apple Kalender (iPhone, Mac):** „Kalender abonnieren“ antippen und bestätigen.
+- **Google Kalender:** Den Link „Kalender abonnieren“ kopieren, dann in Google Kalender „Weitere Kalender → Per URL“ und die Adresse einfügen.
+- **Thunderbird, Nextcloud, DAVx⁵ (Android):** Neuen Kalender aus einer Internet-Adresse anlegen und die kopierte Adresse einfügen.
+- **Outlook:** „Kalender hinzufügen → Aus dem Internet abonnieren“ und die Adresse einfügen.
+
+**Tipps:**
+- **Abonnieren statt herunterladen:** Ein heruntergeladener Termin ändert sich nicht mehr. Ein Abo wird regelmäßig aktualisiert – fällt eine Veranstaltung aus oder ändert sich Zeit oder Ort, sieht das auch dein Kalender. Manche Apps (z. B. Google Kalender) holen Änderungen nur alle paar Stunden.
+- **Kein Konto nötig:** Für Download und Abo brauchst du kein dansal-Konto.
+
 ## ⭐ Merkliste
 
 Mit dem ☆ neben einer Veranstaltung legst du sie auf deine Merkliste, z. B. für einen Wochenendausflug. Die Merkliste findest du über den Stern „Merkliste“ in der oberen Leiste bzw. unter `/watchlist`.

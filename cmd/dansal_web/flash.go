@@ -53,6 +53,13 @@ type FlashMsg struct {
 	// SettingsErrorKey is an i18n key.
 	SettingsSaved    bool
 	SettingsErrorKey string
+	// SettingsSection (#2338) names the /settings section ("profile",
+	// "contacts", "security", "data") the message belongs to, so it shows
+	// there; SettingsInfoKey is a success message other than "saved";
+	// SettingsRevoked counts the sessions "sign out all others" ended (#2339).
+	SettingsSection string
+	SettingsInfoKey string
+	SettingsRevoked int
 	// OIDCLoginError (#1516) is read by both /login and /invites/{token} —
 	// oidcErrorRedirect sends a failed login/invite-redemption OIDC flow to
 	// whichever of the two the flow started from.
@@ -140,11 +147,15 @@ func flashRedirectParam(w http.ResponseWriter, r *http.Request, path, param, tok
 	flashMu.Lock()
 	flashStore[tok] = msg
 	flashMu.Unlock()
+	frag := ""
+	if i := strings.Index(path, "#"); i >= 0 {
+		path, frag = path[:i], path[i:] // the query goes before the fragment (#2338)
+	}
 	sep := "?"
 	if strings.Contains(path, "?") {
 		sep = "&"
 	}
-	http.Redirect(w, r, path+sep+param+"="+tok, http.StatusSeeOther)
+	http.Redirect(w, r, path+sep+param+"="+tok+frag, http.StatusSeeOther)
 }
 
 // publishFlashRedirect (#1413) redirects a publish action back to the page it

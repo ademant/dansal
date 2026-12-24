@@ -711,8 +711,19 @@ func changeOwnPassword(w http.ResponseWriter, r *http.Request) {
 		TOTPCode string `json:"totp_code"`
 		// Lang is the language of the change notification e-mail.
 		Lang string `json:"lang"`
+		// Remove (#2339) asks to delete the password. An empty new_password
+		// without it is a missing field, no longer a silent removal.
+		Remove bool `json:"remove"`
 	}
 	if !decodeJSONBody(w, r, &req) {
+		return
+	}
+	if req.NewPassword == "" && !req.Remove {
+		writeFieldError(w, "new_password", "required", "new_password is required (set remove to delete the password)", http.StatusBadRequest)
+		return
+	}
+	if req.NewPassword != "" && req.Remove {
+		writeError(w, "remove and new_password exclude each other", http.StatusBadRequest)
 		return
 	}
 	var existingHash, email string
@@ -747,12 +758,13 @@ func changeOwnPassword(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 
-	// An empty new_password means "remove my password entirely" (#1096) —
+	// remove: true (#2339; an empty new_password before) means "remove my
+	// password entirely" (#1096) —
 	// allowed only when a passkey or linked OIDC identity remains, so the
 	// account is never left with zero login methods. Deliberately not
 	// hasOtherLoginMethod here: that helper counts the *current* password as
 	// a login method, which is exactly the one about to be cleared.
-	if req.NewPassword == "" {
+	if req.Remove {
 		var credCount, identCount int
 		db.QueryRow("SELECT COUNT(*) FROM webauthn_credentials WHERE user_id=?", userID).Scan(&credCount)
 		db.QueryRow("SELECT COUNT(*) FROM user_identities WHERE user_id=?", userID).Scan(&identCount)

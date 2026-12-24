@@ -5807,4 +5807,5 @@ func registerAPIRoutes(smux routeMux) {
 	// Session endpoints (protected)
 	smux.Handle("GET /api/v1/sessions", auth(getSessions))
 	smux.Handle("DELETE /api/v1/sessions/{id}", auth(deleteSession))
+	smux.Handle("POST /api/v1/sessions/revoke-others", auth(revokeOtherSessions))
 }

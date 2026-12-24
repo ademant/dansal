@@ -4318,6 +4318,23 @@ func (c *DansalClient) ChangePassword(ctx context.Context, oldPassword, newPassw
 	return c.do(ctx, http.MethodPost, "/api/v1/me/password", token, body, nil, http.StatusNoContent)
 }
 
+// RemovePassword deletes the caller's password (#2339, explicit remove flag);
+// the API refuses it unless a passkey or SSO identity remains.
+func (c *DansalClient) RemovePassword(ctx context.Context, oldPassword, totpCode, lang, token string) error {
+	body, _ := json.Marshal(map[string]any{"old_password": oldPassword, "totp_code": totpCode, "lang": lang, "remove": true})
+	return c.do(ctx, http.MethodPost, "/api/v1/me/password", token, body, nil, http.StatusNoContent)
+}
+
+// RevokeOtherSessions signs out every session of the caller but the current
+// one (#2339) and returns how many ended.
+func (c *DansalClient) RevokeOtherSessions(ctx context.Context, token string) (int, error) {
+	var out struct {
+		Revoked int `json:"revoked"`
+	}
+	err := c.do(ctx, http.MethodPost, "/api/v1/sessions/revoke-others", token, nil, &out)
+	return out.Revoked, err
+}
+
 // PreviewEvent mirrors the EventCreateRequest JSON returned by POST /api/v1/events/preview.
 type PreviewEvent struct {
 	Title          string     `json:"title"`

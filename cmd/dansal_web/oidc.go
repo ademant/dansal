@@ -129,7 +129,7 @@ func oidcLinkStartHandler(cfg *Config, client *DansalClient) http.HandlerFunc {
 		flowID, authorizeURL, err := client.OIDCLinkStart(ctx, providerID, redirectURI, token)
 		if err != nil {
 			logging.Errorf("oidc link start: %v", err)
-			flashRedirect(w, r, "/settings", flashToken(err), FlashMsg{SettingsLinkError: true})
+			settingsRedirect(w, r, secSecurity, FlashMsg{SettingsLinkError: true})
 			return
 		}
 		http.SetCookie(w, &http.Cookie{
@@ -160,7 +160,7 @@ func oidcLinkCallbackHandler(cfg *Config, client *DansalClient) http.HandlerFunc
 		http.SetCookie(w, &http.Cookie{Name: oidcLinkFlowCookie, Value: "", Path: "/settings/oidc", MaxAge: -1, Secure: true, HttpOnly: true, SameSite: http.SameSiteLaxMode})
 
 		if cookieErr != nil || code == "" || state == "" {
-			flashRedirect(w, r, "/settings", flashToken(nil), FlashMsg{SettingsLinkError: true})
+			settingsRedirect(w, r, secSecurity, FlashMsg{SettingsLinkError: true})
 			return
 		}
 
@@ -168,9 +168,9 @@ func oidcLinkCallbackHandler(cfg *Config, client *DansalClient) http.HandlerFunc
 		defer cancel()
 		if err := client.OIDCLinkCallback(ctx, cookie.Value, code, state); err != nil {
 			logging.Errorf("oidc link callback: %v", err)
-			flashRedirect(w, r, "/settings", flashToken(err), FlashMsg{SettingsLinkError: true})
+			settingsRedirect(w, r, secSecurity, FlashMsg{SettingsLinkError: true})
 			return
 		}
-		flashRedirect(w, r, "/settings", flashToken(nil), FlashMsg{SettingsLinked: true})
+		settingsRedirect(w, r, secSecurity, FlashMsg{SettingsLinked: true})
 	}
 }

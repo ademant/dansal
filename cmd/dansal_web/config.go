@@ -407,8 +407,12 @@ func (cfg *Config) validateUIVariants() error {
 	providers := map[string][]int{}
 	for host, ids := range cfg.UIVariantOIDCProviders {
 		h := normalizeHost(host)
-		if _, ok := variants[h]; !ok {
+		v, ok := variants[h]
+		if !ok {
 			return fmt.Errorf("ui_variant_oidc_providers: host %q is not in ui_variants", host)
+		}
+		if templateVariant(v) == variantPage {
+			return fmt.Errorf("ui_variant_oidc_providers: host %q is a page variant, which has no login", host)
 		}
 		providers[h] = ids
 	}
@@ -426,24 +430,38 @@ func (cfg *Config) validateUIVariants() error {
 // in a WebAuthn related-origins list (WebAuthn Level 3).
 const maxRelatedOriginLabels = 5
 
-// webauthnOrigins lists the origins that may use the main domain's passkeys
-// (#2333): the main domain first, then every ui_variants domain that offers
-// login, sorted. The "page" variant has no login and is left out.
-func (cfg *Config) webauthnOrigins() []string {
-	out := []string{strings.TrimRight(cfg.publicBaseURL(), "/")}
+// loginHosts are the domains where users can sign in (#2334): the main
+// domain first, then every ui_variants domain except "page" ones (those
+// redirect everything but "/" to the main domain, so they have no login),
+// sorted. The single source for OIDC/Mastodon callbacks and passkey
+// related origins.
+func (cfg *Config) loginHosts() []string {
+	out := []string{normalizeHost(cfg.Domain)}
 	hosts := make([]string, 0, len(cfg.UIVariants))
 	for h, v := range cfg.UIVariants {
-		if templateVariant(v) == variantPage || normalizeHost(h) == normalizeHost(cfg.Domain) {
+		if templateVariant(v) == variantPage || normalizeHost(h) == out[0] {
 			continue
 		}
 		hosts = append(hosts, normalizeHost(h))
 	}
 	sort.Strings(hosts)
-	for _, h := range hosts {
+	return append(out, hosts...)
+}
+
+// loginBaseURLs are loginHosts as base URLs: publicBaseURL for the main
+// domain, https:// for the others.
+func (cfg *Config) loginBaseURLs() []string {
+	hosts := cfg.loginHosts()
+	out := []string{strings.TrimRight(cfg.publicBaseURL(), "/")}
+	for _, h := range hosts[1:] {
 		out = append(out, "https://"+h)
 	}
 	return out
 }
+
+// webauthnOrigins lists the origins that may use the main domain's passkeys
+// (#2333): the login domains (#2334).
+func (cfg *Config) webauthnOrigins() []string { return cfg.loginBaseURLs() }
 
 // relatedOriginLabels returns the distinct eTLD+1 labels of origins
 // ("balfolk.jetzt" and "balfolk.today" are both "balfolk").

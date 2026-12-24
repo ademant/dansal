@@ -227,7 +227,7 @@ func TestUIVariantLoginPage(t *testing.T) {
 	for host, alt := range map[string]bool{"alt.example": true, "main.example": false} {
 		r := variantRequest(cfg, http.MethodGet, host, "/login")
 		rec := httptest.NewRecorder()
-		renderTemplate(rec, tmpls.login, tmplData(r, cfg, i18n, "test", LoginPageData{}))
+		renderTemplate(rec, tmpls.login, tmplData(r, cfg, i18n, "test", LoginPageData{TelegramLogin: true}))
 		body := rec.Body.String()
 		if got := strings.Contains(body, `class="footer-alt-view"><a href="https://main.example/login"`); got != alt {
 			t.Errorf("%s: footer note present = %v, want %v", host, got, alt)

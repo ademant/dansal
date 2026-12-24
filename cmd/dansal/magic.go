@@ -7,6 +7,7 @@ import (
 	"github.com/ademant/dansal/internal/logging"
 	"net/http"
 	"strconv"
+	"strings"
 	"time"
 )
 
@@ -148,12 +149,25 @@ func requestMagicLogin(w http.ResponseWriter, r *http.Request) {
 	var emailVerified, telegramVerified, matrixVerified int
 	var telegramChatID, matrixID, lastMagicSentAt string
 
+	// #2335: the login page's field takes an e-mail address or a display
+	// name, like password login; per channel also the verified Matrix ID or
+	// Telegram handle. Not found, ambiguous or unverified stays a silent 204.
+	userID, err := resolveMagicUser(strings.TrimSpace(req.Email), req.Channel)
+	if err == sql.ErrNoRows || err == errAmbiguousIdentifier {
+		w.WriteHeader(http.StatusNoContent)
+		return
+	}
+	if err != nil {
+		writeError(w, "Internal server error", http.StatusInternalServerError)
+		return
+	}
+
 	const q = `SELECT id, email, COALESCE(display_name,''), role, created_at,
 	            COALESCE(email_verified,0), COALESCE(last_magic_sent_at,''),
 	            COALESCE(telegram_verified,0), COALESCE(telegram_chat_id,''),
 	            COALESCE(matrix_verified,0), COALESCE(matrix,'')
 	           FROM users WHERE `
-	err := db.QueryRow(q+"email=?", req.Email).Scan(
+	err = db.QueryRow(q+"id=?", userID).Scan(
 		&user.ID, &user.Email, &user.DisplayName, &user.Role, &user.CreatedAt,
 		&emailVerified, &lastMagicSentAt, &telegramVerified, &telegramChatID,
 		&matrixVerified, &matrixID)
@@ -235,6 +249,57 @@ func requestMagicLogin(w http.ResponseWriter, r *http.Request) {
 	}()
 
 	w.WriteHeader(http.StatusNoContent)
+}
+
+// resolveMagicUser finds the account a login-link request names (#2335):
+// for channel matrix an identifier like @user:server matches the verified
+// Matrix ID, for channel telegram an @handle the verified Telegram user name
+// (both case-insensitively); anything else resolves like password login
+// (e-mail, then a unique display name). sql.ErrNoRows or
+// errAmbiguousIdentifier when no single account fits.
+func resolveMagicUser(identifier, channel string) (int, error) {
+	if identifier == "" {
+		return 0, sql.ErrNoRows
+	}
+	var col string
+	switch {
+	case channel == "matrix" && strings.HasPrefix(identifier, "@") && strings.Contains(identifier, ":"):
+		col = "matrix = ? COLLATE NOCASE AND matrix_verified = 1"
+	case channel == "telegram" && strings.HasPrefix(identifier, "@"):
+		col = "(telegram = ? COLLATE NOCASE OR telegram = ? COLLATE NOCASE) AND telegram_verified = 1"
+	}
+	if col != "" {
+		args := []any{identifier}
+		if channel == "telegram" {
+			args = append(args, strings.TrimPrefix(identifier, "@"))
+		}
+		rows, err := db.Query("SELECT id FROM users WHERE "+col+" LIMIT 2", args...)
+		if err != nil {
+			return 0, err
+		}
+		defer rows.Close()
+		var ids []int
+		for rows.Next() {
+			var id int
+			if err := rows.Scan(&id); err != nil {
+				return 0, err
+			}
+			ids = append(ids, id)
+		}
+		switch len(ids) {
+		case 1:
+			return ids[0], nil
+		case 0:
+			// Not a handle we know: fall through to e-mail / display name.
+		default:
+			return 0, errAmbiguousIdentifier
+		}
+	}
+	u, err := resolveLoginUser(identifier, false)
+	if err != nil {
+		return 0, err
+	}
+	return u.ID, nil
 }
 
 // POST /api/v1/login/magic/consume ({"token": …} or Bearer) — consume a

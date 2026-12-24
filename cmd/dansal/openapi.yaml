@@ -7680,6 +7680,11 @@ paths:
                   type: string
                 kind:
                   type: string
+                login_base_urls:
+                  description: Sign-in domains for the Mastodon app's callbacks (#2334); honoured only from dansal-web (internal caller), main domain always first.
+                  items:
+                    type: string
+                  type: array
                 org_id:
                   type:
                   - integer
@@ -13446,6 +13451,9 @@ components:
           type: integer
         images_size_bytes:
           type: integer
+        matrix_available:
+          description: A Matrix bot is configured (login links and verification via Matrix, #2335).
+          type: boolean
         password_policy:
           allOf:
           - $ref: '#/components/schemas/PasswordConfig'

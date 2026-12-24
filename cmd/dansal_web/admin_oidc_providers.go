@@ -104,7 +104,7 @@ func adminOIDCProviderCreateHandler(cfg *Config, client *DansalClient) http.Hand
 		autoRegister := kind == "mastodon" && clientID == "" && clientSecret == ""
 		credentialsOK := autoRegister || (clientID != "" && clientSecret != "")
 		if issuerURL != "" && displayName != "" && credentialsOK {
-			if _, err := client.CreateOIDCProvider(r.Context(), orgID, kind, issuerURL, clientID, clientSecret, displayName, getSessionToken(r)); err != nil {
+			if _, err := client.CreateOIDCProvider(r.Context(), orgID, kind, issuerURL, clientID, clientSecret, displayName, cfg.loginBaseURLs(), getSessionToken(r)); err != nil {
 				logging.Errorf("create oidc provider %q: %v", issuerURL, err)
 				msg := apiErrUserMessage(err)
 				if msg == "" {

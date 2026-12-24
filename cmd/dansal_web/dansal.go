@@ -3911,13 +3911,17 @@ func (c *DansalClient) GetOIDCProvidersMine(ctx context.Context, token string) (
 
 // CreateOIDCProvider registers a new external identity provider. Admin: any
 // org (or instance-wide). User: only an org they belong to.
-func (c *DansalClient) CreateOIDCProvider(ctx context.Context, orgID *int, kind, issuerURL, clientID, clientSecret, displayName string, token string) (OIDCProvider, error) {
+//
+// loginBaseURLs (#2334) are the domains users sign in on (cfg.loginBaseURLs),
+// so a self-registered Mastodon app gets callbacks for each of them.
+func (c *DansalClient) CreateOIDCProvider(ctx context.Context, orgID *int, kind, issuerURL, clientID, clientSecret, displayName string, loginBaseURLs []string, token string) (OIDCProvider, error) {
 	payload := map[string]any{
-		"kind":          kind,
-		"issuer_url":    issuerURL,
-		"client_id":     clientID,
-		"client_secret": clientSecret,
-		"display_name":  displayName,
+		"kind":            kind,
+		"issuer_url":      issuerURL,
+		"client_id":       clientID,
+		"client_secret":   clientSecret,
+		"display_name":    displayName,
+		"login_base_urls": loginBaseURLs,
 	}
 	if orgID != nil {
 		payload["org_id"] = *orgID
@@ -4114,6 +4118,7 @@ type DansalInfo struct {
 	ImagesSizeBytes          int64          `json:"images_size_bytes"`
 	SelfRegistrationEnabled  bool           `json:"self_registration_enabled"`
 	TelegramChannelAvailable bool           `json:"telegram_channel_available"`
+	MatrixAvailable          bool           `json:"matrix_available"` // #2335
 	PasswordPolicy           PasswordPolicy `json:"password_policy"`
 	Timezone                 string         `json:"timezone"` // instance IANA zone (#1911)
 }

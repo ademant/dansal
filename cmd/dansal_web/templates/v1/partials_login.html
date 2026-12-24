@@ -67,8 +67,8 @@
     <div class="alt-btns">
       <button type="button" id="btn-passkey-instant" data-fn="passkeyLoginDiscoverable" data-args="[]" class="btn-alt btn-passkey-instant-alt"{{if ne $.UIVariant "v1"}} hidden data-related-origin{{end}}>{{$.Strings.T "login_passkey_instant"}}</button>
       <button type="button" data-fn="doPasskeyFromShared" data-args="[]" class="btn-alt btn-passkey-alt"{{if ne $.UIVariant "v1"}} hidden data-related-origin{{end}}>{{$.Strings.T "login_passkey_submit"}}</button>
-      <button type="button" data-fn="submitMagic" data-args='["telegram"]' class="btn-alt btn-telegram">{{$.Strings.T "login_magic_submit_telegram"}}</button>
-      <button type="button" data-fn="submitMagic" data-args='["matrix"]' class="btn-alt btn-matrix">{{$.Strings.T "login_magic_submit_matrix"}}</button>
+      {{if .TelegramLogin}}<button type="button" data-fn="submitMagic" data-args='["telegram"]' class="btn-alt btn-telegram">{{$.Strings.T "login_magic_submit_telegram"}}</button>{{end}}
+      {{if .MatrixLogin}}<button type="button" data-fn="submitMagic" data-args='["matrix"]' class="btn-alt btn-matrix">{{$.Strings.T "login_magic_submit_matrix"}}</button>{{end}}
     </div>
 
     <form id="magic-form" method="post" action="/magic" hidden>

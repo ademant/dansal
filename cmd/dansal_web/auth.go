@@ -12,7 +12,11 @@ import (
 )
 
 type LoginPageData struct {
-	ErrorKey      string
+	ErrorKey string
+	// TelegramLogin/MatrixLogin: the instance can send login links there
+	// (#2335); the buttons are hidden otherwise.
+	TelegramLogin bool
+	MatrixLogin   bool
 	Email         string
 	MagicSent     string // "email" or "telegram" when a link was just sent
 	Next          string
@@ -21,6 +25,23 @@ type LoginPageData struct {
 	PendingToken  string // opaque server-side handle replacing the password hidden field
 	OIDCProviders []OIDCProvider
 	OIDCError     bool
+}
+
+// renderLogin renders the login page with the parts every path needs (#2335):
+// the OIDC providers allowed on this domain and which login-link channels
+// the instance offers, so an error re-render looks like the first view.
+func renderLogin(w http.ResponseWriter, r *http.Request, cfg *Config, tmpls *Templates, client *DansalClient, i18n *I18n, d LoginPageData) {
+	if d.OIDCProviders == nil {
+		providers, err := client.GetOIDCProviders(r.Context(), nil)
+		if err != nil {
+			logging.Errorf("login page: could not load OIDC providers: %v", err)
+		}
+		d.OIDCProviders = cfg.filterOIDCProviders(r, providers)
+	}
+	if info, err := client.GetServiceInfo(r.Context()); err == nil {
+		d.TelegramLogin, d.MatrixLogin = info.TelegramChannelAvailable, info.MatrixAvailable
+	}
+	renderTemplate(w, tmpls.login, tmplData(r, cfg, i18n, i18n.T(r, "login_title"), d))
 }
 
 // pendingTOTPAuth holds credentials across the TOTP second step so the
@@ -130,24 +151,17 @@ func loginPageHandler(cfg *Config, tmpls *Templates, client *DansalClient, i18n 
 			return
 		}
 		tokenThrottle.record(ip)
-		providers, err := client.GetOIDCProviders(r.Context(), nil)
-		if err != nil {
-			logging.Errorf("login page: could not load OIDC providers: %v", err)
-		}
-		providers = cfg.filterOIDCProviders(r, providers)
-		title := i18n.T(r, "login_title")
 		flash := flashTake(r.URL.Query().Get("msg"))
-		renderTemplate(w, tmpls.login, tmplData(r, cfg, i18n, title, LoginPageData{
+		renderLogin(w, r, cfg, tmpls, client, i18n, LoginPageData{
 			// ?email= is what approval mails sent before #1877 carry. Those links
 			// are still valid for pending approvals (7 days), so the fallback
 			// stays; the fragment form (read in login.html) is the one to use.
-			Email:         r.URL.Query().Get("email"),
-			MagicSent:     r.URL.Query().Get("magic_sent"),
-			Next:          r.URL.Query().Get("next"),
-			FormToken:     tok,
-			OIDCProviders: providers,
-			OIDCError:     flash.OIDCLoginError,
-		}))
+			Email:     r.URL.Query().Get("email"),
+			MagicSent: r.URL.Query().Get("magic_sent"),
+			Next:      r.URL.Query().Get("next"),
+			FormToken: tok,
+			OIDCError: flash.OIDCLoginError,
+		})
 	}
 }
 
@@ -168,20 +182,26 @@ func loginHandler(cfg *Config, tmpls *Templates, client *DansalClient, i18n *I18
 		}
 		ip := getClientIP(r)
 
-		if r.FormValue("phone2") != "" || !consumeFormToken(r.FormValue("_form_token"), ip, loginMinAge, loginFormMaxAge(cfg), cfg.FormTokenBindIP) {
-			http.Redirect(w, r, next, http.StatusSeeOther)
+		if r.FormValue("phone2") != "" {
+			http.Redirect(w, r, next, http.StatusSeeOther) // honeypot: looks like success
+			return
+		}
+		if !consumeFormToken(r.FormValue("_form_token"), ip, loginMinAge, loginFormMaxAge(cfg), cfg.FormTokenBindIP) {
+			// #2335: an expired or reused page says so instead of failing silently.
+			renderLogin(w, r, cfg, tmpls, client, i18n, LoginPageData{
+				ErrorKey: "login_error_expired", Email: r.FormValue("email"), Next: r.FormValue("next"), FormToken: issueFormToken(ip),
+			})
 			return
 		}
 
 		if throttle.isBlocked(ip) {
 			logging.Warnf("%s ip=%s path=/login", authBlock, ip)
 			tok := issueFormToken(ip)
-			title := i18n.T(r, "login_title")
-			renderTemplate(w, tmpls.login, tmplData(r, cfg, i18n, title, LoginPageData{
+			renderLogin(w, r, cfg, tmpls, client, i18n, LoginPageData{
 				ErrorKey:  "login_error_throttled",
 				Next:      r.FormValue("next"),
 				FormToken: tok,
-			}))
+			})
 			return
 		}
 
@@ -191,12 +211,11 @@ func loginHandler(cfg *Config, tmpls *Templates, client *DansalClient, i18n *I18
 			pending, ok := consumeTOTPPending(pt)
 			if !ok {
 				tok := issueFormToken(ip)
-				title := i18n.T(r, "login_title")
-				renderTemplate(w, tmpls.login, tmplData(r, cfg, i18n, title, LoginPageData{
+				renderLogin(w, r, cfg, tmpls, client, i18n, LoginPageData{
 					ErrorKey:  "login_error_invalid",
 					Next:      r.FormValue("next"),
 					FormToken: tok,
-				}))
+				})
 				return
 			}
 			email, password = pending.email, pending.password
@@ -209,14 +228,13 @@ func loginHandler(cfg *Config, tmpls *Templates, client *DansalClient, i18n *I18
 		if err == ErrTOTPRequired {
 			pending := issueTOTPPending(email, password)
 			tok := issueFormToken(ip)
-			title := i18n.T(r, "login_title")
-			renderTemplate(w, tmpls.login, tmplData(r, cfg, i18n, title, LoginPageData{
+			renderLogin(w, r, cfg, tmpls, client, i18n, LoginPageData{
 				TotpRequired: true,
 				Email:        email,
 				PendingToken: pending,
 				Next:         r.FormValue("next"),
 				FormToken:    tok,
-			}))
+			})
 			return
 		}
 		if err != nil {
@@ -234,13 +252,12 @@ func loginHandler(cfg *Config, tmpls *Templates, client *DansalClient, i18n *I18
 				errorKey = "login_error_throttled"
 			}
 			tok := issueFormToken(ip)
-			title := i18n.T(r, "login_title")
-			renderTemplate(w, tmpls.login, tmplData(r, cfg, i18n, title, LoginPageData{
+			renderLogin(w, r, cfg, tmpls, client, i18n, LoginPageData{
 				ErrorKey:  errorKey,
 				Email:     email,
 				Next:      r.FormValue("next"),
 				FormToken: tok,
-			}))
+			})
 			return
 		}
 
@@ -273,11 +290,10 @@ func magicRequestHandler(cfg *Config, tmpls *Templates, client *DansalClient, i1
 		if authThrottle.isBlocked(ip) {
 			logging.Warnf("%s ip=%s path=/magic", authBlock, ip)
 			tok := issueFormToken(ip)
-			title := i18n.T(r, "login_title")
-			renderTemplate(w, tmpls.login, tmplData(r, cfg, i18n, title, LoginPageData{
+			renderLogin(w, r, cfg, tmpls, client, i18n, LoginPageData{
 				ErrorKey:  "login_error_throttled",
 				FormToken: tok,
-			}))
+			})
 			return
 		}
 		if err := r.ParseForm(); err != nil {
@@ -288,8 +304,16 @@ func magicRequestHandler(cfg *Config, tmpls *Templates, client *DansalClient, i1
 		if channel == "" {
 			channel = "email"
 		}
-		if r.FormValue("phone2") != "" || !consumeFormToken(r.FormValue("_form_token"), ip, loginMinAge, loginFormMaxAge(cfg), cfg.FormTokenBindIP) {
-			http.Redirect(w, r, "/login?magic_sent="+channel, http.StatusSeeOther)
+		if r.FormValue("phone2") != "" {
+			http.Redirect(w, r, "/login?magic_sent="+channel, http.StatusSeeOther) // honeypot: looks like success
+			return
+		}
+		if !consumeFormToken(r.FormValue("_form_token"), ip, loginMinAge, loginFormMaxAge(cfg), cfg.FormTokenBindIP) {
+			// #2335: no fake "sent" for a page left open past the token age;
+			// nothing was sent, so say the page expired and keep the input.
+			renderLogin(w, r, cfg, tmpls, client, i18n, LoginPageData{
+				ErrorKey: "login_error_expired", Email: r.FormValue("identifier"), Next: r.FormValue("next"), FormToken: issueFormToken(ip),
+			})
 			return
 		}
 		identifier := r.FormValue("identifier")
@@ -307,10 +331,9 @@ func magicLoginHandler(cfg *Config, tmpls *Templates, client *DansalClient, i18n
 		token := r.PathValue("token")
 		lr, err := client.UseMagicLogin(r.Context(), token, getClientIP(r), r.UserAgent())
 		if err != nil {
-			title := i18n.T(r, "login_title")
-			renderTemplate(w, tmpls.login, tmplData(r, cfg, i18n, title, LoginPageData{
+			renderLogin(w, r, cfg, tmpls, client, i18n, LoginPageData{
 				ErrorKey: "login_magic_error",
-			}))
+			})
 			return
 		}
 

@@ -6,6 +6,7 @@ import (
 	"net/http/httptest"
 	"strings"
 	"testing"
+	"time"
 )
 
 // v2Get serves h for host "alt.example" (the v2 domain of v2Config) and
@@ -208,4 +209,18 @@ func TestV2ErrorPage(t *testing.T) {
 	body := v2RenderTpl(t, tm.errorPage, ErrorPageData{Status: 404, Title: "Not here", Message: "Gone.", BackHome: "Home",
 		Suggestions: []ErrorPageSuggestion{{Title: "Folk Ball", URL: "/events/3"}}, SuggestHeading: "Maybe"})
 	wantAll(t, "error", body, "Error 404", `class="v2-error-title">Not here</h1>`, `href="/events/3"`, `action="/"`, `name="q"`, `href="/help"`)
+}
+
+func TestV2LoginPage(t *testing.T) {
+	cfg := v2Config(t)
+	prev := tokenThrottle
+	tokenThrottle = newSubmissionThrottle(100, time.Minute)
+	t.Cleanup(func() { tokenThrottle = prev })
+	client := v2FakeAPI(t, nil)
+	body := v2Get(t, cfg, loginPageHandler(cfg, loadTemplates(), client, loadI18n("")), "/login?lang=en")
+	wantAll(t, "login", body, `class="v2-card v2-auth"`, `id="pw-form"`, `id="magic-form"`, `id="btn-login"`, `data-fn="submitMagic"`,
+		"With an account", `class="v2-band-title">Login</h1>`)
+	if strings.Contains(body, `data-fn="passkeyLoginDiscoverable"`) {
+		t.Error("v2 domain offers passkeys")
+	}
 }

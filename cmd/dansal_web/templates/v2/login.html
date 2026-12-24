@@ -1,0 +1,26 @@
+{{template "base" .}}
+{{/* v2 login (#2324): the shared form and script (partials_login.html) in
+     the v2 frame; v2.css restyles the form classes inside .v2-auth. */}}
+{{define "v2_band"}}<div class="v2-band-head">
+  <h1 class="v2-band-title">{{.Strings.T "login_title"}}</h1>
+  <p class="v2-band-lead">{{.Strings.T "v2_login_lead"}}</p>
+</div>{{end}}
+{{define "content"}}
+<div class="v2-wrap v2-split v2-auth-page">
+<div class="v2-split-main">
+  <section class="v2-card v2-auth" aria-label="{{.Strings.T "login_title"}}">{{template "login-body" .}}</section>
+  {{if .RegistrationEnabled}}<p class="v2-note">{{.Strings.T "v2_login_no_account"}} <a href="/register">{{.Strings.T "register_btn"}}</a></p>{{end}}
+</div>
+<aside class="v2-split-aside">
+  <section class="v2-card" aria-labelledby="v2-login-why">
+    <h2 class="v2-sec" id="v2-login-why">{{.Strings.T "v2_login_with_account"}}</h2>
+    <dl class="v2-auth-why">
+      <dt>{{.Strings.T "v2_login_manage_title"}}</dt><dd>{{.Strings.T "v2_login_manage_text"}}</dd>
+      <dt>{{.Strings.T "v2_login_own_title"}}</dt><dd>{{.Strings.T "v2_login_own_text"}}</dd>
+    </dl>
+    <p class="v2-note">{{.Strings.T "v2_login_no_need"}}</p>
+  </section>
+</aside>
+</div>
+{{template "login-script" .}}
+{{end}}

@@ -720,6 +720,14 @@ V2.dirCompare = function (key) {
   });
 })();
 
+// ── Venue maps on profile pages (#2343, #2344, #2353) ───────────────────
+(function () {
+  if (typeof document === 'undefined') return;
+  document.addEventListener('DOMContentLoaded', function () {
+    document.querySelectorAll('[data-v2-pinmap]').forEach(function (el) { V2.pinMap(el); });
+  });
+})();
+
 // ── Help (#2350): search over the topics, open the one a link points to ──
 (function () {
   if (typeof document === 'undefined') return;

@@ -799,3 +799,16 @@ html.dark .v2-suggest .btn-primary{color:#10162B}
 .v2-tag-pills .v2-chip b{font-weight:600;color:var(--v2-muted)}
 .v2-dot{padding:0;background:transparent!important;min-height:0}
 .v2-avatar{width:56px;height:56px;border-radius:50%;object-fit:cover;background:var(--v2-surface-2)}
+
+/* ── Profile pages: org, town, musician, instructor, collection ─────────── */
+.v2-prof-id{display:flex;align-items:center;gap:20px}
+.v2-avatar-lg{width:96px;height:96px;flex:none}
+.v2-tabs{position:sticky;top:0;z-index:5;display:flex;gap:4px;overflow-x:auto;padding:0 max(40px,calc((100% - 1200px)/2 + 40px));background:var(--v2-surface);border-bottom:1px solid var(--v2-line)}
+.v2-tabs a{display:flex;align-items:center;min-height:52px;padding:0 16px;border-bottom:3px solid transparent;font-weight:600;color:var(--v2-muted-2);text-decoration:none;white-space:nowrap}
+.v2-tabs a:hover,.v2-tabs a:focus-visible{color:var(--v2-text);border-bottom-color:var(--v2-amber)}
+.v2-split-main>section,.v2-split-aside>section{scroll-margin-top:64px}
+.v2-prof-banner{margin:0;border-radius:16px;overflow:hidden}
+.v2-prof-banner img{display:block;width:100%;max-height:320px;object-fit:cover}
+.v2-handle{font-size:15px;word-break:break-all}
+.v2-split-main .v2-dir-map{height:320px;padding:0}
+@media (max-width:640px){.v2-prof-id{gap:14px}.v2-avatar-lg{width:64px;height:64px}.v2-tabs{padding:0 12px}}

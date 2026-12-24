@@ -330,3 +330,26 @@ func TestV2HelpPage(t *testing.T) {
 	data := helpPageData{PublicTopics: []renderedTopic{{ID: "a", Title: "First", Content: "<p>one</p>"}, {ID: "b", Title: "Second", Content: "<p>two</p>"}}}
 	wantAll(t, "help", v2RenderTpl(t, loadTemplates().help, data), `data-v2-help`, `id="a" data-help-topic open>`, `id="b" data-help-topic>`, `href="#b"`, "How can we help?", "Search help")
 }
+
+// v2ProfileEvents: two upcoming events at one venue with coordinates.
+func v2ProfileEvents() []Event {
+	lat, lng := 50.1, 8.6
+	loc := &Location{ID: 7, Location: "Saal", Town: "Ort", Latitude: &lat, Longitude: &lng}
+	return []Event{
+		{ID: 1, Title: "Bal A", StartTime: "2030-05-01T20:00:00Z", Location: loc, Tags: []string{"bal-folk"}},
+		{ID: 2, Title: "Bal B", StartTime: "2030-06-01T20:00:00Z", Location: loc},
+	}
+}
+
+// #2343: organisation page.
+func TestV2OrgPage(t *testing.T) {
+	evs := v2ProfileEvents()
+	d := OrgData{Org: Organization{ID: 3, Name: "Folk e.V.", HomeTown: "Ort", Website: "https://folk.example", Description: "We dance.", Mastodon: "@folk@m.example"},
+		UpcomingEvents: evs, AllEvents: evs, Slug: "folk-ev", Handle: "@folk-ev@alt.example", FollowerCount: 4,
+		Musicians:       []Musician{{ID: 9, Bandname: "Trio"}},
+		RecurringSeries: []SeriesCadenceEntry{{SeriesID: 1, Title: "Monthly bal", Cadence: "every 1st Friday", NextEventID: 1, NextStart: "2030-05-01T20:00:00Z"}}}
+	out := v2RenderTpl(t, loadTemplates().org, d)
+	wantAll(t, "org", out, "Organizer", "Folk e.V.", "2 upcoming dates", `webcal://`, `/feed/org/folk-ev/events.ics`, `href="#v2-fedi"`,
+		`class="v2-tabs"`, `href="#v2-p-series"`, "every 1st Friday", "Next date:", `href="/location/7"`, `href="/musicians/9"`,
+		`data-v2-pinmap`, `"slug":"7"`, `"n":2`, "We dance.", "@folk-ev@alt.example", "4 followers", `https://folk.example`)
+}

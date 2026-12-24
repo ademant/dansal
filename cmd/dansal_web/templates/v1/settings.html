@@ -1,437 +1,396 @@
 {{template "base" .}}
+{{/* /settings (#2338–#2340): four sections with a jump menu; a message
+     shows in the section it belongs to (.Data.Section). */}}
+{{define "settings-msgs"}}{{$d := .D}}{{$s := .S}}{{if or (eq $d.Section .Sec) (and (eq .Sec "profile") (eq $d.Section ""))}}
+  {{if $d.ErrorText}}<p class="msg msg-error" role="alert">{{$d.ErrorText}}</p>{{else if $d.ErrorKey}}<p class="msg msg-error" role="alert">{{$s.T $d.ErrorKey}}</p>{{end}}
+  {{if $d.Saved}}<p class="msg msg-ok" role="status">{{$s.T "settings_saved"}}</p>{{end}}
+  {{if $d.InfoKey}}<p class="msg msg-ok" role="status">{{if $d.RevokedOthers}}{{$s.TF $d.InfoKey $d.RevokedOthers}}{{else if eq $d.InfoKey "settings_sessions_revoked_others"}}{{$s.TF $d.InfoKey 0}}{{else}}{{$s.T $d.InfoKey}}{{end}}</p>{{end}}
+  {{if $d.VerifySent}}<p class="msg msg-ok" role="status">{{if eq $d.VerifySent "telegram"}}{{$s.T "settings_verify_sent_telegram"}}{{else if eq $d.VerifySent "matrix"}}{{$s.T "settings_verify_sent_matrix"}}{{else}}{{$s.T "settings_verify_sent"}}{{end}}</p>{{end}}
+  {{if $d.VerifiedChannel}}<p class="msg msg-ok" role="status">{{if eq $d.VerifiedChannel "telegram"}}{{$s.T "settings_telegram_verified_ok"}}{{else if eq $d.VerifiedChannel "matrix"}}{{$s.T "settings_matrix_verified_ok"}}{{else}}{{$s.T "settings_email_verified_ok"}}{{end}}</p>{{end}}
+  {{if $d.Linked}}<p class="msg msg-ok" role="status">{{$s.T "settings_oidc_linked_ok"}}</p>{{end}}
+  {{if $d.LinkError}}<p class="msg msg-error" role="alert">{{$s.T "settings_oidc_link_error"}}</p>{{end}}
+  {{if $d.UnlinkError}}<p class="msg msg-error" role="alert">{{$s.T "settings_oidc_unlink_error"}}</p>{{end}}
+{{end}}{{end}}
 {{define "content"}}
 <h1>{{.Strings.T "settings_title"}}</h1>
 
 <div class="settings-wrap">
   {{with .Data}}
-  {{if .ErrorText}}<p class="msg msg-error" role="alert">{{.ErrorText}}</p>{{else if .ErrorKey}}<p class="msg msg-error" role="alert">{{$.Strings.T .ErrorKey}}</p>{{end}}
-  {{if .Saved}}<p class="msg msg-ok" role="status">{{$.Strings.T "settings_saved"}}</p>{{end}}
-  {{if and (not .User.Email) (not .User.Telegram) (not .User.Matrix) (not .User.HasPassword) (not .OIDCIdentities) (lt (len .Passkeys) 2)}}<p class="msg msg-warn" role="alert">{{$.Strings.T "settings_no_backup_warn"}}</p>{{end}}
-  {{if .VerifySent}}<p class="msg msg-ok" role="status">
-    {{if eq .VerifySent "telegram"}}{{$.Strings.T "settings_verify_sent_telegram"}}
-    {{else if eq .VerifySent "matrix"}}{{$.Strings.T "settings_verify_sent_matrix"}}
-    {{else}}{{$.Strings.T "settings_verify_sent"}}{{end}}
-  </p>{{end}}
-  {{if .VerifiedChannel}}<p class="msg msg-ok" role="status">
-    {{if eq .VerifiedChannel "telegram"}}{{$.Strings.T "settings_telegram_verified_ok"}}
-    {{else if eq .VerifiedChannel "matrix"}}{{$.Strings.T "settings_matrix_verified_ok"}}
-    {{else}}{{$.Strings.T "settings_email_verified_ok"}}{{end}}
-  </p>{{end}}
-  {{if .Linked}}<p class="msg msg-ok" role="status">{{$.Strings.T "settings_oidc_linked_ok"}}</p>{{end}}
-  {{if .LinkError}}<p class="msg msg-error" role="alert">{{$.Strings.T "settings_oidc_link_error"}}</p>{{end}}
-  {{if .UnlinkError}}<p class="msg msg-error" role="alert">{{$.Strings.T "settings_oidc_unlink_error"}}</p>{{end}}
+  {{if and (not .User.Email) (not .User.Telegram) (not .User.Matrix) (not .User.HasPassword) (not .OIDCIdentities) (lt (len .Passkeys) 2)}}<p class="msg msg-warn" role="status">{{$.Strings.T "settings_no_backup_warn"}} <a href="#sec-contacts">{{$.Strings.T "settings_go_contacts"}}</a></p>{{end}}
 
-  <div class="settings-card">
-    <h2>{{$.Strings.T "settings_account"}}</h2>
-    <div class="settings-row">
-      <span class="settings-label">{{$.Strings.T "settings_user_id"}}</span>
-      <span>#{{.User.ID}}</span>
-    </div>
-    <div class="settings-row">
-      <span class="settings-label">{{$.Strings.T "settings_email"}}</span>
-      <span>{{.User.Email}}</span>
-    </div>
-    <div class="settings-row">
-      <span class="settings-label">{{$.Strings.T "settings_role"}}</span>
-      <span>{{.User.Role}}</span>
-    </div>
-  </div>
+  <nav class="settings-jump" aria-label="{{$.Strings.T "settings_nav_label"}}">
+    <a href="#sec-profile">{{$.Strings.T "settings_profile"}}</a>
+    <a href="#sec-contacts">{{$.Strings.T "settings_sec_contacts"}}</a>
+    <a href="#sec-security">{{$.Strings.T "settings_sec_security"}}</a>
+    <a href="#sec-data">{{$.Strings.T "settings_sec_data"}}</a>
+  </nav>
 
-  <form method="post" action="/settings" class="settings-card settings-form" data-form-name="settings" data-form-check>
-    <h2>{{$.Strings.T "settings_profile"}}</h2>
+  {{/* ── Profile ─────────────────────────────────────────────────────── */}}
+  <section id="sec-profile" class="settings-sec" aria-labelledby="sec-profile-h" tabindex="-1">
+    <h2 id="sec-profile-h" class="settings-sec-h">{{$.Strings.T "settings_profile"}}</h2>
+    {{template "settings-msgs" (dict "D" . "S" $.Strings "Sec" "profile")}}
+    <form method="post" action="/settings" class="settings-card settings-form" data-form-name="settings" data-save-gate>
+      <input type="hidden" name="section" value="profile">
+      <p class="settings-meta">{{$.Strings.TF "settings_signed_in_as" (or .User.Email .User.DisplayName)}} · {{$.Strings.T "settings_role"}}: {{$.Strings.T (print "settings_role_" .User.Role)}}</p>
+      <label for="display_name">{{$.Strings.T "settings_display_name"}}</label>
+      <input id="display_name" type="text" name="display_name" value="{{.User.DisplayName}}" placeholder="{{emailLocal .User.Email}}" aria-describedby="display_name-hint">
+      <p class="field-hint" id="display_name-hint">{{$.Strings.T "settings_display_name_hint"}}</p>
+      <label for="description">{{$.Strings.T "settings_description"}}</label>
+      <textarea id="description" name="description" rows="3">{{.User.Description}}</textarea>
+      <div class="form-actions"><button type="submit">{{$.Strings.T "settings_save"}}</button></div>
+    </form>
+  </section>
 
-    <label for="display_name">{{$.Strings.T "settings_display_name"}}</label>
-    <input id="display_name" type="text" name="display_name" value="{{.User.DisplayName}}" placeholder="{{emailLocal .User.Email}}">
-    <p class="field-hint">{{$.Strings.T "settings_display_name_hint"}}</p>
-
-    <label for="description">{{$.Strings.T "settings_description"}}</label>
-    <textarea id="description" name="description" rows="3">{{.User.Description}}</textarea>
-
-    <h2>{{$.Strings.T "settings_email_section"}}</h2>
-    <div class="field-row">
+  {{/* ── Contacts: each "not verified" badge has its send button beside it.
+       The buttons belong to the small forms below (form=), not to this one. */}}
+  <section id="sec-contacts" class="settings-sec" aria-labelledby="sec-contacts-h" tabindex="-1">
+    <h2 id="sec-contacts-h" class="settings-sec-h">{{$.Strings.T "settings_sec_contacts"}}</h2>
+    {{template "settings-msgs" (dict "D" . "S" $.Strings "Sec" "contacts")}}
+    <form method="post" action="/settings" class="settings-card settings-form" data-form-name="settings-contacts" data-save-gate>
+      <input type="hidden" name="section" value="contacts">
       <label for="email">{{$.Strings.T "settings_email"}}</label>
-      <input id="email" type="email" name="email" value="{{.User.Email}}">
-      {{if .User.Email}}
-        {{if .User.EmailVerified}}
-          <span class="badge badge-ok">{{$.Strings.T "settings_email_verified"}}</span>
-        {{else}}
-          <span class="badge badge-warn">{{$.Strings.T "settings_email_not_verified"}}</span>
-        {{end}}
-      {{end}}
-    </div>
-
-    <h2>{{$.Strings.T "settings_contacts"}}</h2>
-    <div class="field-row">
-      <label for="telegram" style="min-width:0">{{$.Strings.T "settings_telegram"}}</label>
-      <input id="telegram" type="text" name="telegram" value="{{.User.Telegram}}" placeholder="@handle" style="flex:1">
-      {{if .User.Telegram}}
-        {{if .User.TelegramVerified}}
-          <span class="badge badge-ok">{{$.Strings.T "settings_telegram_verified"}}</span>
-        {{else}}
-          <span class="badge badge-warn">{{$.Strings.T "settings_telegram_not_verified"}}</span>
-        {{end}}
-      {{end}}
-    </div>
-
-    <div class="field-row">
-      <label for="matrix" style="min-width:0">{{$.Strings.T "settings_matrix"}}</label>
-      <input id="matrix" type="text" name="matrix" value="{{.User.Matrix}}" placeholder="@user:server.org" style="flex:1">
-      {{if .User.Matrix}}
-        {{if not (validMatrixID .User.Matrix)}}
-          <span class="badge badge-danger">{{$.Strings.T "settings_matrix_invalid_id"}}</span>
-        {{else if .User.MatrixVerified}}
-          <span class="badge badge-ok">{{$.Strings.T "settings_matrix_verified"}}</span>
-        {{else}}
-          <span class="badge badge-warn">{{$.Strings.T "settings_matrix_not_verified"}}</span>
-        {{end}}
-      {{end}}
-    </div>
-
-    <label for="mastodon">{{$.Strings.T "settings_mastodon"}}</label>
-    <input id="mastodon" type="text" name="mastodon" value="{{.User.Mastodon}}" placeholder="@user@server.social">
-
-    <label for="website">{{$.Strings.T "settings_website"}}</label>
-    <input id="website" type="url" name="website" value="{{.User.Website}}" placeholder="https://example.com">
-
-    <div class="form-actions">
-      <button type="submit">{{$.Strings.T "settings_save"}}</button>
-    </div>
-  </form>
-
-  {{if .User.Email}}{{if not .User.EmailVerified}}
-  <div class="settings-card">
-    <h2>{{$.Strings.T "settings_verify_email_heading"}}</h2>
-    <p class="hint">{{$.Strings.T "settings_verify_hint"}}</p>
-    <form method="post" action="/settings/verify">
-      <button type="submit" class="btn-secondary">{{$.Strings.T "settings_send_verify"}}</button>
-    </form>
-  </div>
-  {{end}}{{end}}
-
-  {{if .User.Telegram}}{{if not .User.TelegramVerified}}
-  <div class="settings-card">
-    <h2>{{$.Strings.T "settings_verify_telegram_heading"}}</h2>
-    <p class="hint">{{$.Strings.T "settings_verify_telegram_hint"}}</p>
-    {{if .TelegramDeepLink}}
-      <a href="{{.TelegramDeepLink}}" target="_blank" rel="noopener" class="btn-telegram">{{$.Strings.T "settings_telegram_open_bot"}}</a>
-    {{else}}
-      <form method="post" action="/settings/verify-telegram">
-        <button type="submit" class="btn-secondary">{{$.Strings.T "settings_verify_telegram_btn"}}</button>
-      </form>
-    {{end}}
-  </div>
-  {{end}}{{end}}
-
-  {{if .User.Matrix}}{{if not .User.MatrixVerified}}
-  <div class="settings-card">
-    <h2>{{$.Strings.T "settings_verify_matrix_heading"}}</h2>
-    <p class="hint">{{$.Strings.T "settings_verify_matrix_hint"}}</p>
-    <form method="post" action="/settings/verify-matrix">
-      <button type="submit" class="btn-secondary">{{$.Strings.T "settings_verify_matrix_btn"}}</button>
-    </form>
-  </div>
-  {{end}}{{end}}
-
-  <div class="settings-card">
-    <h2>{{$.Strings.T "settings_sessions_title"}}</h2>
-    {{if .Sessions}}
-    <table class="apikey-table">
-      <thead><tr>
-        <th>{{$.Strings.T "settings_sessions_last_seen"}}</th>
-        <th>Browser / IP</th>
-        <th></th>
-      </tr></thead>
-      <tbody>
-      {{range .Sessions}}
-      <tr{{if .Current}} class="session-current"{{end}}>
-        <td>{{if .LastSeenAt}}{{.LastSeenAt}}{{else}}—{{end}}</td>
-        <td style="font-size:.82rem;max-width:260px;word-break:break-all">
-          {{if .UserAgent}}<span title="{{.UserAgent}}">{{.UserAgent | friendlyUA}}</span>{{end}}
-          {{if .IP}}<span class="session-ip">{{.IP | friendlyIP}}</span>{{end}}
-          {{if .Current}}<span class="badge badge-ok" style="margin-left:.3rem">{{$.Strings.T "settings_sessions_current"}}</span>{{end}}
-        </td>
-        <td>
-          {{if not .Current}}
-          <form method="post" action="/settings/sessions/{{.ID}}/revoke" style="display:inline">
-            <button type="submit" class="btn-sm btn-del" data-confirm="{{$.Strings.T "settings_sessions_confirm_revoke"}}">{{$.Strings.T "settings_sessions_revoke"}}</button>
-          </form>
-          {{end}}
-        </td>
-      </tr>
-      {{end}}
-      </tbody>
-    </table>
-    {{else}}
-    <p class="hint">{{$.Strings.T "settings_sessions_none"}}</p>
-    {{end}}
-  </div>
-
-  <div class="settings-card">
-    {{/* #2333: on a ui_variants domain the passkey part starts hidden and
-         base.js shows it when the browser supports related origins. */}}
-    <div{{if ne $.UIVariant "v1"}} hidden data-related-origin{{end}}>
-    <h2>{{$.Strings.T "settings_passkeys_title"}}</h2>
-    {{if .Passkeys}}
-    <table class="apikey-table">
-      <tbody>
-      {{range .Passkeys}}
-      <tr>
-        <td>{{.Name}}</td>
-        <td style="font-size:.82rem;color:var(--fg-hint)">{{.CreatedAt}}</td>
-        <td>
-          <form method="post" action="/settings/passkeys/{{.ID}}/delete" style="display:inline">
-            <button type="submit" class="btn-sm btn-del" data-confirm="{{$.Strings.T "settings_passkeys_confirm_delete"}}">{{$.Strings.T "settings_passkeys_delete"}}</button>
-          </form>
-        </td>
-      </tr>
-      {{end}}
-      </tbody>
-    </table>
-    {{else}}
-    <p class="hint">{{$.Strings.T "settings_passkeys_none"}}</p>
-    {{end}}
-    <button type="button" id="btn-add-passkey" class="btn-secondary" style="margin-top:.5rem" data-fn="addPasskey" data-args="[]">{{$.Strings.T "settings_passkeys_add"}}</button>
-    <div id="passkey-msg" hidden class="msg msg-error" style="margin-top:.5rem"></div>
-    </div>
-    <p class="hint" style="margin-top:.75rem">{{$.Strings.T "settings_magic_link_hint"}}</p>
-    <button type="button" class="btn-secondary" style="margin-top:.25rem" data-fn="generateSelfMagicLink" data-args="[]">{{$.Strings.T "settings_magic_link_device"}}</button>
-    <div id="self-magic-result" hidden style="margin-top:.75rem;text-align:center">
-      <div id="self-magic-qr" style="display:inline-block;max-width:100%"></div>
-      <p id="self-magic-cd" style="font-size:.85rem;color:var(--fg-hint);margin:.4rem 0 0"></p>
-      <div style="display:flex;gap:.4rem;flex-wrap:wrap;justify-content:center;margin-top:.5rem">
-        <button class="btn-sm" id="self-magic-share" data-fn="shareInviteURLSelfMagic" data-args="[]">{{$.Strings.T "admin_invite_share"}}</button>
-        <button class="btn-sm" data-fn="copyTextSelfMagic" data-args="[]">{{$.Strings.T "admin_invite_copy"}}</button>
+      <div class="field-row">
+        <input id="email" type="email" name="email" value="{{.User.Email}}">
+        {{if .User.Email}}{{if .User.EmailVerified}}<span class="badge badge-ok">{{$.Strings.T "settings_email_verified"}}</span>{{else}}<span class="badge badge-warn">{{$.Strings.T "settings_email_not_verified"}}</span>{{end}}{{end}}
       </div>
-    </div>
-  </div>
+      {{if and .User.Email (not .User.EmailVerified)}}<p class="verify-row"><button type="submit" form="verify-email-form" class="btn-secondary">{{$.Strings.T "settings_send_verify"}}</button></p>{{end}}
 
-  <div class="settings-card">
-    <h2>{{$.Strings.T "settings_oidc_title"}}</h2>
-    {{if .OIDCIdentities}}
-    <table class="apikey-table">
-      <tbody>
-      {{range .OIDCIdentities}}
-      <tr>
-        <td>{{if .DisplayName}}{{.DisplayName}}{{else}}{{.IssuerURL}}{{end}}</td>
-        <td style="font-size:.82rem;color:var(--fg-hint)">{{.LinkedAt}}</td>
-        <td>
-          <form method="post" action="/settings/oidc/{{.ID}}/unlink" style="display:inline">
-            <button type="submit" class="btn-sm btn-del" data-confirm="{{$.Strings.T "settings_oidc_confirm_unlink"}}">{{$.Strings.T "settings_oidc_unlink"}}</button>
-          </form>
-        </td>
-      </tr>
-      {{end}}
-      </tbody>
-    </table>
-    {{else}}
-    <p class="hint">{{$.Strings.T "settings_oidc_none"}}</p>
-    {{end}}
-    {{if .OIDCProviders}}
-    <div class="oidc-link-btns">
-      {{range .OIDCProviders}}
-      {{if .LinkEnabled}}
-      <a class="btn-secondary" href="/settings/oidc/{{.ID}}/link-start">{{$.Strings.TF "settings_oidc_link_btn" .DisplayName}}</a>
-      {{end}}
-      {{end}}
-    </div>
-    {{end}}
-  </div>
+      <label for="telegram">{{$.Strings.T "settings_telegram"}}</label>
+      <div class="field-row">
+        <input id="telegram" type="text" name="telegram" value="{{.User.Telegram}}" placeholder="@handle">
+        {{if .User.Telegram}}{{if .User.TelegramVerified}}<span class="badge badge-ok">{{$.Strings.T "settings_telegram_verified"}}</span>{{else}}<span class="badge badge-warn">{{$.Strings.T "settings_telegram_not_verified"}}</span>{{end}}{{end}}
+      </div>
+      {{if and .User.Telegram (not .User.TelegramVerified)}}<p class="verify-row">{{if .TelegramDeepLink}}<a href="{{.TelegramDeepLink}}" target="_blank" rel="noopener" class="btn-telegram">{{$.Strings.T "settings_telegram_open_bot"}}</a>{{else}}<button type="submit" form="verify-telegram-form" class="btn-secondary">{{$.Strings.T "settings_verify_telegram_btn"}}</button>{{end}}</p>{{end}}
 
-  <div class="settings-card">
-    <h2>{{$.Strings.T "settings_password_title"}}</h2>
-    <form method="post" action="/settings/password" class="settings-form">
-      {{if .User.HasPassword}}
-      {{if .PasswordWithoutOld}}
-      {{/* #1888: recent magic-link / passkey / SSO login — no old password needed. */}}
-      <p class="hint">{{$.Strings.T "settings_password_no_old_hint"}}</p>
-      {{else}}
-      <label for="old_password">{{$.Strings.T "settings_password_current"}}</label>
-      <input id="old_password" type="password" name="old_password"{{if not .User.TOTPEnabled}} required{{end}} autocomplete="current-password">
-      {{if .User.TOTPEnabled}}
-      {{/* #1888: a TOTP code authorises the change instead of the old password. */}}
-      <label for="pw_totp_code">{{$.Strings.T "settings_password_totp_alt"}}</label>
-      <input id="pw_totp_code" class="pw-totp-code" type="text" name="totp_code" inputmode="numeric" pattern="[0-9]{6}"
-             maxlength="6" placeholder="000000" autocomplete="one-time-code">
-      {{end}}
-      {{end}}
-      {{end}}
-      <label for="new_password">{{$.Strings.T "settings_password_new"}}</label>
-      {{if .User.HasPassword}}
-      <input id="new_password" type="password" name="new_password" autocomplete="new-password" {{template "password-attrs" $}} aria-describedby="pw-hint">
+      <label for="matrix">{{$.Strings.T "settings_matrix"}}</label>
+      <div class="field-row">
+        <input id="matrix" type="text" name="matrix" value="{{.User.Matrix}}" placeholder="@user:server.org">
+        {{if .User.Matrix}}{{if not (validMatrixID .User.Matrix)}}<span class="badge badge-danger">{{$.Strings.T "settings_matrix_invalid_id"}}</span>{{else if .User.MatrixVerified}}<span class="badge badge-ok">{{$.Strings.T "settings_matrix_verified"}}</span>{{else}}<span class="badge badge-warn">{{$.Strings.T "settings_matrix_not_verified"}}</span>{{end}}{{end}}
+      </div>
+      {{if and .User.Matrix (validMatrixID .User.Matrix) (not .User.MatrixVerified)}}<p class="verify-row"><button type="submit" form="verify-matrix-form" class="btn-secondary">{{$.Strings.T "settings_verify_matrix_btn"}}</button></p>{{end}}
+
+      <label for="mastodon">{{$.Strings.T "settings_mastodon"}}</label>
+      <input id="mastodon" type="text" name="mastodon" value="{{.User.Mastodon}}" placeholder="@user@server.social" aria-describedby="mastodon-hint">
+      <p class="field-hint" id="mastodon-hint">{{$.Strings.T "settings_mastodon_hint"}}</p>
+      <label for="website">{{$.Strings.T "settings_website"}}</label>
+      <input id="website" type="url" name="website" value="{{.User.Website}}" placeholder="https://example.com" aria-describedby="website-hint">
+      <p class="field-hint" id="website-hint">{{$.Strings.T "settings_website_hint"}}</p>
+      <div class="form-actions"><button type="submit">{{$.Strings.T "settings_save"}}</button></div>
+    </form>
+    <form id="verify-email-form" method="post" action="/settings/verify" hidden></form>
+    <form id="verify-telegram-form" method="post" action="/settings/verify-telegram" hidden></form>
+    <form id="verify-matrix-form" method="post" action="/settings/verify-matrix" hidden></form>
+  </section>
+
+  {{/* ── Security & sign-in ──────────────────────────────────────────── */}}
+  <section id="sec-security" class="settings-sec" aria-labelledby="sec-security-h" tabindex="-1">
+    <h2 id="sec-security-h" class="settings-sec-h">{{$.Strings.T "settings_sec_security"}}</h2>
+    {{template "settings-msgs" (dict "D" . "S" $.Strings "Sec" "security")}}
+
+    <div class="settings-card">
+      <h3>{{$.Strings.T "settings_password_title"}}</h3>
+      <form method="post" action="/settings/password" class="settings-form">
+        {{if .User.HasPassword}}
+        {{if .PasswordWithoutOld}}
+        {{/* #1888: recent magic-link / passkey / SSO login — no old password needed. */}}
+        <p class="hint">{{$.Strings.T "settings_password_no_old_hint"}}</p>
+        {{else}}
+        <label for="old_password">{{$.Strings.T "settings_password_current"}}</label>
+        <input id="old_password" type="password" name="old_password"{{if not .User.TOTPEnabled}} required{{end}} autocomplete="current-password">
+        {{if .User.TOTPEnabled}}
+        {{/* #1888: a TOTP code authorises the change instead of the old password. */}}
+        <label for="pw_totp_code">{{$.Strings.T "settings_password_totp_alt"}}</label>
+        <input id="pw_totp_code" class="pw-totp-code" type="text" name="totp_code" inputmode="numeric" pattern="[0-9]{6}" maxlength="6" placeholder="000000" autocomplete="one-time-code">
+        {{end}}
+        {{end}}
+        {{end}}
+        <label for="new_password">{{$.Strings.T "settings_password_new"}}</label>
+        <input id="new_password" type="password" name="new_password" required autocomplete="new-password" {{template "password-attrs" $}} aria-describedby="pw-hint">
+        {{if not .User.HasPassword}}<p class="hint" id="pw-hint">{{$.Strings.T "settings_password_set_hint"}}</p>{{end}}
         {{template "password-rules" $}}
-        {{if or .Passkeys .OIDCIdentities}}
-        <p class="hint">{{$.Strings.T "settings_password_remove_hint"}}</p>
-        {{end}}
+        <div class="form-actions">
+          <button type="submit">{{$.Strings.T "settings_password_save_btn"}}</button>
+          {{/* #2339: removal is its own action, only while a passkey or SSO identity remains. */}}
+          {{if and .User.HasPassword (or .Passkeys .OIDCIdentities)}}<button type="submit" class="btn-del" formaction="/settings/password/remove" formnovalidate data-confirm="{{$.Strings.T "settings_password_remove_confirm"}}">{{$.Strings.T "settings_password_remove_btn"}}</button>{{end}}
+        </div>
+      </form>
+
+      {{if .User.HasPassword}}
+      <h3 class="settings-sub">{{$.Strings.T "settings_totp_title"}}</h3>
+      <p class="hint">{{$.Strings.T "settings_totp_password_hint"}}</p>
+      {{if .TOTPSetupURI}}
+      <p class="hint">{{$.Strings.T "settings_totp_scan_hint"}}</p>
+      <div id="totp-qr" class="totp-qr"></div>
+      <p class="totp-manual">{{$.Strings.T "settings_totp_manual_entry"}}: <code id="totp-secret">{{.TOTPSetupSecret}}</code></p>
+      <form method="post" action="/settings/totp/confirm" class="settings-form">
+        <label for="totp_confirm_code">{{$.Strings.T "settings_totp_confirm_code"}}</label>
+        <input id="totp_confirm_code" class="code-input" type="text" name="code" inputmode="numeric" pattern="[0-9]{6}" maxlength="6" placeholder="000000" required autofocus autocomplete="one-time-code">
+        <div class="form-actions">
+          <button type="submit">{{$.Strings.T "settings_totp_activate_btn"}}</button>
+          <a href="/settings#sec-security" class="btn-sm">{{$.Strings.T "settings_totp_cancel"}}</a>
+        </div>
+      </form>
+      <script nonce="{{$.Nonce}}">
+      (function(){
+        var uri = {{jsStr .TOTPSetupURI}};
+        var el = document.getElementById('totp-qr');
+        if(typeof QRCode !== 'undefined'){
+          new QRCode(el,{text:uri,width:200,height:200,correctLevel:QRCode.CorrectLevel.M});
+        } else {
+          var a=document.createElement('a'); a.href=uri; a.textContent=uri; el.appendChild(a);
+        }
+      })();
+      </script>
+      {{else if .User.TOTPEnabled}}
+      <p><span class="badge badge-ok">{{$.Strings.T "settings_totp_enabled"}}</span></p>
+      <form method="post" action="/settings/totp/disable" class="settings-form">
+        <label for="totp_disable_code">{{$.Strings.T "settings_totp_confirm_code"}}</label>
+        <input id="totp_disable_code" class="code-input" type="text" name="code" inputmode="numeric" pattern="[0-9]{6}" maxlength="6" placeholder="000000" required autocomplete="one-time-code">
+        <div class="form-actions"><button type="submit" class="btn-del">{{$.Strings.T "settings_totp_disable_btn"}}</button></div>
+      </form>
       {{else}}
-      <input id="new_password" type="password" name="new_password" required autocomplete="new-password" {{template "password-attrs" $}} aria-describedby="pw-hint">
-      <p class="hint" id="pw-hint">{{$.Strings.T "settings_password_set_hint"}}</p>
-      {{template "password-rules" $}}
+      {{if .TOTPNudge}}<p class="msg msg-warn">{{$.Strings.T "settings_totp_nudge"}}</p>{{else}}<p class="hint">{{$.Strings.T "settings_totp_not_configured"}}</p>{{end}}
+      <a href="/settings/totp/setup" class="btn-secondary">{{$.Strings.T "settings_totp_setup_btn"}}</a>
       {{end}}
-      <div class="form-actions">
-        <button type="submit">{{$.Strings.T "settings_password_save_btn"}}</button>
-      </div>
-    </form>
+      {{end}}
+    </div>
 
-    {{if .User.HasPassword}}
-    <h2 style="margin-top:1.25rem">{{$.Strings.T "settings_totp_title"}}</h2>
-    <p class="hint">{{$.Strings.T "settings_totp_password_hint"}}</p>
-    {{if .TOTPSetupURI}}
-    <p class="hint">{{$.Strings.T "settings_totp_scan_hint"}}</p>
-    <div id="totp-qr" style="margin:.75rem 0"></div>
-    <p style="font-size:.82rem;color:var(--fg-hint)">{{$.Strings.T "settings_totp_manual_entry"}}: <code id="totp-secret" style="user-select:all;font-size:.9rem">{{.TOTPSetupSecret}}</code></p>
-    <form method="post" action="/settings/totp/confirm" class="settings-form" style="margin-top:.75rem">
-      <label for="totp_confirm_code">{{$.Strings.T "settings_totp_confirm_code"}}</label>
-      <input id="totp_confirm_code" type="text" name="code" inputmode="numeric" pattern="[0-9]{6}"
-             maxlength="6" placeholder="000000" required autofocus autocomplete="one-time-code"
-             style="max-width:120px;letter-spacing:.15em;font-size:1.1rem">
-      <div class="form-actions">
-        <button type="submit">{{$.Strings.T "settings_totp_activate_btn"}}</button>
-        <a href="/settings" class="btn-sm">{{$.Strings.T "settings_totp_cancel"}}</a>
-      </div>
-    </form>
-    <script nonce="{{$.Nonce}}">
-    (function(){
-      var uri = {{jsStr .TOTPSetupURI}};
-      var el = document.getElementById('totp-qr');
-      if(typeof QRCode !== 'undefined'){
-        new QRCode(el,{text:uri,width:200,height:200,correctLevel:QRCode.CorrectLevel.M});
-      } else {
-        el.innerHTML='<a href="'+encodeURI(uri)+'">'+uri+'</a>';
-      }
-    })();
-    </script>
-    {{else if .User.TOTPEnabled}}
-    <p><span class="badge badge-ok">{{$.Strings.T "settings_totp_enabled"}}</span></p>
-    <form method="post" action="/settings/totp/disable" class="settings-form" style="margin-top:.5rem">
-      <label for="totp_disable_code">{{$.Strings.T "settings_totp_confirm_code"}}</label>
-      <input id="totp_disable_code" type="text" name="code" inputmode="numeric" pattern="[0-9]{6}"
-             maxlength="6" placeholder="000000" required autocomplete="one-time-code"
-             style="max-width:120px;letter-spacing:.15em;font-size:1.1rem">
-      <div class="form-actions">
-        <button type="submit" class="btn-del">{{$.Strings.T "settings_totp_disable_btn"}}</button>
-      </div>
-    </form>
-    {{else}}
-    {{if .TOTPNudge}}
-    <div class="msg msg-warn" style="margin-bottom:.75rem">{{$.Strings.T "settings_totp_nudge"}}</div>
-    {{else}}
-    <p class="hint">{{$.Strings.T "settings_totp_not_configured"}}</p>
-    {{end}}
-    <a href="/settings/totp/setup" class="btn-secondary" style="display:inline-block;margin-top:.25rem">{{$.Strings.T "settings_totp_setup_btn"}}</a>
-    {{end}}
-    {{end}}
-  </div>
+    {{/* #2333: on a ui_variants domain the passkey card starts hidden and
+         base.js shows it when the browser supports related origins. */}}
+    <div class="settings-card"{{if ne $.UIVariant "v1"}} hidden data-related-origin{{end}}>
+      <h3>{{$.Strings.T "settings_passkeys_title"}}</h3>
+      {{if .Passkeys}}
+      <table class="apikey-table">
+        <tbody>
+        {{range .Passkeys}}
+        <tr>
+          <td>{{.Name}}</td>
+          <td class="cell-dim">{{.CreatedAt}}</td>
+          <td><form method="post" action="/settings/passkeys/{{.ID}}/delete" class="inline-form"><button type="submit" class="btn-sm btn-del" data-confirm="{{$.Strings.T "settings_passkeys_confirm_delete"}}">{{$.Strings.T "settings_passkeys_delete"}}</button></form></td>
+        </tr>
+        {{end}}
+        </tbody>
+      </table>
+      {{else}}
+      <p class="hint">{{$.Strings.T "settings_passkeys_none"}}</p>
+      {{end}}
+      <button type="button" id="btn-add-passkey" class="btn-secondary" data-fn="addPasskey" data-args="[]">{{$.Strings.T "settings_passkeys_add"}}</button>
+      <div id="passkey-msg" hidden class="msg msg-error" role="alert"></div>
+    </div>
 
-  <div class="settings-card">
-    <h2>{{$.Strings.T "settings_apikeys_title"}}</h2>
-    {{if .NewAPIKey}}
-    <div class="msg msg-ok" style="margin-bottom:.75rem">
-      <strong>{{$.Strings.T "settings_apikeys_new_key"}}</strong><br>
-      <input type="text" value="{{.NewAPIKey.Key}}" readonly style="margin-top:.4rem;font-family:monospace;font-size:.85rem;width:100%;padding:.35rem .5rem;border:1px solid var(--border-mid);border-radius:4px" data-fn="selectText" data-args='["@this"]'>
+    {{/* #2340: own card — on a ui_variants domain the passkey card above may
+         be hidden, this one never is. The hint shows once the code is there. */}}
+    <div class="settings-card">
+      <h3>{{$.Strings.T "settings_other_device_title"}}</h3>
+      <button type="button" class="btn-secondary" data-fn="generateSelfMagicLink" data-args="[]">{{$.Strings.T "settings_magic_link_device"}}</button>
+      <div id="self-magic-result" class="self-magic" hidden>
+        <p class="hint" id="self-magic-hint" hidden>{{$.Strings.T "settings_magic_link_hint"}}</p>
+        <div id="self-magic-qr" class="self-magic-qr"></div>
+        <p id="self-magic-cd" class="self-magic-cd"></p>
+        <div class="btn-row">
+          <button type="button" class="btn-sm" id="self-magic-share" data-fn="shareInviteURLSelfMagic" data-args="[]">{{$.Strings.T "admin_invite_share"}}</button>
+          <button type="button" class="btn-sm" data-fn="copyTextSelfMagic" data-args="[]">{{$.Strings.T "admin_invite_copy"}}</button>
+        </div>
+        <p class="copy-status" id="self-magic-status" role="status"></p>
+      </div>
+    </div>
+
+    <div class="settings-card">
+      <h3>{{$.Strings.T "settings_oidc_title"}}</h3>
+      {{if .OIDCIdentities}}
+      <table class="apikey-table">
+        <tbody>
+        {{range .OIDCIdentities}}
+        <tr>
+          <td>{{if .DisplayName}}{{.DisplayName}}{{else}}{{.IssuerURL}}{{end}}</td>
+          <td class="cell-dim">{{.LinkedAt}}</td>
+          <td><form method="post" action="/settings/oidc/{{.ID}}/unlink" class="inline-form"><button type="submit" class="btn-sm btn-del" data-confirm="{{$.Strings.T "settings_oidc_confirm_unlink"}}">{{$.Strings.T "settings_oidc_unlink"}}</button></form></td>
+        </tr>
+        {{end}}
+        </tbody>
+      </table>
+      {{else}}
+      <p class="hint">{{$.Strings.T "settings_oidc_none"}}</p>
+      {{end}}
+      {{if .OIDCProviders}}
+      <div class="btn-row">{{range .OIDCProviders}}{{if .LinkEnabled}}<a class="btn-secondary" href="/settings/oidc/{{.ID}}/link-start">{{$.Strings.TF "settings_oidc_link_btn" .DisplayName}}</a>{{end}}{{end}}</div>
+      {{end}}
+    </div>
+
+    <div class="settings-card">
+      <h3>{{$.Strings.T "settings_sessions_title"}}</h3>
+      {{if .Sessions}}
+      <table class="apikey-table">
+        <thead><tr>
+          <th scope="col">{{$.Strings.T "settings_sessions_last_seen"}}</th>
+          <th scope="col">{{$.Strings.T "settings_sessions_device"}}</th>
+          <th scope="col"><span class="sr-only">{{$.Strings.T "settings_sessions_actions"}}</span></th>
+        </tr></thead>
+        <tbody>
+        {{range .Sessions}}
+        <tr{{if .Current}} class="session-current"{{end}}>
+          <td>{{if .LastSeenAt}}<time datetime="{{.LastSeenAt}}">{{formatTime $.LangCode $.TimeFormat $.DateFormat .LastSeenAt}}</time>{{else}}—{{end}}</td>
+          <td class="session-ua">
+            {{if .UserAgent}}<span title="{{.UserAgent}}">{{.UserAgent | friendlyUA}}</span>{{end}}
+            {{if .IP}}<span class="session-ip">{{.IP | friendlyIP}}</span>{{end}}
+            {{if .Current}}<span class="badge badge-ok">{{$.Strings.T "settings_sessions_current"}}</span>{{end}}
+          </td>
+          <td>{{if not .Current}}<form method="post" action="/settings/sessions/{{.ID}}/revoke" class="inline-form"><button type="submit" class="btn-sm btn-del" data-confirm="{{$.Strings.T "settings_sessions_confirm_revoke"}}">{{$.Strings.T "settings_sessions_revoke"}}</button></form>{{end}}</td>
+        </tr>
+        {{end}}
+        </tbody>
+      </table>
+      {{if gt (len .Sessions) 1}}
+      <form method="post" action="/settings/sessions/revoke-others">
+        <button type="submit" class="btn-secondary" data-confirm="{{$.Strings.T "settings_sessions_revoke_others_confirm"}}">{{$.Strings.T "settings_sessions_revoke_others"}}</button>
+      </form>
+      {{end}}
+      {{else}}
+      <p class="hint">{{$.Strings.T "settings_sessions_none"}}</p>
+      {{end}}
+    </div>
+
+    <div class="settings-card">
+      <h3>{{$.Strings.T "settings_apikeys_title"}}</h3>
+      {{if .NewAPIKey}}
+      <div class="msg msg-ok">
+        <label for="apikey-new"><strong>{{$.Strings.T "settings_apikeys_new_key"}}</strong></label>
+        <div class="field-row">
+          <input id="apikey-new" class="key-input" type="text" value="{{.NewAPIKey.Key}}" readonly data-fn="selectText" data-args='["@this"]'>
+          <button type="button" class="btn-sm" data-fn="settingsCopy" data-args='["apikey-new","apikey-status"]'>{{$.Strings.T "admin_invite_copy"}}</button>
+        </div>
+        <p class="copy-status" id="apikey-status" role="status"></p>
+      </div>
+      {{end}}
+      {{if .APIKeys}}
+      <table class="apikey-table">
+        <thead><tr>
+          <th scope="col">{{$.Strings.T "settings_apikeys_name"}}</th>
+          <th scope="col">{{$.Strings.T "settings_apikeys_expires"}}</th>
+          <th scope="col"><span class="sr-only">{{$.Strings.T "settings_sessions_actions"}}</span></th>
+        </tr></thead>
+        <tbody>
+        {{range .APIKeys}}
+        <tr>
+          <td>{{.Name}}</td>
+          <td>{{if .ExpiresAt}}{{.ExpiresAt}}{{else}}{{$.Strings.T "settings_apikeys_no_expiry"}}{{end}}</td>
+          <td><form method="post" action="/settings/apikeys/{{.ID}}/delete" class="inline-form"><button type="submit" class="btn-sm btn-del" data-confirm="{{$.Strings.T "settings_apikeys_confirm_delete"}}">{{$.Strings.T "settings_apikeys_delete"}}</button></form></td>
+        </tr>
+        {{end}}
+        </tbody>
+      </table>
+      {{else}}
+      <p class="hint">{{$.Strings.T "settings_apikeys_none"}}</p>
+      {{end}}
+      <form method="post" action="/settings/apikeys/new" class="apikey-new-form">
+        <div class="apikey-field apikey-field-name"><label for="apikey-name">{{$.Strings.T "settings_apikeys_name"}}</label><input id="apikey-name" type="text" name="name" required></div>
+        <div class="apikey-field"><label for="apikey-expires">{{$.Strings.T "settings_apikeys_expires"}} <span class="field-opt">({{$.Strings.T "settings_optional"}})</span></label><input id="apikey-expires" type="date" name="expires_at"></div>
+        <button type="submit" class="btn-secondary">{{$.Strings.T "settings_apikeys_new_btn"}}</button>
+      </form>
+    </div>
+  </section>
+
+  {{/* ── Your data ───────────────────────────────────────────────────── */}}
+  <section id="sec-data" class="settings-sec" aria-labelledby="sec-data-h" tabindex="-1">
+    <h2 id="sec-data-h" class="settings-sec-h">{{$.Strings.T "settings_sec_data"}}</h2>
+    {{template "settings-msgs" (dict "D" . "S" $.Strings "Sec" "data")}}
+    {{/* Export my data (#1479) */}}
+    <div class="settings-card">
+      <h3>{{$.Strings.T "settings_export_title"}}</h3>
+      <p class="hint">{{$.Strings.T "settings_export_hint"}}</p>
+      <a href="/settings/export" class="btn-secondary">{{$.Strings.T "settings_export_btn"}}</a>
+    </div>
+    {{if ne .User.Role "admin"}}
+    <div class="settings-card settings-danger">
+      <h3>{{$.Strings.T "settings_delete_account"}}</h3>
+      <form method="post" action="/settings/delete" class="settings-form" data-on="submit" data-confirm="{{$.Strings.T "settings_delete_confirm_dialog"}}">
+        <label for="confirm_email">{{$.Strings.T "settings_delete_confirm_hint"}}</label>
+        <input id="confirm_email" type="email" name="confirm_email" required autocomplete="email" placeholder="{{.User.Email}}">
+        <div class="form-actions"><button type="submit" class="btn-danger">{{$.Strings.T "settings_delete_btn"}}</button></div>
+      </form>
+    </div>
+    {{else}}
+    <div class="settings-card">
+      <h3>{{$.Strings.T "settings_delete_account"}}</h3>
+      <p class="hint">{{$.Strings.T "settings_delete_admin_error"}}</p>
     </div>
     {{end}}
-    {{if .APIKeys}}
-    <table class="apikey-table">
-      <thead><tr>
-        <th>{{$.Strings.T "settings_apikeys_name"}}</th>
-        <th>{{$.Strings.T "settings_apikeys_expires"}}</th>
-        <th></th>
-      </tr></thead>
-      <tbody>
-      {{range .APIKeys}}
-      <tr>
-        <td>{{.Name}}</td>
-        <td>{{if .ExpiresAt}}{{.ExpiresAt}}{{else}}{{$.Strings.T "settings_apikeys_no_expiry"}}{{end}}</td>
-        <td>
-          <form method="post" action="/settings/apikeys/{{.ID}}/delete" style="display:inline">
-            <button type="submit" class="btn-sm btn-del" data-confirm="{{$.Strings.T "settings_apikeys_confirm_delete"}}">{{$.Strings.T "settings_apikeys_delete"}}</button>
-          </form>
-        </td>
-      </tr>
-      {{end}}
-      </tbody>
-    </table>
-    {{else}}
-    <p class="hint">{{$.Strings.T "settings_apikeys_none"}}</p>
-    {{end}}
-    <form method="post" action="/settings/apikeys/new" class="apikey-new-form">
-      <input type="text" name="name" required placeholder="{{$.Strings.T "settings_apikeys_name"}}" aria-label="{{$.Strings.T "settings_apikeys_name"}}" style="flex:1">
-      <input type="date" name="expires_at" title="{{$.Strings.T "settings_apikeys_expires"}}" style="width:140px">
-      <button type="submit" class="btn-secondary">{{$.Strings.T "settings_apikeys_new_btn"}}</button>
-    </form>
-  </div>
-  {{end}}
-
-  {{/* Export my data (#1479) */}}
-  <div class="settings-card">
-    <h2>{{$.Strings.T "settings_export_title"}}</h2>
-    <p class="hint" style="margin:0 0 .5rem">{{$.Strings.T "settings_export_hint"}}</p>
-    <a href="/settings/export" class="btn-secondary">{{$.Strings.T "settings_export_btn"}}</a>
-  </div>
-
-  {{/* Delete account */}}
-  {{with .Data}}
-  {{if ne .User.Role "admin"}}
-  <div class="settings-card" style="border-color:#dc3545">
-    <h2 style="color:var(--badge-danger-fg)">{{$.Strings.T "settings_delete_account"}}</h2>
-    <form method="post" action="/settings/delete" style="display:flex;flex-direction:column;gap:.5rem"
-          data-on="submit" data-confirm="{{$.Strings.T "settings_delete_confirm_dialog"}}">
-      <p class="hint" style="margin:0">{{$.Strings.T "settings_delete_confirm_hint"}}</p>
-      <input type="email" name="confirm_email" required autocomplete="email" placeholder="{{.User.Email}}" aria-label="{{$.Strings.T "settings_delete_confirm_hint"}}" style="padding:.4rem .6rem;border:1px solid #dc3545;border-radius:4px;font-size:.9rem">
-      <button type="submit" style="padding:.4rem .9rem;background:#dc3545;color:#fff;border:none;border-radius:4px;cursor:pointer;font-size:.9rem">{{$.Strings.T "settings_delete_btn"}}</button>
-    </form>
-  </div>
-  {{else}}
-  <div class="settings-card">
-    <h2>{{$.Strings.T "settings_delete_account"}}</h2>
-    <p class="hint" style="margin:0">{{$.Strings.T "settings_delete_admin_error"}}</p>
-  </div>
-  {{end}}
+  </section>
+  {{if .Section}}<script nonce="{{$.Nonce}}">if(!location.hash) history.replaceState(null,'','#sec-{{.Section}}'), document.getElementById('sec-{{.Section}}').scrollIntoView();</script>{{end}}
   {{end}}
 </div>
 
-<style>
-.settings-wrap{max-width:560px;margin:1.5rem auto;display:flex;flex-direction:column;gap:1.25rem}
+<style nonce="{{$.Nonce}}">
+.settings-wrap{max-width:600px;margin:1.5rem auto;display:flex;flex-direction:column;gap:1.25rem}
+.settings-jump{display:flex;flex-wrap:wrap;gap:.4rem;position:sticky;top:0;z-index:5;padding:.5rem 0;background:var(--bg)}
+.settings-jump a{display:inline-flex;align-items:center;min-height:44px;padding:0 .9rem;border:1px solid var(--border-mid);border-radius:999px;background:var(--bg-card);color:var(--link);text-decoration:none;font-size:.9rem}
+.settings-jump a:hover,.settings-jump a:focus-visible{background:var(--bg-hover)}
+.settings-sec{display:flex;flex-direction:column;gap:1rem;scroll-margin-top:4rem}
+.settings-sec:focus{outline:none}
+.settings-sec-h{font-size:1.25rem;margin:.75rem 0 0;color:var(--heading)}
+.settings-meta{margin:0 0 .25rem;font-size:.9rem;color:var(--fg-dim)}
 .pw-totp-code{max-width:120px;letter-spacing:.15em}
-.msg{border-radius:4px;padding:.6rem .9rem;font-size:.9rem}
-.msg-error{background:var(--badge-danger-bg);color:var(--badge-danger-fg);border:1px solid #f5c6cb}
-.msg-ok{background:var(--badge-ok-bg);color:var(--badge-ok-fg);border:1px solid #c3e6cb}
-.msg-warn{background:var(--badge-warn-bg);color:var(--badge-warn-fg);border:1px solid #ffc107}
+.code-input{max-width:120px;letter-spacing:.15em;font-size:1.1rem}
+.msg{border-radius:4px;padding:.6rem .9rem;font-size:.9rem;margin:0}
+.msg-error{background:var(--badge-danger-bg);color:var(--badge-danger-fg);border:1px solid var(--badge-danger-fg)}
+.msg-ok{background:var(--badge-ok-bg);color:var(--badge-ok-fg);border:1px solid var(--badge-ok-fg)}
+.msg-warn{background:var(--badge-warn-bg);color:var(--badge-warn-fg);border:1px solid var(--badge-warn-fg)}
 .settings-card{background:var(--bg-card);border:1px solid var(--border);border-radius:6px;padding:1.25rem}
-.settings-card h2{font-size:1rem;margin:.9rem 0 .5rem;color:var(--fg-2)}
-.settings-card h2:first-child{margin-top:0}
-.settings-row{display:flex;gap:.75rem;margin-bottom:.5rem;font-size:.95rem}
-.settings-label{font-weight:600;color:var(--fg-dim);min-width:120px}
+.settings-card h3{font-size:1rem;margin:0 0 .5rem;color:var(--fg-2)}
+.settings-card .settings-sub{margin-top:1.25rem}
 .settings-form{display:flex;flex-direction:column;gap:.45rem}
 .settings-form label{font-weight:600;font-size:.88rem;color:var(--fg-2);margin-top:.35rem}
-.settings-form input,.settings-form textarea{padding:.45rem .6rem;border:1px solid var(--border-mid);border-radius:4px;font-size:.95rem;width:100%;font-family:inherit}
-.settings-form input:focus,.settings-form textarea:focus{outline:2px solid #1a6eb5;border-color:#1a6eb5}
-.field-row{display:flex;align-items:center;gap:.5rem}
-.field-row input{flex:1}
+.settings-form input,.settings-form textarea{padding:.45rem .6rem;border:1px solid var(--border-mid);border-radius:4px;font-size:1rem;width:100%;font-family:inherit;background:var(--bg-card);color:var(--fg)}
+.settings-form input:focus,.settings-form textarea:focus{outline:2px solid var(--link);border-color:var(--link)}
+.field-row{display:flex;align-items:center;gap:.5rem;flex-wrap:wrap}
+.field-row input{flex:1 1 12rem;min-width:0}
+.field-hint{margin:0;font-size:.85rem;color:var(--fg-muted)}
+.field-opt{font-weight:400;color:var(--fg-muted)}
+.verify-row{margin:.1rem 0 .4rem}
 .badge{display:inline-block;border-radius:3px;padding:.15rem .5rem;font-size:.8rem;font-weight:600;white-space:nowrap}
 .badge-ok{background:var(--badge-ok-bg);color:var(--badge-ok-fg)}
 .badge-warn{background:var(--badge-warn-bg);color:var(--badge-warn-fg)}
 .badge-danger{background:var(--badge-danger-bg);color:var(--badge-danger-fg)}
-.form-actions{margin-top:.75rem}
-.form-actions button{padding:.5rem 1.2rem;background:#1a6eb5;color:#fff;border:none;border-radius:4px;font-size:.95rem;cursor:pointer}
-.form-actions button:hover{background:#0d4a80}
-.hint{font-size:.88rem;color:var(--fg-muted);margin-bottom:.6rem}
-.btn-secondary{padding:.4rem .9rem;background:var(--bg-card);color:var(--link);border:1px solid #1a6eb5;border-radius:4px;font-size:.9rem;cursor:pointer}
+.form-actions{display:flex;flex-wrap:wrap;gap:.5rem;margin-top:.75rem}
+.form-actions button{min-height:44px;padding:.5rem 1.2rem;background:var(--link);color:#fff;border:none;border-radius:4px;font-size:.95rem;cursor:pointer}
+.form-actions button:hover{background:var(--link-h)}
+.form-actions button:disabled{opacity:.5;cursor:default}
+.form-actions .btn-del{background:var(--badge-danger-fg)}
+.hint{font-size:.88rem;color:var(--fg-muted);margin:0 0 .6rem}
+.btn-secondary{display:inline-flex;align-items:center;min-height:44px;padding:.4rem .9rem;background:var(--bg-card);color:var(--link);border:1px solid var(--link);border-radius:4px;font-size:.9rem;cursor:pointer;text-decoration:none}
 .btn-secondary:hover{background:var(--bg-hover)}
-.btn-telegram{display:inline-block;padding:.4rem .9rem;background:#0088cc;color:#fff;border-radius:4px;font-size:.9rem;text-decoration:none}
-.btn-telegram:hover{background:#006699}
+.btn-telegram{display:inline-flex;align-items:center;min-height:44px;padding:.4rem .9rem;background:#0077b5;color:#fff;border-radius:4px;font-size:.9rem;text-decoration:none}
+.btn-telegram:hover{background:#005f91}
+.btn-row{display:flex;gap:.5rem;flex-wrap:wrap;margin-top:.5rem}
 .apikey-table{width:100%;border-collapse:collapse;font-size:.88rem;margin-bottom:.75rem}
 .apikey-table th,.apikey-table td{padding:.35rem .5rem;text-align:left;border-bottom:1px solid var(--border-lite)}
 .apikey-table thead th{font-weight:600;color:var(--fg-dim)}
-.apikey-new-form{display:flex;gap:.5rem;flex-wrap:wrap;margin-top:.5rem}
-.btn-sm{display:inline-block;padding:.2rem .5rem;border:1px solid var(--border-mid);border-radius:3px;font-size:.8rem;cursor:pointer;background:var(--bg-card);color:var(--fg-2);text-decoration:none}
-.btn-del{background:#b00020;color:#fff;border:none}
-.btn-del:hover{background:#800016}
-.oidc-link-btns{display:flex;gap:.5rem;flex-wrap:wrap;margin-top:.5rem}
-.oidc-link-btns .btn-secondary{text-decoration:none;display:inline-block}
+.cell-dim{font-size:.82rem;color:var(--fg-hint)}
+.inline-form{display:inline}
+.apikey-new-form{display:flex;gap:.5rem;flex-wrap:wrap;align-items:flex-end;margin-top:.5rem}
+.apikey-field{display:flex;flex-direction:column;gap:.25rem;font-size:.85rem;font-weight:600;color:var(--fg-2)}
+.apikey-field-name{flex:1 1 12rem}
+.apikey-field input{padding:.45rem .6rem;border:1px solid var(--border-mid);border-radius:4px;font-size:1rem;background:var(--bg-card);color:var(--fg)}
+.key-input{font-family:monospace;font-size:.85rem;padding:.35rem .5rem;border:1px solid var(--border-mid);border-radius:4px}
+.copy-status{margin:.3rem 0 0;font-size:.85rem;min-height:1.2em}
+.btn-sm{display:inline-flex;align-items:center;min-height:36px;padding:.2rem .6rem;border:1px solid var(--border-mid);border-radius:3px;font-size:.85rem;cursor:pointer;background:var(--bg-card);color:var(--fg-2);text-decoration:none}
+.btn-del{background:var(--badge-danger-fg);color:#fff;border:none}
 .session-current td{background:var(--bg-hover)}
+.session-ua{font-size:.82rem;max-width:260px;word-break:break-all}
+.session-ua .badge{margin-left:.3rem}
 .session-ip{display:block;color:var(--fg-hint);font-size:.78rem}
-#idle-warning{position:fixed;bottom:1rem;left:50%;transform:translateX(-50%);background:var(--badge-warn-bg);color:var(--badge-warn-fg);border:1px solid #ffc107;border-radius:6px;padding:.6rem 1.2rem;font-size:.9rem;box-shadow:0 2px 8px rgba(0,0,0,.15);z-index:999;display:none}
+.totp-qr{margin:.75rem 0}
+.totp-manual{font-size:.82rem;color:var(--fg-hint)}
+.totp-manual code{user-select:all;font-size:.9rem}
+.self-magic{margin-top:.75rem;text-align:center}
+.self-magic-qr{display:inline-block;max-width:100%}
+.self-magic-cd{font-size:.85rem;color:var(--fg-hint);margin:.4rem 0 0}
+.self-magic .btn-row{justify-content:center}
+.settings-danger{border-color:var(--badge-danger-fg)}
+.settings-danger h3{color:var(--badge-danger-fg)}
+.settings-danger input{border-color:var(--badge-danger-fg)}
+.form-actions .btn-danger{background:var(--badge-danger-fg);color:var(--badge-danger-bg)}
+#idle-warning{position:fixed;bottom:1rem;left:50%;transform:translateX(-50%);display:flex;flex-wrap:wrap;align-items:center;gap:.6rem;background:var(--badge-warn-bg);color:var(--badge-warn-fg);border:1px solid var(--badge-warn-fg);border-radius:6px;padding:.6rem 1.2rem;font-size:.9rem;box-shadow:0 2px 8px rgba(0,0,0,.15);z-index:999}
 </style>
 <script nonce="{{$.Nonce}}">
 (function(){
@@ -468,6 +427,7 @@
       var finishData=await finishResp.json();
       if(!finishResp.ok) throw new Error(finishData.error||finishResp.statusText);
 
+      window.location.href='/settings#sec-security';
       window.location.reload();
     } catch(err){
       msgEl.hidden=false;
@@ -480,18 +440,26 @@
 <script nonce="{{$.Nonce}}" src="/static/qrcode.min.js?v={{$.AppVersion}}"></script>
 <script nonce="{{$.Nonce}}">
 var selfMagicURL = '';
-function copyText(t) { if (navigator.clipboard) navigator.clipboard.writeText(t); }
+var COPIED = {{jsStr (.Strings.T "wl_copied")}};
+// #2340: copy with a visible, announced "Copied".
+function copyText(t, statusId) {
+  var done = function(){ var s = statusId && document.getElementById(statusId); if (s) { s.textContent = COPIED; setTimeout(function(){ s.textContent = ''; }, 3000); } };
+  if (navigator.clipboard) navigator.clipboard.writeText(t).then(done).catch(function(){});
+}
+function settingsCopy(inputId, statusId) { var el = document.getElementById(inputId); if (el) { el.select(); copyText(el.value, statusId); } }
 function shareInviteURL(url) {
-  if (navigator.share) { navigator.share({url: url}).catch(function(){}); } else { copyText(url); }
+  if (navigator.share) { navigator.share({url: url}).catch(function(){}); } else { copyText(url, 'self-magic-status'); }
 }
 function shareInviteURLSelfMagic() { shareInviteURL(selfMagicURL); }
-function copyTextSelfMagic() { copyText(selfMagicURL); }
+function copyTextSelfMagic() { copyText(selfMagicURL, 'self-magic-status'); }
 function selectText(el) { el.select(); }
 async function generateSelfMagicLink() {
   var res = document.getElementById('self-magic-result');
   var qrEl = document.getElementById('self-magic-qr');
   var cd = document.getElementById('self-magic-cd');
-  qrEl.innerHTML = '';
+  var hint = document.getElementById('self-magic-hint');
+  qrEl.textContent = '';
+  hint.hidden = true;
   res.hidden = false;
   cd.textContent = '…';
   try {
@@ -502,38 +470,46 @@ async function generateSelfMagicLink() {
     if (typeof QRCode !== 'undefined') {
       var qrSize = Math.min(280, window.innerWidth - 96);
       new QRCode(qrEl, {text: d.url, width: qrSize, height: qrSize, correctLevel: QRCode.CorrectLevel.M});
+      hint.hidden = false;
     }
     var exp = new Date(d.expires_at);
     (function tick(){
       var s = Math.max(0, Math.round((exp - Date.now()) / 1000));
-      cd.textContent = '{{.Strings.T "admin_invite_qr_expires_in"}}: ' + s + 's';
+      cd.textContent = {{jsStr (.Strings.T "admin_invite_qr_expires_in")}} + ': ' + s + 's';
       if (s > 0) setTimeout(tick, 1000);
     })();
   } catch(e) { cd.textContent = e.message; }
 }
 </script>
 {{if gt .SessionIdleTimeoutMins 0}}
-<div id="idle-warning"></div>
+{{/* #2340: translated, announced, and with a way to stay. */}}
+<div id="idle-warning" role="status" hidden>
+  <span id="idle-warning-text"></span>
+  <button type="button" class="btn-sm" id="idle-stay">{{.Strings.T "settings_idle_stay"}}</button>
+</div>
 <script nonce="{{$.Nonce}}">
 (function(){
   var idleMs = {{.SessionIdleTimeoutMins}} * 60 * 1000;
   var warnMs = Math.max(idleMs - 60000, idleMs * 0.9);
   var last = Date.now();
   var warn = document.getElementById('idle-warning');
+  var text = document.getElementById('idle-warning-text');
+  var fmt = {{jsStr (.Strings.T "settings_idle_warn")}};
   var warned = false;
-  function reset() { last = Date.now(); if (warned) { warned = false; warn.style.display = 'none'; } }
+  function reset() { last = Date.now(); if (warned) { warned = false; warn.hidden = true; } }
   ['mousemove','keydown','scroll','touchstart','click'].forEach(function(e){ document.addEventListener(e, reset, {passive:true}); });
+  document.getElementById('idle-stay').addEventListener('click', function(){
+    fetch('/settings/keepalive', {method:'POST', credentials:'same-origin'}).catch(function(){});
+    reset();
+  });
   setInterval(function(){
     var idle = Date.now() - last;
     if (idle >= idleMs) {
       window.location.href = '/logout';
-    } else if (idle >= warnMs) {
-      if (!warned) {
-        warned = true;
-        var secs = Math.ceil((idleMs - idle) / 1000);
-        warn.textContent = 'You will be logged out in ' + secs + 's due to inactivity.';
-        warn.style.display = 'block';
-      }
+    } else if (idle >= warnMs && !warned) {
+      warned = true;
+      text.textContent = fmt.replace('%d', Math.ceil((idleMs - idle) / 1000));
+      warn.hidden = false;
     }
   }, 5000);
 })();

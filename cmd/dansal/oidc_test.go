@@ -508,9 +508,17 @@ func TestChangeOwnPasswordRemoval(t *testing.T) {
 	userIDVal, _ := res.LastInsertId()
 	userID := int(userIDVal)
 
-	// No other login method yet — clearing the password must be refused.
-	body, _ := json.Marshal(map[string]string{"old_password": "correct horse battery staple", "new_password": ""})
+	// #2339: an empty new_password is a missing field, not a removal.
+	empty, _ := json.Marshal(map[string]string{"old_password": "correct horse battery staple", "new_password": ""})
 	w := httptest.NewRecorder()
+	changeOwnPassword(w, authedRequest(t, http.MethodPost, "/api/v1/user/password", empty, userID, RoleUser))
+	if w.Code != http.StatusBadRequest {
+		t.Fatalf("empty new_password without remove: got %d, want 400", w.Code)
+	}
+
+	// No other login method yet — clearing the password must be refused.
+	body, _ := json.Marshal(map[string]any{"old_password": "correct horse battery staple", "new_password": "", "remove": true})
+	w = httptest.NewRecorder()
 	changeOwnPassword(w, authedRequest(t, http.MethodPost, "/api/v1/user/password", body, userID, RoleUser))
 	if w.Code != http.StatusConflict {
 		t.Fatalf("expected 409 clearing password with no other login method, got %d: %s", w.Code, w.Body.String())

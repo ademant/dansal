@@ -6655,6 +6655,9 @@ paths:
                   type: string
                 old_password:
                   type: string
+                remove:
+                  description: Remove (#2339) deletes the password (only with a passkey or linked SSO identity left); new_password must then be empty. An empty new_password without it is a 400.
+                  type: boolean
                 totp_code:
                   description: TOTPCode (#1888) authorises the change instead of the old password when
                     the account has TOTP enabled.
@@ -10072,6 +10075,29 @@ paths:
                   $ref: '#/components/schemas/Session'
                 type: array
           description: OK
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+  /api/v1/sessions/revoke-others:
+    post:
+      operationId: revokeOtherSessions
+      summary: Sign out all other sessions
+      description: Revoke every session of the caller except the current one (#2339). Needs a session token; an API key has no current session (400).
+      tags:
+      - sessions
+      security:
+      - bearerAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                properties:
+                  revoked:
+                    type: integer
+                type: object
+          description: OK
+        '400':
+          $ref: '#/components/responses/BadRequest'
         '401':
           $ref: '#/components/responses/Unauthorized'
   /api/v1/sessions/{id}:

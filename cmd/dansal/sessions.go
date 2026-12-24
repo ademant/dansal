@@ -106,3 +106,41 @@ func deleteSession(w http.ResponseWriter, r *http.Request) {
 	lastSeenMu.Unlock()
 	w.WriteHeader(http.StatusNoContent)
 }
+
+// POST /api/v1/sessions/revoke-others (#2339) — sign out every other session
+// of the caller (lost device); the current one stays. Needs a session: an
+// API-key or anonymous call has no "current" to keep.
+func revokeOtherSessions(w http.ResponseWriter, r *http.Request) {
+	w.Header().Set("Content-Type", "application/json")
+	userID, _ := callerFromRequest(r)
+	currentSessionID, _ := strconv.Atoi(r.Header.Get("X-Session-ID"))
+	if userID == 0 || currentSessionID == 0 {
+		writeError(w, "only a signed-in session can sign out the others", http.StatusBadRequest)
+		return
+	}
+	rows, err := db.Query("SELECT id, token FROM tokens WHERE user_id=? AND id!=?", userID, currentSessionID)
+	if err != nil {
+		writeInternalError(w, err)
+		return
+	}
+	type tok struct {
+		id    int
+		token string
+	}
+	var others []tok
+	for rows.Next() {
+		var t tok
+		if err := rows.Scan(&t.id, &t.token); err == nil {
+			others = append(others, t)
+		}
+	}
+	rows.Close()
+	for _, t := range others {
+		db.Exec("DELETE FROM tokens WHERE id=?", t.id)
+		credentials.invalidateByTokenID(t.id)
+		lastSeenMu.Lock()
+		delete(lastSeenCache, t.token)
+		lastSeenMu.Unlock()
+	}
+	json.NewEncoder(w).Encode(map[string]int{"revoked": len(others)})
+}

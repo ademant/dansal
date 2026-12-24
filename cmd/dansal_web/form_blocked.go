@@ -46,6 +46,7 @@ var blockedFormNames = map[string]bool{
 	"series-header-form":   true,
 	"series-image-form":    true,
 	"settings":             true,
+	"settings-contacts":    true, // settings.html contacts form (#2338)
 	"suggest":              true,
 	"timetable":            true, // admin_timetable.html (script gate)
 }

@@ -207,6 +207,8 @@ var writeSchemaExemptions = map[string]string{
 	"/api/v1/me/totp/confirm":             "me",
 	"/api/v1/me/webauthn/register/begin":  "me",
 	"/api/v1/me/webauthn/register/finish": "me",
+	// sessions: no body, acts on the caller's own sessions (#2339)
+	"/api/v1/sessions/revoke-others": "sessions",
 	// user: deprecated aliases of the /me routes above (#1381)
 	"/api/v1/user/password":                 "user",
 	"/api/v1/user/webauthn/register/begin":  "user",

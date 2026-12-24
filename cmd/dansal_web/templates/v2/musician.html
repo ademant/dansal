@@ -1,0 +1,117 @@
+{{template "base" .}}
+{{/* v2 musician page (#2345): same handler and data as v1/musician.html. */}}
+{{define "head_extra"}}{{with .Data.Musician}}
+<script type="application/ld+json">
+{
+  "@context": "https://schema.org",
+  "@type": "MusicGroup",
+  "@id": "https://{{$.Domain}}/musicians/{{.ID}}",
+  "name": "{{.Bandname}}"
+  {{- with .ImageURL}}, "image": "https://{{$.Domain}}{{.}}"{{end}}
+  {{- with .Biography}}, "description": "{{. | plainTextDesc}}"{{else}}{{with .Description}}, "description": "{{. | plainTextDesc}}"{{end}}{{end}}
+  {{- with .Genre}}, "genre": "{{.}}"{{end}}
+  {{- if or (websiteURL .Internetsite) .Mastodon .Instagram .Facebook .Soundcloud .Spotify .Deezer .MBID}}, "sameAs": [
+    {{- $first := true}}
+    {{- with websiteURL .Internetsite}}{{if not $first}}, {{end}}"{{.}}"{{$first = false}}{{end}}
+    {{- with .Mastodon}}{{if not $first}}, {{end}}"{{mastodonURL .}}"{{$first = false}}{{end}}
+    {{- with .Instagram}}{{if not $first}}, {{end}}"{{printf "https://instagram.com/%s" .}}"{{$first = false}}{{end}}
+    {{- with .Facebook}}{{if not $first}}, {{end}}"{{printf "https://facebook.com/%s" .}}"{{$first = false}}{{end}}
+    {{- with .Soundcloud}}{{if not $first}}, {{end}}"{{printf "https://soundcloud.com/%s" .}}"{{$first = false}}{{end}}
+    {{- with .Spotify}}{{if not $first}}, {{end}}"{{.}}"{{$first = false}}{{end}}
+    {{- with .Deezer}}{{if not $first}}, {{end}}"{{.}}"{{$first = false}}{{end}}
+    {{- with .MBID}}{{if not $first}}, {{end}}"{{printf "https://musicbrainz.org/artist/%s" .}}"{{$first = false}}{{end}}
+  ]{{end}}
+}
+</script>
+{{end}}{{end}}
+{{define "v2_band"}}{{with .Data}}{{$m := .Musician}}<div class="v2-band-head v2-prof-head">
+  <nav class="v2-crumbs" aria-label="Breadcrumb"><a href="/musicians">{{$.Strings.T "nav_musicians"}}</a></nav>
+  <div class="v2-loc-headrow">
+    <div class="v2-prof-id">
+      {{with or $m.AvatarURL $m.ImageURL}}<img class="v2-avatar v2-avatar-lg" src="{{.}}" alt="">{{end}}
+      <div>
+        <p class="v2-band-kicker">{{$.Strings.T "v2_musician_kicker"}}</p>
+        <h1 class="v2-band-title">{{$m.Bandname}}</h1>
+        <p class="v2-band-lead">{{with .Members}}{{$.Strings.TNF "v2_n_members" (len .) (len .)}} · {{end}}{{with $m.Genre}}{{.}} · {{end}}{{$n := len .UpcomingEvents}}{{if $n}}{{$.Strings.TNF "v2_n_dates" $n $n}}{{else}}{{$.Strings.T "v2_no_dates_now"}}{{end}}</p>
+      </div>
+    </div>
+    <div class="v2-loc-ctas">
+      <a class="v2-btn v2-btn-amber" href="webcal://{{$.Domain}}/feed/musician/{{.Slug}}/events.ics">{{template "v2-icon" "calendar"}}{{$.Strings.T "v2_subscribe_gigs"}}</a>
+      {{with $m.Mastodon}}<a class="v2-pill" href="{{mastodonURL .}}" target="_blank" rel="noopener me">{{$.Strings.T "v2_follow_fedi"}}</a>{{end}}
+      {{if $.User}}<a class="v2-pill" href="/admin/musician/{{$m.ID}}">{{$.Strings.T "admin_dashboard"}}</a><a class="v2-pill" href="/admin/musicians/{{$m.ID}}/edit?from={{urlquery $.Path}}">{{$.Strings.T "admin_edit"}}</a>{{end}}
+    </div>
+  </div>
+</div>{{end}}{{end}}
+{{define "content"}}{{with .Data}}{{$m := .Musician}}{{$groups := v2Groups $.Strings}}
+<nav class="v2-tabs" aria-label="{{$.Strings.T "mtab_label"}}">
+  <a href="#v2-p-info">{{$.Strings.T "mtab_info"}}</a>
+  <a href="#v2-p-events">{{$.Strings.T "mtab_events"}}</a>
+  <a href="#v2-p-more">{{$.Strings.T "v2_more"}}</a>
+</nav>
+<div class="v2-wrap v2-split">
+<div class="v2-split-main">
+  {{with or $m.Biography $m.Description}}
+  <section class="v2-card" id="v2-p-info" aria-labelledby="v2-p-about">
+    <h2 class="v2-sec" id="v2-p-about">{{$.Strings.T "v2_musician_about"}}</h2>
+    <div class="v2-prose md-content">{{markdownHTML .}}</div>
+    {{with $m.Genre}}<ul class="v2-tag-pills">{{range splitComma .}}<li><span class="v2-chip">{{.}}</span></li>{{end}}</ul>{{end}}
+    {{if or $m.Country $m.BeginYear}}<p class="v2-note">{{$m.Country}}{{if and $m.Country $m.BeginYear}} · {{end}}{{if $m.BeginYear}}{{$.Strings.TF "v2_since" $m.BeginYear}}{{end}}</p>{{end}}
+  </section>
+  {{else}}<span id="v2-p-info"></span>{{end}}
+  {{with .Members}}
+  <section class="v2-card" aria-labelledby="v2-p-members">
+    <h2 class="v2-sec" id="v2-p-members">{{$.Strings.T "musician_members"}}</h2>
+    <ul class="v2-people">{{range .}}<li><span class="v2-initial" aria-hidden="true">{{v2Initial .}}</span>{{.}}</li>{{end}}</ul>
+  </section>
+  {{end}}
+  <section id="v2-p-events" aria-labelledby="v2-p-events-h">
+    <div class="v2-sec-row">
+      <h2 class="v2-sec" id="v2-p-events-h">{{$.Strings.T "v2_upcoming_gigs"}}</h2>
+      {{if .HasPast}}<form method="get">{{if .IncludePast}}<button type="submit" name="include_past" value="" class="v2-chip" aria-pressed="true">{{$.Strings.T "filter_include_past"}}</button>{{else}}<button type="submit" name="include_past" value="1" class="v2-chip" aria-pressed="false">{{$.Strings.T "filter_include_past"}}</button>{{end}}</form>{{end}}
+    </div>
+    {{if .Events}}{{template "v2-etable" (dict "Events" .Events "G" $groups "S" $.Strings "L" $.LangCode "DF" $.DateFormat)}}
+    {{else}}<p class="v2-card v2-empty">{{$.Strings.T "v2_no_dates_now"}}</p>{{end}}
+  </section>
+  {{with .Albums}}
+  <section class="v2-card" aria-labelledby="v2-p-albums">
+    <h2 class="v2-sec" id="v2-p-albums">{{$.Strings.T "musician_albums"}}</h2>
+    <ul class="v2-linklist">{{range .}}<li>{{.}}</li>{{end}}</ul>
+  </section>
+  {{end}}
+</div>
+<aside class="v2-split-aside" id="v2-p-more">
+  {{with $m.ImageURL}}<figure class="v2-prof-banner"><img src="{{.}}" alt="{{$m.Bandname}}{{if $m.ImageAIGenerated}}; {{$.Strings.T "evt_image_ai_label"}}{{end}}"></figure>{{end}}
+  {{if or (websiteURL $m.Internetsite) $m.Mastodon $m.Instagram $m.Facebook $m.Soundcloud $m.Spotify $m.Deezer $m.MBID $m.Media}}
+  <section class="v2-card" aria-labelledby="v2-p-listen">
+    <h2 class="v2-sec" id="v2-p-listen">{{$.Strings.T "v2_listen_follow"}}</h2>
+    <ul class="v2-linklist">
+      {{with $m.Spotify}}<li><a href="{{.}}" target="_blank" rel="noopener">Spotify</a></li>{{end}}
+      {{with $m.Soundcloud}}<li><a href="https://soundcloud.com/{{.}}" target="_blank" rel="noopener">SoundCloud</a></li>{{end}}
+      {{with $m.Deezer}}<li><a href="{{.}}" target="_blank" rel="noopener">Deezer</a></li>{{end}}
+      {{with $m.Mastodon}}<li><a href="{{mastodonURL .}}" target="_blank" rel="noopener me">Mastodon</a></li>{{end}}
+      {{with $m.Instagram}}<li><a href="https://instagram.com/{{.}}" target="_blank" rel="noopener">Instagram</a></li>{{end}}
+      {{with $m.Facebook}}<li><a href="https://facebook.com/{{.}}" target="_blank" rel="noopener">Facebook</a></li>{{end}}
+      {{with $m.MBID}}<li><a href="https://musicbrainz.org/artist/{{.}}" target="_blank" rel="noopener">MusicBrainz</a></li>{{end}}
+    </ul>
+    {{template "media-links-list" (dict "S" $.Strings "Links" $m.Media)}}
+  </section>
+  {{end}}
+  {{if or (websiteURL $m.Internetsite) $m.Email}}
+  <section class="v2-card" aria-labelledby="v2-p-booking">
+    <h2 class="v2-sec" id="v2-p-booking">{{$.Strings.T "v2_booking"}}</h2>
+    <ul class="v2-linklist">
+      {{with websiteURL $m.Internetsite}}<li><a href="{{.}}" target="_blank" rel="noopener">{{$.Strings.T "musician_website"}} ↗</a></li>{{end}}
+      {{with $m.Email}}<li><a href="mailto:{{.}}">{{.}}</a></li>{{end}}
+    </ul>
+  </section>
+  {{end}}
+  {{with $m.Gallery}}
+  <section class="v2-card" aria-labelledby="v2-p-gallery">
+    <h2 class="v2-sec" id="v2-p-gallery">{{$.Strings.T "gallery_title"}}</h2>
+    <ul class="v2-gallery">{{range .}}<li><a href="{{.URL}}"><img src="{{.ThumbURL}}" alt="{{if .Caption}}{{.Caption}}{{else}}{{$m.Bandname}}{{end}}" loading="lazy" width="120" height="120"></a></li>{{end}}</ul>
+  </section>
+  {{end}}
+  <p class="v2-note"><a href="/feed/musician/{{.Slug}}/events.ics">{{$.Strings.T "cal_download"}}</a> · <a href="/feed/musician/{{.Slug}}/events.rss">RSS</a> · <a href="/feed/musician/{{.Slug}}/events.json">JSON</a></p>
+</aside>
+</div>
+{{end}}{{end}}

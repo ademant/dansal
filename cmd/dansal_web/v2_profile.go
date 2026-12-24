@@ -97,3 +97,12 @@ func buildV2Quick(upcoming []Event, now time.Time) v2Quick {
 	}
 	return q
 }
+
+// v2Initial is the first letter of name, upper-cased, for the members list
+// (#2345); "" for an empty name.
+func v2Initial(name string) string {
+	for _, r := range strings.TrimSpace(name) {
+		return strings.ToUpper(string(r))
+	}
+	return ""
+}

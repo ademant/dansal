@@ -816,3 +816,11 @@ html.dark .v2-suggest .btn-primary{color:#10162B}
 .v2-quick .v2-chip[aria-pressed="true"]{background:var(--v2-text);color:var(--v2-surface);border-color:var(--v2-text)}
 .v2-quick .v2-chip b{font-weight:600}
 .v2-c-past{margin-top:12px}
+.v2-sec-row{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:12px}
+.v2-sec-row form{margin:0}
+.v2-chip[aria-pressed="true"]{background:var(--v2-text);color:var(--v2-surface);border-color:var(--v2-text)}
+.v2-people{display:grid;grid-template-columns:repeat(auto-fill,minmax(200px,1fr));gap:12px;margin:0;padding:0;list-style:none}
+.v2-people li{display:flex;align-items:center;gap:12px}
+.v2-initial{display:grid;place-items:center;width:40px;height:40px;border-radius:50%;background:var(--v2-surface-2);font-weight:700;text-transform:uppercase}
+.v2-gallery{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin:0;padding:0;list-style:none}
+.v2-gallery img{display:block;width:100%;height:auto;aspect-ratio:1;object-fit:cover;border-radius:8px}

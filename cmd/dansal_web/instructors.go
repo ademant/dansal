@@ -15,6 +15,7 @@ type InstructorPageData struct {
 	UpcomingEvents []Event // follow-up to #1161: always upcoming-only, feeds the monthly calendar regardless of IncludePast
 	HasPast        bool
 	IncludePast    bool
+	DanceLinks     []DanceLink // #2347: the styles taught, with their pages (v2 aside)
 }
 
 func instructorsHandler(cfg *Config, tmpls *Templates, client *DansalClient, i18n *I18n) http.HandlerFunc {
@@ -64,6 +65,7 @@ func instructorHandler(cfg *Config, tmpls *Templates, client *DansalClient, i18n
 			UpcomingEvents: upcoming,
 			HasPast:        len(past) > 0,
 			IncludePast:    includePast,
+			DanceLinks:     danceLinks(r.Context(), client, i18n.Strings(i18n.detectLang(r)), topDanceNames(upcoming, past)),
 		})
 		// #1894: the description names the next workshops' dates; the bio follows
 		// when it still fits. Without either, the site default applies.

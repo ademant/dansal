@@ -385,3 +385,18 @@ func TestBuildV2Quick(t *testing.T) {
 		t.Fatalf("tokens = %v", q.Tokens)
 	}
 }
+
+// #2345, #2347: musician and instructor pages.
+func TestV2MusicianInstructorPages(t *testing.T) {
+	tm := loadTemplates()
+	evs := v2ProfileEvents()
+	m := MusicianPageData{Musician: Musician{ID: 4, Bandname: "Trio Ö", Biography: "We play.", Genre: "Balfolk", Spotify: "https://open.spotify.example/x", Email: "b@example.org"},
+		Events: evs, UpcomingEvents: evs, Slug: "trio", Members: []string{"Örjan (violin)", "Ana"}, Albums: []string{"First (2020)"}, HasPast: true}
+	wantAll(t, "musician", v2RenderTpl(t, tm.musician, m), "Musicians", "Trio Ö", "2 members · Balfolk · 2 upcoming dates", "/feed/musician/trio/events.ics",
+		`href="#v2-p-more"`, "About the band", "We play.", `aria-hidden="true">Ö</span>Örjan (violin)`, "Upcoming gigs", `name="include_past" value="1"`,
+		"First (2020)", "Listen and follow", "Spotify", "Booking", "mailto:b@example.org")
+	in := InstructorPageData{Instructor: Instructor{ID: 5, Name: "Ana", Bio: "I teach.", Website: "https://ana.example"},
+		Events: evs[:1], UpcomingEvents: evs[:1], DanceLinks: []DanceLink{{Name: "Mazurka", Slug: "mazurka"}}}
+	wantAll(t, "instructor", v2RenderTpl(t, tm.instructor, in), "Dance teacher", "Mazurka · 1 upcoming workshop", "/feed/instructor/5/events.ics",
+		"About me", "I teach.", "Upcoming workshops", "Teaches", `href="/dances/mazurka"`, "https://ana.example")
+}

@@ -93,3 +93,13 @@ func TestV2CitiesPage(t *testing.T) {
 		`data-name="Aachen" data-text="Aachen" data-count="0" data-next="" data-upcoming="0"`, "4 events", "No upcoming events",
 		`data-pin-url="/city/{slug}"`, `"town":"Gent"`)
 }
+
+func TestV2MusiciansPage(t *testing.T) {
+	cfg := v2Config(t)
+	client := v2FakeAPI(t, map[string]string{
+		"/api/v1/musicians": `[{"id":3,"bandname":"Triaz","country":"DE","begin_year":2025,"future_event_count":1,"next_event_at":"2099-12-27T20:00:00Z"},{"id":4,"bandname":"Quiet Duo"}]`,
+	})
+	body := v2Get(t, cfg, musiciansHandler(cfg, loadTemplates(), client, loadI18n("")), "/musicians?lang=en")
+	wantAll(t, "musicians", body, `class="v2-band-title">Musicians</h1>`, "1 bands and musicians with upcoming events.",
+		`data-name="Triaz"`, "DE · since 2025", "1 event", `data-next="2099-12-27T20:00:00Z"`, `data-name="Quiet Duo"`, `data-upcoming="0"`)
+}

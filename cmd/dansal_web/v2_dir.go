@@ -38,3 +38,14 @@ func (t cityTile) NextKey() string {
 	}
 	return t.next.UTC().Format("2006-01-02T15:04")
 }
+
+// UpcomingCount is the number of musicians with upcoming events (#2321).
+func (d MusiciansPageData) UpcomingCount() int {
+	n := 0
+	for _, m := range d.Musicians {
+		if m.FutureEventCount > 0 {
+			n++
+		}
+	}
+	return n
+}

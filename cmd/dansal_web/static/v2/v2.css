@@ -897,3 +897,14 @@ html.dark .v2-suggest .btn-primary{color:#10162B}
 .v2-manage .manage-inline-error{padding:10px 14px;border-radius:10px;background:var(--v2-k-f-bg);color:var(--v2-k-f)}
 .v2-manage .btn-forget{background:transparent!important;color:var(--v2-accent)!important}
 .v2-manage .btn-danger{width:100%;background:transparent!important;color:var(--v2-danger)!important;border-color:var(--v2-danger)!important}
+
+/* ── Series dates (#2359) ──────────────────────────────────────────────── */
+.v2-series{max-width:860px;display:flex;flex-direction:column;gap:16px;padding-top:32px}
+.v2-series-list{display:flex;flex-direction:column;gap:12px;margin:0;padding:0;list-style:none}
+.v2-series-row{display:grid;grid-template-columns:220px 1fr;gap:16px;align-items:start}
+.v2-series-row.is-cancelled .v2-series-when strong{text-decoration:line-through}
+.v2-series-when{display:flex;flex-direction:column;gap:4px}
+.v2-series-form{display:flex;flex-direction:column;gap:6px}
+.v2-series-form label{font-size:13px;font-weight:600;color:var(--v2-muted-2)}
+.v2-series-form button{align-self:flex-start}
+@media (max-width:640px){.v2-series-row{grid-template-columns:1fr}}

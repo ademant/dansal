@@ -752,6 +752,21 @@ V2.dirCompare = function (key) {
   });
 })();
 
+// ── Series dates (#2359): hide past dates unless asked ──────────────────
+(function () {
+  if (typeof document === 'undefined') return;
+  document.addEventListener('DOMContentLoaded', function () {
+    var root = document.querySelector('[data-v2-series]');
+    if (!root) return;
+    var box = root.querySelector('[data-series-past]'), now = Date.now();
+    var rows = root.querySelectorAll('[data-start]');
+    function apply() {
+      rows.forEach(function (r) { r.hidden = new Date(r.getAttribute('data-start')).getTime() < now && !box.checked; });
+    }
+    if (box) { box.addEventListener('change', apply); apply(); }
+  });
+})();
+
 // ── Help (#2350): search over the topics, open the one a link points to ──
 (function () {
   if (typeof document === 'undefined') return;

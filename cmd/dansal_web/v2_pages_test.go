@@ -459,3 +459,12 @@ func TestV2ContactManagePage(t *testing.T) {
 		t.Errorf("v1 manage page lost its heading")
 	}
 }
+
+// #2359: series dates.
+func TestV2SeriesTokenPage(t *testing.T) {
+	s := EventSeries{Title: "Monthly bal", DefaultStartTime: "20:00", DefaultEndTime: "23:00",
+		Events: []SeriesEvent{{ID: 5, StartTime: "2030-05-01T20:00:00Z", EndTime: "2030-05-01T23:00:00Z", LocationName: "Saal", Description: "Live"}}}
+	wantAll(t, "series", v2RenderTpl(t, loadTemplates().seriesToken, map[string]any{"Series": s, "Token": "st"}),
+		"Manage dates", "Monthly bal · Default Times: 20:00 – 23:00", `data-v2-series`, `data-start="2030-05-01T20:00:00Z"`,
+		`action="/series_token/st/events/5/description"`, `<label for="sd-5">`, ">Live</textarea>", "Saal")
+}

@@ -107,10 +107,11 @@ func TestUIVariantAPGuard(t *testing.T) {
 		"/.well-known/webfinger?resource=acct:x@alt.example", "/.well-known/nodeinfo", "/nodeinfo/2.1",
 		"/.well-known/host-meta", "/actors", "/inbox", "/org/folk/inbox", "/org/folk/outbox",
 		"/org/folk/followers", "/tags/bal-folk/inbox", "/events/12/ap-event",
-		"/federation/u/folk/inbox", "/auth/webauthn/login/begin", "/settings/passkeys/register/begin",
-		"/invites/abc/webauthn/begin",
+		"/federation/u/folk/inbox", "/.well-known/passkey-endpoints", "/.well-known/webauthn",
 	}
-	allowed := []string{"/", "/org/folk", "/events/12", "/login", "/robots.txt", "/tags/bal-folk"}
+	// #2333: passkey sign-in works on a second domain through related origins.
+	allowed := []string{"/", "/org/folk", "/events/12", "/login", "/robots.txt", "/tags/bal-folk",
+		"/auth/webauthn/login/begin", "/settings/passkeys/register/begin", "/invites/abc/webauthn/begin"}
 	for _, p := range refused {
 		for host, want := range map[string]int{"alt.example": http.StatusNotFound, "main.example": http.StatusTeapot} {
 			rec := httptest.NewRecorder()
@@ -217,7 +218,8 @@ func TestUIVariantAdminOrigin(t *testing.T) {
 }
 
 // The footer note links the same page on the main domain, and the passkey
-// buttons are gone, only on the second domain.
+// buttons start hidden for base.js's related-origins check (#2333), only on
+// the second domain.
 func TestUIVariantLoginPage(t *testing.T) {
 	cfg := variantTestConfig(t)
 	tmpls := loadTemplates()
@@ -230,8 +232,11 @@ func TestUIVariantLoginPage(t *testing.T) {
 		if got := strings.Contains(body, `class="footer-alt-view"><a href="https://main.example/login"`); got != alt {
 			t.Errorf("%s: footer note present = %v, want %v", host, got, alt)
 		}
-		if got := strings.Contains(body, `id="btn-passkey-instant"`); got == alt {
-			t.Errorf("%s: passkey button present = %v, want %v", host, got, !alt)
+		if !strings.Contains(body, `id="btn-passkey-instant"`) {
+			t.Errorf("%s: passkey button missing", host)
+		}
+		if got := strings.Contains(body, `hidden data-related-origin`); got != alt {
+			t.Errorf("%s: passkey button gated by related origins = %v, want %v", host, got, alt)
 		}
 		if !strings.Contains(body, `data-args='["telegram"]'`) {
 			t.Errorf("%s: Telegram magic link missing", host)

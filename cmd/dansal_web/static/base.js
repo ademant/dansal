@@ -2617,3 +2617,20 @@ document.addEventListener('DOMContentLoaded', function(){
     dansalSaveGate(form, btn, { create: form.dataset.saveGate === 'create' });
   });
 });
+
+// #2333: passkeys on a ui_variants domain use WebAuthn Related Origin
+// Requests (the RP ID stays the main domain). dansalRelatedOrigins(cb) runs cb
+// only when the browser reports that capability; elements marked
+// data-related-origin start hidden there and are shown then.
+function dansalRelatedOrigins(cb){
+  try{
+    if(!window.PublicKeyCredential||typeof PublicKeyCredential.getClientCapabilities!=='function') return;
+    PublicKeyCredential.getClientCapabilities().then(function(c){ if(c&&c.relatedOrigins) cb(); }).catch(function(){});
+  }catch(_){}
+}
+document.addEventListener('DOMContentLoaded',function(){
+  if(!document.querySelector('[data-related-origin]')) return;
+  dansalRelatedOrigins(function(){
+    document.querySelectorAll('[data-related-origin]').forEach(function(el){ el.hidden=false; });
+  });
+});

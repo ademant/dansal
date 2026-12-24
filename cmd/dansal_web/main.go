@@ -187,6 +187,7 @@ func main() {
 		r.HandleFunc("GET /security.txt", redirectHandler("/.well-known/security.txt", http.StatusMovedPermanently))
 		r.HandleFunc("GET /.well-known/change-password", redirectHandler("/settings", http.StatusFound))
 		r.HandleFunc("GET /.well-known/passkey-endpoints", passkeyEndpointsHandler(cfg))
+		r.HandleFunc("GET /.well-known/webauthn", webauthnRelatedOriginsHandler(cfg))
 		r.HandleFunc("GET /.well-known/traffic-advice", trafficAdviceHandler())
 		r.HandleFunc("GET /.well-known/host-meta", hostMetaHandler(cfg))
 		r.HandleFunc("GET /.well-known/host-meta.json", hostMetaJSONHandler(cfg))

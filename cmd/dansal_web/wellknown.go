@@ -1,6 +1,7 @@
 package main
 
 import (
+	"encoding/json"
 	"fmt"
 	"net/http"
 	"strings"
@@ -341,6 +342,23 @@ func passkeyEndpointsHandler(cfg *Config) http.HandlerFunc {
 		w.Header().Set("Content-Type", "application/json")
 		w.Header().Set("Cache-Control", "public, max-age=86400")
 		fmt.Fprintf(w, `{"enroll":%q,"manage":%q}`+"\n", settings, settings)
+	}
+}
+
+// webauthnRelatedOriginsHandler serves /.well-known/webauthn on the main
+// domain (#2333, WebAuthn Related Origin Requests): the origins that may
+// use passkeys whose RP ID is this domain — the main domain and the
+// ui_variants domains with login. 404 on a second domain: the browser only
+// asks the RP ID's own host.
+func webauthnRelatedOriginsHandler(cfg *Config) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		if _, second := cfg.UIVariants[normalizeHost(r.Host)]; second || variantForRequest(r) != variantV1 {
+			http.NotFound(w, r)
+			return
+		}
+		w.Header().Set("Content-Type", "application/json")
+		w.Header().Set("Cache-Control", "public, max-age=3600")
+		json.NewEncoder(w).Encode(map[string][]string{"origins": cfg.webauthnOrigins()})
 	}
 }
 

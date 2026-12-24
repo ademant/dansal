@@ -29,7 +29,11 @@ func webauthnProxy(cfg *Config, client *DansalClient, apiPath string) http.Handl
 // client.BaseURL+apiPath (with rawQuery appended if non-empty), optionally
 // setting an Authorization: Bearer header when token is non-empty, and
 // returns the upstream response (body already drained into respBody).
-func doProxyPost(ctx context.Context, client *DansalClient, apiPath, rawQuery, token string, body []byte) (*http.Response, []byte, error) {
+//
+// baseURL is the domain the visitor is on (cfg.requestBaseURL, never a raw
+// Host), sent as X-Base-URL from the internal caller so the API accepts it
+// as a WebAuthn related origin on a second domain (#2333).
+func doProxyPost(ctx context.Context, client *DansalClient, apiPath, rawQuery, token, baseURL string, body []byte) (*http.Response, []byte, error) {
 	apiURL := client.BaseURL + apiPath
 	if rawQuery != "" {
 		apiURL += "?" + rawQuery
@@ -39,6 +43,10 @@ func doProxyPost(ctx context.Context, client *DansalClient, apiPath, rawQuery, t
 		return nil, nil, err
 	}
 	req.Header.Set("Content-Type", "application/json")
+	if baseURL != "" {
+		req.Header.Set("X-Base-URL", baseURL)
+	}
+	client.setInternalHeader(req)
 	if token != "" {
 		req.Header.Set("Authorization", "Bearer "+token)
 	}
@@ -59,7 +67,7 @@ func webauthnAuthedProxyDo(cfg *Config, client *DansalClient, apiPath string, to
 		http.Error(w, "read error", http.StatusBadRequest)
 		return
 	}
-	resp, respBody, err := doProxyPost(r.Context(), client, apiPath, r.URL.RawQuery, token, body)
+	resp, respBody, err := doProxyPost(r.Context(), client, apiPath, r.URL.RawQuery, token, cfg.requestBaseURL(r), body)
 	if err != nil {
 		http.Error(w, "proxy error", http.StatusBadGateway)
 		return
@@ -76,7 +84,7 @@ func webauthnProxyDo(cfg *Config, client *DansalClient, apiPath string, w http.R
 		return
 	}
 
-	resp, respBody, err := doProxyPost(r.Context(), client, apiPath, r.URL.RawQuery, "", body)
+	resp, respBody, err := doProxyPost(r.Context(), client, apiPath, r.URL.RawQuery, "", cfg.requestBaseURL(r), body)
 	if err != nil {
 		http.Error(w, "proxy error", http.StatusBadGateway)
 		return

@@ -15,7 +15,8 @@ var PRECACHE = [
   "/logo.avif",
   "/icon-192.png",
   "/icon-512.png",
-  "/static/base.js?v=" + VERSION
+  "/static/base.js?v=" + VERSION,
+  "/static/v2/v2.css?v=" + VERSION // the v2 offline page (#2354)
 ];
 
 // Paths the worker never handles: admin and account pages, the API and the

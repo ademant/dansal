@@ -1,0 +1,32 @@
+{{template "base" .}}
+{{/* v2 check-in (#2356): the door team's page for a booking QR code. */}}
+{{define "content"}}{{with .Data}}
+<div class="v2-wrap v2-state-wrap">
+<section class="v2-card v2-state v2-checkin" aria-labelledby="v2-state-h">
+  <p class="v2-state-kicker">{{$.Strings.T "v2_checkin_kicker"}}</p>
+  <h1 class="v2-state-title" id="v2-state-h">{{$.Strings.T "checkin_title"}}</h1>
+  {{if .Done}}{{$c := checkinColor .Status}}
+  <div class="v2-checkin-result is-{{$c}}" role="status">
+    <span class="v2-checkin-ic" aria-hidden="true">{{checkinIcon .Status}}</span>
+    <strong class="v2-checkin-name">{{.Name}}</strong>
+    <dl class="v2-dl">
+      <dt>{{$.Strings.T "v2_checkin_persons"}}</dt><dd>{{.Persons}}</dd>
+      <dt>{{$.Strings.T "v2_checkin_status"}}</dt><dd>{{$.Strings.T (print "booking_status_" .Status)}}</dd>
+    </dl>
+  </div>
+  <a class="v2-btn v2-btn-outline v2-btn-block" href="/checkin/{{.QRToken}}">{{$.Strings.T "checkin_scan_again"}}</a>
+  {{else if .Err}}
+  <div class="v2-checkin-result is-red" role="alert"><span class="v2-checkin-ic" aria-hidden="true">✗</span><strong class="v2-checkin-name">{{$.Strings.T "checkin_error"}}</strong></div>
+  <a class="v2-btn v2-btn-outline v2-btn-block" href="/checkin/{{.QRToken}}">{{$.Strings.T "checkin_try_again"}}</a>
+  {{else}}
+  <p class="v2-msg" role="status">{{$.Strings.T "checkin_ready"}}</p>
+  {{if .CanCheckin}}
+  <form method="post" action="/checkin/{{.QRToken}}"><button type="submit" class="v2-btn v2-btn-primary v2-btn-block v2-checkin-btn">{{$.Strings.T "checkin_btn"}}</button></form>
+  {{else}}
+  <a class="v2-btn v2-btn-primary v2-btn-block" href="/login?next=/checkin/{{.QRToken}}">{{$.Strings.T "checkin_login_hint"}}</a>
+  {{end}}
+  <p class="v2-note">{{$.Strings.T "v2_checkin_door"}}</p>
+  {{end}}
+</section>
+</div>
+{{end}}{{end}}

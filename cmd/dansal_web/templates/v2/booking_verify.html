@@ -1,0 +1,26 @@
+{{template "base" .}}
+{{/* v2 booking confirmed (#2357): reached through the confirm page
+     (handleConfirmLink); errors reuse the layout. */}}
+{{define "content"}}{{with .Data}}
+<div class="v2-wrap v2-state-wrap">
+<section class="v2-card v2-state" aria-labelledby="v2-state-h">
+  {{if .Success}}
+  <span class="v2-state-ic is-ok" aria-hidden="true">{{template "v2-icon" "check"}}</span>
+  <p class="v2-state-kicker">{{$.Strings.T "v2_booking_kicker"}}</p>
+  <h1 class="v2-state-title" id="v2-state-h">{{$.Strings.T "v2_booking_in"}}</h1>
+  <p>{{$.Strings.T "book_verify_ok"}}</p>
+  {{with .CheckinURL}}
+  <div class="v2-qr" data-v2-qr="{{.}}" role="img" aria-label="{{$.Strings.T "book_verify_qr_link"}}"></div>
+  <p class="v2-note">{{$.Strings.T "v2_booking_qr_hint"}}</p>
+  <div class="v2-state-actions"><a class="v2-btn v2-btn-outline" href="{{.}}">{{$.Strings.T "book_verify_qr_link"}}</a><a class="v2-btn v2-btn-outline" href="/">{{$.Strings.T "suggest_done_back"}}</a></div>
+  {{end}}
+  {{else}}
+  <span class="v2-state-ic is-error" aria-hidden="true">{{template "v2-icon" "alert"}}</span>
+  <p class="v2-state-kicker">{{$.Strings.T "v2_state_error"}}</p>
+  <h1 class="v2-state-title" id="v2-state-h">{{$.Strings.T .ErrorKey}}</h1>
+  <div class="v2-state-actions"><a class="v2-btn v2-btn-outline" href="/">{{$.Strings.T "suggest_done_back"}}</a></div>
+  {{end}}
+</section>
+</div>
+{{end}}{{end}}
+{{define "v2_scripts"}}{{if .Data.CheckinURL}}<script nonce="{{$.Nonce}}" defer src="/static/qrcode.min.js?v={{.AppVersion}}"></script>{{end}}{{end}}

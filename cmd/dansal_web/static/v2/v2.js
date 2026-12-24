@@ -720,6 +720,20 @@ V2.dirCompare = function (key) {
   });
 })();
 
+// ── Small helpers: reload button (offline #2354), QR codes (booking #2357) ─
+(function () {
+  if (typeof document === 'undefined') return;
+  document.addEventListener('click', function (e) {
+    if (e.target instanceof Element && e.target.closest('[data-v2-reload]')) location.reload();
+  });
+  document.addEventListener('DOMContentLoaded', function () {
+    document.querySelectorAll('[data-v2-qr]').forEach(function (el) {
+      if (typeof QRCode === 'undefined') return;
+      new QRCode(el, { text: el.getAttribute('data-v2-qr'), width: 220, height: 220, correctLevel: QRCode.CorrectLevel.M });
+    });
+  });
+})();
+
 if (typeof module !== 'undefined' && module.exports) module.exports = V2;
 
 // ── Bulletin board (#2288) ──────────────────────────────────────────────

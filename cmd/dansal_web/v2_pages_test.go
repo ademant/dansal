@@ -281,3 +281,23 @@ func TestFormCheckMessagesNotURLEscaped(t *testing.T) {
 		}
 	}
 }
+
+// #2351, #2354, #2356, #2357: legal, offline, check-in, booking confirmed.
+func TestV2SmallPages(t *testing.T) {
+	tm := loadTemplates()
+	for _, c := range []struct {
+		name string
+		tpl  *template.Template
+		data any
+		want []string
+	}{
+		{"legal", tm.impressum, template.HTML("<h2>Kontakt</h2><p>x</p>"), []string{`class="v2-wrap v2-legal"`, "<h2>Kontakt</h2>"}},
+		{"offline", tm.offline, nil, []string{`data-v2-reload`, `href="/watchlist"`, "You are offline"}},
+		{"checkin ready", tm.checkin, CheckinData{QRToken: "q", CanCheckin: true}, []string{`action="/checkin/q"`, "v2-checkin-btn", "door team"}},
+		{"checkin done", tm.checkin, CheckinData{QRToken: "q", Done: true, Name: "Ana", Persons: "2", Status: "checked_in"}, []string{`is-green" role="status"`, "Ana", "Checked in"}},
+		{"booking ok", tm.bookingVerify, BookingVerifyData{Success: true, CheckinURL: "https://x/checkin/q"}, []string{`data-v2-qr="https://x/checkin/q"`, "qrcode.min.js", "You&#39;re in"}},
+		{"booking error", tm.bookingVerify, BookingVerifyData{ErrorKey: "book_verify_error"}, []string{"is-error", "Invalid or expired booking link."}},
+	} {
+		wantAll(t, c.name, v2RenderTpl(t, c.tpl, c.data), append(c.want, `/static/v2/v2.css`)...)
+	}
+}

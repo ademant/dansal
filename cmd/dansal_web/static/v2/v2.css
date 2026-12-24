@@ -757,3 +757,21 @@ html.dark .v2-suggest .btn-primary{color:#10162B}
 .v2-suggest .check-label{min-height:44px;font-size:15px;color:var(--v2-text)}
 .v2-suggest input[type=checkbox],.v2-suggest input[type=radio]{accent-color:var(--v2-accent)}
 @media (max-width:640px){.v2-suggest-page{padding-top:16px}.v2 .v2-suggest.suggest-wrap{padding:20px 16px}}
+
+/* ── Legal pages, offline, booking, check-in (#2351, #2354, #2356, #2357) ── */
+.v2-legal{max-width:760px;padding-top:40px}
+.v2-legal .v2-prose h2{font-size:20px;margin:24px 0 8px}
+.v2-legal .v2-prose h2:first-child{margin-top:0}
+.v2-qr{align-self:center;padding:12px;border-radius:12px;background:#fff}
+.v2-qr img,.v2-qr canvas{display:block;width:220px;height:220px}
+.v2-btn-block{display:flex;width:100%}
+.v2-checkin-btn{min-height:56px;font-size:17px}
+.v2-checkin-result{display:flex;flex-direction:column;align-items:center;gap:6px;padding:24px;border-radius:16px;text-align:center}
+.v2-checkin-result.is-green{background:var(--v2-k-c-bg);color:var(--v2-k-c)}
+.v2-checkin-result.is-amber{background:var(--v2-k-w-bg);color:var(--v2-k-w)}
+.v2-checkin-result.is-red{background:var(--v2-k-f-bg);color:var(--v2-k-f)}
+.v2-checkin-ic{font-size:48px;line-height:1}
+.v2-checkin-name{font-family:var(--v2-serif);font-size:28px}
+.v2-checkin-result .v2-dl{display:grid;grid-template-columns:auto auto;gap:4px 12px;margin:0}
+.v2-checkin-result dt{font-weight:600}
+.v2-checkin-result dd{margin:0}

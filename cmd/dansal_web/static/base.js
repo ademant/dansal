@@ -1918,7 +1918,9 @@ function dansalFieldProblem(el){
   if(el.required && t !== 'checkbox' && t !== 'radio' && t !== 'file' && String(el.value).trim() === '') return _fcMsg('missing') || el.validationMessage;
   if(v.valid) return '';
   if(v.valueMissing) return _fcMsg('missing') || el.validationMessage;
-  if(t === 'url' && (v.typeMismatch || v.patternMismatch)) return _fcMsg('url') || el.validationMessage;
+  // data-link, not data-url: html/template treats a data-*url attribute as a
+  // URL and would replace the sentence with #ZgotmplZ.
+  if(t === 'url' && (v.typeMismatch || v.patternMismatch)) return _fcMsg('link') || el.validationMessage;
   if(t === 'email' && (v.typeMismatch || v.patternMismatch)) return _fcMsg('email') || el.validationMessage;
   // Range/step and the rest: the browser's own text says exactly what it wants.
   return el.validationMessage || _fcMsg('missing');

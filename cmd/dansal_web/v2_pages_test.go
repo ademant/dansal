@@ -265,3 +265,19 @@ func TestV2SuggestCSSServed(t *testing.T) {
 		t.Fatal("static/v2/suggest.css not embedded")
 	}
 }
+
+// The form-check messages reach base.js as text: an attribute named
+// data-url would be URL-escaped by html/template to #ZgotmplZ.
+func TestFormCheckMessagesNotURLEscaped(t *testing.T) {
+	tm := loadTemplates()
+	for _, variant := range []templateVariant{variantV1, variantV2} {
+		cfg := v2Config(t)
+		r := withUIVariant(httptest.NewRequest(http.MethodGet, "/login?lang=en", nil), variant)
+		rec := httptest.NewRecorder()
+		renderTemplate(rec, tm.login, tmplData(r, cfg, loadI18n(""), "T", LoginPageData{}))
+		body := rec.Body.String()
+		if strings.Contains(body, "ZgotmplZ") || !strings.Contains(body, `data-link="`+loadI18n("").Strings("en").T("sg_err_url")+`"`) {
+			t.Errorf("%s: form-check URL message escaped or missing", variant)
+		}
+	}
+}

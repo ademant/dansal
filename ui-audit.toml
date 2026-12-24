@@ -1,0 +1,47 @@
+# ui-audit configuration. Every key is optional; defaults are shown.
+base_url = "https://dev.balfolk.jetzt"
+project_root = "."
+output = ".ui-audit/latest"
+annotate = true
+# Playwright storage state (cookies/localStorage) for authenticated audits.
+storage_state = ""
+# Chromium executable; leave empty to use Playwright's own browser.
+browser_path = ""
+# Browsers to audit in: chromium, webkit (Safari's engine), firefox.
+browsers = ["chromium"]
+# Actions run on "/" before anything is measured and again on every page loaded.
+# setup = [{ click = "#close-promo" }]
+# Requests turned away: "trackers" (analytics that render nothing) or host names; [] for none.
+block_requests = ["trackers"]
+# Routes measured at the same time, each in its own browser; 0 picks from the CPU count.
+workers = 1
+
+[routes]
+include = ["/"]
+exclude = ["/logout*", "/signout*", "/api/*"]
+discover = ["config", "source", "sitemap", "crawl"]
+max_routes = 25
+dedupe = true
+# samples = { "/blog/[slug]" = "/blog/hello-world" }
+
+[states]
+auto = true
+max_per_route = 4
+dismiss_consent = true
+# [[states.custom]]
+# name = "cart-open"
+# route = "/"
+# actions = [{ click = "#cart-button" }]
+
+[viewports]
+min_width = 320
+max_width = 1920
+sweep_step = 80
+breakpoint_neighbors = true
+max_captures = 10
+# Widths below this are measured as a phone with touch; 0 measures every width as a desktop.
+mobile_below = 768
+
+[checks]
+min_target_size = 24
+ignore_selectors = []

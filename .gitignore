@@ -54,3 +54,5 @@ e2e-selenium/__pycache__/
 # Console exports.
 claude.restart
 gsc/
+
+.ui-audit/

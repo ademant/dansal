@@ -409,3 +409,18 @@ func TestV2CollectionPage(t *testing.T) {
 		"webcal://", "/c/north.ics", `href="#v2-p-fed"`, "Remote bal", "About this collection", "Contains", `href="/tags/bal-folk"`, `href="/city/`,
 		"/embed/collection/north", "data-v2-pinmap")
 }
+
+// #2352: dashboard.
+func TestV2DashboardPage(t *testing.T) {
+	org := 3
+	evs := v2ProfileEvents()
+	evs[0].IsPublished, evs[0].Editable, evs[0].OrganizationID = true, true, &org
+	evs[1].PendingEditJSON = "{}"
+	d := DashboardData{Stats: MeStats{EventsCreated: 5, EventsLastEdited: 2}, Events: evs, OrgMap: map[int]string{3: "Folk e.V."},
+		UserOrgs: []Organization{{ID: 3, Name: "Folk e.V.", ActorName: "folk-ev"}}, OrgFutureCount: map[int]int{3: 2},
+		PinnedTemplates: []EventTemplate{{ID: 8, Name: "Monthly"}}, UnpinnedTemplates: []EventTemplate{{ID: 9, Name: "Other"}},
+		Series: []EventSeries{{ID: 6, Title: "Monthly bal", EventCount: 4}}}
+	wantAll(t, "dashboard", v2RenderTpl(t, loadTemplates().dashboard, d), "My area", `href="/admin/events/new"`, "<strong>2</strong>", "<strong>5</strong>",
+		"My events", `class="k c">Published`, `class="k w">In review`, `href="/admin/events/1/edit"`, "Folk e.V.", `action="/admin/templates/8/unpin?from=dashboard"`,
+		`id="dash-preset-add-form"`, `href="/admin/series/6"`, "4 dates", `href="/org/folk-ev"`, "Quick access", `href="/feeds/suggest"`)
+}

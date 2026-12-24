@@ -1,0 +1,121 @@
+{{template "base" .}}
+{{/* v2 dashboard (#2352): same handler and data as v1/dashboard.html; the
+     preset pin/unpin forms and every admin link work as before. */}}
+{{define "v2_band"}}<div class="v2-band-head">
+  <div class="v2-loc-headrow">
+    <div>
+      <p class="v2-band-kicker">{{.Strings.T "v2_dash_kicker"}}</p>
+      <h1 class="v2-band-title">{{with .User}}{{if .DisplayName}}{{$.Strings.TF "v2_dash_hello" .DisplayName}}{{else}}{{$.Strings.T "dashboard_title"}}{{end}}{{else}}{{.Strings.T "dashboard_title"}}{{end}}</h1>
+      <p class="v2-band-lead">{{.Strings.T "v2_dash_lead"}}</p>
+    </div>
+    <div class="v2-loc-ctas"><a class="v2-btn v2-btn-amber" href="/admin/events/new">{{template "v2-icon" "plus"}}{{.Strings.T "v2_dash_new_event"}}</a></div>
+  </div>
+</div>{{end}}
+{{define "content"}}{{with .Data}}
+<div class="v2-wrap v2-dash">
+  {{if or $.PendingRegCount $.PendingSuggestionCount $.PossibleDuplicateCount $.PendingEditCount}}
+  <ul class="v2-dash-hints">
+    {{if $.PendingRegCount}}<li><a class="v2-msg v2-msg-warn" href="/admin/registrations">{{$.Strings.TF "dashboard_hint_registrations" $.PendingRegCount}}</a></li>{{end}}
+    {{if $.PendingSuggestionCount}}<li><a class="v2-msg" href="/admin/events?not_verified=1">{{$.Strings.TF "dashboard_hint_suggestions" $.PendingSuggestionCount}}</a></li>{{end}}
+    {{if $.PendingEditCount}}<li><a class="v2-msg v2-msg-warn" href="/admin/events?not_verified=1">{{$.Strings.TF "dashboard_hint_pending_edits" $.PendingEditCount}}</a></li>{{end}}
+    {{if $.PossibleDuplicateCount}}<li><a class="v2-msg v2-msg-error" href="/admin/events?flagged=1&amp;include_past=1">{{$.Strings.TF "dashboard_hint_duplicates" $.PossibleDuplicateCount}}</a></li>{{end}}
+  </ul>
+  {{end}}
+  <ul class="v2-stats">
+    <li class="v2-card v2-stat"><strong>{{len .Events}}</strong><span>{{$.Strings.T "v2_dash_upcoming"}}</span></li>
+    <li class="v2-card v2-stat"><strong>{{.Stats.EventsCreated}}</strong><span>{{$.Strings.T "dashboard_stats_created"}}</span></li>
+    <li class="v2-card v2-stat"><strong>{{.Stats.EventsLastEdited}}</strong><span>{{$.Strings.T "dashboard_stats_edited"}}</span></li>
+  </ul>
+  <div class="v2-split">
+  <div class="v2-split-main">
+    {{if .BoardAlerts}}
+    <section class="v2-card" aria-labelledby="v2-d-board">
+      <h2 class="v2-sec" id="v2-d-board">{{$.Strings.T "dashboard_board_alerts"}}</h2>
+      <ul class="v2-linklist">{{range .BoardAlerts}}<li><a href="/events/{{.EventID}}#board">{{$.Strings.TF "dashboard_board_count" .Count}} {{if eq .TypeGroup "ride"}}{{$.Strings.T "board_type_group_rides"}}{{else if eq .TypeGroup "sleep"}}{{$.Strings.T "board_type_group_sleep"}}{{else if eq .TypeGroup "ticket"}}{{$.Strings.T "board_type_group_tickets"}}{{else}}{{$.Strings.T "board_type_group_lost"}}{{end}}</a> <span class="v2-muted">· {{.EventTitle}} · {{isoDate .StartTime}}</span></li>{{end}}</ul>
+    </section>
+    {{end}}
+    <section aria-labelledby="v2-d-events">
+      <h2 class="v2-sec" id="v2-d-events">{{$.Strings.T "v2_dash_my_events"}}</h2>
+      {{if .Events}}
+      <div class="v2-list"><table class="v2-table v2-dash-table">
+        <thead><tr><th scope="col">{{$.Strings.T "col_date"}}</th><th scope="col">{{$.Strings.T "col_title"}}</th><th scope="col">{{$.Strings.T "col_location"}}</th><th scope="col">{{$.Strings.T "fetch_org"}}</th><th scope="col">{{$.Strings.T "v2_dash_status"}}</th><th scope="col"><span class="v2-sr">{{$.Strings.T "v2_dash_actions"}}</span></th></tr></thead>
+        <tbody>{{range .Events}}
+        <tr class="v2-row">
+          <td class="v2-c-when">{{formatDate $.LangCode $.DateFormat .StartTime}}</td>
+          <td class="v2-c-title"><a href="/events/{{.ID}}">{{.Title}}</a></td>
+          <td>{{with .Location}}{{.PublicName}}{{with .Town}}, {{.}}{{end}}{{end}}</td>
+          <td class="v2-muted">{{if .OrganizationID}}{{index $.Data.OrgMap (derefInt .OrganizationID)}}{{end}}</td>
+          <td>{{if .IsCancelled}}<span class="k k-x">{{$.Strings.T "badge_cancelled"}}</span>{{else if .PendingEditJSON}}<span class="k w">{{$.Strings.T "v2_dash_in_review"}}</span>{{else if .IsPublished}}<span class="k c">{{$.Strings.T "evt_published"}}</span>{{else}}<span class="k">{{$.Strings.T "v2_dash_draft"}}</span>{{end}}</td>
+          <td>{{if .Editable}}<a class="v2-btn v2-btn-soft" href="/admin/events/{{.ID}}/edit">{{$.Strings.T "admin_edit"}}<span class="v2-sr">: {{.Title}}</span></a>{{end}}</td>
+        </tr>{{end}}</tbody>
+      </table></div>
+      {{else}}<p class="v2-card v2-empty">{{$.Strings.T "v2_no_dates_now"}}</p>{{end}}
+    </section>
+    <section class="v2-card" aria-labelledby="v2-d-presets">
+      <h2 class="v2-sec" id="v2-d-presets">{{$.Strings.T "dashboard_your_presets"}} ({{len .PinnedTemplates}})</h2>
+      <ul class="v2-dash-rows">
+        {{range .PinnedTemplates}}{{$scope := index $.Data.TemplateOrgMap (derefInt .OrgID)}}
+        <li><span>{{.Name}}{{if $scope}} <span class="v2-muted">({{$scope}})</span>{{end}}</span>
+          <span class="v2-dash-acts"><a class="v2-btn v2-btn-soft" href="/admin/events/new?tpl_id={{.ID}}">+ {{$.Strings.T "admin_event_new_title"}}</a>
+          <form method="post" action="/admin/templates/{{.ID}}/unpin?from=dashboard"><button type="submit" class="v2-btn v2-btn-outline">{{$.Strings.T "dashboard_preset_remove"}}</button></form></span></li>
+        {{end}}
+      </ul>
+      {{if .UnpinnedTemplates}}
+      <form method="post" action="" class="v2-dash-add" id="dash-preset-add-form">
+        <select name="template_id" id="dash-preset-select" class="v2-input" aria-label="{{$.Strings.T "dashboard_preset_select_label"}}">
+          {{range .UnpinnedTemplates}}{{$scope := index $.Data.TemplateOrgMap (derefInt .OrgID)}}<option value="{{.ID}}">{{.Name}}{{if $scope}} ({{$scope}}){{end}}</option>{{end}}
+        </select>
+        <button type="submit" class="v2-btn v2-btn-outline">+ {{$.Strings.T "dashboard_preset_add"}}</button>
+      </form>
+      <script nonce="{{$.Nonce}}">
+      document.getElementById('dash-preset-add-form').addEventListener('submit', function(e){
+        e.preventDefault();
+        var id = document.getElementById('dash-preset-select').value;
+        if(!/^\d+$/.test(id)) return; // template ids are numeric
+        this.action = '/admin/templates/' + id + '/pin?from=dashboard';
+        HTMLFormElement.prototype.submit.call(this);
+      });
+      </script>
+      {{end}}
+      <p><a href="/admin/templates/new">+ {{$.Strings.T "admin_template_new_title"}}</a></p>
+    </section>
+    <section class="v2-card" aria-labelledby="v2-d-series">
+      <h2 class="v2-sec" id="v2-d-series">{{$.Strings.T "dashboard_your_series"}} ({{len .Series}})</h2>
+      <ul class="v2-dash-rows">{{range .Series}}{{$scope := index $.Data.TemplateOrgMap (derefInt .OrganizationID)}}
+        <li><a href="/admin/series/{{.ID}}">{{.Title}}</a>{{if $scope}} <span class="v2-muted">({{$scope}})</span>{{end}} <span class="v2-muted">· {{$.Strings.TNF "v2_pin_n_dates" .EventCount .EventCount}}</span></li>
+      {{end}}</ul>
+      <p><a href="/admin/series/new">+ {{$.Strings.T "series_new"}}</a></p>
+    </section>
+  </div>
+  <aside class="v2-split-aside">
+    {{if .UserOrgs}}
+    <section class="v2-card" aria-labelledby="v2-d-orgs">
+      <h2 class="v2-sec" id="v2-d-orgs">{{$.Strings.T "dashboard_your_orgs"}}</h2>
+      {{range .UserOrgs}}{{$org := .}}{{$os := index $.Data.OrgStats .ID}}{{$orgLocs := index $.Data.OrgLocations .ID}}
+      <details class="v2-dash-org">
+        <summary><a href="/org/{{$org.ActorName}}">{{$org.Name}}</a> <span class="v2-muted">· {{$.Strings.TNF "v2_pin_n_dates" (index $.Data.OrgFutureCount $org.ID) (index $.Data.OrgFutureCount $org.ID)}}</span></summary>
+        <p class="v2-note">{{$.Strings.T "admin_stats_locations"}}: {{$os.LocationCount}} · {{$.Strings.T "nav_board"}}: {{$os.BoardEntryCount}}</p>
+        <ul class="v2-linklist">
+          <li><a href="/admin/events/new?org_id={{$org.ID}}">{{$.Strings.T "dash_add_event"}}</a></li>
+          <li><a href="/admin/series/new?org_id={{$org.ID}}">{{$.Strings.T "dash_add_series"}}</a></li>
+          <li><a href="/admin/locations/new?org_id={{$org.ID}}">{{$.Strings.T "dash_add_location"}}</a></li>
+          <li><a href="/admin/organizations/{{$org.ID}}/edit">{{$.Strings.T "admin_edit"}}</a></li>
+        </ul>
+        {{with $orgLocs}}<ul class="v2-linklist v2-dash-locs">{{range .}}<li><a href="/admin/locations/{{.ID}}/edit">{{.PublicName}}{{with .Town}}, {{.}}{{end}}</a> <span class="v2-muted">· {{index $.Data.LocFutureCount $org.ID .ID}}</span> <a href="/admin/events/new?org_id={{$org.ID}}&amp;loc_id={{.ID}}">+ {{$.Strings.T "admin_event_new_title"}}</a></li>{{end}}</ul>{{end}}
+      </details>
+      {{end}}
+    </section>
+    {{end}}
+    <section class="v2-card" aria-labelledby="v2-d-quick">
+      <h2 class="v2-sec" id="v2-d-quick">{{$.Strings.T "v2_dash_quick"}}</h2>
+      <ul class="v2-linklist">
+        <li><a href="/events/suggest">{{$.Strings.T "nav_suggest"}}</a></li>
+        <li><a href="/feeds/suggest">{{$.Strings.T "v2_feed_suggest_title"}}</a></li>
+        <li><a href="/settings">{{$.Strings.T "settings_title"}}</a></li>
+        {{with $.DocURL}}<li><a href="{{.}}/Benutzer-Veranstaltungen" target="_blank" rel="noopener">{{$.Strings.T "dash_doc_manage_events"}}</a></li>{{end}}
+      </ul>
+    </section>
+  </aside>
+  </div>
+</div>
+{{end}}{{end}}

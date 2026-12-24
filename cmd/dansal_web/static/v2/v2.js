@@ -720,6 +720,34 @@ V2.dirCompare = function (key) {
   });
 })();
 
+// ── Help (#2350): search over the topics, open the one a link points to ──
+(function () {
+  if (typeof document === 'undefined') return;
+  function openHash() {
+    var id = decodeURIComponent(location.hash.slice(1));
+    var el = id && document.getElementById(id);
+    if (el && el.matches('details[data-help-topic]')) el.open = true;
+  }
+  window.addEventListener('hashchange', openHash);
+  document.addEventListener('DOMContentLoaded', function () {
+    var root = document.querySelector('[data-v2-help]');
+    if (!root) return;
+    openHash();
+    var q = root.querySelector('[data-help-q]'), empty = root.querySelector('[data-help-empty]');
+    var topics = Array.prototype.slice.call(root.querySelectorAll('[data-help-topic]'));
+    if (!q) return;
+    q.addEventListener('input', function () {
+      var term = q.value, n = 0;
+      topics.forEach(function (t) {
+        var ok = V2.dirMatch({ text: t.textContent, upcoming: true }, term, false);
+        t.hidden = !ok;
+        if (ok) { n++; if (term.trim()) t.open = true; }
+      });
+      if (empty) empty.hidden = n > 0;
+    });
+  });
+})();
+
 // ── Small helpers: reload button (offline #2354), QR codes (booking #2357) ─
 (function () {
   if (typeof document === 'undefined') return;

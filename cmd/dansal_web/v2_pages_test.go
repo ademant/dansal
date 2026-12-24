@@ -324,3 +324,9 @@ func TestV2IndexPages(t *testing.T) {
 		wantAll(t, c.name, v2RenderTpl(t, c.tpl, c.data), c.want...)
 	}
 }
+
+// #2350: help topics as cards, first open, topic menu.
+func TestV2HelpPage(t *testing.T) {
+	data := helpPageData{PublicTopics: []renderedTopic{{ID: "a", Title: "First", Content: "<p>one</p>"}, {ID: "b", Title: "Second", Content: "<p>two</p>"}}}
+	wantAll(t, "help", v2RenderTpl(t, loadTemplates().help, data), `data-v2-help`, `id="a" data-help-topic open>`, `id="b" data-help-topic>`, `href="#b"`, "How can we help?", "Search help")
+}

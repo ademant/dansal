@@ -243,3 +243,24 @@ func TestV2SearchPage(t *testing.T) {
 	wantAll(t, "search", body, `class="v2-wrap v2-searchpage"`, `id="sf-date-btn"`, `id="sf-town"`, `id="map-container"`, `id="sf-event-tbody"`,
 		`id="sf-towns"`, "leaflet.markercluster.js", `class="v2-band-title">Search`, "Tips")
 }
+
+func TestV2SuggestPage(t *testing.T) {
+	cfg := v2Config(t)
+	cfg.TelegramBotToken, cfg.FormTokenMaxAgeMins = "x", 30 // suggestAvailable
+	prevT, prevE := tokenThrottle, globalEmailSendRate
+	tokenThrottle = newSubmissionThrottle(100, time.Minute)
+	globalEmailSendRate = newEmailSendThrottle(time.Minute, 1000, 2000)
+	t.Cleanup(func() { tokenThrottle, globalEmailSendRate = prevT, prevE })
+	client := v2FakeAPI(t, nil)
+	body := v2Get(t, cfg, suggestPageHandler(cfg, loadTemplates(), client, loadI18n("")), "/events/suggest?lang=en")
+	wantAll(t, "suggest", body, `class="v2-card v2-suggest suggest-wrap"`, `/static/v2/suggest.css`, `data-wiz-steps=`, `class="wiz-step`,
+		`class="v2-band-title">`)
+	checkInlineJS(t, body)
+}
+
+// The v2 suggest stylesheet is served like the other v2 assets.
+func TestV2SuggestCSSServed(t *testing.T) {
+	if _, ok := v2Assets["suggest.css"]; !ok {
+		t.Fatal("static/v2/suggest.css not embedded")
+	}
+}

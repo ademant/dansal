@@ -1,0 +1,57 @@
+/* v2 suggest page (#2323): the base.css rules the shared wizard needs
+   (date picker, date warnings, fill meter, phone step bar), copied verbatim
+   because v2 pages do not load base.css. Keep in step with base.css. */
+.fill-indicator{display:inline-flex;align-items:center;gap:.4rem;flex-wrap:wrap;font-size:.85rem;margin:.25rem 0}
+.fill-meter{width:5.5rem;height:.7rem;border-radius:4px;-webkit-appearance:none;appearance:none;border:1px solid var(--border-mid);background:var(--bg-subtle,#eee);overflow:hidden}
+.fill-meter::-webkit-meter-bar{background:var(--bg-subtle,#eee);border:0;border-radius:4px}
+.fill-red .fill-meter::-webkit-meter-optimum-value,.fill-red .fill-meter::-webkit-meter-suboptimum-value,.fill-red .fill-meter::-webkit-meter-even-less-good-value{background:#c62828}
+.fill-yellow .fill-meter::-webkit-meter-optimum-value,.fill-yellow .fill-meter::-webkit-meter-suboptimum-value,.fill-yellow .fill-meter::-webkit-meter-even-less-good-value{background:#e0a800}
+.fill-green .fill-meter::-webkit-meter-optimum-value,.fill-green .fill-meter::-webkit-meter-suboptimum-value,.fill-green .fill-meter::-webkit-meter-even-less-good-value{background:#2e7d32}
+.fill-red .fill-meter::-moz-meter-bar{background:#c62828}
+.fill-yellow .fill-meter::-moz-meter-bar{background:#e0a800}
+.fill-green .fill-meter::-moz-meter-bar{background:#2e7d32}
+.fill-red .fill-text{color:var(--badge-danger-fg)}
+.fill-yellow .fill-text{color:var(--badge-warn-fg)}
+.fill-green .fill-text{color:var(--badge-ok-fg)}
+.cell-status .fill-indicator{display:flex;font-size:.78rem}
+.mtabs{display:none}
+@media(max-width:640px){
+body.has-mtabs{padding-bottom:calc(4.5rem + env(safe-area-inset-bottom))}
+.mtabs{display:flex;position:fixed;left:0;right:0;bottom:0;z-index:1200;background:var(--bg-card);border-top:1px solid var(--border-mid);box-shadow:0 -2px 8px rgba(0,0,0,.12);padding:0 env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left)}
+.mtab{flex:1 1 0;min-width:0;min-height:56px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:.1rem;padding:.3rem .2rem;border:none;background:none;color:var(--fg-2);font:inherit;font-size:.75rem;line-height:1.2;cursor:pointer}
+.mtab[aria-selected="true"]{color:var(--link);font-weight:700;box-shadow:inset 0 3px 0 var(--link)}
+.mtab-ico{font-size:1.25rem;line-height:1}
+.mtabs-icons .mtab:not([aria-selected="true"]) .mtab-label{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+.mtab:focus-visible{outline:2px solid var(--link);outline-offset:-4px}
+.mtab{position:relative}
+.mtab.is-empty:not([aria-selected="true"]){color:var(--fg-faint);opacity:.6}
+.mtabs.mtabs-away{display:none!important}
+.mtab-root .mtab-panel[data-off]{display:none!important}
+.mtab-root,#evt-tabs,#home-tabs{min-height:100vh;min-height:100lvh}
+.mtab-root .mtab-empty[data-show]{display:block}
+.mtab-phone-only{display:block}
+.mtab-desk-only{display:none!important}
+body.has-mtabs #back-to-top{bottom:calc(4.5rem + env(safe-area-inset-bottom) + .5rem)}
+}
+.mtab-empty{display:none;color:var(--fg-muted);text-align:center;padding:1rem;font-size:.92rem}
+.mtab-phone-only{display:none}
+.dpr-wrap{position:relative;display:inline-block}
+.dpr-btn{padding:.35rem .6rem;border:1px solid var(--border-mid);border-radius:4px;background:var(--bg-card);color:var(--fg);cursor:pointer;font-size:.88rem;white-space:nowrap}
+.dpr-btn:hover{border-color:var(--link)}
+.dpr-popup{position:absolute;top:100%;left:0;z-index:500;background:var(--bg-card);border:1px solid var(--border-mid);border-radius:6px;box-shadow:0 4px 16px rgba(0,0,0,.2);padding:.6rem;margin-top:.25rem;width:260px}
+.dpr-cal-header{display:flex;justify-content:space-between;align-items:center;margin-bottom:.4rem;font-weight:600;font-size:.9rem}
+.dpr-cal-header button{border:none;background:none;cursor:pointer;font-size:1rem;color:var(--fg);padding:.1rem .35rem;border-radius:3px}
+.dpr-cal-header button:hover{background:var(--bg-hover)}
+.dpr-cal-grid{width:100%;border-collapse:collapse;font-size:.85rem}
+.dpr-cal-grid td,.dpr-cal-grid th{text-align:center;padding:.25rem;color:var(--fg-2)}
+.dpr-cal-grid td{cursor:pointer;border-radius:0;user-select:none}
+.dpr-other{color:var(--fg-faint)}
+.dpr-in-range{background:var(--bg-hover)}
+.dpr-range-start{background:var(--heading);color:var(--on-heading)!important;border-radius:50% 0 0 50%}
+.dpr-range-end{background:var(--heading);color:var(--on-heading)!important;border-radius:0 50% 50% 0}
+.dpr-range-start.dpr-range-end{border-radius:50%}
+.dpr-today{box-shadow:inset 0 0 0 1px var(--link)}
+.dpr-cal-grid td.dpr-past{color:var(--fg-faint);opacity:.55}
+.dpr-cal-grid td.dpr-blocked{cursor:not-allowed}
+.dpr-btn.dpr-btn-warn,.date-warn{border-color:#d97706!important;box-shadow:0 0 0 1px #d97706;background:var(--badge-warn-bg)!important;color:var(--badge-warn-fg)!important}
+.date-warn-note{display:block;font-size:.8rem;color:var(--badge-warn-fg);margin-top:.2rem}

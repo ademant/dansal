@@ -234,3 +234,12 @@ func TestV2RegisterPage(t *testing.T) {
 	body := v2Get(t, cfg, registerPageHandler(cfg, loadTemplates(), client, loadI18n("")), "/register?lang=en")
 	wantAll(t, "register", body, `class="v2-card v2-auth v2-reg"`, `data-fn="submitRegForm"`, `id="actor-preview"`, "What happens next", `class="v2-steps"`, `href="/login"`)
 }
+
+func TestV2SearchPage(t *testing.T) {
+	cfg := v2Config(t)
+	client := v2FakeAPI(t, nil)
+	body := v2Get(t, cfg, searchPageHandler(cfg, loadTemplates(), client, loadI18n("")), "/search?lang=en")
+	// The shared script drives these ids.
+	wantAll(t, "search", body, `class="v2-wrap v2-searchpage"`, `id="sf-date-btn"`, `id="sf-town"`, `id="map-container"`, `id="sf-event-tbody"`,
+		`id="sf-towns"`, "leaflet.markercluster.js", `class="v2-band-title">Search`, "Tips")
+}

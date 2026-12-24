@@ -1,0 +1,22 @@
+{{template "base" .}}
+{{/* v2 search (#2327): the shared filters, map, results and script
+     (partials_search.html) in the v2 frame; .v2-searchpage restyles them. */}}
+{{define "v2_band"}}<div class="v2-band-head">
+  <h1 class="v2-band-title">{{.Strings.T "search_title"}}</h1>
+  <p class="v2-band-lead">{{.Strings.T "v2_search_lead"}}</p>
+</div>{{end}}
+{{define "content"}}
+<div class="v2-wrap v2-searchpage">
+  {{template "search-body" .}}
+  <section class="v2-card v2-search-tips" aria-labelledby="v2-search-tips">
+    <h2 class="v2-sec" id="v2-search-tips">{{.Strings.T "v2_search_tips"}}</h2>
+    <ul>
+      <li>{{.Strings.T "v2_search_tip_filters"}}</li>
+      <li>{{.Strings.T "v2_search_tip_area"}}</li>
+      <li><a href="/cities">{{.Strings.T "cities_title"}}</a> · <a href="/tags">{{.Strings.T "v2_search_tip_tags"}}</a> · <a href="/festivals">{{.Strings.T "nav_festivals"}}</a></li>
+    </ul>
+  </section>
+</div>
+{{template "search-style" .}}
+{{template "search-script" .}}
+{{end}}

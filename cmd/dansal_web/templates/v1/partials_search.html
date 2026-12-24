@@ -1,0 +1,852 @@
+{{/* Search filters, map, results and their script (#2327): shared by
+     v1/search.html and v2/search.html (the script fills the table and map). */}}
+{{define "search-body"}}
+{{with .Data}}
+<!-- Leaflet CSS loads non-blocking via dansalLeafletCss() at map init (#1215) -->
+
+<!-- Filter bar -->
+<div class="search-filters">
+  <div class="sf-field">
+    <label>{{$.Strings.T "filter_from_label"}}/{{$.Strings.T "filter_to_label"}}</label>
+    <button type="button" id="sf-date-btn" class="sf-date-btn"></button>
+    <div id="sf-date-popup" class="sf-date-popup" hidden>
+      <div class="sf-cal-header">
+        <button type="button" id="sf-cal-prev">&#8592;</button>
+        <span id="sf-cal-title"></span>
+        <button type="button" id="sf-cal-next">&#8594;</button>
+      </div>
+      <table class="sf-cal-grid" id="sf-cal-grid"></table>
+    </div>
+  </div>
+
+  <div class="sf-field sf-town-field">
+    <label>{{$.Strings.T "col_location"}}</label>
+    <input type="text" id="sf-town" placeholder="{{$.Strings.T "filter_location_search"}}" autocomplete="off" data-geo-attrib="{{$.Strings.T "geocode_attribution"}}">
+    <div id="sf-town-suggest" class="sf-town-suggest" hidden></div>
+  </div>
+
+  <div class="sf-field">
+    <label>&nbsp;</label>
+    <select id="sf-country" aria-label="{{$.Strings.T "filter_all_countries"}}">
+      <option value="">{{$.Strings.T "filter_all_countries"}}</option>
+    </select>
+  </div>
+  <div class="sf-field" id="sf-region-field" hidden>
+    <label>&nbsp;</label>
+    <select id="sf-region" aria-label="{{$.Strings.T "filter_all_states"}}">
+      <option value="">{{$.Strings.T "filter_all_states"}}</option>
+    </select>
+  </div>
+
+  <div class="sf-field">
+    <label>&nbsp;</label>
+    <div class="sf-geo-row">
+      <button type="button" id="sf-geo-btn" class="sf-geo-btn" data-pin-label="{{$.Strings.T "map_you_are_here"}}">📍 {{$.Strings.T "map_locate"}}</button>
+      <select id="sf-radius" aria-label="{{$.Strings.T "filter_radius"}}">
+        <option value="10" selected>10 km</option>
+        <option value="50">50 km</option>
+        <option value="100">100 km</option>
+        <option value="200">200 km</option>
+        <option value="500">500 km</option>
+      </select>
+    </div>
+    <span id="sf-geo-hint" class="geo-hint" hidden aria-live="polite">{{$.Strings.T "js_geo_denied"}}</span>
+  </div>
+
+  <fieldset class="sf-type-group">
+    <label><input type="checkbox" id="sf-type-ball" checked data-type="ball">{{$.Strings.T "filter_type_ball"}}</label>
+    <label><input type="checkbox" id="sf-type-workshop" checked data-type="workshop">{{$.Strings.T "filter_type_workshop"}}</label>
+    <label><input type="checkbox" id="sf-type-festival" checked data-type="festival">{{$.Strings.T "filter_type_festival"}}</label>
+  </fieldset>
+
+  <div class="sf-field">
+    <label>&nbsp;</label>
+    <select id="sf-dance" aria-label="{{$.Strings.T "filter_all_dances"}}">
+      <option value="">{{$.Strings.T "filter_all_dances"}}</option>
+      {{range .Dances}}<option value="{{.Name}}">{{.Name}}</option>{{end}}
+    </select>
+  </div>
+
+  {{/* #2044: online / hybrid events */}}
+  <div class="sf-field">
+    <label>&nbsp;</label>
+    <select id="sf-online" aria-label="{{$.Strings.T "filter_online"}}">
+      <option value="">{{$.Strings.T "filter_online_all"}}</option>
+      <option value="online">🌐 {{$.Strings.T "filter_online_only"}}</option>
+      <option value="offline">{{$.Strings.T "filter_online_hide"}}</option>
+    </select>
+  </div>
+
+  <button type="button" id="sf-reset-btn" class="reset-filters-btn">{{$.Strings.T "clear_filters"}}</button>
+</div>
+
+{{/* #1373: JS prepends a "showing N of M" count to this generic sentence, reusing
+     the js_showing/js_of pair index.html already uses — so no new i18n key and the
+     wording stays consistent with the main page's pagination label. The generic
+     text stays as the element's content so it still shows if JS never runs.
+     data-msg carries the pristine copy, because textContent is overwritten. */}}
+<p id="sf-too-many" class="sf-too-many" data-msg="{{$.Strings.T "search_too_many_results"}}" hidden>{{$.Strings.T "search_too_many_results"}}</p>
+
+{{/* #1299: same reasoning as index.html — the results table below already
+     carries this same event data as accessible text, so the map is a
+     supplementary visual view. aria-hidden + zoomControl:false/keyboard:false
+     on the map/markers (below) keep a non-operable widget out of the
+     accessibility tree and out of the Tab order; sighted/mouse users see no
+     change at all. */}}
+<div class="map-wrap">
+  <div id="map-container" aria-hidden="true"></div>
+  {{/* #1465 ext: a sibling of the aria-hidden map, not a child of it — an
+       actionable button must stay in the accessibility tree even though the
+       decorative map itself doesn't. Shown only while a radius filter is
+       active and the visitor has just moved the map themselves (see
+       initMap()'s moveend handler); hidden again once clicked. */}}
+  <button type="button" id="sf-search-area-btn" class="sf-search-area-btn" hidden>{{$.Strings.T "search_this_area"}}</button>
+</div>
+<div class="map-toolbar">
+  <span id="sf-info" class="filter-info" aria-live="polite"></span>
+</div>
+
+<div class="table-wrap">
+<table class="event-table" id="sf-event-table">
+  <thead>
+    <tr>
+      <th class="col-time">{{$.Strings.T "col_time"}}</th>
+      <th>{{$.Strings.T "col_title"}}</th>
+      <th>{{$.Strings.T "col_location"}}</th>
+      <th class="col-type">{{$.Strings.T "col_type"}}</th>
+      <th class="col-attr">{{$.Strings.T "col_attr"}}</th>
+    </tr>
+  </thead>
+  <tbody id="sf-event-tbody"></tbody>
+</table>
+</div>
+
+<p id="sf-empty-state" class="empty-state" hidden>{{$.Strings.T "no_events_found"}}</p>
+
+<script type="application/json" id="sf-towns">{{.Towns}}</script>
+{{end}}
+{{end}}
+{{define "search-style"}}
+<style>
+.search-filters{display:flex;flex-wrap:wrap;gap:.75rem;align-items:flex-end;background:var(--bg-card);border:1px solid var(--border);border-radius:6px;padding:.75rem 1rem;margin-bottom:1rem}
+.sf-field{display:flex;flex-direction:column;gap:.25rem;font-size:.85rem;color:var(--fg-2);position:relative}
+.sf-field label{font-size:.8rem}
+.sf-field input,.sf-field select{padding:.35rem .5rem;border:1px solid var(--border-mid);border-radius:4px;background:var(--bg-card);color:var(--fg);font-size:.88rem}
+.sf-date-btn{padding:.35rem .6rem;border:1px solid var(--border-mid);border-radius:4px;background:var(--bg-card);color:var(--fg);cursor:pointer;font-size:.88rem;white-space:nowrap}
+/* z-index above Leaflet's own panes/controls (up to ~1000), so the popup
+   doesn't render underneath the map below it on the page. */
+.sf-date-popup{position:absolute;top:100%;left:0;z-index:1001;background:var(--bg-card);border:1px solid var(--border-mid);border-radius:6px;box-shadow:0 4px 16px rgba(0,0,0,.2);padding:.6rem;margin-top:.25rem;width:260px}
+.sf-cal-header{display:flex;justify-content:space-between;align-items:center;margin-bottom:.4rem;font-weight:600}
+.sf-cal-header button{border:none;background:none;cursor:pointer;font-size:1rem;color:var(--fg)}
+.sf-cal-grid{width:100%;border-collapse:collapse;font-size:.85rem}
+.sf-cal-grid td,.sf-cal-grid th{text-align:center;padding:.25rem;color:var(--fg-2)}
+.sf-cal-grid td{cursor:pointer;border-radius:0}
+.sf-cal-grid td.sf-other{color:var(--fg-faint)}
+.sf-cal-grid td.sf-in-range{background:var(--bg-hover)}
+.sf-cal-grid td.sf-range-start{background:var(--heading);color:var(--on-heading);border-radius:50% 0 0 50%}
+.sf-cal-grid td.sf-range-end{background:var(--heading);color:var(--on-heading);border-radius:0 50% 50% 0}
+.sf-cal-grid td.sf-range-start.sf-range-end{border-radius:50%}
+.sf-town-field{min-width:180px}
+.sf-town-suggest{position:absolute;top:100%;left:0;right:0;z-index:10;background:var(--bg-card);border:1px solid var(--border-mid);border-radius:4px;max-height:160px;overflow-y:auto;box-shadow:0 2px 8px rgba(0,0,0,.15)}
+.sf-town-suggest div{padding:.35rem .5rem;cursor:pointer;font-size:.85rem}
+.sf-town-suggest div:hover{background:var(--bg-hover)}
+.sf-town-suggest .geo-region{color:var(--fg-2);font-size:.78rem;margin-left:.35rem;white-space:nowrap}
+.sf-town-suggest div.geo-attrib{font-size:.72rem;color:var(--fg-2);cursor:default;border-top:1px solid var(--border-mid)}
+.sf-town-suggest div.geo-attrib:hover{background:none}
+.sf-geo-row{display:flex;gap:.4rem}
+.sf-geo-btn{padding:.35rem .6rem;border:1px solid var(--link);border-radius:4px;background:var(--bg-card);color:var(--link);cursor:pointer;font-size:.85rem;white-space:nowrap}
+.sf-geo-btn:hover{background:var(--link);color:#fff}
+/* #1607: "you are here" marker placed by the locate button. */
+.own-position-pin span{display:block;width:16px;height:16px;border-radius:50%;background:var(--link);border:3px solid #fff;box-shadow:0 0 0 1px rgba(0,0,0,.35)}
+.sf-type-group{display:flex;gap:.6rem;flex-wrap:wrap;border:none;padding:0;margin:0;font-size:.85rem}
+.sf-type-group label{display:flex;align-items:center;gap:.3rem;font-weight:normal}
+.sf-too-many{background:var(--badge-warn-bg);color:var(--badge-warn-fg);border-radius:6px;padding:.6rem 1rem;margin-bottom:1rem}
+.geo-hint{color:var(--badge-danger-fg);font-size:.85rem}
+.geo-denied{opacity:.55;border-color:var(--fg-faint)!important;color:var(--fg-faint)!important}
+.geo-denied:hover{background:none!important;color:var(--fg-faint)!important}
+.map-wrap{position:relative;margin-bottom:.5rem}
+#map-container{height:400px;border-radius:6px;overflow:hidden;border:1px solid var(--border);margin-bottom:0}
+.sf-search-area-btn{position:absolute;top:.6rem;left:50%;transform:translateX(-50%);z-index:1000;padding:.4rem 1rem;border:1px solid var(--border-mid);border-radius:20px;background:var(--bg-card);color:var(--fg);box-shadow:0 2px 8px rgba(0,0,0,.25);cursor:pointer;font-size:.88rem}
+.sf-search-area-btn:hover{background:var(--bg-hover)}
+.map-toolbar{display:flex;align-items:center;gap:1rem;margin-bottom:.75rem}
+.filter-info{font-size:.85rem;color:var(--fg-muted)}
+.table-wrap{overflow-x:auto}
+.event-table{width:100%;border-collapse:collapse;font-size:.9rem}
+.event-table th,.event-table td{padding:.5rem .65rem;text-align:left;border-bottom:1px solid var(--border-lite);vertical-align:top}
+.event-table thead th{background:var(--bg-subtle);font-weight:600;color:var(--fg-2);white-space:nowrap}
+.event-table tbody tr:hover{background:var(--bg-hover)}
+.col-time{min-width:55px;color:var(--fg-muted)}
+.col-venue .venue{display:block}
+.col-venue .town{display:block;color:var(--fg-muted);font-size:.85em}
+.col-type{min-width:90px}
+.col-attr{text-align:center;white-space:nowrap}
+.date-sep td{background:var(--bg-subtle);font-weight:600;font-size:.85rem;color:var(--fg-2);padding:.4rem .6rem}
+.empty-state{color:var(--fg-muted);padding:1rem;text-align:center}
+.reset-filters-btn{padding:.4rem 1rem;border:1px solid var(--border-mid);border-radius:4px;background:var(--btn-bg);color:var(--fg-2);cursor:pointer;font-size:.92rem;align-self:flex-end}
+.reset-filters-btn:hover{background:var(--btn-bg-h)}
+</style>
+{{end}}
+{{define "search-script"}}
+<script nonce="{{$.Nonce}}" defer src="/static/leaflet/leaflet.js"></script>
+<script nonce="{{$.Nonce}}" defer src="/static/leaflet.markercluster/leaflet.markercluster.js"></script>
+<script nonce="{{$.Nonce}}">
+(function(){
+  // I18N (event/events/showing/of/...) is defined globally in base.html.
+  var allTowns = JSON.parse(document.getElementById('sf-towns').textContent || '[]');
+
+  // i18n strings needed at runtime to rebuild the region <select> header option.
+  var SF_REGION_ALL = {{$.Strings.T "filter_all_states" | jsStr}};
+
+  var dateFrom = {{.Data.DateFrom | jsStr}};
+  var dateTo   = {{.Data.DateTo | jsStr}};
+  // #1436: deep-link geo filter (e.g. a venue page's "N events within X km"
+  // link) — empty strings when not set/invalid, see searchPageHandler.
+  var initLat    = {{.Data.InitialLat | jsStr}};
+  var initLng    = {{.Data.InitialLng | jsStr}};
+  var initRadius = {{.Data.InitialRadius | jsStr}};
+  var initLabel  = {{.Data.InitialLabel | jsStr}};
+  var typeFilter = {ball:true, workshop:true, festival:true};
+  var townFilter = '';
+  var geoFilter = null; // {lat,lng,radiusKm}
+  if (initLat && initLng && initRadius) {
+    geoFilter = {lat: parseFloat(initLat), lng: parseFloat(initLng), radiusKm: parseInt(initRadius, 10)};
+  }
+  var countryFilter = ''; // country name string matching data-country
+  var regionFilter  = ''; // region string matching data-region
+  var rows = [];
+  var eventsGeo = [];
+  var geoById = {};
+  var map = null, clusterGroup = null, allMarkers = {};
+  var mapBoundsActive = false;
+  // #1465: fetchResults() can resolve before initMap() runs (deferred
+  // leaflet.js + DOMContentLoaded) — true once a fetch has populated
+  // rows/eventsGeo at least once, so initMap() knows to catch up.
+  var resultsReady = false;
+  // #1465 ext ("Search this area"): true for the duration of a page-driven
+  // map move (initMap()'s deep-link centering, "Locate me", picking a
+  // geocoded suggestion, the post-fetch fitBounds) — set immediately before
+  // the setView/fitBounds call, consumed (and cleared) by the moveend
+  // handler, so those don't get mistaken for a visitor dragging/zooming the
+  // map themselves, which is the only thing that should surface the button.
+  var programmaticMove = false;
+  // #1806: set by a visitor's drag, cleared by the next moveend. Unlike
+  // programmaticMove it cannot be overwritten by a page move that starts
+  // during the drag, so a drag always offers the button.
+  var visitorMoved = false;
+
+  // ── Country → Region cascading filter ────────────────────────────────────
+  // #2149: options come from the loaded event rows (data-country /
+  // data-region), with counts, and are rebuilt after every result load — so
+  // only places with events in the chosen date range are offered.
+  // rebuildPlaceOptions() keeps a selection that is still present, else
+  // clears it.
+  var rebuildPlaceOptions = (function(){
+    var cSelect = document.getElementById('sf-country');
+    var rField  = document.getElementById('sf-region-field');
+    var rSelect = document.getElementById('sf-region');
+    var SF_COUNTRY_ALL = cSelect.options[0] ? cSelect.options[0].textContent : '';
+
+    function counts(key, country){
+      var c = {};
+      rows.forEach(function(r){
+        var v = r.dataset[key] || '';
+        if(!v || (country && (r.dataset.country || '') !== country)) return;
+        c[v] = (c[v] || 0) + 1;
+      });
+      return c;
+    }
+    function fill(sel, header, c){
+      sel.innerHTML = '';
+      var head = document.createElement('option');
+      head.value = ''; head.textContent = header;
+      sel.appendChild(head);
+      var names = Object.keys(c).sort(function(a, b){ return a.localeCompare(b); });
+      names.forEach(function(name){
+        var opt = document.createElement('option');
+        opt.value = name; opt.textContent = name + ' (' + c[name] + ')';
+        sel.appendChild(opt);
+      });
+      return names;
+    }
+    function buildRegions(countryName){
+      var names = fill(rSelect, SF_REGION_ALL, counts('region', countryName));
+      rField.hidden = !names.length;
+      return names;
+    }
+
+    cSelect.addEventListener('change', function(){
+      countryFilter = this.value;
+      regionFilter = '';
+      if(countryFilter){
+        buildRegions(countryFilter);
+        // Mutual exclusivity: selecting a country clears the town-text and
+        // geo-radius filters (mirrors the existing town-text vs. geo convention).
+        townFilter = ''; geoFilter = null;
+        document.getElementById('sf-town').value = '';
+        document.getElementById('sf-search-area-btn').hidden = true;
+      } else {
+        rSelect.value = '';
+        rField.hidden = true;
+      }
+      render();
+    });
+
+    rSelect.addEventListener('change', function(){
+      regionFilter = this.value;
+      render();
+    });
+
+    return function(){
+      var countries = fill(cSelect, SF_COUNTRY_ALL, counts('country', ''));
+      if(countryFilter && countries.indexOf(countryFilter) < 0){ countryFilter = ''; regionFilter = ''; }
+      cSelect.value = countryFilter;
+      if(!countryFilter){ rSelect.value = ''; rField.hidden = true; return; }
+      var regions = buildRegions(countryFilter);
+      if(regionFilter && regions.indexOf(regionFilter) < 0) regionFilter = '';
+      rSelect.value = regionFilter;
+    };
+  })();
+
+  function escHtml(s){ return s.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;'); }
+  function pad(n){ return n<10?'0'+n:''+n; }
+  function dateToIso(d){ return d.getFullYear()+'-'+pad(d.getMonth()+1)+'-'+pad(d.getDate()); }
+
+  function haversineKm(lat1,lng1,lat2,lng2){
+    var R=6371, dLat=(lat2-lat1)*Math.PI/180, dLng=(lng2-lng1)*Math.PI/180;
+    var a=Math.sin(dLat/2)*Math.sin(dLat/2)+Math.cos(lat1*Math.PI/180)*Math.cos(lat2*Math.PI/180)*Math.sin(dLng/2)*Math.sin(dLng/2);
+    return R*2*Math.atan2(Math.sqrt(a),Math.sqrt(1-a));
+  }
+
+  // ── Map ───────────────────────────────────────────────────────────────────
+  // eventIcon reads geoEvent.tags directly rather than precomputed
+  // ball/workshop/festival booleans (#1173 — geoEvent no longer carries a
+  // fixed set of type flags, see the Tags field's doc comment in
+  // frontend.go's geoEvent struct). This page's own type filter stays a
+  // fixed 3-checkbox ball/workshop/festival subset (a deliberately smaller
+  // curated set than the home page's full dynamic button row), so matching
+  // against those same 3 slug groups here — rather than going fully dynamic
+  // like index.html's HOME_GROUPS — keeps this file's own scope unchanged.
+  function eventIcon(e){
+    var tags = e.tags || [];
+    function has(s){ return tags.indexOf(s) !== -1; }
+    var color;
+    if      (has('festival')) color='#7c3aed';
+    else if (has('workshop') || has('dance-workshop') || has('musician-workshop') || has('music-course')) color='#d97706';
+    else if (has('bal-folk') || has('fest-noz')) color='#1a6eb5';
+    else color='#6b7280';
+    if (e.x) color='#9e9e9e';
+    var pin='<svg xmlns="http://www.w3.org/2000/svg" width="24" height="34" viewBox="0 0 24 34"><path d="M12 2C6.5 2 2 6.5 2 12c0 7.8 10 20 10 20S22 19.8 22 12C22 6.5 17.5 2 12 2z" fill="'+color+'" stroke="rgba(0,0,0,.2)" stroke-width="1"/><circle cx="12" cy="12" r="4.5" fill="rgba(255,255,255,.85)"/></svg>';
+    return L.divIcon({html:pin,className:'',iconSize:[24,34],iconAnchor:[12,34],popupAnchor:[0,-36]});
+  }
+
+  function buildPopup(e){
+    var start=e.s||'';
+    var time=start.length>=16?start.slice(0,10)+' '+start.slice(11,16):start.slice(0,10);
+    var place=[e.sn||e.loc,e.town].filter(Boolean).map(escHtml).join(', ');
+    return '<div style="min-width:180px;max-width:260px">'+
+      '<a href="/events/'+e.id+'" style="font-size:.95rem;display:block;margin-bottom:.25rem;font-weight:bold;color:inherit;text-decoration:none">'+escHtml(e.t)+'</a>'+
+      (time?'<div style="font-size:.82rem;margin-bottom:.2rem">'+escHtml(time)+'</div>':'')+
+      (place?'<div style="font-size:.82rem">'+place+'</div>':'')+
+      '</div>';
+  }
+
+  function initMap(){
+    dansalLeafletCss(true);
+    // #1299: zoomControl:false/keyboard:false — see the aria-hidden comment
+    // on #map-container above. detabifyHiddenMap (base.js) mops up the
+    // rest — attribution links and marker-cluster icons, neither of which
+    // either option above covers.
+    map = L.map('map-container',{zoomControl:false,keyboard:false,maxZoom:18}).setView([50,10],5);
+    attachTileLayer(map);
+    detabifyHiddenMap(map);
+    clusterGroup = L.markerClusterGroup({maxClusterRadius:40});
+    map.addLayer(clusterGroup);
+    var searchAreaBtn = document.getElementById('sf-search-area-btn');
+    // #1436: deep-linked geo filter — recenter on it and reflect it in the
+    // radius select / location field. render() picks it up on its own once
+    // fetchResults() returns; nothing else to trigger here.
+    if (geoFilter) {
+      programmaticMove = true;
+      map.setView([geoFilter.lat, geoFilter.lng], 9);
+      document.getElementById('sf-radius').value = initRadius;
+      if (initLabel) document.getElementById('sf-town').value = initLabel;
+    }
+    // #1607: one "you are here" marker at the browser position. It moves on
+    // each press of the locate button and stays until the next press. The
+    // position is never sent to the server.
+    var ownMarker = null;
+    function placeOwnPosition(pos){
+      var ll = [pos.coords.latitude, pos.coords.longitude];
+      if(!ownMarker){
+        var label = document.getElementById('sf-geo-btn').getAttribute('data-pin-label') || '';
+        ownMarker = L.marker(ll, {
+          title: label,
+          alt: label,
+          keyboard: false,
+          icon: L.divIcon({className: 'own-position-pin', html: '<span></span>', iconSize: [16, 16], iconAnchor: [8, 8]})
+        }).addTo(map);
+      } else {
+        ownMarker.setLatLng(ll);
+      }
+    }
+    setupGeoButton(document.getElementById('sf-geo-btn'), document.getElementById('sf-geo-hint'), function(pos){
+      placeOwnPosition(pos);
+      geoFilter = {lat:pos.coords.latitude, lng:pos.coords.longitude, radiusKm:parseInt(document.getElementById('sf-radius').value,10)};
+      townFilter = '';
+      document.getElementById('sf-town').value = '';
+      // Geo is mutually exclusive with the country/region cascade.
+      countryFilter = ''; regionFilter = '';
+      document.getElementById('sf-country').value = '';
+      document.getElementById('sf-region').value = '';
+      document.getElementById('sf-region-field').hidden = true;
+      searchAreaBtn.hidden = true; // a fresh geo search starts over
+      programmaticMove = true;
+      map.setView([geoFilter.lat, geoFilter.lng], 9);
+      render();
+    });
+    document.getElementById('sf-radius').addEventListener('change', function(){
+      if(geoFilter) geoFilter.radiusKm = parseInt(this.value,10);
+      render();
+    });
+    // List follows the map viewport: re-render whenever the user pans/zooms.
+    // #1465 ext: only a move the visitor made themselves (programmaticMove
+    // still false here) while a radius filter is active offers "Search this
+    // area" — the page's own setView/fitBounds calls set programmaticMove
+    // first specifically so they don't trigger it.
+    // #1760: a visitor's drag always counts as theirs, even when it lands
+    // during one of the page's own animated fitBounds. Otherwise the first
+    // moveend (the page's animation ending, or the drag stopping it) clears
+    // the flag and the drag is taken for a programmatic move.
+    map.on('dragstart', function(){ programmaticMove = false; visitorMoved = true; });
+    map.on('moveend', function(){
+      mapBoundsActive = true;
+      if(geoFilter && (visitorMoved || !programmaticMove)) searchAreaBtn.hidden = false;
+      programmaticMove = false;
+      visitorMoved = false;
+      render();
+    });
+    searchAreaBtn.addEventListener('click', function(){
+      // Drop the radius filter and switch to the normal viewport-follows-map
+      // mode (mapBoundsActive is already true from the move that revealed
+      // this button) — the list then follows the map like any other search.
+      geoFilter = null;
+      document.getElementById('sf-town').value = '';
+      searchAreaBtn.hidden = true;
+      // #1465 ext: strip the deep-link params so a reload or a shared link
+      // reflects what's on screen now, not the original radius search.
+      var url = new URL(window.location.href);
+      ['lat','lng','radius','label'].forEach(function(p){ url.searchParams.delete(p); });
+      history.replaceState(null, '', url.toString());
+      render();
+    });
+    // #1465: fetchResults() may have already resolved before this ran (its
+    // own rebuildMarkers() call was then a safe no-op, see there) — catch up
+    // now instead of leaving an empty map until the user pans/zooms.
+    if(resultsReady){
+      programmaticMove = true; // render(true) below may fitBounds()
+      rebuildMarkers();
+      render(true);
+    }
+  }
+
+  function rebuildMarkers(){
+    // #1465: leaflet.js loads deferred, so fetchResults() can finish before
+    // initMap() has created clusterGroup — a no-op here is safe, initMap()
+    // calls this again (with real data already in eventsGeo) once it's
+    // ready, instead of letting clearLayers() throw and silently abort the
+    // rest of fetchResults()'s promise chain (which used to skip render()
+    // entirely, leaving no markers until the user panned/zoomed).
+    if(!clusterGroup) return;
+    clusterGroup.clearLayers();
+    allMarkers = {};
+    eventsGeo.forEach(function(e){
+      // #1299: keyboard:false — see the aria-hidden comment on
+      // #map-container above; without it each marker keeps tabindex="0"
+      // despite the container being hidden from the accessibility tree.
+      var m = L.marker([e.lat, e.lng], {icon: eventIcon(e), title: e.t, keyboard: false});
+      m.bindPopup(buildPopup(e),{maxWidth:300});
+      allMarkers[e.id] = m;
+      clusterGroup.addLayer(m);
+    });
+    // #1465: bounds are fit in render(fitBounds=true) against the FILTERED
+    // (visible) set, not the raw unfiltered eventsGeo here — fitting here
+    // first zoomed out to the whole date-range batch (e.g. all of Europe)
+    // before a geo-radius filter got a chance to narrow it down.
+  }
+
+  // ── Geolocation button helper (mirrors index.html's setupGeoButton) ─────────
+  function setupGeoButton(btn, hint, onSuccess){
+    if(!navigator.geolocation || !window.isSecureContext){ btn.hidden = true; return; }
+    function markDenied(denied){ btn.classList.toggle('geo-denied', denied); hint.hidden = !denied; }
+    if(navigator.permissions && navigator.permissions.query){
+      navigator.permissions.query({name:'geolocation'}).then(function(result){
+        markDenied(result.state === 'denied');
+        result.onchange = function(){ markDenied(result.state === 'denied'); };
+      }).catch(function(){});
+    }
+    btn.addEventListener('click', function(){
+      if(btn.classList.contains('geo-denied')){ hint.hidden = false; return; }
+      navigator.geolocation.getCurrentPosition(onSuccess, function(err){
+        if(err.code === err.PERMISSION_DENIED) markDenied(true);
+      });
+    });
+  }
+
+  // ── Date-range picker: click start date, click end date, popup closes ──────
+  // (single calendar, two clicks, end always >= start -- see discussion before
+  // implementing this page).
+  (function(){
+    var btn = document.getElementById('sf-date-btn');
+    var popup = document.getElementById('sf-date-popup');
+    var grid = document.getElementById('sf-cal-grid');
+    var title = document.getElementById('sf-cal-title');
+    var calYear, calMonth;
+    var pendingStart = null; // ISO date string while mid-selection
+
+    function updateBtnLabel(){
+      btn.textContent = dateFrom===dateTo ? dateFrom : (dateFrom+' → '+dateTo);
+    }
+    updateBtnLabel();
+
+    function renderCal(){
+      var lang = document.documentElement.lang || 'de';
+      var fmtMY = new Intl.DateTimeFormat(lang,{month:'long',year:'numeric'});
+      var fmtWd = new Intl.DateTimeFormat(lang,{weekday:'narrow'});
+      var monthDate = new Date(calYear, calMonth, 1);
+      title.textContent = fmtMY.format(monthDate);
+
+      var cur = new Date(monthDate);
+      var dow = cur.getDay();
+      cur.setDate(cur.getDate()-(dow===0?6:dow-1));
+
+      var selStart = pendingStart || dateFrom, selEnd = pendingStart ? pendingStart : dateTo;
+      if(selStart > selEnd){ var t=selStart; selStart=selEnd; selEnd=t; }
+
+      var html = '<thead><tr>';
+      for(var i=0;i<7;i++){ var hd=new Date(cur); hd.setDate(hd.getDate()+i); html+='<th>'+escHtml(fmtWd.format(hd))+'</th>'; }
+      html += '</tr></thead><tbody>';
+      for(var row=0; row<6; row++){
+        html += '<tr>';
+        for(var col=0; col<7; col++){
+          var iso = dateToIso(cur);
+          var cls = cur.getMonth()!==calMonth ? 'sf-other' : '';
+          if(!pendingStart && iso>=selStart && iso<=selEnd) cls += ' sf-in-range';
+          if(iso===selStart) cls += ' sf-range-start';
+          if(iso===selEnd && !pendingStart) cls += ' sf-range-end';
+          if(pendingStart && iso===pendingStart) cls += ' sf-range-start sf-range-end';
+          html += '<td class="'+cls.trim()+'" data-iso="'+iso+'">'+cur.getDate()+'</td>';
+          cur.setDate(cur.getDate()+1);
+        }
+        html += '</tr>';
+        if(row>=3 && cur.getMonth()!==calMonth) break;
+      }
+      html += '</tbody>';
+      grid.innerHTML = html;
+      grid.querySelectorAll('td').forEach(function(td){
+        td.addEventListener('click', function(){
+          var iso = this.dataset.iso;
+          if(!pendingStart){
+            pendingStart = iso;
+            // Defer: re-rendering the grid now would destroy this <td> while
+            // the click is still bubbling to the document "click outside
+            // closes the popup" listener below, which would then find the
+            // (now-detached) target isn't inside the popup and close it.
+            setTimeout(renderCal, 0);
+          } else {
+            var start = pendingStart, end = iso;
+            if(end < start){ var t=start; start=end; end=t; }
+            pendingStart = null;
+            dateFrom = start; dateTo = end;
+            updateBtnLabel();
+            popup.hidden = true;
+            fetchResults();
+          }
+        });
+      });
+    }
+
+    btn.addEventListener('click', function(){
+      var d = new Date(dateFrom+'T00:00:00');
+      calYear = d.getFullYear(); calMonth = d.getMonth();
+      pendingStart = null;
+      popup.hidden = !popup.hidden;
+      if(!popup.hidden) renderCal();
+    });
+    document.getElementById('sf-cal-prev').addEventListener('click', function(e){
+      e.stopPropagation();
+      if(--calMonth<0){ calMonth=11; calYear--; }
+      renderCal();
+    });
+    document.getElementById('sf-cal-next').addEventListener('click', function(e){
+      e.stopPropagation();
+      if(++calMonth>11){ calMonth=0; calYear++; }
+      renderCal();
+    });
+    document.addEventListener('click', function(e){
+      if(!popup.hidden && !popup.contains(e.target) && e.target!==btn) popup.hidden = true;
+    });
+  })();
+
+  // ── Town suggest ─────────────────────────────────────────────────────────
+  // Local matches (against towns that already have events) are instant.
+  // When there are none and the query is long enough, a debounced lookup
+  // (#977) searches /search/geocode so the place can still be used as a
+  // radius-search origin, same as "Locate me". While typing that endpoint
+  // answers from the local GeoNames place table only (#1429, typo-tolerant);
+  // Enter asks again with full=1, which may fall back to Nominatim.
+  (function(){
+    var input = document.getElementById('sf-town');
+    var box = document.getElementById('sf-town-suggest');
+    var geocodeTimer = null;
+    var geocodeReqToken = 0;
+    var geocodeResults = [];
+    var GEOCODE_MIN_LEN = 3;
+    var GEOCODE_DEBOUNCE_MS = 500;
+
+    function hideBox(){ box.hidden=true; box.innerHTML=''; }
+
+    function lookup(q, full){
+      var myToken = ++geocodeReqToken;
+      box.innerHTML = '<div style="color:var(--fg-hint);padding:.35rem .5rem">…</div>';
+      box.hidden = false;
+      fetch('/search/geocode?q='+encodeURIComponent(q)+(full?'&full=1':''))
+        .then(function(r){ return r.ok ? r.json() : []; })
+        .then(function(results){
+          if(myToken!==geocodeReqToken) return; // input changed since this fired
+          geocodeResults = results || [];
+          if(!geocodeResults.length){ hideBox(); return; }
+          var fromPlaces = false;
+          box.innerHTML = geocodeResults.map(function(res,idx){
+            if(res.src==='geonames') fromPlaces = true;
+            return '<div data-kind="online" data-idx="'+idx+'">🌐 '+escHtml(res.name)+
+              (res.region ? '<span class="geo-region">'+escHtml(res.region)+'</span>' : '')+'</div>';
+          }).join('') + (fromPlaces ? '<div class="geo-attrib">'+escHtml(input.dataset.geoAttrib||'')+'</div>' : '');
+          box.hidden = false;
+        })
+        .catch(function(){ if(myToken===geocodeReqToken) hideBox(); });
+    }
+
+    input.addEventListener('input', function(){
+      townFilter = this.value.trim();
+      geoFilter = null;
+      document.getElementById('sf-search-area-btn').hidden = true;
+      // Town text is mutually exclusive with the country/region cascade.
+      if(townFilter){ countryFilter = ''; regionFilter = ''; document.getElementById('sf-country').value = ''; document.getElementById('sf-region').value = ''; document.getElementById('sf-region-field').hidden = true; }
+      clearTimeout(geocodeTimer);
+      geocodeReqToken++; // invalidate any in-flight online lookup
+      var q = townFilter.toLowerCase();
+      if(q.length<2){ hideBox(); render(); return; }
+      var matches = allTowns.filter(function(t){ return t.toLowerCase().indexOf(q)>=0; }).slice(0,8);
+      box.innerHTML = matches.map(function(t){ return '<div data-kind="local">'+escHtml(t)+'</div>'; }).join('');
+      box.hidden = matches.length===0;
+      render();
+      if(matches.length===0 && townFilter.length>=GEOCODE_MIN_LEN){
+        var q2 = townFilter;
+        geocodeTimer = setTimeout(function(){ lookup(q2, false); }, GEOCODE_DEBOUNCE_MS);
+      }
+    });
+    // Enter: take the first suggestion if there is one, otherwise search the
+    // full name (this is where Nominatim may be asked, never while typing).
+    input.addEventListener('keydown', function(e){
+      if(e.key!=='Enter') return;
+      e.preventDefault();
+      clearTimeout(geocodeTimer);
+      var first = box.hidden ? null : box.querySelector('div[data-kind]');
+      if(first){ first.click(); return; }
+      if(townFilter.length>=GEOCODE_MIN_LEN) lookup(townFilter, true);
+    });
+    box.addEventListener('click', function(e){
+      var div = e.target && e.target.closest ? e.target.closest('div[data-kind]') : null;
+      if(!div) return;
+      if(div.dataset.kind==='online'){
+        var res = geocodeResults[parseInt(div.dataset.idx,10)];
+        if(!res) return;
+        input.value = res.name;
+        townFilter = '';
+        geoFilter = {lat:res.lat, lng:res.lng, radiusKm:parseInt(document.getElementById('sf-radius').value,10)};
+        countryFilter = ''; regionFilter = '';
+        document.getElementById('sf-country').value = '';
+        document.getElementById('sf-region').value = '';
+        document.getElementById('sf-region-field').hidden = true;
+        box.hidden = true;
+        document.getElementById('sf-search-area-btn').hidden = true; // a fresh geo search starts over
+        if(map){ programmaticMove = true; map.setView([res.lat,res.lng], 9); }
+        render();
+      } else {
+        input.value = div.textContent;
+        townFilter = input.value;
+        box.hidden = true;
+        render();
+      }
+    });
+  })();
+
+  // ── Type / dance / reset ─────────────────────────────────────────────────
+  ['ball','workshop','festival'].forEach(function(t){
+    document.getElementById('sf-type-'+t).addEventListener('change', function(){
+      typeFilter[t] = this.checked;
+      render();
+    });
+  });
+  document.getElementById('sf-dance').addEventListener('change', render);
+  document.getElementById('sf-online').addEventListener('change', render);
+  document.getElementById('sf-reset-btn').addEventListener('click', function(){
+    typeFilter = {ball:true, workshop:true, festival:true};
+    ['ball','workshop','festival'].forEach(function(t){ document.getElementById('sf-type-'+t).checked = true; });
+    document.getElementById('sf-dance').value = '';
+    document.getElementById('sf-online').value = '';
+    document.getElementById('sf-town').value = '';
+    document.getElementById('sf-country').value = '';
+    document.getElementById('sf-region').value = '';
+    document.getElementById('sf-region-field').hidden = true;
+    document.getElementById('sf-search-area-btn').hidden = true;
+    townFilter = ''; geoFilter = null; countryFilter = ''; regionFilter = ''; mapBoundsActive = false;
+    render();
+  });
+
+  // ── Fetch + render ────────────────────────────────────────────────────────
+  function matchesFilters(r){
+    var allOn = typeFilter.ball && typeFilter.workshop && typeFilter.festival;
+    var noneOn = !typeFilter.ball && !typeFilter.workshop && !typeFilter.festival;
+    if(!allOn && !noneOn){
+      var typed = r.dataset.ball==='1' || r.dataset.workshop==='1' || r.dataset.festival==='1';
+      if(typed){
+        var match = (typeFilter.ball && r.dataset.ball==='1') || (typeFilter.workshop && r.dataset.workshop==='1') || (typeFilter.festival && r.dataset.festival==='1');
+        if(!match) return false;
+      }
+    }
+    var dance = document.getElementById('sf-dance').value.toLowerCase();
+    if(dance && (r.dataset.dances||'').toLowerCase().indexOf(dance)<0) return false;
+    var online = document.getElementById('sf-online').value;
+    if(online==='online' && !r.dataset.online) return false;
+    if(online==='offline' && r.dataset.online==='online') return false;
+    if(townFilter){
+      var town=(r.dataset.town||'').toLowerCase();
+      if(town.indexOf(townFilter.toLowerCase())<0) return false;
+    }
+    if(countryFilter && (r.dataset.country||'') !== countryFilter) return false;
+    if(regionFilter  && (r.dataset.region||'')  !== regionFilter)  return false;
+    var g = geoById[r.dataset.id];
+    if(geoFilter){
+      if(!g || haversineKm(geoFilter.lat,geoFilter.lng,g.lat,g.lng) > geoFilter.radiusKm) return false;
+    } else if(mapBoundsActive && map){
+      if(g && !map.getBounds().contains([g.lat,g.lng])) return false;
+    }
+    return true;
+  }
+
+  // Mirrors index.html's insertDateSeparators(): walks the table's actual DOM
+  // row order (server-rendered date-ascending), not the filtered subset, so
+  // it stays correct regardless of which rows are currently hidden.
+  function insertDateSeparators(){
+    document.querySelectorAll('#sf-event-tbody tr.date-sep').forEach(function(tr){ tr.remove(); });
+    var lang=document.documentElement.lang||'de';
+    var fmtSep=new Intl.DateTimeFormat(lang,{weekday:'short',day:'numeric',month:'long',year:'numeric'});
+    var lastDate=null;
+    rows.forEach(function(r){
+      if(r.hidden) return;
+      var d=r.dataset.date;
+      if(d && d!==lastDate){
+        lastDate=d;
+        var tr=document.createElement('tr');
+        tr.className='date-sep';
+        var td=document.createElement('td');
+        td.colSpan=5;
+        td.textContent=fmtSep.format(new Date(d));
+        tr.appendChild(td);
+        r.parentNode.insertBefore(tr, r);
+      }
+    });
+  }
+
+  // Keeps the map's cluster group in sync with the currently visible rows —
+  // town/type/dance filters otherwise only affected the list, leaving the
+  // map showing every event in the date range regardless (#976).
+  function syncMarkers(visibleRows){
+    if(!clusterGroup) return;
+    var visibleIds = {};
+    visibleRows.forEach(function(r){ visibleIds[r.dataset.id] = true; });
+    Object.keys(allMarkers).forEach(function(id){
+      var m = allMarkers[id];
+      var shouldShow = !!visibleIds[id];
+      var has = clusterGroup.hasLayer(m);
+      if(shouldShow && !has) clusterGroup.addLayer(m);
+      else if(!shouldShow && has) clusterGroup.removeLayer(m);
+    });
+  }
+
+  // fitBounds (#1465): only true right after a fresh fetch (fetchResults()'s
+  // own call, or initMap()'s catch-up call) — every other caller (filter
+  // checkboxes, radius change, the map's own moveend) renders without it,
+  // so panning/filtering never fights the user by snapping the view back.
+  function render(fitBounds){
+    var visible = rows.filter(matchesFilters);
+    rows.forEach(function(r){ r.hidden = true; });
+    visible.forEach(function(r){ r.hidden = false; });
+    document.getElementById('sf-info').textContent = visible.length+' '+(visible.length!==1?I18N.events:I18N.event);
+    document.getElementById('sf-empty-state').hidden = visible.length>0;
+    document.getElementById('sf-event-table').hidden = visible.length===0;
+    insertDateSeparators();
+    syncMarkers(visible);
+    // #1465: fit to what's actually visible after filtering, not the raw
+    // unfiltered batch. With a geo filter and zero matches, leave the view
+    // where it is (already centred on the search point) rather than fitting
+    // an empty/undefined bounds.
+    if(fitBounds && map && visible.length){
+      var latLngs = visible.map(function(r){
+        var m = allMarkers[r.dataset.id];
+        return m ? m.getLatLng() : null;
+      }).filter(Boolean);
+      if(latLngs.length){
+        try{ map.fitBounds(L.latLngBounds(latLngs),{padding:[30,30],maxZoom:9}); mapBoundsActive=false; }catch(_){}
+      }
+    }
+  }
+
+  function fetchResults(){
+    fetch('/search/results?from='+dateFrom+'&to='+dateTo, {credentials:'same-origin'})
+      .then(function(r){ return r.json(); })
+      .then(function(data){
+        var tooMany = document.getElementById('sf-too-many');
+        // #1373: too_many is advisory. Render whatever arrived and let the banner
+        // invite a narrower search — the town/type/dance filters below run
+        // client-side against this very batch, so hiding the table and the map
+        // left the user with no way to narrow down at all.
+        if(data.too_many){
+          // "Showing 500 of 628 — <generic>", mirroring index.html's
+          // pagination label. data-msg, not textContent: the latter is
+          // overwritten on every fetch, so a second capped fetch would
+          // otherwise stack another count onto the previous one.
+          var msg = tooMany.getAttribute('data-msg') || '';
+          tooMany.textContent = I18N.showing+' '+(data.shown||0)+' '+I18N.of+' '+(data.total||0)
+            +' — '+msg;
+        }
+        tooMany.hidden = !data.too_many;
+        document.getElementById('map-container').hidden = false;
+        document.getElementById('sf-event-tbody').innerHTML = data.rows_html || '';
+        rows = Array.from(document.querySelectorAll('#sf-event-tbody .event-row'));
+        rebuildPlaceOptions(); // #2149
+        eventsGeo = data.geo || [];
+        geoById = {};
+        eventsGeo.forEach(function(e){ geoById[e.id] = {lat:e.lat, lng:e.lng}; });
+        mapBoundsActive = false;
+        resultsReady = true;
+        rebuildMarkers();
+        // #1806: the fit below is the page's own move, like the deep-link
+        // setView, so flag it: its moveend must not be taken for a visitor's.
+        programmaticMove = true;
+        render(true);
+      });
+  }
+
+  // #1283: leaflet.js loads with `defer`, so L isn't defined yet when a
+  // plain top-level script reaches this point — same DOMContentLoaded-
+  // wrapped initMap() pattern as index.html's own map init (#1210).
+  // fetchResults() doesn't touch L, so it stays outside, unaffected.
+  document.addEventListener('DOMContentLoaded', function(){
+    initMap();
+  });
+  fetchResults();
+})();
+</script>
+{{end}}

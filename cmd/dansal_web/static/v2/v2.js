@@ -665,6 +665,17 @@ V2.dirCompare = function (key) {
     var layer = typeof L.markerClusterGroup === 'function' ? L.markerClusterGroup({ maxClusterRadius: 40 }) : L.layerGroup();
     var tKey = el.getAttribute('data-pin-title'), sKey = el.getAttribute('data-pin-sub');
     var urlTpl = el.getAttribute('data-pin-url') || '', open = el.getAttribute('data-open') || '', subFmt = el.getAttribute('data-pin-sub-fmt');
+    if (urlTpl) {
+      var safeTpl = false;
+      if (/^(\/(?!\/)|\.\/|\.\.\/|#)/.test(urlTpl)) safeTpl = true;
+      else {
+        try {
+          var parsedTpl = new URL(urlTpl, window.location.origin);
+          safeTpl = parsedTpl.protocol === 'http:' || parsedTpl.protocol === 'https:';
+        } catch (_) { safeTpl = false; }
+      }
+      if (!safeTpl) urlTpl = '';
+    }
     var pts = [];
     pins.forEach(function (p) {
       if (typeof p.lat !== 'number' || typeof p.lng !== 'number') return;

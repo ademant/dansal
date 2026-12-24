@@ -1,0 +1,112 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Upcoming Events — Example</title>
+<meta name="description" content="Community calendar for bal-folk, fest-noz, and folk dance events.">
+<link rel="canonical" href="https://list.test/">
+<link rel="icon" href="/favicon.svg">
+<link rel="apple-touch-icon" href="/apple-touch-icon.png">
+<meta name="color-scheme" content="light dark">
+<style nonce="fixed-nonce-for-golden-test">
+:root{--fg:#1f2a30;--muted:#5b6770;--link:#0f6f78;--line:#d9dee2;--bg:#fff}
+@media (prefers-color-scheme:dark){:root{--fg:#e6eaed;--muted:#a3adb5;--link:#6cc7cf;--line:#36424a;--bg:#14191c}}
+*{box-sizing:border-box}
+body{margin:0;padding:.75rem 1rem 2rem;font:15px/1.4 system-ui,-apple-system,"Segoe UI",sans-serif;color:var(--fg);background:var(--bg)}
+a{color:var(--link);text-decoration:none}
+a:hover,a:focus-visible{text-decoration:underline}
+h1{margin:.2rem 0 .6rem;font-size:1.9rem;font-weight:600}
+h2{margin:1.4rem 0 .3rem;font-size:1.15rem;font-weight:600;color:var(--muted)}
+.pg-nav{display:flex;flex-wrap:wrap;gap:.3rem .9rem;margin:.2rem 0}
+.pg-nav [aria-current]{font-weight:700;color:var(--fg)}
+.pg-footer{margin-top:2rem;padding-top:.8rem;border-top:1px solid var(--line);color:var(--muted);font-size:.9rem}
+.pg-footer nav{display:flex;flex-wrap:wrap;gap:.2rem .7rem;margin-top:.4rem}
+.pg-footer [aria-current]{font-weight:700}
+</style>
+
+<style nonce="fixed-nonce-for-golden-test">
+.pg-list{list-style:none;margin:0;padding:0;border-top:1px solid var(--line)}
+.pg-row{display:grid;grid-template-columns:12rem minmax(0,1fr) 6rem minmax(0,14rem) minmax(0,14rem);gap:.1rem .9rem;padding:.3rem 0;border-bottom:1px solid var(--line)}
+.pg-when{font-style:italic}
+.pg-multi .pg-when,.pg-multi .pg-title{font-weight:700}
+.pg-place{text-align:right}
+.pg-price{color:var(--muted)}
+.pg-bands{grid-column:1 / -1;display:flex;flex-wrap:wrap;gap:.25rem}
+.pg-cancelled .pg-when,.pg-cancelled .pg-title,.pg-cancelled .pg-place{text-decoration:line-through;color:var(--muted)}
+.pg-chips{display:flex;flex-wrap:wrap;gap:.25rem;align-items:center}
+.pg-chip,.pg-band{display:inline-block;padding:0 .35rem;border-radius:3px;font-size:.82rem;line-height:1.45}
+.pg-chip{background:#5f6b73;color:#fff}
+.pg-band{background:#3d7a4a;color:#fff}
+.pg-chip:hover,.pg-band:hover{text-decoration:none;filter:brightness(1.1)}
+.pg-active{margin:.4rem 0;display:flex;flex-wrap:wrap;gap:.3rem .8rem}
+.pg-active a{font-weight:700}
+.pg-sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+.pg-more{margin:1rem 0}
+.t-bal-folk{background:#7c3aed}
+@media (max-width:760px){
+ .pg-row{grid-template-columns:minmax(0,1fr) auto;gap:.1rem .6rem}
+ .pg-when{grid-column:1 / -1}
+ .pg-place{text-align:left}
+ .pg-chips{grid-column:1 / -1}
+}
+</style>
+
+</head>
+<body>
+<main>
+
+<h1>Upcoming Events</h1>
+<nav class="pg-nav" aria-label="Filters">
+  <a href="/" aria-current="page">Upcoming Events</a>
+  <a href="/?when=past">Past events</a>
+  <a href="/?workshop=1">🎓 Workshop</a>
+</nav>
+
+
+<h2>Dec 2099</h2>
+<ul class="pg-list">
+
+  <li class="pg-row">
+    <span class="pg-when">Sat 26 20:00–01:00</span>
+    <span class="pg-title"><a href="https://example.org/ball" rel="noopener">Folk Ball</a></span>
+    <span class="pg-price">10 €</span>
+    <span class="pg-place"><a href="/?town=Freiburg">Freiburg</a>, <a href="/?country=DE">Germany</a></span>
+    <span class="pg-chips"><a class="pg-chip t-bal-folk" href="/?tag=bal-folk">Ball</a></span>
+    <span class="pg-bands"><a class="pg-band" href="/?musician=7">Duo Test</a></span>
+  </li>
+
+  <li class="pg-row pg-multi">
+    <span class="pg-when">Mon 28 – Sat 2 Jan</span>
+    <span class="pg-title"><a href="https://example.test/events/2">Winter Festival</a></span>
+    <span class="pg-price"></span>
+    <span class="pg-place"><a href="/?town=Gent">Gent</a>, <a href="/?country=BE">Belgium</a></span>
+    <span class="pg-chips"><span title="Workshop">🎓</span><a class="pg-chip t-festival" href="/?tag=festival">Festival</a><a class="pg-chip t-workshop" href="/?tag=workshop">Workshop</a></span>
+    
+  </li>
+
+</ul>
+
+<h2>Jan 2100</h2>
+<ul class="pg-list">
+
+  <li class="pg-row pg-cancelled">
+    <span class="pg-when">Tue 5 19:00–22:00</span>
+    <span class="pg-title"><span class="pg-sr">This event has been cancelled: </span><a href="https://example.test/events/3">Cancelled Session</a></span>
+    <span class="pg-price"></span>
+    <span class="pg-place"><a href="/?town=Zeist">Zeist</a>, <a href="/?country=NL">Netherlands</a></span>
+    <span class="pg-chips"><a class="pg-chip t-session" href="/?tag=session">Session</a></span>
+    
+  </li>
+
+</ul>
+
+
+
+</main>
+<footer class="pg-footer">
+  <p>Add events, sign in and more at <a href="https://example.test/">example.test</a> · <a href="https://example.test/feed/events.ics">Subscribe to events</a></p>
+  <nav aria-label="Language"><a href="https://list.test/?lang=br" rel="nofollow" hreflang="br" lang="br">Brezhoneg</a><a href="https://list.test/?lang=ca" rel="nofollow" hreflang="ca" lang="ca">Català</a><a href="https://list.test/?lang=cs" rel="nofollow" hreflang="cs" lang="cs">Čeština</a><a href="https://list.test/?lang=de" rel="nofollow" hreflang="de" lang="de">Deutsch</a><a href="https://list.test/?lang=en" rel="nofollow" hreflang="en" lang="en" aria-current="true">English</a><a href="https://list.test/?lang=es" rel="nofollow" hreflang="es" lang="es">Español</a><a href="https://list.test/?lang=fr" rel="nofollow" hreflang="fr" lang="fr">Français</a><a href="https://list.test/?lang=it" rel="nofollow" hreflang="it" lang="it">Italiano</a><a href="https://list.test/?lang=nl" rel="nofollow" hreflang="nl" lang="nl">Nederlands</a><a href="https://list.test/?lang=pl" rel="nofollow" hreflang="pl" lang="pl">Polski</a><a href="https://list.test/?lang=pt" rel="nofollow" hreflang="pt" lang="pt">Português</a><a href="https://list.test/?lang=uk" rel="nofollow" hreflang="uk" lang="uk">Українська</a></nav>
+</footer>
+</body>
+</html>

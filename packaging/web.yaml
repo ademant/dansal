@@ -17,6 +17,7 @@ domain: "events.example.com"
 # See docs/guides/ADMIN_GUIDE.md "Second domain (ui_variants)".
 # ui_variants:
 #   balfolk.today: v2
+#   balfolk.page: page   # plain event list only (#2314)
 # OIDC providers (IDs from webmin) whose redirect URI is registered for the
 # second domain; all others are hidden there.
 # ui_variant_oidc_providers:

@@ -397,8 +397,8 @@ func (cfg *Config) validateUIVariants() error {
 		if h == "" || strings.ContainsAny(h, " /:@\\") || !strings.Contains(h, ".") {
 			return fmt.Errorf("ui_variants: invalid host %q", host)
 		}
-		if v != string(variantV1) && v != string(variantV2) {
-			return fmt.Errorf("ui_variants: %s: unknown variant %q (use v1 or v2)", host, v)
+		if v != string(variantV1) && v != string(variantV2) && v != string(variantPage) {
+			return fmt.Errorf("ui_variants: %s: unknown variant %q (use v1, v2 or page)", host, v)
 		}
 		variants[h] = v
 	}

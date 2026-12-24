@@ -874,10 +874,14 @@ type templateVariant string
 const (
 	variantV1 templateVariant = "v1"
 	variantV2 templateVariant = "v2"
+	// variantPage (#2314) is the lean event list for a second domain
+	// (balfolk.page): only "/" is served, every other path redirects to the
+	// main domain (pageVariantGuard).
+	variantPage templateVariant = "page"
 )
 
 var templateVariantDirs = map[templateFamily]map[templateVariant]string{
-	familyPages: {variantV1: "templates/v1", variantV2: "templates/v2"},
+	familyPages: {variantV1: "templates/v1", variantV2: "templates/v2", variantPage: "templates/page"},
 	familyEmbed: {variantV1: "templates/embed"},
 }
 
@@ -888,8 +892,9 @@ var templateVariantDirs = map[templateFamily]map[templateVariant]string{
 // variant lacks fall back to v1 (resolvePage).
 var templateSharedFiles = map[templateFamily]map[templateVariant][]string{
 	familyPages: {
-		variantV1: {"templates/v1/base.html", "templates/v1/partials_admin_event_rows.html", "templates/v1/partials_event.html"},
-		variantV2: {"templates/v1/base.html", "templates/v1/partials_admin_event_rows.html", "templates/v1/partials_event.html", "templates/v2/base.html"},
+		variantV1:   {"templates/v1/base.html", "templates/v1/partials_admin_event_rows.html", "templates/v1/partials_event.html"},
+		variantV2:   {"templates/v1/base.html", "templates/v1/partials_admin_event_rows.html", "templates/v1/partials_event.html", "templates/v2/base.html"},
+		variantPage: {"templates/page/base.html"},
 	},
 	familyEmbed: {variantV1: {"templates/embed/embed_tokens.html"}},
 }
@@ -1261,6 +1266,10 @@ func indexHandler(cfg *Config, tmpls *Templates, db *sql.DB, client *DansalClien
 	return func(w http.ResponseWriter, r *http.Request) {
 		if r.URL.Path != "/" {
 			http.NotFound(w, r)
+			return
+		}
+		if variantForRequest(r) == variantPage { // #2314
+			pageIndex(w, r, cfg, tmpls, client, i18n)
 			return
 		}
 		// #1943: the OpenSearch box sends /?town={searchTerms}; a term that

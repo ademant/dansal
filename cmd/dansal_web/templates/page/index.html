@@ -1,0 +1,56 @@
+{{define "head_extra"}}
+<style nonce="{{.Nonce}}">
+.pg-list{list-style:none;margin:0;padding:0;border-top:1px solid var(--line)}
+.pg-row{display:grid;grid-template-columns:12rem minmax(0,1fr) 6rem minmax(0,14rem) minmax(0,14rem);gap:.1rem .9rem;padding:.3rem 0;border-bottom:1px solid var(--line)}
+.pg-when{font-style:italic}
+.pg-multi .pg-when,.pg-multi .pg-title{font-weight:700}
+.pg-place{text-align:right}
+.pg-price{color:var(--muted)}
+.pg-bands{grid-column:1 / -1;display:flex;flex-wrap:wrap;gap:.25rem}
+.pg-cancelled .pg-when,.pg-cancelled .pg-title,.pg-cancelled .pg-place{text-decoration:line-through;color:var(--muted)}
+.pg-chips{display:flex;flex-wrap:wrap;gap:.25rem;align-items:center}
+.pg-chip,.pg-band{display:inline-block;padding:0 .35rem;border-radius:3px;font-size:.82rem;line-height:1.45}
+.pg-chip{background:#5f6b73;color:#fff}
+.pg-band{background:#3d7a4a;color:#fff}
+.pg-chip:hover,.pg-band:hover{text-decoration:none;filter:brightness(1.1)}
+.pg-active{margin:.4rem 0;display:flex;flex-wrap:wrap;gap:.3rem .8rem}
+.pg-active a{font-weight:700}
+.pg-sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+.pg-more{margin:1rem 0}
+{{range .Data.TagCSS}}.{{.Class}}{background:{{.Color}}}
+{{end -}}
+@media (max-width:760px){
+ .pg-row{grid-template-columns:minmax(0,1fr) auto;gap:.1rem .6rem}
+ .pg-when{grid-column:1 / -1}
+ .pg-place{text-align:left}
+ .pg-chips{grid-column:1 / -1}
+}
+</style>
+{{end}}
+{{define "content"}}{{with .Data}}
+<h1>{{$.Title}}</h1>
+<nav class="pg-nav" aria-label="{{$.Strings.T "mobile_filter_toggle"}}">
+  <a href="{{.UpcomingURL}}"{{if not .Past}} aria-current="page"{{end}}>{{$.Strings.T "events_title"}}</a>
+  <a href="{{.PastURL}}"{{if .Past}} aria-current="page"{{end}}>{{$.Strings.T "city_past_events"}}</a>
+  <a href="{{.WorkshopURL}}"{{if .Workshop}} aria-current="true"{{end}}>🎓 {{$.Strings.T "filter_type_workshop"}}</a>
+</nav>
+{{if .Active}}<p class="pg-active">{{range .Active}}<a href="{{.Href}}" title="{{$.Strings.T "filter_clear"}}">{{.Label}} ×</a>{{end}}</p>{{end}}
+{{range .Months}}
+<h2>{{.Label}}</h2>
+<ul class="pg-list">
+{{range .Rows}}
+  <li class="pg-row{{if .MultiDay}} pg-multi{{end}}{{if .Cancelled}} pg-cancelled{{end}}">
+    <span class="pg-when">{{.Date}}{{if .Time}} {{.Time}}{{end}}</span>
+    <span class="pg-title">{{if .Cancelled}}<span class="pg-sr">{{$.Strings.T "evt_cancelled"}}: </span>{{end}}<a href="{{.Href}}"{{if .External}} rel="noopener"{{end}}>{{.Title}}</a></span>
+    <span class="pg-price">{{.Price}}</span>
+    <span class="pg-place">{{with .Town}}<a href="{{.Href}}">{{.Label}}</a>{{end}}{{if and .Town .Country}}, {{end}}{{with .Country}}<a href="{{.Href}}">{{.Label}}</a>{{end}}</span>
+    <span class="pg-chips">{{if .Workshop}}<span title="{{$.Strings.T "filter_type_workshop"}}">🎓</span>{{end}}{{range .Tags}}<a class="pg-chip {{.Class}}" href="{{.Href}}">{{.Label}}</a>{{end}}</span>
+    {{if .Bands}}<span class="pg-bands">{{range .Bands}}<a class="pg-band" href="{{.Href}}">{{.Label}}</a>{{end}}</span>{{end}}
+  </li>
+{{end}}
+</ul>
+{{else}}
+<p>{{$.Strings.T "page_no_events"}}</p>
+{{end}}
+{{if .MoreURL}}<p class="pg-more"><a href="{{.MoreURL}}">{{$.Strings.T "v2_load_more"}}</a></p>{{end}}
+{{end}}{{end}}

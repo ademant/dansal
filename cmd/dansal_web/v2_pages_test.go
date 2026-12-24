@@ -202,3 +202,10 @@ func TestV2ConfirmationPages(t *testing.T) {
 		wantAll(t, c.name, body, append(c.want, `class="v2-card v2-state"`, `/static/v2/v2.css`)...)
 	}
 }
+
+func TestV2ErrorPage(t *testing.T) {
+	tm := loadTemplates()
+	body := v2RenderTpl(t, tm.errorPage, ErrorPageData{Status: 404, Title: "Not here", Message: "Gone.", BackHome: "Home",
+		Suggestions: []ErrorPageSuggestion{{Title: "Folk Ball", URL: "/events/3"}}, SuggestHeading: "Maybe"})
+	wantAll(t, "error", body, "Error 404", `class="v2-error-title">Not here</h1>`, `href="/events/3"`, `action="/"`, `name="q"`, `href="/help"`)
+}

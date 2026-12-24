@@ -81,6 +81,8 @@ func renderPage(w http.ResponseWriter, cfg *Config, tmpl *template.Template, td 
 
 // ErrorPageData is templates/error.html's .Data.
 type ErrorPageData struct {
+	// Status is the HTTP status, set by renderErrorPage (v2 kicker, #2331).
+	Status   int
 	Title    string
 	Message  string
 	BackHome string
@@ -168,6 +170,7 @@ func htmlError(w http.ResponseWriter, r *http.Request, status int) {
 // renderErrorPage writes the styled error page with status. Callers check
 // wantsHTML and errorPageDeps.tmpls first.
 func renderErrorPage(w http.ResponseWriter, r *http.Request, status int, data ErrorPageData) {
+	data.Status = status
 	td := tmplData(r, errorPageDeps.cfg, errorPageDeps.i18n, data.Title, data)
 	// Content-Type must be set before WriteHeader; renderTemplate's own
 	// identical Header().Set() call after is then a harmless no-op.

@@ -669,3 +669,13 @@ a.v2-chip{text-decoration:none}
 .v2-steps li{display:flex;gap:12px;align-items:flex-start;counter-increment:s;font-size:15px;color:var(--v2-muted-2)}
 .v2-steps li::before{content:counter(s);flex:none;display:grid;place-items:center;width:28px;height:28px;border-radius:50%;background:var(--v2-surface-2);color:var(--v2-text);font-weight:700;font-size:14px}
 @media (max-width:640px){.v2-state-wrap{padding-top:24px}.v2-state{padding:24px 20px}.v2-state-title{font-size:28px}.v2-state-actions .v2-btn{flex:1 1 100%}}
+.v2-error{display:flex;flex-wrap:wrap;align-items:center;gap:56px;padding-top:72px}
+.v2-error-art{flex:0 0 220px;color:var(--v2-text)}
+.v2-error-body{flex:1 1 480px;min-width:0;display:flex;flex-direction:column;gap:18px}
+.v2-error-body p{margin:0}
+.v2-error-title{margin:0;font-size:48px}
+.v2-error-msg{max-width:620px;font-size:18px;color:var(--v2-muted-2)}
+.v2-error-search{display:flex;flex-wrap:wrap;gap:10px;max-width:620px}
+.v2-error-search .v2-input{flex:1 1 280px;min-height:52px}
+.v2-error-links{display:grid;grid-template-columns:repeat(auto-fill,minmax(180px,1fr));gap:10px;max-width:620px}
+@media (max-width:640px){.v2-error{gap:16px;padding-top:32px}.v2-error-art{flex-basis:120px;width:120px;height:120px}.v2-error-title{font-size:32px}.v2-error-search .v2-btn{flex:1 1 100%}}

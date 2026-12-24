@@ -697,6 +697,15 @@ V2.dirCompare = function (key) {
       showPast();
     }
     document.querySelectorAll('[data-v2-dir]').forEach(initDir);
+    // A single place (venue page #2326): [data-v2-point] with data-lat/-lng.
+    document.querySelectorAll('[data-v2-point]').forEach(function (el) {
+      var lat = parseFloat(el.getAttribute('data-lat')), lng = parseFloat(el.getAttribute('data-lng'));
+      if (isNaN(lat) || isNaN(lng) || typeof L === 'undefined') return;
+      if (typeof dansalLeafletCss === 'function') dansalLeafletCss();
+      var map = L.map(el, { scrollWheelZoom: false, maxZoom: 18 }).setView([lat, lng], 15);
+      attachTileLayer(map);
+      L.circleMarker([lat, lng], { radius: 10, weight: 3, color: '#1B2340', fillColor: '#F2A93B', fillOpacity: 1, keyboard: false }).addTo(map);
+    });
   });
 })();
 

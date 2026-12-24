@@ -49,3 +49,14 @@ func (d MusiciansPageData) UpcomingCount() int {
 	}
 	return n
 }
+
+// v2Groups is homeGroups over the cached tag vocabulary, for v2 pages whose
+// handler loads no tag map (venue #2326, tag #2328): the kind chip of an
+// event row. Without a cached vocabulary the rows simply have no chip.
+func v2Groups(strs I18nStrings) []HomeGroup {
+	m := map[string]Tag{}
+	for _, t := range loadTagVocab() {
+		m[t.Slug] = t
+	}
+	return homeGroups(strs, m)
+}

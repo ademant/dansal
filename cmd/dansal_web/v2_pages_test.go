@@ -128,3 +128,17 @@ func TestFestBars(t *testing.T) {
 		t.Errorf("evening bar = %+v", b[1])
 	}
 }
+
+func TestV2LocationPage(t *testing.T) {
+	cfg := v2Config(t)
+	client := v2FakeAPI(t, map[string]string{
+		"/api/v1/locations/4": `{"id":4,"location":"Landgasthof Schmid","address":"Chamerstr. 1","zipcode":"94377","town":"Steinach","latitude":48.95,"longitude":12.6,"parking":"free","attributes":{"wheelchair":true},
+			"children":[{"id":5,"location":"Großer Saal","floor_condition":"parquet"}]}`,
+		"/api/v1/events": `[{"id":7,"title":"Weihnachtstanz","start_time":"2099-12-26T19:30:00+01:00","end_time":"2099-12-26T23:30:00+01:00","is_published":true}]`,
+	})
+	mux := http.NewServeMux()
+	mux.HandleFunc("GET /location/{id}", locationPageHandler(cfg, loadTemplates(), client, loadI18n("")))
+	body := v2Get(t, cfg, mux, "/location/4?lang=en")
+	wantAll(t, "location", body, `class="v2-band-title">Landgasthof Schmid</h1>`, "Chamerstr. 1 · 94377 Steinach", `href="/city/steinach"`,
+		`data-v2-point data-lat="48.95"`, `class="v2-nav-links"`, "Weihnachtstanz", `class="v2-table"`, "Großer Saal", "Getting there", "Good to know", "leaflet.js")
+}

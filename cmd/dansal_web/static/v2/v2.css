@@ -611,3 +611,13 @@ html.dark{--v2-fest:#F08A7A}
   .v2-fest-row{grid-template-columns:1fr;gap:8px;padding:14px 16px}
   .v2-fest-year{font-size:22px}
 }
+
+/* ── Main + aside pages: venue, tag (#2326, #2328) ───────────────────── */
+.v2-split{display:grid;grid-template-columns:minmax(0,1fr) 380px;gap:32px;align-items:start;padding-top:40px}
+.v2-split-main,.v2-split-aside{display:flex;flex-direction:column;gap:28px;min-width:0}
+.v2-loc-headrow{display:flex;flex-wrap:wrap;align-items:flex-end;justify-content:space-between;gap:24px}
+.v2-loc-ctas{display:flex;flex-wrap:wrap;gap:10px}
+.v2-loc-past{margin-top:16px}
+.v2-loc-past summary,.v2-loc-plan summary{cursor:pointer;font-weight:600;min-height:32px}
+.v2-loc-plan{margin-top:16px}
+@media (max-width:900px){.v2-split{grid-template-columns:1fr;padding-top:24px}}

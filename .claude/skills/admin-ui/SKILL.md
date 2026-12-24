@@ -34,6 +34,17 @@ MAPS: always `attachTileLayer(map)` (static/base.js; dark/light switching). Neve
 
 LAYOUT: CSS `@media` only. Never UA sniffing (server or JS).
 
+RESPONSIVE (from ui-audit Dec 2026; targets current phones: Safari 16+/Chrome 105+ → container queries, `:has()`, `lvh/dvh` OK). Check 320, 390, 641–900 px.
+- Media-query override goes AFTER the base rule (same specificity → later wins; #2273 footer never stacked).
+- Wide table → `<div class="table-wrap">` AND make sure `.table-wrap{overflow-x:auto}` is defined (per template today, not base.css).
+- Grid track holding a table/long content: `minmax(0,1fr)`, not `1fr`. Flex row: let action groups `flex-wrap`; don't pair `flex-shrink:0` siblings with a `min-width:0` label (label collapses to 0).
+- Header row h1 + "+ New" button: `flex-wrap:wrap`.
+- Form fields on touch: font-size ≥16px (iOS zooms on focus otherwise); never `maximum-scale=1`.
+- Tap targets ≥24×24 (WCAG 2.5.8), icon buttons (☆, ⓘ, ↗, row checkboxes) ≥44 on `pointer:coarse` via padding/pseudo hit area.
+- Text ≥12px (no `.6rem` badges); no `<a>`/buttons inside a card `<a>` (`markdownHTML` excerpts → strip links).
+- Row checkboxes: `aria-label` with the row title. Focusable map markers: `title` (+`alt`) = place/event name.
+- Verify: `scripts/ui-audit-run.sh` (ui-audit skill) after deploy to dev, `verify OLD NEW`.
+
 DRAG-TO-REORDER: pointer events, not HTML5 DnD. Reuse/generalize `setupDragReorder(handle, dragEl, item, itemMap, targetSel, axis, onDrop)` + `moveInArray` (`admin_timetable.html`): setPointerCapture, ~4px threshold, dim dragEl, WeakMap el→item rebuilt per render, before/after by target midpoint. Durable order → save from `onDrop` immediately (#1278).
 
 SAVE ERRORS (#1421, #2217): `adminSaveError(err)` (`save_error.go`) → `ErrorKey/ErrorDetail/ErrorRef/ErrorField/ErrorCode` in page data; template `{{$.Strings.T .ErrorKey}}{{template "save-error-extra" (dict "D" .ErrorDetail "R" .ErrorRef "F" .ErrorField "C" .ErrorCode "S" $.Strings)}}`. Never a bare "Save failed". The F/C span makes base.js mark the refused input; input named differently from the API field → `data-field-map='{"api_field":["input","fallback"]}'` on the form. Public forms: put `<span hidden data-server-field data-server-msg>` inside the form.

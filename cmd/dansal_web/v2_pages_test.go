@@ -82,3 +82,14 @@ func TestV2OrgsPage(t *testing.T) {
 		`data-v2-dir`, `data-dir-item data-name="Folk Club"`, `data-upcoming="0"`, "3 events", "2 venues", "1 venue",
 		`data-dir-view="map"`, `id="dir-pins"`, "1 entries without a location are not on the map.", "leaflet.markercluster.js")
 }
+
+func TestV2CitiesPage(t *testing.T) {
+	cfg := v2Config(t)
+	client := v2FakeAPI(t, map[string]string{
+		"/api/v1/locations/cities": `[{"town":"Gent","slug":"gent","event_count":4,"latitude":51.05,"longitude":3.72,"next_event_start":"2099-01-02T20:00:00Z"},{"town":"Aachen","slug":"aachen","event_count":0}]`,
+	})
+	body := v2Get(t, cfg, citiesHandler(cfg, loadTemplates(), client, loadI18n("")), "/cities?lang=en")
+	wantAll(t, "cities", body, `class="v2-band-title">Cities</h1>`, `data-dir-item data-name="Gent"`, `data-next="2099-01-02T20:00"`,
+		`data-name="Aachen" data-text="Aachen" data-count="0" data-next="" data-upcoming="0"`, "4 events", "No upcoming events",
+		`data-pin-url="/city/{slug}"`, `"town":"Gent"`)
+}

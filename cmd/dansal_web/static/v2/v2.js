@@ -651,7 +651,8 @@ V2.dirCompare = function (key) {
   }
   // V2.pinMap draws the pins of #<el.data-pins> ([{lat, lng, …}]) on el:
   // title from data-pin-title (field name), link data-pin-url with {slug},
-  // second line data-pin-sub (field name), link text data-open.
+  // second line data-pin-sub (field name, through data-pin-sub-fmt with %d
+  // when set), link text data-open.
   V2.pinMap = function (el) {
     if (!el || typeof L === 'undefined') return;
     var raw = document.getElementById(el.getAttribute('data-pins'));
@@ -663,7 +664,7 @@ V2.dirCompare = function (key) {
     attachTileLayer(map);
     var layer = typeof L.markerClusterGroup === 'function' ? L.markerClusterGroup({ maxClusterRadius: 40 }) : L.layerGroup();
     var tKey = el.getAttribute('data-pin-title'), sKey = el.getAttribute('data-pin-sub');
-    var urlTpl = el.getAttribute('data-pin-url') || '', open = el.getAttribute('data-open') || '';
+    var urlTpl = el.getAttribute('data-pin-url') || '', open = el.getAttribute('data-open') || '', subFmt = el.getAttribute('data-pin-sub-fmt');
     var pts = [];
     pins.forEach(function (p) {
       if (typeof p.lat !== 'number' || typeof p.lng !== 'number') return;
@@ -672,7 +673,7 @@ V2.dirCompare = function (key) {
       m.bindPopup(function () {
         var box = document.createElement('div'); box.className = 'v2-pop-card';
         var t = document.createElement('strong'); t.textContent = p[tKey] || ''; box.appendChild(t);
-        if (sKey && p[sKey] !== undefined && p[sKey] !== '') { var s = document.createElement('span'); s.textContent = String(p[sKey]); box.appendChild(s); }
+        if (sKey && p[sKey] !== undefined && p[sKey] !== '') { var s = document.createElement('span'); s.textContent = subFmt ? subFmt.replace('%d', p[sKey]) : String(p[sKey]); box.appendChild(s); }
         if (urlTpl && p.slug) { var a = document.createElement('a'); a.href = urlTpl.replace('{slug}', encodeURIComponent(p.slug)); a.textContent = open + ' →'; box.appendChild(a); }
         return box;
       }, { className: 'v2-popup', maxWidth: 280 });

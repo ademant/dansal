@@ -29,3 +29,12 @@ func (d OrgsListData) UnmappedCount() int {
 	}
 	return n
 }
+
+// NextKey is the tile's next event start as a sortable key ("" without one)
+// for the v2 /cities sort (#2320).
+func (t cityTile) NextKey() string {
+	if !t.HasNext {
+		return ""
+	}
+	return t.next.UTC().Format("2006-01-02T15:04")
+}

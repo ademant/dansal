@@ -1,0 +1,51 @@
+{{template "base" .}}
+{{/* v2 tag page (#2328): same handler and data as v1/tag.html. */}}
+{{define "head_extra"}}{{with .Data.Tag}}
+<link rel="alternate" type="application/activity+json" href="https://{{$.Domain}}/tags/{{.Slug}}">
+<link rel="alternate" type="application/atom+xml" title="{{tagLabelOf $.Strings .}}" href="https://{{$.Domain}}/tags/{{.Slug}}.atom">
+<link rel="alternate" type="application/feed+json" title="{{tagLabelOf $.Strings .}}" href="https://{{$.Domain}}/tags/{{.Slug}}.jsonfeed">
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"{{$.Strings.T "nav_events"}}","item":"https://{{$.Domain}}/"},{"@type":"ListItem","position":2,"name":"{{tagLabelOf $.Strings .}}","item":"{{$.CanonicalURL}}"}]}</script>
+{{end}}{{with .Data.EventListJSON}}<script type="application/ld+json">{{.}}</script>{{end}}{{end}}
+{{define "v2_band"}}{{with .Data.Tag}}<div class="v2-band-head v2-loc-head">
+  <div class="v2-loc-headrow">
+    <div>
+      <p class="v2-band-kicker">{{$.Strings.T (print "v2_tag_cat_" (or .Category "format"))}}</p>
+      <h1 class="v2-band-title">{{tagLabelOf $.Strings .}}</h1>
+      {{with tagSynonyms .Slug $.LangCode}}<p class="v2-band-lead">{{$.Strings.T "v2_tag_aka"}} {{range $i, $s := .}}{{if $i}}, {{end}}{{$s}}{{end}}</p>{{end}}
+    </div>
+    <div class="v2-loc-ctas">
+      <a class="v2-btn v2-btn-amber" href="/tags/{{.Slug}}.atom">{{template "v2-icon" "calendar"}}{{$.Strings.T "feed_subscribe"}}</a>
+      <a class="v2-pill" href="/tags/{{.Slug}}.jsonfeed">JSON Feed</a>
+    </div>
+  </div>
+</div>{{end}}{{end}}
+{{define "content"}}{{with .Data}}{{$groups := homeGroups $.Strings .TagMap}}
+<div class="v2-wrap v2-split">
+<div class="v2-split-main">
+  <h2 class="v2-sec">{{$.Strings.TF "v2_tag_upcoming" (tagLabelOf $.Strings .Tag)}}</h2>
+  {{range .V2Months $.LangCode}}
+  <section aria-label="{{.Label}}">
+    <h3 class="v2-month">{{.Label}}</h3>
+    {{template "v2-etable" (dict "Events" .Events "G" $groups "S" $.Strings "L" $.LangCode "DF" $.DateFormat)}}
+  </section>
+  {{else}}
+  <p class="v2-card v2-empty">{{$.Strings.T "tag_no_events"}}</p>
+  {{end}}
+</div>
+<aside class="v2-split-aside">
+  {{with .V2Related}}<section class="v2-card" aria-labelledby="v2-tag-rel">
+    <h2 class="v2-sec" id="v2-tag-rel">{{$.Strings.T "v2_tag_related"}}</h2>
+    <div class="v2-chips">{{range .}}<a class="v2-chip" href="/tags/{{.Slug}}">{{tagLabelOf $.Strings .}}</a>{{end}}</div>
+  </section>{{end}}
+  {{with .V2Towns 6}}<section class="v2-card" aria-labelledby="v2-tag-towns">
+    <h2 class="v2-sec" id="v2-tag-towns">{{$.Strings.T "v2_tag_towns"}}</h2>
+    <div class="v2-linklist">{{range .}}<a class="v2-lnk" href="/city/{{townSlug .Town}}">{{.Town}} <span class="v2-muted">{{$.Strings.TNF "v2_n_events" .Count .Count}}</span></a>{{end}}</div>
+  </section>{{end}}
+  <section class="v2-card" aria-labelledby="v2-tag-fedi">
+    <h2 class="v2-sec" id="v2-tag-fedi">{{$.Strings.T "v2_tag_follow"}}</h2>
+    <p class="v2-note">{{$.Strings.T "v2_tag_follow_hint"}}</p>
+    <p class="v2-tag-handle"><code>@{{.Tag.Slug}}@{{$.Domain}}</code></p>
+  </section>
+</aside>
+</div>
+{{end}}{{end}}

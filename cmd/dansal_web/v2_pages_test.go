@@ -142,3 +142,17 @@ func TestV2LocationPage(t *testing.T) {
 	wantAll(t, "location", body, `class="v2-band-title">Landgasthof Schmid</h1>`, "Chamerstr. 1 · 94377 Steinach", `href="/city/steinach"`,
 		`data-v2-point data-lat="48.95"`, `class="v2-nav-links"`, "Weihnachtstanz", `class="v2-table"`, "Großer Saal", "Getting there", "Good to know", "leaflet.js")
 }
+
+func TestV2TagPage(t *testing.T) {
+	cfg := v2Config(t)
+	client := v2FakeAPI(t, map[string]string{
+		"/api/v1/tags": `[{"slug":"fest-noz","name":"Fest-Noz","category":"format","sort_order":2},{"slug":"bal-folk","name":"Bal folk","category":"format","sort_order":1},{"slug":"beginners","name":"Beginners","category":"level"}]`,
+		"/api/v1/events": `[{"id":7,"title":"Fest-Noz im Kulturhaus","start_time":"2099-01-09T20:00:00+01:00","tags":["fest-noz"],"is_published":true,"location":{"id":1,"location":"Kulturhaus","town":"Freiburg"}},
+			{"id":8,"title":"Fest-Noz mit Live-Musik","start_time":"2099-02-13T20:00:00+01:00","tags":["fest-noz"],"is_published":true,"location":{"id":1,"location":"Kulturhaus","town":"Freiburg"}}]`,
+	})
+	mux := http.NewServeMux()
+	mux.HandleFunc("GET /tags/{slug}", tagHandler(cfg, loadTemplates(), client, loadI18n("")))
+	body := v2Get(t, cfg, mux, "/tags/fest-noz?lang=en")
+	wantAll(t, "tag", body, `class="v2-band-kicker">Event type</p>`, `href="/tags/fest-noz.atom"`, `class="v2-month">Jan 2099</h3>`,
+		`class="v2-month">Feb 2099</h3>`, "Fest-Noz im Kulturhaus", `href="/tags/bal-folk"`, `href="/city/freiburg"`, "2 events", "@fest-noz@main.example")
+}

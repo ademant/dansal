@@ -621,3 +621,7 @@ html.dark{--v2-fest:#F08A7A}
 .v2-loc-past summary,.v2-loc-plan summary{cursor:pointer;font-weight:600;min-height:32px}
 .v2-loc-plan{margin-top:16px}
 @media (max-width:900px){.v2-split{grid-template-columns:1fr;padding-top:24px}}
+.v2-month{margin:24px 0 10px;font-family:var(--v2-sans);font-size:13px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;color:var(--v2-muted-2)}
+a.v2-chip{text-decoration:none}
+.v2-linklist .v2-lnk{display:flex}
+.v2-tag-handle code{font-size:15px;word-break:break-all}

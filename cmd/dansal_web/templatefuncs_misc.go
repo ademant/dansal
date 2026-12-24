@@ -299,6 +299,7 @@ var tmplFuncsMisc = template.FuncMap{
 	"v2Day":         v2Day,
 	"v2MonthNames":  v2MonthNames,
 	"v2Groups":      v2Groups,
+	"tagSynonyms":   tagSynonyms,
 	"v2KindClass":   v2KindClass,
 	"v2Kind":        v2Kind,
 	"v2Kicker":      v2Kicker,

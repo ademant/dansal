@@ -5,6 +5,8 @@ import (
 	"html/template"
 	"sort"
 	"strconv"
+	"strings"
+	"time"
 )
 
 // v2Venue is one venue of a profile page's events (org, town, collection,
@@ -58,4 +60,40 @@ func v2VenuePins(events []Event) template.JS {
 	}
 	b, _ := json.Marshal(pins)
 	return template.JS(b)
+}
+
+// v2Quick drives the town page's quick filters (#2344): per event the
+// windows it falls in ("today", "weekend", "d30", space-separated, used as
+// data-quick on its row) and how many events each window holds.
+type v2Quick struct {
+	Tokens               map[int]string
+	Today, Weekend, Days int
+}
+
+// buildV2Quick sorts upcoming into today, the current or coming weekend
+// (weekendWindow: today's events count too when today is in it) and the
+// next 30 days.
+func buildV2Quick(upcoming []Event, now time.Time) v2Quick {
+	q := v2Quick{Tokens: map[int]string{}}
+	dayStart := time.Date(now.Year(), now.Month(), now.Day(), 0, 0, 0, 0, now.Location())
+	wFrom, wTo := weekendWindow(now)
+	for _, e := range upcoming {
+		var tok []string
+		if overlaps(e, dayStart, dayStart.AddDate(0, 0, 1)) {
+			tok = append(tok, "today")
+			q.Today++
+		}
+		if overlaps(e, wFrom, wTo) {
+			tok = append(tok, "weekend")
+			q.Weekend++
+		}
+		if overlaps(e, now, now.AddDate(0, 0, 30)) {
+			tok = append(tok, "d30")
+			q.Days++
+		}
+		if len(tok) > 0 {
+			q.Tokens[e.ID] = strings.Join(tok, " ")
+		}
+	}
+	return q
 }

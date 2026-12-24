@@ -1,0 +1,76 @@
+{{template "base" .}}
+{{/* v2 town page (#2344): same handler and data as v1/city.html (SEO
+     title/description and JSON-LD unchanged). */}}
+{{define "head_extra"}}
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"{{$.Strings.T "cities_title"}}","item":"https://{{$.Domain}}/cities"},{"@type":"ListItem","position":2,"name":"{{with .Data}}{{.City.Town}}{{end}}","item":"https://{{$.Domain}}/city/{{with .Data}}{{townSlug .City.Town}}{{end}}"}]}</script>
+{{with .Data}}{{with .PlaceJSON}}<script type="application/ld+json">{{.}}</script>{{end}}{{with .EventListJSON}}<script type="application/ld+json">{{.}}</script>{{end}}{{end}}
+{{end}}
+{{define "v2_band"}}{{with .Data}}<div class="v2-band-head v2-prof-head">
+  <nav class="v2-crumbs" aria-label="Breadcrumb"><a href="/cities">{{$.Strings.T "cities_title"}}</a> › {{.City.Town}}</nav>
+  <div class="v2-loc-headrow">
+    <div>
+      <p class="v2-band-kicker">{{$.Strings.T "v2_city_kicker"}}</p>
+      <h1 class="v2-band-title">{{$.Strings.T "city_title_prefix"}}{{.City.Town}}</h1>
+      <p class="v2-band-lead">{{$n := len .Intro.Upcoming}}{{if $n}}{{$.Strings.TNF "v2_n_dates" $n $n}}{{else}}{{$.Strings.T "v2_no_dates_now"}}{{end}}{{with .DanceLinks}} · {{range $i, $d := .}}{{if $i}}, {{end}}{{$d.Name}}{{end}}{{end}}</p>
+      {{with .Aliases}}<p class="v2-note">{{$.Strings.TF "city_aka" (joinList $.Strings .)}}</p>{{end}}
+    </div>
+    {{with .Intro.AgendaURL}}<div class="v2-loc-ctas"><a class="v2-btn v2-btn-amber" href="{{.}}">{{template "v2-icon" "calendar"}}{{$.Strings.T "v2_city_agenda"}}</a></div>{{end}}
+  </div>
+</div>{{end}}{{end}}
+{{define "content"}}{{with .Data}}{{$groups := v2Groups $.Strings}}{{$pins := v2VenuePins .Events}}{{$venues := v2Venues .Events}}
+<div class="v2-wrap v2-split">
+<div class="v2-split-main" data-v2-quick-root>
+  {{if or .Quick.Today .Quick.Weekend .Quick.Days}}
+  <div class="v2-chips v2-quick" role="group" aria-label="{{$.Strings.T "v2_quick_label"}}">
+    <button type="button" class="v2-chip" data-v2-quick="" aria-pressed="true">{{$.Strings.T "v2_quick_all"}}</button>
+    {{if .Quick.Today}}<button type="button" class="v2-chip" data-v2-quick="today" aria-pressed="false">{{$.Strings.T "city_today"}} <b>{{.Quick.Today}}</b></button>{{end}}
+    {{if .Quick.Weekend}}<button type="button" class="v2-chip" data-v2-quick="weekend" aria-pressed="false">{{$.Strings.T "city_weekend"}} <b>{{.Quick.Weekend}}</b></button>{{end}}
+    {{if .Quick.Days}}<button type="button" class="v2-chip" data-v2-quick="d30" aria-pressed="false">{{$.Strings.T "v2_quick_30"}} <b>{{.Quick.Days}}</b></button>{{end}}
+  </div>
+  {{end}}
+  {{if ne (printf "%s" $pins) "[]"}}
+  <div class="v2-dir-map v2-card" data-v2-pinmap data-pins="v2-pins" data-pin-title="t" data-pin-sub="n" data-pin-sub-fmt="{{$.Strings.T "v2_pin_n_dates"}}" data-pin-url="/location/{slug}" data-open="{{$.Strings.T "v2_to_venue"}}" role="img" aria-label="{{$.Strings.T "v2_nav_map"}}: {{.City.Town}}"></div>
+  <script type="application/json" id="v2-pins">{{$pins}}</script>
+  {{end}}
+  <section aria-labelledby="v2-c-up">
+    <h2 class="v2-sec" id="v2-c-up">{{$.Strings.T "v2_upcoming"}}</h2>
+    {{if .Events}}
+    {{template "v2-etable" (dict "Events" .Events "G" $groups "S" $.Strings "L" $.LangCode "DF" $.DateFormat "Q" .Quick.Tokens)}}
+    <p class="v2-card v2-empty" data-v2-quick-empty hidden>{{$.Strings.T "v2_dir_empty"}}</p>
+    <form method="get" class="v2-c-past"><label class="v2-check"><input type="checkbox" name="include_past" value="true" data-v2-submit{{if .IncludePast}} checked{{end}}> {{$.Strings.T "mtab_past"}}</label><noscript><button type="submit" class="v2-btn v2-btn-soft">OK</button></noscript></form>
+    {{else}}
+    <p class="v2-card v2-empty">{{$.Strings.TF "city_no_upcoming" .City.Town}}{{with .NearbyHint}} <a href="{{.SearchURL}}">{{$.Strings.TF "loc_nearby_hint" .Count .RadiusKm}}</a>{{end}}</p>
+    {{end}}
+    {{if .PastEvents}}
+    <details class="v2-card v2-loc-past"{{if not .Events}} open{{end}}>
+      <summary>{{$.Strings.T "city_past_events"}} ({{len .PastEvents}})</summary>
+      <ul class="v2-linklist">{{range .PastEvents}}<li><a href="/events/{{.ID}}">{{.Title}}</a> <span class="v2-muted">· {{formatDate $.LangCode $.DateFormat .StartTime}}</span></li>{{end}}</ul>
+      {{with .PastEventsTotal}}<p class="v2-note">{{$.Strings.TF "loc_events_total" .}}</p>{{end}}
+    </details>
+    {{end}}
+  </section>
+</div>
+<aside class="v2-split-aside">
+  {{with .DanceLinks}}
+  <section class="v2-card" aria-labelledby="v2-c-dances">
+    <h2 class="v2-sec" id="v2-c-dances">{{$.Strings.T "v2_city_dances"}}</h2>
+    <ul class="v2-tag-pills">{{range .}}<li>{{if .Slug}}<a class="v2-chip" href="/dances/{{.Slug}}">{{.Name}}</a>{{else}}<span class="v2-chip">{{.Name}}</span>{{end}}</li>{{end}}</ul>
+  </section>
+  {{end}}
+  {{if $venues}}
+  <section class="v2-card" aria-labelledby="v2-c-venues">
+    <h2 class="v2-sec" id="v2-c-venues">{{$.Strings.T "v2_venues"}}</h2>
+    <ul class="v2-linklist">{{range $venues}}<li><a href="/location/{{.ID}}">{{.PublicName}}</a> <span class="v2-muted">· {{$.Strings.TNF "v2_pin_n_dates" .Count .Count}}</span></li>{{end}}</ul>
+  </section>
+  {{end}}
+  {{with .Intro.Orgs}}
+  <section class="v2-card" aria-labelledby="v2-c-orgs">
+    <h2 class="v2-sec" id="v2-c-orgs">{{$.Strings.T "v2_city_orgs"}}</h2>
+    <ul class="v2-linklist">{{range .}}<li><a href="/org/{{.Slug}}">{{.Name}}</a></li>{{end}}</ul>
+  </section>
+  {{end}}
+  {{with $.SiteSynonymsLine}}<p class="v2-note">{{.}}</p>{{end}}
+</aside>
+</div>
+{{end}}{{end}}
+{{define "v2_scripts"}}<script nonce="{{$.Nonce}}" defer src="/static/leaflet/leaflet.js"></script>{{end}}

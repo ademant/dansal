@@ -728,6 +728,30 @@ V2.dirCompare = function (key) {
   });
 })();
 
+// ── Town quick filters (#2344): rows carry data-quick tokens ─────────────
+(function () {
+  if (typeof document === 'undefined') return;
+  document.addEventListener('change', function (e) {
+    var t = e.target;
+    if (t instanceof HTMLInputElement && t.hasAttribute('data-v2-submit') && t.form) t.form.submit();
+  });
+  document.addEventListener('click', function (e) {
+    var b = e.target instanceof Element && e.target.closest('[data-v2-quick]');
+    if (!b) return;
+    var root = b.closest('[data-v2-quick-root]');
+    if (!root) return;
+    var want = b.getAttribute('data-v2-quick'), n = 0;
+    root.querySelectorAll('[data-v2-quick]').forEach(function (x) { x.setAttribute('aria-pressed', x === b ? 'true' : 'false'); });
+    root.querySelectorAll('tr.v2-row').forEach(function (r) {
+      var ok = !want || (' ' + (r.getAttribute('data-quick') || '') + ' ').indexOf(' ' + want + ' ') !== -1;
+      r.hidden = !ok;
+      if (ok) n++;
+    });
+    var empty = root.querySelector('[data-v2-quick-empty]');
+    if (empty) empty.hidden = n > 0;
+  });
+})();
+
 // ── Help (#2350): search over the topics, open the one a link points to ──
 (function () {
   if (typeof document === 'undefined') return;

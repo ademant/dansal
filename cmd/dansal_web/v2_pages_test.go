@@ -353,3 +353,35 @@ func TestV2OrgPage(t *testing.T) {
 		`class="v2-tabs"`, `href="#v2-p-series"`, "every 1st Friday", "Next date:", `href="/location/7"`, `href="/musicians/9"`,
 		`data-v2-pinmap`, `"slug":"7"`, `"n":2`, "We dance.", "@folk-ev@alt.example", "4 followers", `https://folk.example`)
 }
+
+// #2344: town page.
+func TestV2CityPage(t *testing.T) {
+	evs := v2ProfileEvents()
+	d := CityData{City: City{Town: "Ort"}, Events: evs, Intro: CityIntro{Upcoming: evs, Orgs: []cityOrgRef{{Name: "Folk e.V.", Slug: "folk-ev"}}, AgendaURL: "/agenda?loc=7"},
+		Aliases: []string{"Place"}, DanceLinks: []DanceLink{{Name: "Mazurka", Slug: "mazurka"}, {Name: "Rare"}},
+		Quick: v2Quick{Tokens: map[int]string{1: "today d30"}, Today: 1, Days: 1}}
+	out := v2RenderTpl(t, loadTemplates().city, d)
+	wantAll(t, "city", out, "Balfolk in Ort", "2 upcoming dates · Mazurka, Rare", "also known as: Place", `href="/agenda?loc=7"`,
+		`data-v2-quick="today"`, `data-v2-quick="d30"`, `data-quick="today d30"`, `href="/dances/mazurka"`, `<span class="v2-chip">Rare</span>`,
+		`href="/location/7"`, "2 dates", `href="/org/folk-ev"`, `data-v2-pinmap`, `name="include_past"`)
+	if strings.Contains(out, `data-v2-quick="weekend"`) {
+		t.Error("weekend pill without weekend events")
+	}
+}
+
+func TestBuildV2Quick(t *testing.T) {
+	now := time.Date(2030, 5, 1, 12, 0, 0, 0, time.UTC) // a Wednesday
+	evs := []Event{
+		{ID: 1, StartTime: "2030-05-01T19:00:00Z"}, // today
+		{ID: 2, StartTime: "2030-05-04T19:00:00Z"}, // Saturday
+		{ID: 3, StartTime: "2030-05-20T19:00:00Z"}, // within 30 days
+		{ID: 4, StartTime: "2030-07-01T19:00:00Z"}, // later
+	}
+	q := buildV2Quick(evs, now)
+	if q.Today != 1 || q.Weekend != 1 || q.Days != 3 {
+		t.Fatalf("counts = %d/%d/%d", q.Today, q.Weekend, q.Days)
+	}
+	if q.Tokens[1] != "today d30" || q.Tokens[2] != "weekend d30" || q.Tokens[3] != "d30" || q.Tokens[4] != "" {
+		t.Fatalf("tokens = %v", q.Tokens)
+	}
+}

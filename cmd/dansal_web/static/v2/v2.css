@@ -812,3 +812,7 @@ html.dark .v2-suggest .btn-primary{color:#10162B}
 .v2-handle{font-size:15px;word-break:break-all}
 .v2-split-main .v2-dir-map{height:320px;padding:0}
 @media (max-width:640px){.v2-prof-id{gap:14px}.v2-avatar-lg{width:64px;height:64px}.v2-tabs{padding:0 12px}}
+.v2-quick{margin-bottom:16px}
+.v2-quick .v2-chip[aria-pressed="true"]{background:var(--v2-text);color:var(--v2-surface);border-color:var(--v2-text)}
+.v2-quick .v2-chip b{font-weight:600}
+.v2-c-past{margin-top:12px}

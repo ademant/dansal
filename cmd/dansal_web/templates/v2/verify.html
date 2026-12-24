@@ -1,0 +1,22 @@
+{{template "base" .}}
+{{/* v2 confirmation steps (#2330): email / board confirmations. */}}
+{{define "content"}}{{with .Data}}
+<div class="v2-wrap v2-state-wrap">
+<section class="v2-card v2-state" aria-labelledby="v2-state-h">
+  {{if .Success}}
+  <span class="v2-state-ic is-ok">{{template "v2-icon" "check"}}</span>
+  <p class="v2-state-kicker">{{$.Strings.T "v2_state_done"}}</p>
+  <h1 class="v2-state-title" id="v2-state-h">{{if .BoardVerify}}{{$.Strings.T "board_verify_success"}}{{else if .ContactRequestVerify}}{{$.Strings.T "board_request_verify_success"}}{{else if .BoardDelete}}{{$.Strings.T "board_delete_success"}}{{else}}{{$.Strings.T "verify_success"}}{{end}}</h1>
+  <div class="v2-state-actions">
+    {{if or .BoardVerify .ContactRequestVerify .BoardDelete}}<button type="button" class="v2-btn v2-btn-primary" data-fn="closeWindow" data-args="[]">{{$.Strings.T "board_verify_close"}}</button><a class="v2-btn v2-btn-outline" href="/board">{{$.Strings.T "nav_board"}}</a>
+    {{else}}<a class="v2-btn v2-btn-primary" href="/settings">{{$.Strings.T "verify_back_settings"}}</a>{{end}}
+  </div>
+  {{else}}
+  <span class="v2-state-ic is-error">{{template "v2-icon" "alert"}}</span>
+  <p class="v2-state-kicker">{{$.Strings.T "v2_state_error"}}</p>
+  <h1 class="v2-state-title" id="v2-state-h">{{$.Strings.T .ErrorKey}}</h1>
+  <div class="v2-state-actions"><a class="v2-btn v2-btn-outline" href="/login">{{$.Strings.T "verify_back_login"}}</a></div>
+  {{end}}
+</section>
+</div>
+{{end}}{{end}}

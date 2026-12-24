@@ -1,6 +1,7 @@
 package main
 
 import (
+	"html/template"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -163,4 +164,41 @@ func TestV2WatchlistPage(t *testing.T) {
 	// base.js drives these ids and attributes; they must stay.
 	wantAll(t, "watchlist", body, `id="wl-list"`, `data-endpoint="/watchlist/events"`, `id="wl-empty"`, `id="wl-feed-btn"`,
 		`id="wl-key-in"`, `id="wl-import"`, `id="wl-io-msg"`, `id="wl-offline-note"`, `class="wl-hp"`, "How the watchlist works", `v2-split v2-wl"`)
+}
+
+// v2RenderTpl renders the v1 page template tpl the way a handler does, for a
+// request on the v2 domain, and returns the body.
+func v2RenderTpl(t *testing.T, tpl *template.Template, data any) string {
+	t.Helper()
+	cfg := v2Config(t)
+	r := withUIVariant(httptest.NewRequest(http.MethodGet, "/x?lang=en", nil), variantV2)
+	r.Host = "alt.example"
+	rec := httptest.NewRecorder()
+	renderTemplate(rec, tpl, tmplData(r, cfg, loadI18n(""), "T", data))
+	return rec.Body.String()
+}
+
+func TestV2ConfirmationPages(t *testing.T) {
+	tm := loadTemplates()
+	for _, c := range []struct {
+		name string
+		tpl  *template.Template
+		data any
+		want []string
+	}{
+		{"suggest done", tm.suggestDone, SuggestDoneData{}, []string{"Step 1: sent", `class="v2-steps"`, `href="/events/suggest?next=1"`}},
+		{"suggest done review", tm.suggestDone, SuggestDoneData{NeedsReview: true}, []string{"is-bell"}},
+		{"suggest verified", tm.suggestVerified, SuggestVerifiedData{}, []string{"Step 2: confirmed", "is-ok"}},
+		{"suggest verified error", tm.suggestVerified, SuggestVerifiedData{Error: "x"}, []string{"is-error"}},
+		{"register done tg", tm.registerDone, RegisterDoneData{Channel: "telegram", TelegramToken: "abc"}, []string{"/register abc"}},
+		{"register verified", tm.registerVerified, true, []string{"is-ok"}},
+		{"register verified fail", tm.registerVerified, false, []string{"is-error", "v2-msg-error"}},
+		{"fetch done", tm.suggestFetchDone, FetchSuggestDoneData{RegisterURL: "/register?x=1"}, []string{`href="/register?x=1"`}},
+		{"verify board", tm.verify, VerifyData{Success: true, BoardVerify: true}, []string{`data-fn="closeWindow"`}},
+		{"verify error", tm.verify, VerifyData{ErrorKey: "verify_error_invalid"}, []string{`href="/login"`}},
+		{"confirm link", tm.confirmLink, ConfirmLinkData{HeadingKey: "nav_login", IntroKey: "nav_login", ButtonKey: "nav_login", FormToken: "tok"}, []string{`name="_form_token" value="tok"`, `method="post"`}},
+	} {
+		body := v2RenderTpl(t, c.tpl, c.data)
+		wantAll(t, c.name, body, append(c.want, `class="v2-card v2-state"`, `/static/v2/v2.css`)...)
+	}
 }

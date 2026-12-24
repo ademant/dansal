@@ -1,0 +1,21 @@
+{{template "base" .}}
+{{/* v2 confirmation steps (#2330): suggestion sent. */}}
+{{define "content"}}{{with .Data}}
+<div class="v2-wrap v2-state-wrap">
+<section class="v2-card v2-state" aria-labelledby="v2-state-h">
+  <span class="v2-state-ic {{if .NeedsReview}}is-bell{{else}}is-mail{{end}}">{{if .NeedsReview}}{{template "v2-icon" "bell"}}{{else}}{{template "v2-icon" "mail"}}{{end}}</span>
+  <p class="v2-state-kicker">{{$.Strings.T "v2_state_sent"}}</p>
+  <h1 class="v2-state-title" id="v2-state-h">{{$.Strings.T "suggest_done_title"}}</h1>
+  <p>{{if .NeedsReview}}{{$.Strings.T "suggest_manage_done_review_body"}}{{else}}{{$.Strings.T "suggest_done_body"}}{{end}}</p>
+  {{if not .NeedsReview}}<ol class="v2-steps"><li>{{$.Strings.T "v2_state_step_open"}}</li><li>{{$.Strings.T "v2_state_step_click"}}</li><li>{{$.Strings.T "v2_state_step_review"}}</li></ol>
+  <p class="v2-note">{{$.Strings.T "v2_state_spam"}}</p>{{end}}
+  {{if .ImageUploadError}}<p class="v2-msg v2-msg-error" role="alert">{{$.Strings.T .ImageUploadError}}</p>{{end}}
+  {{if .HasLeftInfo}}<p class="v2-note">{{if gt .Left 0}}{{$.Strings.TF "suggest_done_left_hint" .Left}}{{else}}{{$.Strings.TF "suggest_done_cap_hint" .Cap}}{{end}}</p>{{end}}
+  <div class="v2-state-actions">
+    {{if and .HasLeftInfo (le .Left 0)}}<span class="v2-btn v2-btn-soft" aria-disabled="true">{{$.Strings.T "suggest_done_another"}}</span>
+    {{else}}<a class="v2-btn v2-btn-primary" href="/events/suggest?next=1{{if .HasLeftInfo}}&left={{.Left}}&cap={{.Cap}}{{end}}">{{$.Strings.T "suggest_done_another"}}</a>{{end}}
+    <a class="v2-btn v2-btn-outline" href="/">{{$.Strings.T "suggest_done_back"}}</a>
+  </div>
+</section>
+</div>
+{{end}}{{end}}

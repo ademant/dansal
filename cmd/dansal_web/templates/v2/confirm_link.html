@@ -1,0 +1,17 @@
+{{template "base" .}}
+{{/* v2 confirmation steps (#2330): GET side of an emailed one-time link
+     (#1968) — rendering changes nothing; the button POSTs to this URL. */}}
+{{define "content"}}{{with .Data}}
+<div class="v2-wrap v2-state-wrap">
+<section class="v2-card v2-state" aria-labelledby="v2-state-h">
+  <span class="v2-state-ic is-mail">{{template "v2-icon" "check"}}</span>
+  <h1 class="v2-state-title" id="v2-state-h">{{$.Strings.T .HeadingKey}}</h1>
+  {{if .Retry}}<p class="v2-msg">{{$.Strings.T "confirm_link_retry"}}</p>{{end}}
+  <p>{{$.Strings.T .IntroKey}}</p>
+  <form method="post" class="v2-state-actions">
+    <input type="hidden" name="_form_token" value="{{.FormToken}}">
+    <button type="submit" class="v2-btn v2-btn-primary">{{$.Strings.T .ButtonKey}}</button>
+  </form>
+</section>
+</div>
+{{end}}{{end}}

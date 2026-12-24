@@ -1208,29 +1208,32 @@ func loadTemplates() *Templates {
 		festivals:                 load("festivals"),
 		errorPage:                 load("error"),
 	}
-	tw := weak.Make(t)
 	for family, set := range sets[variantV1] {
 		for page, tpl := range set {
+			vs := map[templateVariant]*template.Template{}
+			for v := range sets {
+				if v != variantV1 && sets[v][family][page] != nil {
+					vs[v] = sets[v][family][page]
+				}
+			}
+			if len(vs) == 0 {
+				continue
+			}
 			key := weak.Make(tpl)
-			variantRegistry.Store(key, variantEntry{t: tw, family: family, page: page})
+			variantRegistry.Store(key, vs)
 			runtime.AddCleanup(tpl, func(k weak.Pointer[template.Template]) { variantRegistry.Delete(k) }, key)
 		}
 	}
 	return t
 }
 
-// variantRegistry maps every loaded v1 page template to its page name, so
-// renderTemplate can serve the request's ui variant of a page a handler
-// picked as tmpls.<page> (#2319–#2331) without each handler calling
-// tmpls.page. Weak on both sides: tests load templates hundreds of times,
-// and a strong reference would keep every set alive.
-var variantRegistry sync.Map // weak.Pointer[template.Template] → variantEntry
-
-type variantEntry struct {
-	t      weak.Pointer[Templates]
-	family templateFamily
-	page   string
-}
+// variantRegistry maps every loaded v1 page template that has a version in
+// another ui variant to those versions, so renderTemplate can serve the
+// request's variant of a page a handler picked as tmpls.<page>
+// (#2319–#2331) without each handler calling tmpls.page. The key is weak and
+// the entry is dropped with its v1 template (tests load templates many
+// times); the entry holds only the variant templates, never the key.
+var variantRegistry sync.Map // weak.Pointer[template.Template] → map[templateVariant]*template.Template
 
 // variantTemplate returns the variant's version of a v1 page template, or
 // tmpl itself (v1 request, unknown template, page the variant lacks).
@@ -1242,12 +1245,10 @@ func variantTemplate(tmpl *template.Template, variant templateVariant) *template
 	if !ok {
 		return tmpl
 	}
-	v := e.(variantEntry)
-	t := v.t.Value()
-	if t == nil {
-		return tmpl
+	if v := e.(map[templateVariant]*template.Template)[variant]; v != nil {
+		return v
 	}
-	return t.resolvePage(variant, v.family, v.page)
+	return tmpl
 }
 
 func federatedEventHandler(db *sql.DB) http.HandlerFunc {

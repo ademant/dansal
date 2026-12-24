@@ -1,0 +1,20 @@
+{{template "base" .}}
+{{/* v2 confirmation steps (#2330): suggestion email confirmed. */}}
+{{define "content"}}{{with .Data}}
+<div class="v2-wrap v2-state-wrap">
+<section class="v2-card v2-state" aria-labelledby="v2-state-h">
+  {{if .Error}}
+  <span class="v2-state-ic is-error">{{template "v2-icon" "alert"}}</span>
+  <p class="v2-state-kicker">{{$.Strings.T "v2_state_error"}}</p>
+  <h1 class="v2-state-title" id="v2-state-h">{{$.Strings.T "suggest_error_token"}}</h1>
+  <div class="v2-state-actions"><a class="v2-btn v2-btn-outline" href="/">{{$.Strings.T "suggest_done_back"}}</a></div>
+  {{else}}
+  <span class="v2-state-ic is-ok">{{template "v2-icon" "check"}}</span>
+  <p class="v2-state-kicker">{{$.Strings.T "v2_state_done"}}</p>
+  <h1 class="v2-state-title" id="v2-state-h">{{$.Strings.T "suggest_verified_title"}}</h1>
+  <p>{{$.Strings.T "suggest_verified_body"}}</p>
+  <div class="v2-state-actions"><a class="v2-btn v2-btn-primary" href="/">{{$.Strings.T "suggest_done_back"}}</a>{{if $.SuggestAvailable}}<a class="v2-btn v2-btn-outline" href="/events/suggest">{{$.Strings.T "suggest_done_another"}}</a>{{end}}</div>
+  {{end}}
+</section>
+</div>
+{{end}}{{end}}

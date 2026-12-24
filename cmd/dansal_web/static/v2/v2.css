@@ -651,3 +651,21 @@ a.v2-chip{text-decoration:none}
 .v2-wl #wl-empty{display:flex;flex-direction:column;align-items:center;gap:12px}
 .v2-wl #wl-empty[hidden]{display:none}
 .v2-wl #wl-empty p{margin:0}
+
+/* ── Confirmation steps (#2330) and error page (#2331) ───────────────── */
+.v2-state-wrap{padding-top:56px}
+.v2-state{display:flex;flex-direction:column;gap:16px;max-width:640px;margin:0 auto;padding:36px}
+.v2-state p{margin:0;font-size:16px}
+.v2-state-ic{display:grid;place-items:center;width:56px;height:56px;border-radius:16px}
+.v2-state-ic .v2-ic{width:28px;height:28px}
+.v2-state-ic.is-mail,.v2-state-ic.is-bell{background:var(--v2-k-w-bg);color:var(--v2-k-w)}
+.v2-state-ic.is-ok{background:var(--v2-k-c-bg);color:var(--v2-k-c)}
+.v2-state-ic.is-error{background:var(--v2-k-f-bg);color:var(--v2-k-f)}
+.v2-state .v2-state-kicker{font-size:13px;font-weight:600;letter-spacing:.08em;text-transform:uppercase;color:var(--v2-muted)}
+.v2-state-title{margin:0;font-size:34px}
+.v2-state-actions{display:flex;flex-wrap:wrap;gap:10px;margin-top:8px}
+.v2-state-code{margin:0;padding:12px 16px;border-radius:10px;background:var(--v2-surface-2);font-size:16px;overflow-x:auto}
+.v2-steps{margin:0;padding:0;list-style:none;counter-reset:s;display:flex;flex-direction:column;gap:10px}
+.v2-steps li{display:flex;gap:12px;align-items:flex-start;counter-increment:s;font-size:15px;color:var(--v2-muted-2)}
+.v2-steps li::before{content:counter(s);flex:none;display:grid;place-items:center;width:28px;height:28px;border-radius:50%;background:var(--v2-surface-2);color:var(--v2-text);font-weight:700;font-size:14px}
+@media (max-width:640px){.v2-state-wrap{padding-top:24px}.v2-state{padding:24px 20px}.v2-state-title{font-size:28px}.v2-state-actions .v2-btn{flex:1 1 100%}}

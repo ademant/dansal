@@ -147,7 +147,7 @@ document.getElementById('url').addEventListener('blur', function() {
              u.indexOf('folkdance') !== -1 || u.indexOf('.json') !== -1) {
     sel.value = 'json';
   } else if (u.indexOf('rss') !== -1 || u.indexOf('atom') !== -1 ||
-             u.indexOf('/feed') !== -1 || u.lastIndexOf('.xml') === u.length - 4) {
+             u.indexOf('/feed') !== -1 || u.endsWith('.xml')) {
     sel.value = 'rss';
   }
 });

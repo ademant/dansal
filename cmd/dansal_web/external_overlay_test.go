@@ -11,7 +11,8 @@ import (
 // TestFetchExternalOverlaySource verifies the filtering rules (#1220): only
 // preview results tagged "new" are kept, and only when they carry both
 // coordinates and a URL — anything dansal already has, or that can't be
-// placed on the map or clicked through to, is dropped.
+// placed on the map or clicked through to, is dropped. Since #2312 the URL
+// must be absolute http(s) with a host (it lands in a popup link).
 func TestFetchExternalOverlaySource(t *testing.T) {
 	lat, lng := 50.9401, 5.16597
 	events := []PreviewEvent{
@@ -25,6 +26,14 @@ func TestFetchExternalOverlaySource(t *testing.T) {
 			Location: PreviewLoc{}, Status: "new"},
 		{Title: "New but no URL", StartTime: "2099-01-01T20:00:00Z",
 			Location: PreviewLoc{Latitude: &lat, Longitude: &lng}, Status: "new"},
+		{Title: "javascript URL", StartTime: "2099-01-01T20:00:00Z", URL: `javascript:alert(1)`,
+			Location: PreviewLoc{Latitude: &lat, Longitude: &lng}, Status: "new"}, // #2312
+		{Title: "relative URL", StartTime: "2099-01-01T20:00:00Z", URL: `/events/1`,
+			Location: PreviewLoc{Latitude: &lat, Longitude: &lng}, Status: "new"}, // #2312
+		{Title: "hostless URL", StartTime: "2099-01-01T20:00:00Z", URL: `https:///x`,
+			Location: PreviewLoc{Latitude: &lat, Longitude: &lng}, Status: "new"}, // #2312
+		{Title: "quote in URL breaks no attribute", StartTime: "2099-01-01T20:00:00Z", URL: `data:text/html,"><b>x</b>`,
+			Location: PreviewLoc{Latitude: &lat, Longitude: &lng}, Status: "new"}, // #2312
 	}
 
 	mux := http.NewServeMux()

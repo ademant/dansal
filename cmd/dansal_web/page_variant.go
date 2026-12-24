@@ -41,13 +41,14 @@ func pageVariantGuard(cfg *Config) func(http.Handler) http.Handler {
 
 // pageFilter is the parsed query of the list page.
 type pageFilter struct {
-	Past     bool
-	Country  string // ISO code, upper case
-	Town     string
-	Tag      string
-	Musician int
-	Workshop bool
-	Page     int // 1-based
+	Past       bool
+	Country    string // ISO code, upper case
+	Town       string
+	Tag        string
+	Musician   int
+	Instructor int
+	Workshop   bool
+	Page       int // 1-based
 }
 
 var (
@@ -70,6 +71,9 @@ func parsePageFilter(q url.Values) pageFilter {
 	}
 	if n, err := strconv.Atoi(q.Get("musician")); err == nil && n > 0 {
 		f.Musician = n
+	}
+	if n, err := strconv.Atoi(q.Get("instructor")); err == nil && n > 0 {
+		f.Instructor = n
 	}
 	f.Workshop = q.Get("workshop") == "1"
 	if n, err := strconv.Atoi(q.Get("page")); err == nil && n > 1 && n <= 100 {
@@ -95,6 +99,9 @@ func (f pageFilter) values() url.Values {
 	}
 	if f.Musician > 0 {
 		v.Set("musician", strconv.Itoa(f.Musician))
+	}
+	if f.Instructor > 0 {
+		v.Set("instructor", strconv.Itoa(f.Instructor))
 	}
 	if f.Workshop {
 		v.Set("workshop", "1")
@@ -122,6 +129,7 @@ func (f pageFilter) apiParams(now time.Time) url.Values {
 	p := url.Values{}
 	p.Set("is_published", "true")
 	p.Set("with_musicians", "true")
+	p.Set("with_instructors", "true")
 	p.Set("limit", strconv.Itoa(pageListLimit))
 	p.Set("offset", strconv.Itoa((f.Page-1)*pageListLimit))
 	if f.Past {
@@ -140,6 +148,9 @@ func (f pageFilter) apiParams(now time.Time) url.Values {
 	}
 	if f.Musician > 0 {
 		p.Set("musician_id", strconv.Itoa(f.Musician))
+	}
+	if f.Instructor > 0 {
+		p.Set("instructor_id", strconv.Itoa(f.Instructor))
 	}
 	return p
 }
@@ -165,6 +176,8 @@ type pageRow struct {
 	Workshop  bool
 	Tags      []pageLink
 	Bands     []pageLink
+	// Instructors are the event's assigned teachers (#2316).
+	Instructors []pageLink
 }
 
 type pageMonth struct {
@@ -227,7 +240,7 @@ func buildPageList(f pageFilter, events []Event, total int, tagMap map[string]Ta
 		return pageLink{Label: tagLabel(strs, slug, name), Href: f.with("tag", slug), Class: "t-" + slug}
 	}
 
-	var countryName, musicianName string
+	var countryName, musicianName, instructorName string
 	for _, ev := range events {
 		if f.Workshop && !isWorkshopEvent(ev.Tags) {
 			continue
@@ -276,6 +289,15 @@ func buildPageList(f pageFilter, events []Event, total int, tagMap map[string]Ta
 				musicianName = name
 			}
 		}
+		for _, in := range ev.Instructors {
+			if in.Name == "" {
+				continue
+			}
+			row.Instructors = append(row.Instructors, pageLink{Label: in.Name, Href: f.with("instructor", strconv.Itoa(in.ID))})
+			if in.ID == f.Instructor {
+				instructorName = in.Name
+			}
+		}
 		label := ""
 		if t, ok := parseTime(ev.StartTime); ok {
 			label = pageMonthLabel(t, lang)
@@ -309,6 +331,12 @@ func buildPageList(f pageFilter, events []Event, total int, tagMap map[string]Ta
 			musicianName = "#" + strconv.Itoa(f.Musician)
 		}
 		d.Active = append(d.Active, pageLink{Label: musicianName, Href: f.with("musician", "")})
+	}
+	if f.Instructor > 0 {
+		if instructorName == "" {
+			instructorName = "#" + strconv.Itoa(f.Instructor)
+		}
+		d.Active = append(d.Active, pageLink{Label: instructorName, Href: f.with("instructor", "")})
 	}
 
 	if total > f.Page*pageListLimit && f.Page < 100 {

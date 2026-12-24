@@ -15,17 +15,17 @@ import (
 )
 
 func TestParsePageFilter(t *testing.T) {
-	q, _ := url.ParseQuery("when=past&country=de&town=Freiburg&tag=bal-folk&musician=7&workshop=1&page=3")
+	q, _ := url.ParseQuery("when=past&country=de&town=Freiburg&tag=bal-folk&musician=7&instructor=4&workshop=1&page=3")
 	f := parsePageFilter(q)
-	want := pageFilter{Past: true, Country: "DE", Town: "Freiburg", Tag: "bal-folk", Musician: 7, Workshop: true, Page: 3}
+	want := pageFilter{Past: true, Country: "DE", Town: "Freiburg", Tag: "bal-folk", Musician: 7, Instructor: 4, Workshop: true, Page: 3}
 	if f != want {
 		t.Fatalf("got %+v, want %+v", f, want)
 	}
-	bad, _ := url.ParseQuery("country=Germany&tag=Bal%20Folk&musician=-1&page=0&when=soon")
+	bad, _ := url.ParseQuery("country=Germany&tag=Bal%20Folk&musician=-1&instructor=x&page=0&when=soon")
 	if f := parsePageFilter(bad); f != (pageFilter{Page: 1}) {
 		t.Fatalf("invalid values not dropped: %+v", f)
 	}
-	if got := want.with("town", ""); got != "/?country=DE&musician=7&tag=bal-folk&when=past&workshop=1" {
+	if got := want.with("town", ""); got != "/?country=DE&instructor=4&musician=7&tag=bal-folk&when=past&workshop=1" {
 		t.Errorf("with clear = %q", got)
 	}
 	if got := (pageFilter{Page: 1}).with("when", ""); got != "/" {
@@ -33,7 +33,7 @@ func TestParsePageFilter(t *testing.T) {
 	}
 	now := time.Date(2026, 12, 24, 12, 0, 0, 0, time.UTC)
 	p := want.apiParams(now)
-	for k, v := range map[string]string{"include_past": "true", "order": "desc", "country": "DE", "town": "Freiburg", "tag": "bal-folk", "musician_id": "7", "offset": "600", "limit": "300", "with_musicians": "true", "end_time_before": strconv.FormatInt(now.Unix(), 10)} {
+	for k, v := range map[string]string{"include_past": "true", "order": "desc", "country": "DE", "town": "Freiburg", "tag": "bal-folk", "musician_id": "7", "offset": "600", "limit": "300", "with_musicians": "true", "with_instructors": "true", "instructor_id": "4", "end_time_before": strconv.FormatInt(now.Unix(), 10)} {
 		if p.Get(k) != v {
 			t.Errorf("api param %s = %q, want %q", k, p.Get(k), v)
 		}
@@ -87,7 +87,8 @@ func pageFixture() ([]Event, map[string]Tag) {
 			Pricing:   &Pricing{Type: "single", Amount: 10},
 			Musicians: []Musician{{ID: 7, Bandname: "Duo Test"}}},
 		{ID: 2, Title: "Winter Festival", StartTime: "2099-12-28T14:00:00+01:00", EndTime: "2100-01-02T12:00:00+01:00",
-			URL: "javascript:alert(1)", Tags: []string{"workshop", "festival"}, Location: loc("Gent", "Belgium", "BE")},
+			URL: "javascript:alert(1)", Tags: []string{"workshop", "festival"}, Location: loc("Gent", "Belgium", "BE"),
+			Instructors: []Instructor{{ID: 4, Name: "Anna Teach"}, {ID: 5}}},
 		{ID: 3, Title: "Cancelled Session", StartTime: "2100-01-05T19:00:00+01:00", EndTime: "2100-01-05T22:00:00+01:00",
 			IsCancelled: true, Tags: []string{"session"}, Location: loc("Zeist", "Netherlands", "NL")},
 	}
@@ -129,6 +130,10 @@ func TestBuildPageList(t *testing.T) {
 	if len(d.Active) != 2 || d.Active[0].Label != "Germany" || d.Active[0].Href != "/?musician=7" || d.Active[1].Label != "Duo Test" {
 		t.Errorf("active filters = %+v", d.Active)
 	}
+	// Instructors (#2316): chips link to the instructor filter, unnamed ones are skipped.
+	if len(fest.Instructors) != 1 || fest.Instructors[0].Label != "Anna Teach" || fest.Instructors[0].Href != "/?country=DE&instructor=4&musician=7" || len(ball.Instructors) != 0 {
+		t.Errorf("instructors = fest %+v ball %+v", fest.Instructors, ball.Instructors)
+	}
 	if d.MoreURL != "/?country=DE&musician=7&page=2" {
 		t.Errorf("more url = %q", d.MoreURL)
 	}
@@ -140,6 +145,14 @@ func TestBuildPageList(t *testing.T) {
 	w := buildPageList(pageFilter{Page: 1, Workshop: true}, events, 3, tags, I18nStrings{}, "en", "24h", "https://main.example")
 	if len(w.Months) != 1 || len(w.Months[0].Rows) != 1 || w.Months[0].Rows[0].Title != "Winter Festival" || w.MoreURL != "" {
 		t.Errorf("workshop filter: %+v", w.Months)
+	}
+
+	in := buildPageList(pageFilter{Page: 1, Instructor: 4}, events, 3, tags, I18nStrings{}, "en", "24h", "https://main.example")
+	if len(in.Active) != 1 || in.Active[0].Label != "Anna Teach" || in.Active[0].Href != "/" {
+		t.Errorf("instructor active filter = %+v", in.Active)
+	}
+	if un := buildPageList(pageFilter{Page: 1, Instructor: 99}, nil, 0, tags, I18nStrings{}, "en", "24h", "https://main.example"); len(un.Active) != 1 || un.Active[0].Label != "#99" {
+		t.Errorf("unknown instructor label = %+v", un.Active)
 	}
 }
 

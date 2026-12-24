@@ -9,10 +9,11 @@
 .pg-bands{grid-column:1 / -1;display:flex;flex-wrap:wrap;gap:.25rem}
 .pg-cancelled .pg-when,.pg-cancelled .pg-title,.pg-cancelled .pg-place{text-decoration:line-through;color:var(--muted)}
 .pg-chips{display:flex;flex-wrap:wrap;gap:.25rem;align-items:center}
-.pg-chip,.pg-band{display:inline-block;padding:0 .35rem;border-radius:3px;font-size:.82rem;line-height:1.45}
+.pg-chip,.pg-band,.pg-teach{display:inline-block;padding:0 .35rem;border-radius:3px;font-size:.82rem;line-height:1.45}
 .pg-chip{background:#5f6b73;color:#fff}
 .pg-band{background:#3d7a4a;color:#fff}
-.pg-chip:hover,.pg-band:hover{text-decoration:none;filter:brightness(1.1)}
+.pg-teach{background:#6a4383;color:#fff}
+.pg-chip:hover,.pg-band:hover,.pg-teach:hover{text-decoration:none;filter:brightness(1.1)}
 .pg-active{margin:.4rem 0;display:flex;flex-wrap:wrap;gap:.3rem .8rem}
 .pg-active a{font-weight:700}
 .pg-sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
@@ -45,7 +46,7 @@
     <span class="pg-price">{{.Price}}</span>
     <span class="pg-place">{{with .Town}}<a href="{{.Href}}">{{.Label}}</a>{{end}}{{if and .Town .Country}}, {{end}}{{with .Country}}<a href="{{.Href}}">{{.Label}}</a>{{end}}</span>
     <span class="pg-chips">{{if .Workshop}}<span title="{{$.Strings.T "filter_type_workshop"}}">🎓</span>{{end}}{{range .Tags}}<a class="pg-chip {{.Class}}" href="{{.Href}}">{{.Label}}</a>{{end}}</span>
-    {{if .Bands}}<span class="pg-bands">{{range .Bands}}<a class="pg-band" href="{{.Href}}">{{.Label}}</a>{{end}}</span>{{end}}
+    {{if or .Bands .Instructors}}<span class="pg-bands">{{range .Bands}}<a class="pg-band" href="{{.Href}}">{{.Label}}</a>{{end}}{{range .Instructors}}<a class="pg-teach" href="{{.Href}}" title="{{$.Strings.T "tt_instructor"}}"><span class="pg-sr">{{$.Strings.T "tt_instructor"}}: </span>{{.Label}}</a>{{end}}</span>{{end}}
   </li>
 {{end}}
 </ul>

@@ -35,10 +35,11 @@ h2{margin:1.4rem 0 .3rem;font-size:1.15rem;font-weight:600;color:var(--muted)}
 .pg-bands{grid-column:1 / -1;display:flex;flex-wrap:wrap;gap:.25rem}
 .pg-cancelled .pg-when,.pg-cancelled .pg-title,.pg-cancelled .pg-place{text-decoration:line-through;color:var(--muted)}
 .pg-chips{display:flex;flex-wrap:wrap;gap:.25rem;align-items:center}
-.pg-chip,.pg-band{display:inline-block;padding:0 .35rem;border-radius:3px;font-size:.82rem;line-height:1.45}
+.pg-chip,.pg-band,.pg-teach{display:inline-block;padding:0 .35rem;border-radius:3px;font-size:.82rem;line-height:1.45}
 .pg-chip{background:#5f6b73;color:#fff}
 .pg-band{background:#3d7a4a;color:#fff}
-.pg-chip:hover,.pg-band:hover{text-decoration:none;filter:brightness(1.1)}
+.pg-teach{background:#6a4383;color:#fff}
+.pg-chip:hover,.pg-band:hover,.pg-teach:hover{text-decoration:none;filter:brightness(1.1)}
 .pg-active{margin:.4rem 0;display:flex;flex-wrap:wrap;gap:.3rem .8rem}
 .pg-active a{font-weight:700}
 .pg-sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
@@ -82,7 +83,7 @@ h2{margin:1.4rem 0 .3rem;font-size:1.15rem;font-weight:600;color:var(--muted)}
     <span class="pg-price"></span>
     <span class="pg-place"><a href="/?town=Gent">Gent</a>, <a href="/?country=BE">Belgium</a></span>
     <span class="pg-chips"><span title="Workshop">🎓</span><a class="pg-chip t-festival" href="/?tag=festival">Festival</a><a class="pg-chip t-workshop" href="/?tag=workshop">Workshop</a></span>
-    
+    <span class="pg-bands"><a class="pg-teach" href="/?instructor=4" title="Instructor"><span class="pg-sr">Instructor: </span>Anna Teach</a></span>
   </li>
 
 </ul>

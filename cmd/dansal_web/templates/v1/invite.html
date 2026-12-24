@@ -90,10 +90,13 @@
     document.getElementById('btn-password').classList.toggle('track-active', t==='password');
   };
 
-  // Hide passkey option and default to password when WebAuthn is unavailable,
-  // or on a ui_variants domain (the WebAuthn RP ID is the main domain, #2283).
+  // Hide passkey option and default to password when WebAuthn is unavailable.
+  // On a ui_variants domain (#2333) it starts on password; base.js shows the
+  // passkey option when the browser supports related origins.
   if (!window.PublicKeyCredential || {{ne $.UIVariant "v1"}}) {
-    document.getElementById('btn-passkey').hidden = true;
+    var pkBtn = document.getElementById('btn-passkey');
+    pkBtn.hidden = true;
+    if (window.PublicKeyCredential) pkBtn.setAttribute('data-related-origin', '');
     showTrack('password');
   }
 

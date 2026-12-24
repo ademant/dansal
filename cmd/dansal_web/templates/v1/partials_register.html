@@ -35,7 +35,7 @@
 
     <div class="tab-bar" style="margin-bottom:1rem">
       <button type="button" class="tab-btn active" id="auth-tab-password" data-fn="switchAuthTab" data-args='["password"]'>{{$.Strings.T "invite_use_password"}}</button>
-      <button type="button" class="tab-btn" id="auth-tab-passkey" data-fn="switchAuthTab" data-args='["passkey"]'{{if ne $.UIVariant "v1"}} hidden{{end}}>{{$.Strings.T "invite_use_passkey"}}</button>
+      <button type="button" class="tab-btn" id="auth-tab-passkey" data-fn="switchAuthTab" data-args='["passkey"]'{{if ne $.UIVariant "v1"}} hidden data-related-origin{{end}}>{{$.Strings.T "invite_use_passkey"}}</button>
     </div>
 
     <div id="auth-panel-password">
@@ -259,7 +259,8 @@ document.addEventListener('DOMContentLoaded', updateChannelFields);
 // Show passkey bind box only when WebAuthn is available.
 (function(){
   var box = document.getElementById('passkey-bind-box');
-  if (box && window.PublicKeyCredential && !{{ne $.UIVariant "v1"}}) box.hidden = false; // not on a ui_variants domain (#2283)
+  // #2333: on a ui_variants domain only with related-origin support (base.js).
+  if (box && window.PublicKeyCredential) { if (!{{ne $.UIVariant "v1"}}) box.hidden = false; else box.setAttribute('data-related-origin', ''); }
 })();
 
 // Onboarding (#1223): choose password or passkey right after email

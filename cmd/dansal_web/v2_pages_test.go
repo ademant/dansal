@@ -220,8 +220,9 @@ func TestV2LoginPage(t *testing.T) {
 	body := v2Get(t, cfg, loginPageHandler(cfg, loadTemplates(), client, loadI18n("")), "/login?lang=en")
 	wantAll(t, "login", body, `class="v2-card v2-auth"`, `id="pw-form"`, `id="magic-form"`, `id="btn-login"`, `data-fn="submitMagic"`,
 		"With an account", `class="v2-band-title">Login</h1>`)
-	if strings.Contains(body, `data-fn="passkeyLoginDiscoverable"`) {
-		t.Error("v2 domain offers passkeys")
+	// #2333: passkeys only where the browser supports related origins.
+	if !strings.Contains(body, `class="btn-alt btn-passkey-instant-alt" hidden data-related-origin`) {
+		t.Error("v2 passkey button not gated by related origins")
 	}
 }
 

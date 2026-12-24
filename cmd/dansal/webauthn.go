@@ -65,15 +65,69 @@ func initWebAuthn() {
 	if name == "" {
 		name = "Dansal"
 	}
+	waMainOrigin = strings.TrimRight(config.Server.BaseURL, "/")
+	waRelated.Clear()
 	wauthn, err = webauthn.New(&webauthn.Config{
 		RPDisplayName: name,
 		RPID:          u.Hostname(),
-		RPOrigins:     []string{strings.TrimRight(config.Server.BaseURL, "/")},
+		RPOrigins:     []string{waMainOrigin},
 	})
 	if err != nil {
 		logging.Errorf("webauthn: init failed: %v", err)
 		wauthn = nil
 	}
+}
+
+// waMainOrigin is the relying party's own origin (server.base_url);
+// waRelated caches one relying party per related origin (#2333).
+var (
+	waMainOrigin string
+	waRelated    sync.Map // origin → *webauthn.WebAuthn
+)
+
+// waFor returns the relying party for a passkey request (#2333). The RP ID
+// is always the main domain, so every passkey works on every domain; a
+// second domain (ui_variants) is accepted as an extra origin only when
+// dansal-web, an internal caller, names it in X-Base-URL from its own
+// allowlist. Browsers then check the main domain's
+// /.well-known/webauthn (WebAuthn Related Origin Requests). A raw Host or
+// an external caller's header never adds an origin.
+func waFor(r *http.Request) *webauthn.WebAuthn {
+	if wauthn == nil || !isInternalCaller(r) {
+		return wauthn
+	}
+	origin, ok := relatedOrigin(r.Header.Get("X-Base-URL"), waMainOrigin)
+	if !ok {
+		return wauthn
+	}
+	if w, ok := waRelated.Load(origin); ok {
+		return w.(*webauthn.WebAuthn)
+	}
+	cfg := *wauthn.Config
+	cfg.RPOrigins = []string{waMainOrigin, origin}
+	w, err := webauthn.New(&cfg)
+	if err != nil {
+		logging.Errorf("webauthn: related origin %s: %v", origin, err)
+		return wauthn
+	}
+	actual, _ := waRelated.LoadOrStore(origin, w)
+	return actual.(*webauthn.WebAuthn)
+}
+
+// relatedOrigin reports whether base is a usable extra origin next to main:
+// same scheme, a host, nothing else (no path, query, user info), and not main
+// itself. It returns the normalized origin.
+func relatedOrigin(base, main string) (string, bool) {
+	base = strings.TrimRight(strings.TrimSpace(base), "/")
+	if base == "" || base == main {
+		return "", false
+	}
+	u, err := url.Parse(base)
+	m, merr := url.Parse(main)
+	if err != nil || merr != nil || u.Host == "" || u.User != nil || u.Path != "" || u.RawQuery != "" || u.Fragment != "" || u.Scheme != m.Scheme {
+		return "", false
+	}
+	return u.Scheme + "://" + strings.ToLower(u.Host), true
 }
 
 // webauthnUserVerificationOpt returns a LoginOption based on the configured
@@ -246,7 +300,7 @@ func webauthnInviteBegin(w http.ResponseWriter, r *http.Request) {
 		username: username,
 	}
 
-	options, sessionData, err := wauthn.BeginRegistration(regUser,
+	options, sessionData, err := waFor(r).BeginRegistration(regUser,
 		webauthn.WithResidentKeyRequirement(protocol.ResidentKeyRequirementPreferred),
 	)
 	if err != nil {
@@ -338,7 +392,7 @@ func webauthnInviteFinish(w http.ResponseWriter, r *http.Request) {
 	// The user was pre-created in Begin; use the same stable handle.
 	regUser := loadWebAuthnUser(stored.UserID, stored.Email)
 
-	credential, err := wauthn.FinishRegistration(regUser, stored.Session, r)
+	credential, err := waFor(r).FinishRegistration(regUser, stored.Session, r)
 	if err != nil {
 		deleteUserByID(db, stored.UserID)
 		writeError(w, "WebAuthn verification failed: "+err.Error(), http.StatusBadRequest)
@@ -413,7 +467,7 @@ func webauthnLoginBegin(w http.ResponseWriter, r *http.Request) {
 	if req.Email == "" {
 		// Discoverable login: browser presents resident-key credentials, no identifier needed.
 		var err error
-		options, sessionData, err = wauthn.BeginDiscoverableLogin(uvOpt)
+		options, sessionData, err = waFor(r).BeginDiscoverableLogin(uvOpt)
 		if err != nil {
 			writeError(w, "WebAuthn begin failed", http.StatusInternalServerError)
 			return
@@ -445,7 +499,7 @@ func webauthnLoginBegin(w http.ResponseWriter, r *http.Request) {
 			writeError(w, "No passkeys registered for this user", http.StatusBadRequest)
 			return
 		}
-		options, sessionData, err = wauthn.BeginLogin(user, uvOpt)
+		options, sessionData, err = waFor(r).BeginLogin(user, uvOpt)
 		if err != nil {
 			writeError(w, "WebAuthn begin failed", http.StatusInternalServerError)
 			return
@@ -512,7 +566,7 @@ func webauthnLoginFinish(w http.ResponseWriter, r *http.Request) {
 			}
 			return loadWebAuthnUser(discUserID, discEmail), nil
 		}
-		_, credential, err := wauthn.FinishPasskeyLogin(discHandler, stored.Session, r)
+		_, credential, err := waFor(r).FinishPasskeyLogin(discHandler, stored.Session, r)
 		if err != nil {
 			logging.Warnf("webauthn: discoverable login failed: %v", err)
 			writeError(w, "WebAuthn verification failed", http.StatusUnauthorized)
@@ -570,7 +624,7 @@ func webauthnLoginFinish(w http.ResponseWriter, r *http.Request) {
 		loginSession.UserID = uh
 	}
 
-	credential, err := wauthn.ValidateLogin(user, loginSession, parsedResponse)
+	credential, err := waFor(r).ValidateLogin(user, loginSession, parsedResponse)
 	if err != nil {
 		logging.Warnf("webauthn: login validation failed for user %d: %v", stored.UserID, err)
 		writeError(w, "WebAuthn verification failed", http.StatusUnauthorized)
@@ -670,7 +724,7 @@ func webauthnUserRegisterBegin(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	user := loadWebAuthnUser(callerID, userEmail)
-	options, sessionData, err := wauthn.BeginRegistration(user,
+	options, sessionData, err := waFor(r).BeginRegistration(user,
 		webauthn.WithResidentKeyRequirement(protocol.ResidentKeyRequirementPreferred),
 	)
 	if err != nil {
@@ -718,7 +772,7 @@ func webauthnUserRegisterFinish(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	user := loadWebAuthnUser(callerID, userEmail)
-	credential, err := wauthn.FinishRegistration(user, stored.Session, r)
+	credential, err := waFor(r).FinishRegistration(user, stored.Session, r)
 	if err != nil {
 		writeError(w, "WebAuthn verification failed: "+err.Error(), http.StatusBadRequest)
 		return
@@ -841,7 +895,7 @@ func webauthnRegBegin(w http.ResponseWriter, r *http.Request) {
 		username: username,
 	}
 
-	options, sessionData, err := wauthn.BeginRegistration(regUser,
+	options, sessionData, err := waFor(r).BeginRegistration(regUser,
 		webauthn.WithResidentKeyRequirement(protocol.ResidentKeyRequirementPreferred),
 	)
 	if err != nil {
@@ -915,7 +969,7 @@ func webauthnRegFinish(w http.ResponseWriter, r *http.Request) {
 	}
 
 	regUser := loadWebAuthnUser(stored.UserID, stored.Email)
-	credential, err := wauthn.FinishRegistration(regUser, stored.Session, r)
+	credential, err := waFor(r).FinishRegistration(regUser, stored.Session, r)
 	if err != nil {
 		deleteUserByID(db, stored.UserID)
 		clearPendingRegistrationUser(db, stored.PendingID)

@@ -7,12 +7,14 @@ import (
 	"log"
 	"net"
 	"net/http"
+	"net/url"
 	"os"
 	"path/filepath"
 	"sort"
 	"strings"
 	"time"
 
+	"golang.org/x/net/publicsuffix"
 	"gopkg.in/yaml.v2"
 )
 
@@ -412,7 +414,53 @@ func (cfg *Config) validateUIVariants() error {
 	}
 	cfg.UIVariants = variants
 	cfg.UIVariantOIDCProviders = providers
+	// #2333: browsers honour at most 5 distinct eTLD+1 labels in
+	// /.well-known/webauthn; origins past that cannot use passkeys.
+	if n := len(relatedOriginLabels(cfg.webauthnOrigins())); n > maxRelatedOriginLabels {
+		logging.Warnf("ui_variants: %d distinct site labels for passkey related origins; browsers accept only %d, passkeys may fail on the others", n, maxRelatedOriginLabels)
+	}
 	return nil
+}
+
+// maxRelatedOriginLabels is the browsers' limit of distinct eTLD+1 labels
+// in a WebAuthn related-origins list (WebAuthn Level 3).
+const maxRelatedOriginLabels = 5
+
+// webauthnOrigins lists the origins that may use the main domain's passkeys
+// (#2333): the main domain first, then every ui_variants domain that offers
+// login, sorted. The "page" variant has no login and is left out.
+func (cfg *Config) webauthnOrigins() []string {
+	out := []string{strings.TrimRight(cfg.publicBaseURL(), "/")}
+	hosts := make([]string, 0, len(cfg.UIVariants))
+	for h, v := range cfg.UIVariants {
+		if templateVariant(v) == variantPage || normalizeHost(h) == normalizeHost(cfg.Domain) {
+			continue
+		}
+		hosts = append(hosts, normalizeHost(h))
+	}
+	sort.Strings(hosts)
+	for _, h := range hosts {
+		out = append(out, "https://"+h)
+	}
+	return out
+}
+
+// relatedOriginLabels returns the distinct eTLD+1 labels of origins
+// ("balfolk.jetzt" and "balfolk.today" are both "balfolk").
+func relatedOriginLabels(origins []string) map[string]bool {
+	labels := map[string]bool{}
+	for _, o := range origins {
+		u, err := url.Parse(o)
+		if err != nil || u.Hostname() == "" {
+			continue
+		}
+		site, err := publicsuffix.EffectiveTLDPlusOne(u.Hostname())
+		if err != nil {
+			site = u.Hostname()
+		}
+		labels[strings.SplitN(site, ".", 2)[0]] = true
+	}
+	return labels
 }
 
 // oidcProviderAllowed reports whether providerID may be used on the

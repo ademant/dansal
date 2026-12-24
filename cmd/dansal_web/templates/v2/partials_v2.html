@@ -1,0 +1,26 @@
+{{/* Shared v2 partials (#2322, #2326, #2328): parsed before every v2 page. */}}
+{{/* v2-erow: one event as a table row (cards on phones, v2.css), like the
+     home page rows. Call with (dict "E" event "G" homeGroups "S" .Strings
+     "L" .LangCode "DF" .DateFormat), optional "Range" true (date span
+     instead of weekday/time), "Note" (chip under the date), "Past" true. */}}
+{{define "v2-erow"}}{{$s := .S}}{{$e := .E}}{{$d := v2Day .L $e.StartTime}}{{$floor := $e.FloorCondition}}{{if not $floor}}{{if $e.Location}}{{$floor = $e.Location.FloorCondition}}{{end}}{{end}}
+<tr class="v2-row{{if $e.IsCancelled}} is-cancelled{{end}}{{if .Past}} is-past{{end}}"{{if .Past}} data-fest-past{{end}}>
+  <td class="v2-c-when"><time datetime="{{$d.ISO}}">{{if .Range}}<strong>{{formatDateRange .L .DF $e.StartTime $e.EndTime}}</strong>{{else}}<strong>{{$d.Date}}</strong> <span>{{$d.Weekday}}{{if $d.Time}} · {{$d.Time}}{{end}}</span>{{end}}</time>{{with .Note}}<span class="v2-note-chip">{{.}}</span>{{end}}</td>
+  <td class="v2-c-title">
+    <a href="/events/{{$e.ID}}" class="v2-row-link">{{$e.Title}}</a>{{if $e.IsCancelled}} <span class="k k-x">{{$s.T "badge_cancelled"}}</span>{{end}}
+    <button type="button" class="v2-star" data-wl-star="{{$e.ID}}" data-fn="watchlistToggle" data-args="[{{$e.ID}}]" aria-pressed="false" aria-label="{{$s.T "wl_header_title"}}: {{$e.Title}}"><span class="wl-star-glyph" aria-hidden="true">☆</span></button>
+  </td>
+  <td class="v2-c-where">{{if $e.Location}}{{$e.Location.PublicLabel}}{{end}}</td>
+  <td class="v2-c-kind">{{with v2Kind $e.Tags .G}}<span class="k {{v2KindClass .Key}}"><i></i>{{.Label}}</span>{{end}}</td>
+  <td class="v2-c-info"><span class="v2-info">
+    {{- if eq $floor "parquet"}}<span class="v2-ic-box" role="img" aria-label="{{$s.T "floor_parquet"}}" title="{{$s.T "floor_parquet"}}">▦</span>{{end -}}
+    {{- if $e.SeriesID}}<span class="v2-ic-box" role="img" aria-label="{{$s.T "badge_recurring"}}" title="{{$s.T "badge_recurring"}}">↻</span>{{end -}}
+    {{- if $e.Pricing}}{{if or (eq $e.Pricing.Type "single") (eq $e.Pricing.Type "multiple")}}<span class="v2-ic-box" role="img" aria-label="{{$s.T "filter_fee_paid"}}" title="{{$s.T "filter_fee_paid"}}">€</span>{{end}}{{end -}}
+  </span></td>
+</tr>{{end}}
+{{/* v2-etable: a list of events as v2-erow rows with the column heads.
+     Same dict as v2-erow plus "Events" (the slice) instead of "E". */}}
+{{define "v2-etable"}}{{$a := .}}<div class="v2-list"><table class="v2-table">
+  <thead><tr><th scope="col">{{.S.T "col_date"}}</th><th scope="col">{{.S.T "col_title"}}</th><th scope="col">{{.S.T "col_location"}}</th><th scope="col">{{.S.T "col_type"}}</th><th scope="col">{{.S.T "col_attr"}}</th></tr></thead>
+  <tbody>{{range .Events}}{{template "v2-erow" (dict "E" . "G" $a.G "S" $a.S "L" $a.L "DF" $a.DF "Range" $a.Range)}}{{end}}</tbody>
+</table></div>{{end}}

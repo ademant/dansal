@@ -669,7 +669,7 @@ V2.dirCompare = function (key) {
     pins.forEach(function (p) {
       if (typeof p.lat !== 'number' || typeof p.lng !== 'number') return;
       pts.push([p.lat, p.lng]);
-      var m = L.circleMarker([p.lat, p.lng], { radius: 9, weight: 2, color: '#fff', fillColor: '#1F4E8C', fillOpacity: 1 });
+      var m = L.circleMarker([p.lat, p.lng], { radius: 9, weight: 2, color: '#fff', fillColor: p.muted ? '#8C8799' : (el.getAttribute('data-pin-color') || '#1F4E8C'), fillOpacity: 1 });
       m.bindPopup(function () {
         var box = document.createElement('div'); box.className = 'v2-pop-card';
         var t = document.createElement('strong'); t.textContent = p[tKey] || ''; box.appendChild(t);
@@ -684,6 +684,18 @@ V2.dirCompare = function (key) {
     else map.fitBounds(pts, { padding: [30, 30], maxZoom: 9 });
   };
   document.addEventListener('DOMContentLoaded', function () {
+    // Year timeline bars (#2322): position from data-s / data-d / data-n.
+    document.querySelectorAll('[data-fest-bar]').forEach(function (b) {
+      var n = +b.getAttribute('data-n') || 365;
+      b.style.setProperty('--s', (100 * (+b.getAttribute('data-s') || 0) / n) + '%');
+      b.style.setProperty('--d', Math.max(100 * (+b.getAttribute('data-d') || 1) / n, 0.8) + '%');
+    });
+    var past = document.getElementById('v2-fest-past');
+    if (past) {
+      var showPast = function () { document.querySelectorAll('[data-fest-past]').forEach(function (r) { r.hidden = !past.checked; }); };
+      past.addEventListener('change', showPast);
+      showPast();
+    }
     document.querySelectorAll('[data-v2-dir]').forEach(initDir);
   });
 })();

@@ -103,3 +103,28 @@ func TestV2MusiciansPage(t *testing.T) {
 	wantAll(t, "musicians", body, `class="v2-band-title">Musicians</h1>`, "1 bands and musicians with upcoming events.",
 		`data-name="Triaz"`, "DE · since 2025", "1 event", `data-next="2099-12-27T20:00:00Z"`, `data-name="Quiet Duo"`, `data-upcoming="0"`)
 }
+
+func TestV2FestivalsPage(t *testing.T) {
+	cfg := v2Config(t)
+	client := v2FakeAPI(t, map[string]string{
+		"/api/v1/events": `[{"id":7,"title":"Folk Camp","start_time":"2099-07-24T14:00:00+02:00","end_time":"2099-07-31T12:00:00+02:00","tags":["festival","bal-folk"],"is_published":true,"location_id":1,
+			"location":{"id":1,"location":"Schloss","town":"Kolitzheim","latitude":49.9,"longitude":10.2}}]`,
+	})
+	body := v2Get(t, cfg, festivalsPageHandler(cfg, loadTemplates(), client, loadI18n("")), "/festivals?year=2099&lang=en")
+	wantAll(t, "festivals", body, `class="v2-fest-cal"`, `data-fest-bar data-s="204" data-d="8" data-n="365"`, "Folk Camp",
+		`href="/festivals?year=2100"`, `"t":"Folk Camp"`, `data-dir-view="map"`, ">Jan<", ">Dec<")
+}
+
+func TestFestBars(t *testing.T) {
+	d := FestivalsData{Year: 2024, Rows: []FestivalRow{
+		{Event: Event{StartTime: "2024-12-30T20:00:00+01:00", EndTime: "2025-01-02T02:00:00+01:00"}}, // clipped at 31 Dec
+		{Event: Event{StartTime: "2024-03-01T20:00:00+01:00", EndTime: "2024-03-02T01:00:00+01:00"}}, // one evening
+	}}
+	b := d.V2Bars()
+	if b[0].YearDays != 366 || b[0].Start != 364 || b[0].Days != 2 {
+		t.Errorf("clipped bar = %+v", b[0])
+	}
+	if b[1].Start != 60 || b[1].Days != 1 {
+		t.Errorf("evening bar = %+v", b[1])
+	}
+}

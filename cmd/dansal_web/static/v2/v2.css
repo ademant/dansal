@@ -580,3 +580,34 @@ html.dark .v2-evt-source a{color:var(--v2-k-w)}
 .v2-dir-map{height:560px;border-radius:var(--v2-radius);border:1px solid var(--v2-line);overflow:hidden;background:var(--v2-surface-2)}
 .v2-dir-foot{margin:12px 0 0}
 @media (max-width:640px){.v2-dir{padding-top:24px}.v2-dir-map{height:420px}.v2-dir-tools .v2-input{max-width:none}.v2-dir-tools .v2-check{margin-left:0}}
+
+/* ── Festivals (#2322) ────────────────────────────────────────────────── */
+.v2-fest-head{display:flex;flex-wrap:wrap;align-items:flex-end;justify-content:space-between;gap:24px}
+.v2-fest-years{display:flex;align-items:center;gap:12px}
+.v2-fest-year{font-family:var(--v2-serif);font-size:28px;font-weight:700;color:#fff}
+.v2-fest-cal{border:1px solid var(--v2-line);border-radius:var(--v2-radius);background:var(--v2-surface);overflow:hidden}
+.v2-fest-months,.v2-fest-row{display:grid;grid-template-columns:minmax(0,340px) minmax(0,1fr);gap:16px;align-items:center;padding:12px 20px}
+.v2-fest-months{background:var(--v2-surface-2);font-size:12px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:var(--v2-muted-2)}
+.v2-fest-months>div{display:grid;grid-template-columns:repeat(12,minmax(0,1fr))}
+.v2-fest-row{border-top:1px solid var(--v2-line-soft)}
+.v2-fest-info{display:flex;flex-direction:column;gap:2px;min-width:0}
+.v2-fest-info .v2-row-link{font-size:17px}
+.v2-fest-where,.v2-fest-when{font-size:14px;color:var(--v2-muted)}
+.v2-fest-chips{display:flex;flex-wrap:wrap;gap:4px;margin:2px 0}
+.v2-fest-cd{font-weight:600;color:var(--v2-k-s)}
+.v2-fest-cd-running,.v2-fest-cd-today{color:var(--v2-k-c)}
+.v2-fest-track{position:relative;height:14px;border-radius:7px;background:repeating-linear-gradient(to right,transparent 0,transparent calc(100%/12 - 1px),var(--v2-line-soft) calc(100%/12 - 1px),var(--v2-line-soft) calc(100%/12))}
+.v2-fest-bar{position:absolute;top:0;bottom:0;left:var(--s,0);width:var(--d,1%);min-width:6px;border-radius:7px;background:var(--v2-fest)}
+.v2-fest-row.is-past .v2-row-link{color:var(--v2-muted-2)!important}
+.v2-fest-row.is-past .v2-fest-bar{background:var(--v2-line-strong)}
+.v2-fest-folded-h{margin-top:40px}
+.v2-fest-folded .v2-list{background:var(--v2-surface-2);border-style:dashed}
+.v2-note-chip{display:block;width:max-content;margin-top:4px;padding:1px 8px;border-radius:6px;font-size:12px;font-weight:600;background:var(--v2-k-s-bg);color:var(--v2-k-s)}
+html.v2{--v2-fest:#C0473A}
+html.dark{--v2-fest:#F08A7A}
+@media (prefers-color-scheme:dark){html:not(.light){--v2-fest:#F08A7A}}
+@media (max-width:760px){
+  .v2-fest-months{display:none}
+  .v2-fest-row{grid-template-columns:1fr;gap:8px;padding:14px 16px}
+  .v2-fest-year{font-size:22px}
+}

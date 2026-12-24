@@ -895,7 +895,7 @@ var templateVariantDirs = map[templateFamily]map[templateVariant]string{
 var templateSharedFiles = map[templateFamily]map[templateVariant][]string{
 	familyPages: {
 		variantV1:   {"templates/v1/base.html", "templates/v1/partials_admin_event_rows.html", "templates/v1/partials_event.html"},
-		variantV2:   {"templates/v1/base.html", "templates/v1/partials_admin_event_rows.html", "templates/v1/partials_event.html", "templates/v2/base.html"},
+		variantV2:   {"templates/v1/base.html", "templates/v1/partials_admin_event_rows.html", "templates/v1/partials_event.html", "templates/v2/base.html", "templates/v2/partials_v2.html"},
 		variantPage: {"templates/page/base.html"},
 	},
 	familyEmbed: {variantV1: {"templates/embed/embed_tokens.html"}},

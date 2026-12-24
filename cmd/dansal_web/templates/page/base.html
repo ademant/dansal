@@ -1,0 +1,43 @@
+{{define "base"}}<!DOCTYPE html>
+<html lang="{{.LangCode}}">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{{.DocTitle}}</title>
+{{- $desc := .MetaDescription}}{{if eq $desc ""}}{{$desc = .Strings.T "meta_description"}}{{end}}
+<meta name="description" content="{{$desc}}">
+<link rel="canonical" href="{{.CanonicalURL}}">
+{{- if .SiteNoIndex}}
+<meta name="robots" content="noindex, nofollow">
+{{- end}}
+<link rel="icon" href="/favicon.svg">
+<link rel="apple-touch-icon" href="/apple-touch-icon.png">
+<meta name="color-scheme" content="light dark">
+<style nonce="{{.Nonce}}">
+:root{--fg:#1f2a30;--muted:#5b6770;--link:#0f6f78;--line:#d9dee2;--bg:#fff}
+@media (prefers-color-scheme:dark){:root{--fg:#e6eaed;--muted:#a3adb5;--link:#6cc7cf;--line:#36424a;--bg:#14191c}}
+*{box-sizing:border-box}
+body{margin:0;padding:.75rem 1rem 2rem;font:15px/1.4 system-ui,-apple-system,"Segoe UI",sans-serif;color:var(--fg);background:var(--bg)}
+a{color:var(--link);text-decoration:none}
+a:hover,a:focus-visible{text-decoration:underline}
+h1{margin:.2rem 0 .6rem;font-size:1.9rem;font-weight:600}
+h2{margin:1.4rem 0 .3rem;font-size:1.15rem;font-weight:600;color:var(--muted)}
+.pg-nav{display:flex;flex-wrap:wrap;gap:.3rem .9rem;margin:.2rem 0}
+.pg-nav [aria-current]{font-weight:700;color:var(--fg)}
+.pg-footer{margin-top:2rem;padding-top:.8rem;border-top:1px solid var(--line);color:var(--muted);font-size:.9rem}
+.pg-footer nav{display:flex;flex-wrap:wrap;gap:.2rem .7rem;margin-top:.4rem}
+.pg-footer [aria-current]{font-weight:700}
+</style>
+{{block "head_extra" .}}{{end}}
+</head>
+<body>
+<main>
+{{template "content" .}}
+</main>
+<footer class="pg-footer">
+  {{with .Data}}<p>{{$.Strings.T "page_footer_main"}} <a href="{{.MainURL}}">{{.MainHost}}</a> · <a href="{{.FeedURL}}">{{$.Strings.T "feed_subscribe"}}</a></p>{{end}}
+  {{if .Languages}}<nav aria-label="Language">{{range .Languages}}<a href="{{$.HreflangBaseURL}}?lang={{.Code}}" rel="nofollow" hreflang="{{.Code}}" lang="{{.Code}}"{{if .Active}} aria-current="true"{{end}}>{{.Name}}</a>{{end}}</nav>{{end}}
+</footer>
+</body>
+</html>
+{{end}}

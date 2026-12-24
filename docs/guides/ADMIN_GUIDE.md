@@ -172,7 +172,7 @@ Key settings (all others have sensible defaults):
 | `telegram_bot_token` | Enable event suggestions with Telegram notification |
 | `smtp_host` / `smtp_sendmail` | Enable event suggestions with email verification |
 | `captcha_site_key` / `captcha_secret_key` | Cloudflare Turnstile for the suggestion form |
-| `ui_variants` | Second domains with another template variant, e.g. `{balfolk.today: v2}`. See [Second domain](#second-domain-ui_variants) |
+| `ui_variants` | Second domains with another template variant, e.g. `{balfolk.today: v2}` or `{balfolk.page: page}`. See [Second domain](#second-domain-ui_variants) |
 | `community_url` / `community_name` | v2 design footer: "More community on <name>" link (e.g. a fediverse instance). Empty URL hides it; empty name shows the URL's host |
 | `ui_variant_oidc_providers` | Per second domain, the OIDC provider IDs whose redirect URI is registered for it, e.g. `{balfolk.today: [1]}` |
 
@@ -192,6 +192,8 @@ On the second domain:
 - **No fediverse identity**: actors, inboxes, outboxes, Event objects, WebFinger, NodeInfo and host-meta answer 404; HTML URLs never return ActivityPub JSON. Handles and links in pages use `domain`.
 - **Login** works with its own session cookie. Magic links, verification and other mail links use the domain the visitor is on (only `domain` or a `ui_variants` key — never the raw Host header). Passkeys are hidden (the WebAuthn RP ID is `domain`). OIDC providers are hidden unless listed in `ui_variant_oidc_providers` — register `https://<second domain>/oidc/<id>/callback` and `/settings/oidc/<id>/link-callback` with the provider first. Telegram and Matrix magic links work. Admin forms accept the second domain as Origin.
 - Feeds, emails sent without a visitor (notifications), ActivityPub and IndexNow keep using `domain`.
+
+**Variant `page`** (#2314, e.g. `balfolk.page: page`): only a plain event list at `/`, no JavaScript, no map, no login. Rows grouped by month: date/time, title (link to the event's own `url` if http(s), else `https://<domain>/events/{id}`), price, town/country, style chips (tag `color`), 🎓 for workshops, bands. Cancelled rows are struck through. Filters are links (`?when=past`, `?country=DE`, `?town=`, `?tag=`, `?musician=<id>`, `?workshop=1`, `?page=N`, 300 rows a page). Every other path redirects (301) to the same path on `domain`. Its canonical is its own `/`.
 
 Hosts not listed get the default variant, as before. Until a variant has its own templates, its pages fall back to the default ones. nginx: add the second domain to the `server_name` of the HTTPS server blocks in `deploy/nginx/dansal.conf` and to the certificate (`certbot --expand -d balfolk.jetzt -d balfolk.today`); `proxy_set_header Host $host` must stay, since dansal-web picks the variant from it.
 

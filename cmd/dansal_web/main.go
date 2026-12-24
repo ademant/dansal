@@ -674,7 +674,7 @@ func main() {
 
 		indexNowDisabled.Store(cfg.NoIndex)
 		setAdminAllowedDomains(cfg)
-		return uiVariantMiddleware(cfg)(uiVariantAPGuard(noindexMiddleware(cfg.NoIndex)(authRefreshMiddleware(client)(dashboardAttentionMiddleware(client)(certAuthMiddleware(cfg, client)(adminAuthMiddleware(feedRouter(cfg, db, client, i18n)(r))))))))
+		return uiVariantMiddleware(cfg)(pageVariantGuard(cfg)(uiVariantAPGuard(noindexMiddleware(cfg.NoIndex)(authRefreshMiddleware(client)(dashboardAttentionMiddleware(client)(certAuthMiddleware(cfg, client)(adminAuthMiddleware(feedRouter(cfg, db, client, i18n)(r)))))))))
 	}
 
 	i18n := loadI18n(cfg.I18nFile)

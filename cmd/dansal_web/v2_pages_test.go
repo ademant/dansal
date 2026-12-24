@@ -424,3 +424,19 @@ func TestV2DashboardPage(t *testing.T) {
 		"My events", `class="k c">Published`, `class="k w">In review`, `href="/admin/events/1/edit"`, "Folk e.V.", `action="/admin/templates/8/unpin?from=dashboard"`,
 		`id="dash-preset-add-form"`, `href="/admin/series/6"`, "4 dates", `href="/org/folk-ev"`, "Quick access", `href="/feeds/suggest"`)
 }
+
+// #2355: invite page — the shared form in both frames.
+func TestV2InvitePage(t *testing.T) {
+	tm := loadTemplates()
+	d := InvitePageData{Token: "tok", PresetEmail: "ana@example.org"}
+	out := v2RenderTpl(t, tm.invite, d)
+	wantAll(t, "invite v2", out, `class="v2-card v2-auth v2-invite"`, "How you will sign in", `id="btn-register-passkey"`, `id="inv-pw-form"`, `value="ana@example.org"`, `"tok"`)
+	wantAll(t, "invite expired", v2RenderTpl(t, tm.invite, InvitePageData{Expired: true}), `class="invite-err invite-expired"`)
+	cfg := v2Config(t)
+	r := httptest.NewRequest(http.MethodGet, "/invites/tok?lang=en", nil)
+	rec := httptest.NewRecorder()
+	renderTemplate(rec, tm.invite, tmplData(r, cfg, loadI18n(""), "T", d))
+	if v1 := rec.Body.String(); !strings.Contains(v1, `id="inv-pw-form"`) || strings.Contains(v1, "v2-invite") {
+		t.Errorf("v1 invite page lost the shared form or got the v2 frame")
+	}
+}

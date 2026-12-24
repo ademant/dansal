@@ -440,3 +440,22 @@ func TestV2InvitePage(t *testing.T) {
 		t.Errorf("v1 invite page lost the shared form or got the v2 frame")
 	}
 }
+
+// #2358: board entry management — the shared form in both frames.
+func TestV2ContactManagePage(t *testing.T) {
+	tm := loadTemplates()
+	d := ContactManageData{Token: "tk", FormToken: "ft", ShowRemember: true,
+		Post: ContactManageResult{ID: 2, EventID: 11, Type: "lost_item", City: "Ort"}}
+	out := v2RenderTpl(t, tm.contactManage, d)
+	wantAll(t, "manage v2", out, `class="v2-card v2-auth v2-manage"`, `href="/events/11#board"`, `data-form-name="contact-manage"`,
+		`class="manage-persons"`, `action="/contact-posts/manage/tk/images"`, `action="/contact-posts/manage/tk/remember"`, `data-confirm=`, "keepFormTokensFresh")
+	if strings.Count(out, "<h1") != 1 {
+		t.Errorf("v2 manage page: want one h1, got %d", strings.Count(out, "<h1"))
+	}
+	cfg := v2Config(t)
+	rec := httptest.NewRecorder()
+	renderTemplate(rec, tm.contactManage, tmplData(httptest.NewRequest(http.MethodGet, "/contact-posts/manage/tk?lang=en", nil), cfg, loadI18n(""), "T", d))
+	if v1 := rec.Body.String(); !strings.Contains(v1, `<h1>Manage`) && !strings.Contains(v1, "<h1>") {
+		t.Errorf("v1 manage page lost its heading")
+	}
+}

@@ -416,6 +416,18 @@ test("suggest-wizard: full lifecycle (A→C→B→D→approve)", async ({
     // ── Scenario B: admin publishes ────────────────────────────────────
     // POST /admin/events/{id}/publish uses the session cookie (not bearer token).
     // page.request uses the admin browser context and therefore sends cookies.
+    // #2366: the wizard created a new venue, so publishing is refused until
+    // the venue check is done; the redirect target shows why, with the link.
+    const refused = await page.request.fetch(`${WEB_BASE}/admin/events/${eventId}/publish`, { method: "POST" });
+    const refusedHTML = await refused.text();
+    expect(refusedHTML, "publish refused while the venue check is open").toContain("publish-blocked-flash");
+    expect(refusedHTML).toContain(`/admin/events/${eventId}/edit#venue-check`);
+    const keep = await page.request.fetch(`${API_BASE}/api/v1/events/${eventId}/venue-check`, {
+      method: "POST",
+      headers: { Authorization: `Bearer ${adminToken}`, "Content-Type": "application/json" },
+      data: { keep: true },
+    });
+    expect(keep.ok(), `keep the new venue: ${keep.status()}`).toBe(true);
     const publishResp = await page.request.fetch(
       `${WEB_BASE}/admin/events/${eventId}/publish`,
       { method: "POST" }

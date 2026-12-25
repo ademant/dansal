@@ -249,6 +249,7 @@ var DANSAL_TILE_TOKEN="{{$.TileToken}}";
      executing top-level script -- is now wrapped in DOMContentLoaded too. -->
 <script nonce="{{$.Nonce}}" defer src="/static/base.js?v={{.AppVersion}}"></script>
 <main>
+{{template "publish-blocked" . -}}
 {{if .PublishFlash}}
 <div class="publish-unusual-flash" role="status">
   {{$past := false}}{{$far := false}}{{range .PublishFlash}}{{if eq .Kind "past"}}{{$past = true}}{{else}}{{$far = true}}{{end}}{{end}}

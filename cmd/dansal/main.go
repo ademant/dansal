@@ -5495,6 +5495,7 @@ func registerAPIRoutes(smux routeMux) {
 	// Anonymous suggestion endpoints
 	smux.HandleFunc("POST /api/v1/events/suggest-preview", suggestPreviewHandler)
 	smux.HandleFunc("POST /api/v1/events/suggest", suggestHandler)
+	smux.HandleFunc("POST /api/v1/events/suggest/similar", suggestSimilarHandler)                                                        // #2365
 	smux.HandleFunc("GET /api/v1/events/suggest/verify/{token}", deprecatedAlias("/api/v1/events/suggest/verify", suggestVerifyHandler)) // deprecated (#1968)
 	smux.HandleFunc("POST /api/v1/events/suggest/verify", suggestVerifyHandler)
 	smux.HandleFunc("GET /api/v1/events/suggest/manage/{token}", getSuggestManageEvent)

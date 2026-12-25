@@ -432,6 +432,10 @@ func suggestHandler(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
+	// #2365: the geohash cell the duplicate check compares (it was never set
+	// for suggestions), then flag a possibly already listed event.
+	syncEventLocationGeohash(tx, int(eventID))
+	flagSimilarSuggestion(tx, int(eventID))
 
 	if err := tx.Commit(); err != nil {
 		writeError(w, "db error", http.StatusInternalServerError)

@@ -6,7 +6,7 @@
      (A light yellow, B light blue). */}}
 {{with .Data}}
 <h1>{{$.Strings.T "dup_page_title"}}</h1>
-{{if .Still}}<p class="form-error" role="alert">{{$.Strings.T "dup_still"}}{{if .Time}} {{$.Strings.T "dup_reason_time"}}{{end}}{{if .Venue}} · {{$.Strings.T "dup_reason_venue"}}{{end}}{{if .TitleReason}} · {{$.Strings.T "dup_reason_title"}}{{end}}</p>{{end}}
+{{if .Still}}<p class="form-error" role="alert">{{$.Strings.T "dup_still"}}{{if .Time}} {{$.Strings.T "dup_reason_time"}}{{end}}{{if .Venue}} · {{$.Strings.T "dup_reason_venue"}}{{end}}{{if .Nearby}} · {{$.Strings.T "dup_reason_nearby"}}{{end}}{{if .TitleReason}} · {{$.Strings.T "dup_reason_title"}}{{end}}{{if .TownTitle}} · {{$.Strings.T "dup_reason_similar_title_town"}}{{end}}</p>{{end}}
 
 <div class="dup-actions">
   <button type="submit" form="dup-merge-form" class="btn-secondary" title="{{$.Strings.T "dup_merge_hint"}}">{{$.Strings.T "dup_merge"}}</button>
@@ -51,7 +51,7 @@
       {{end}}
     </tr>
     <tr>
-      <th scope="row">{{$.Strings.T "dup_row_venue"}}{{if .Venue}} <span class="dup-reason">⚠ {{$.Strings.T "dup_reason_venue"}}</span>{{end}}</th>
+      <th scope="row">{{$.Strings.T "dup_row_venue"}}{{if .Venue}} <span class="dup-reason">⚠ {{$.Strings.T "dup_reason_venue"}}</span>{{else if .Nearby}} <span class="dup-reason">⚠ {{$.Strings.T "dup_reason_nearby"}}</span>{{end}}</th>
       {{range $s := (list .A .B)}}
       <td class="dup-{{$s.Key}}" data-side="{{$s.Key}}">
         <div class="dup-venue" data-building="{{$s.BuildingID}}">
@@ -70,7 +70,7 @@
       {{end}}
     </tr>
     <tr>
-      <th scope="row">{{$.Strings.T "dup_row_title"}}{{if .TitleReason}} <span class="dup-reason">⚠ {{$.Strings.T "dup_reason_title"}}</span>{{end}}</th>
+      <th scope="row">{{$.Strings.T "dup_row_title"}}{{if .TitleReason}} <span class="dup-reason">⚠ {{$.Strings.T "dup_reason_title"}}</span>{{else if .TownTitle}} <span class="dup-reason">⚠ {{$.Strings.T "dup_reason_similar_title_town"}}</span>{{end}}</th>
       {{range $s := (list .A .B)}}<td class="dup-{{$s.Key}}{{if ne $.Data.A.Event.Title $.Data.B.Event.Title}} dup-diff{{end}}">{{$s.Event.Title}}</td>{{end}}
     </tr>
     <tr>

@@ -40,24 +40,27 @@ type TemplateData struct {
 	// PublishFlash (#1413): one-time warning after publishing events with an
 	// unusual date, read from ?pubmsg= for logged-in users; see base.html.
 	PublishFlash []PublishedUnusualEvent
-	Title        string
-	Domain       string
-	SiteName     string // display name; defaults to Domain when empty
-	User         *SessionUser
-	Strings      I18nStrings
-	LangCode     string
-	Languages    []LangOption
-	Contact      string
-	ImpressumURL string
-	PrivacyURL   string
-	GuideURL     string // #2006: /guide when an editor has written the newcomer guide
-	TermsURL     string
-	Data         any
-	BannerHeight int
-	BannerSrcset template.Srcset // #1343; empty = no variants
-	LogoHeight   int
-	DarkMode     string // "auto", "light", or "dark"
-	SiteNoIndex  bool   // #1940: web.yaml noindex — robots meta on every page
+	// PublishBlocked (#2366): publishes refused for an open venue check or
+	// duplicate review, from the same ?pubmsg= flash.
+	PublishBlocked []PublishBlockedEvent
+	Title          string
+	Domain         string
+	SiteName       string // display name; defaults to Domain when empty
+	User           *SessionUser
+	Strings        I18nStrings
+	LangCode       string
+	Languages      []LangOption
+	Contact        string
+	ImpressumURL   string
+	PrivacyURL     string
+	GuideURL       string // #2006: /guide when an editor has written the newcomer guide
+	TermsURL       string
+	Data           any
+	BannerHeight   int
+	BannerSrcset   template.Srcset // #1343; empty = no variants
+	LogoHeight     int
+	DarkMode       string // "auto", "light", or "dark"
+	SiteNoIndex    bool   // #1940: web.yaml noindex — robots meta on every page
 	// SiteKeywords (#1943): the site's keyword spellings in this language
 	// (siteKeywords); SiteSynonymsLine is the visible "also known as"
 	// sentence built from them. Both empty for a vocabulary without synonyms.
@@ -249,15 +252,18 @@ func tmplData(r *http.Request, cfg *Config, i18n *I18n, title string, data any) 
 	}
 
 	var publishFlash []PublishedUnusualEvent
+	var publishBlockedFlash []PublishBlockedEvent
 	user := getSessionUser(r)
 	if tok := r.URL.Query().Get("pubmsg"); tok != "" && user != nil {
-		publishFlash = flashTake(tok).PublishedUnusual
+		m := flashTake(tok)
+		publishFlash, publishBlockedFlash = m.PublishedUnusual, m.PublishBlocked
 	}
 
 	return TemplateData{
 		DocURL:           strings.TrimRight(cfg.DocURL, "/"),
 		PasswordPolicy:   currentPasswordPolicy(),
 		PublishFlash:     publishFlash,
+		PublishBlocked:   publishBlockedFlash,
 		Title:            title,
 		Domain:           cfg.Domain,
 		SiteName:         siteName,

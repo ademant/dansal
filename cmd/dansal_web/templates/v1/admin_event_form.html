@@ -16,7 +16,7 @@
 <dialog id="dup-check-dialog" class="unusual-date-dialog" aria-labelledby="dup-check-title"
         data-save-first="{{$.Strings.T "dup_check_save_first"}}" data-conflict="{{$.Strings.T "dup_check_conflict"}}"
         data-clear="{{$.Strings.T "dup_check_clear"}}" data-gone="{{$.Strings.T "dup_partner_gone"}}" data-others="{{$.Strings.T "dup_other_conflicts"}}"
-        data-r-time="{{$.Strings.T "dup_reason_time"}}" data-r-venue="{{$.Strings.T "dup_reason_venue"}}" data-r-title="{{$.Strings.T "dup_reason_title"}}" data-r-similar="{{$.Strings.T "dup_reason_similar_title"}}">
+        data-r-time="{{$.Strings.T "dup_reason_time"}}" data-r-venue="{{$.Strings.T "dup_reason_venue"}}" data-r-title="{{$.Strings.T "dup_reason_title"}}" data-r-similar="{{$.Strings.T "dup_reason_similar_title"}}" data-r-nearby="{{$.Strings.T "dup_reason_nearby"}}" data-r-town-title="{{$.Strings.T "dup_reason_similar_title_town"}}">
   <h2 id="dup-check-title">{{$.Strings.T "dup_check_btn"}}</h2>
   <div class="dup-check-body"></div>
   <div class="ud-actions">
@@ -2577,7 +2577,7 @@ function safeGoBack(){
   if(!btn||!dlg) return;
   var id=document.getElementById('dup-note').dataset.event;
   var body=dlg.querySelector('.dup-check-body'), clean=dlg.querySelector('.dup-check-clean');
-  var RL={time:dlg.dataset.rTime,venue:dlg.dataset.rVenue,title:dlg.dataset.rTitle,similar_title:dlg.dataset.rSimilar};
+  var RL={time:dlg.dataset.rTime,venue:dlg.dataset.rVenue,title:dlg.dataset.rTitle,similar_title:dlg.dataset.rSimilar,nearby:dlg.dataset.rNearby,similar_title_town:dlg.dataset.rTownTitle};
   // "time" (< 3h apart) is the precondition, shown up front; list the rest.
   function reasons(list){
     return (list||[]).filter(function(r){return r!=='time';}).map(function(r){return RL[r]||r;}).join(', ');

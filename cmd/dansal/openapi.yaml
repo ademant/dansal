@@ -2428,6 +2428,39 @@ paths:
           $ref: '#/components/responses/TooManyRequests'
         '500':
           $ref: '#/components/responses/InternalError'
+  /api/v1/events/suggest/similar:
+    post:
+      operationId: suggestSimilarHandler
+      summary: Published events that may already be the one being suggested
+      description: 'Public (#2365). Up to 3 published, not cancelled, upcoming events starting within 3 h
+        of start_time that the duplicate review would pair with the suggestion: same venue, a venue in the
+        same geohash-7 cell (~150 m), the same title, or a similar title (one contains the other, 8+ characters)
+        in the same town. The venue is looked up read-only (OSM id, name, "name - address", alias); an
+        unknown venue compares by its latitude/longitude and town. Closest in time first. Unusable input
+        (no or unparseable start_time, more than a day in the past) gives an empty list. A submitted suggestion
+        matching one is flagged for duplicate review with it.'
+      tags:
+      - events
+      security: []
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SimilarRequest'
+        required: true
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                items:
+                  $ref: '#/components/schemas/SimilarEvent'
+                type: array
+          description: OK
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '500':
+          $ref: '#/components/responses/InternalError'
   /api/v1/events/suggest-preview:
     post:
       operationId: suggestPreviewHandler
@@ -3556,7 +3589,10 @@ paths:
       operationId: publishEvent
       summary: Publish an event
       description: 'Set is_published=1. Admin/publisher: can publish any event. Regular user: only events
-        assigned to their org.'
+        assigned to their org. Refused with 409 while the venue check is open (error_code `venue_unchecked`,
+        field `location_id`: the event still points at the venue its suggestion or import created, see
+        venue-check) or a duplicate review is open (error_code `duplicate_review`, field `duplicate_of_id`,
+        resolve via duplicate-resolve) (#2366). There is no override.'
       tags:
       - events
       security:
@@ -3572,6 +3608,8 @@ paths:
           $ref: '#/components/responses/Forbidden'
         '404':
           $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
   /api/v1/events/{id}/venue-check:
     get:
       operationId: getEventVenueCheck
@@ -13686,6 +13724,50 @@ components:
           type: string
         workshop_difficulty:
           type: string
+      type: object
+    SimilarRequest:
+      description: The suggestion being entered (#2365).
+      properties:
+        location:
+          $ref: '#/components/schemas/EventLocationRequest'
+        start_time:
+          type: string
+        title:
+          type: string
+      required:
+      - start_time
+      type: object
+    SimilarEvent:
+      description: A published event that may be the suggested one; only what its public page shows.
+      properties:
+        id:
+          type: integer
+        location:
+          type: string
+        parent_location:
+          description: The building, when the venue is a room.
+          type: string
+        reasons:
+          description: pairCollision reasons — `time` plus one or more of `venue`, `nearby`, `title`, `similar_title`,
+            `similar_title_town`.
+          items:
+            type: string
+          type: array
+        short_code:
+          type: string
+        short_name:
+          type: string
+        start_time:
+          type: string
+        title:
+          type: string
+        town:
+          type: string
+      required:
+      - id
+      - title
+      - start_time
+      - reasons
       type: object
     SuggestResponse:
       description: SuggestResponse is the POST /api/v1/events/suggest response. Remaining/ Limit (#1468)

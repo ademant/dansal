@@ -48,11 +48,13 @@ Mit **CSV exportieren** lädst du genau die gefilterten Veranstaltungen als Tabe
 
 ## Terminempfehlungen
 
-Besucher können Veranstaltungen empfehlen (siehe [Besucher-Empfehlen](Besucher-Empfehlen)). Diese sind zunächst nicht veröffentlicht. Über den Filter **„Nicht verifiziert"** (👁️, mit Zähler `*`, sofern offene Einträge vorhanden sind) lassen sie sich anzeigen und einzeln veröffentlichen. Empfehlungen können auch abgelehnt werden; der Ablehnungsgrund wird dem Empfehlenden per E-Mail mitgeteilt.
+Besucher können Veranstaltungen empfehlen (siehe [Besucher-Empfehlen](Besucher-Empfehlen)). Diese sind zunächst nicht veröffentlicht. Über den Filter **„Nicht verifiziert"** (👁️, mit Zähler `*`, sofern offene Einträge vorhanden sind) lassen sie sich anzeigen und einzeln veröffentlichen. Veröffentlichen klappt erst, wenn zwei Dinge geklärt sind; sonst erscheint oben ein Hinweis mit Link:
+- **Ortsprüfung offen**: Die Empfehlung hat einen neuen Ort angelegt. Im Bearbeitungsformular unter „Ort“ entweder einen vorhandenen Ort übernehmen oder den neuen behalten
+- **Mögliches Duplikat**: Die Empfehlung passt zu einer schon veröffentlichten Veranstaltung (gleiche Zeit und derselbe Ort, ein anderer Ort an derselben Stelle oder ein ähnlicher Titel im selben Ort). Über **„Vergleichen“** zusammenführen oder mit **„Akzeptieren“** beide behalten Empfehlungen können auch abgelehnt werden; der Ablehnungsgrund wird dem Empfehlenden per E-Mail mitgeteilt.
 
 ## Duplikate
 
-Der automatische Import funktioniert nicht immer einwandfrei, da Veranstaltungen aus einem iCal-Feed nicht immer zuverlässig einer bereits gespeicherten Veranstaltung zugeordnet werden können. Entsprechende Veranstaltungen werden markiert und lassen sich über den Button **„Mögliche Duplikate"** anzeigen. In der Liste tragen sie ein Badge **„Mögliches Duplikat"** mit einem Link **„Klären"**, über den das Duplikat paarweise aufgelöst werden kann.
+Der automatische Import funktioniert nicht immer einwandfrei, da Veranstaltungen aus einem iCal-Feed nicht immer zuverlässig einer bereits gespeicherten Veranstaltung zugeordnet werden können. Dasselbe gilt für Empfehlungen, die zu einer schon veröffentlichten Veranstaltung passen. Entsprechende Veranstaltungen werden markiert und lassen sich über den Button **„Mögliche Duplikate"** anzeigen. In der Liste tragen sie ein Badge **„Mögliches Duplikat"** mit einem Link **„Klären"**, über den das Duplikat paarweise aufgelöst werden kann.
 
 ## 🗂️ Sammlungen
 

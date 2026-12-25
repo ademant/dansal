@@ -486,3 +486,13 @@ function toggleNewLocFields(idx) {
 }
 </script>
 {{end}}
+
+{{/* #2366: publishes the API refused while the venue check or the
+     duplicate review is open, each with the link that resolves it. Shown by
+     v1 and v2 base.html from the ?pubmsg= flash. */}}
+{{define "publish-blocked"}}{{if .PublishBlocked}}
+<div class="publish-blocked-flash" role="alert">
+  <p>⚠ {{$.Strings.T "publish_blocked_intro"}}</p>
+  <ul>{{range .PublishBlocked}}<li>{{.Title}} — {{if eq .Code "venue_unchecked"}}{{$.Strings.T "publish_blocked_venue"}} <a href="/admin/events/{{.ID}}/edit#venue-check">{{$.Strings.T "publish_blocked_venue_link"}}</a>{{else}}{{$.Strings.T "publish_blocked_duplicate"}} <a href="/admin/duplicates/{{.ID}}">{{$.Strings.T "publish_blocked_duplicate_link"}}</a>{{end}}</li>{{end}}</ul>
+</div>
+{{end}}{{end}}

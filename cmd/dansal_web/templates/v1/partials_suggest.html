@@ -329,6 +329,12 @@ window.sgJSErrors = [];
           <button type="button" id="sg-venue-geocode" class="btn-secondary">{{$.Strings.T "sg_venue_find_pos"}}</button></p>
         <p id="sg-venue-err" class="form-error" hidden>{{$.Strings.T "sg_venue_incomplete"}}</p>
       </fieldset>
+      {{if not $.Data.ManageToken}}{{/* #2365: possibly already listed — advisory, Send stays enabled */}}
+      <div id="sg-similar" class="sg-similar" role="status" aria-live="polite" hidden>
+        <p class="sg-similar-head">{{$.Strings.T "sg_similar_title"}}</p>
+        <ul id="sg-similar-list"></ul>
+        <p class="sg-similar-note">{{$.Strings.T "sg_similar_note"}}</p>
+      </div>{{end}}
       <input type="hidden" id="sg-lat"      name="lat">
       <input type="hidden" id="sg-lon"      name="lon">
       <input type="hidden" id="sg-osm-id"   name="osm_id">
@@ -503,6 +509,11 @@ window.sgJSErrors = [];
 .form-row label{display:block;font-weight:600;font-size:.9rem;margin-bottom:.3rem}
 .form-row input[type=text],.form-row input[type=email],.form-row input[type=url],.form-row textarea,.form-row input[type=date]{width:100%;padding:.45rem .6rem;border:1px solid var(--border-mid);border-radius:4px;font-size:.95rem;box-sizing:border-box}
 .sg-date-time-row{display:flex;gap:.6rem;align-items:flex-start;flex-wrap:wrap}
+.sg-similar{margin:.6rem 0;padding:.5rem .8rem;border-left:3px solid #d97706;background:var(--badge-warn-bg);color:var(--badge-warn-fg);border-radius:3px;font-size:.92rem}
+.sg-similar-head{margin:0 0 .25rem;font-weight:600}
+.sg-similar ul{margin:.2rem 0 .3rem 1.1rem;padding:0}
+.sg-similar a{color:inherit;font-weight:600}
+.sg-similar-note{margin:0;font-size:.85rem}
 .sg-date-time-row .dpr-wrap{flex:0 0 auto}
 /* #1390: matches .sg-time-input; deliberately not hidden by the ≤767px block
    below so the date stays typeable on small screens. */
@@ -2401,6 +2412,55 @@ document.addEventListener('DOMContentLoaded', function(){
 // base.js is deferred (#1326): setGeoToken() only exists once it has run,
 // so this must wait for DOMContentLoaded or it throws a ReferenceError and
 // the geocode search stays token-less (403 for anonymous visitors, #1379).
+// #2365: "possibly already listed" — once a date and a venue are set, ask
+// /events/suggest/similar (debounced, only when date/time/venue/title
+// changed) and list the matches as links. Advisory only: it never touches
+// Send, the save gate or the fill indicator.
+(function(){
+  var box = document.getElementById('sg-similar'), list = document.getElementById('sg-similar-list');
+  if (!box) return;
+  var last = '', timer = null, seq = 0;
+  function v(id) { var el = document.getElementById(id); return el ? el.value.trim() : ''; }
+  function query() {
+    var from = v('sg-date-from');
+    var mode = window.sgVenueMode ? window.sgVenueMode() : 'none';
+    var name = v('sg-location'), town = v('sg-town');
+    if (!from || mode === 'none' || (!name && !town)) return '';
+    var p = new URLSearchParams();
+    p.set('start', from + 'T' + (v('sg-start-time') || '18:00'));
+    p.set('title', v('wiz-title'));
+    p.set('location', name); p.set('town', town); p.set('address', v('sg-address'));
+    if (v('sg-lat') && v('sg-lon')) { p.set('latitude', v('sg-lat')); p.set('longitude', v('sg-lon')); }
+    if (v('sg-osm-id')) { p.set('osm_id', v('sg-osm-id')); p.set('osm_type', v('sg-osm-type')); }
+    return p.toString();
+  }
+  function show(items) {
+    list.innerHTML = '';
+    (items || []).forEach(function(it){
+      var li = document.createElement('li'), a = document.createElement('a');
+      a.href = it.url; a.target = '_blank'; a.rel = 'noopener'; a.textContent = it.title;
+      li.appendChild(a);
+      li.appendChild(document.createTextNode(' — ' + [it.when, it.venue].filter(Boolean).join(', ')));
+      list.appendChild(li);
+    });
+    box.hidden = !(items && items.length);
+  }
+  function check() {
+    var q = query();
+    if (q === last) return;
+    last = q;
+    if (!q) { show([]); return; }
+    var my = ++seq;
+    fetch('/events/suggest/similar?' + q)
+      .then(function(r){ return r.ok ? r.json() : []; })
+      .then(function(items){ if (my === seq) show(items); })
+      .catch(function(){});
+  }
+  function later() { clearTimeout(timer); timer = setTimeout(check, 700); }
+  // The date and the venue are written by scripts (date picker, venue
+  // chip) without input events, so any interaction re-checks.
+  ['input', 'change', 'click'].forEach(function(t){ document.addEventListener(t, later); });
+})();
 document.addEventListener('DOMContentLoaded', function(){
   setGeoToken({{$.Data.GeoToken | jsStr}});
   keepFormTokensFresh([document.querySelector('#wiz-form input[name="_form_token"]')], function(d){

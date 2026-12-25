@@ -68,6 +68,7 @@ var writeSchemaExemptions = map[string]string{
 	"/api/v1/events/preview":                              "events",
 	"/api/v1/events/suggest":                              "events",
 	"/api/v1/events/suggest/verify":                       "events", // single-field {"token"} body (#1968)
+	"/api/v1/events/suggest/similar":                      "events", // read-only lookup for the wizard (#2365)
 	"/api/v1/events/suggest-preview":                      "events",
 	"/api/v1/events/suggest/manage/{token}":               "events",
 	"/api/v1/events/suggest/manage/{token}/image":         "events",

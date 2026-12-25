@@ -367,6 +367,9 @@ footer{color:var(--fg-hint);font-size:.8rem;padding:.75rem 1rem;border-top:1px s
 .publish-unusual-flash{margin:.75rem 0;padding:.6rem 1rem;border:1px solid #d97706;border-radius:4px;background:var(--badge-warn-bg);color:var(--badge-warn-fg);font-size:.9rem}
 .publish-unusual-flash ul{margin:.25rem 0 .25rem 1.2rem}
 .publish-unusual-flash a{color:inherit;font-weight:600}
+.publish-blocked-flash{margin:.75rem 0;padding:.6rem 1rem;border:1px solid #dc3545;border-radius:4px;background:var(--badge-danger-bg);font-size:.9rem}
+.publish-blocked-flash ul{margin:.25rem 0 .25rem 1.2rem}
+.publish-blocked-flash a{font-weight:600}
 .unpublished-past-notice{margin:.5rem 0;padding:.4rem .8rem;border-left:3px solid #d97706;background:var(--badge-warn-bg);color:var(--badge-warn-fg);font-size:.88rem}
 .unpublished-past-notice a{color:inherit;font-weight:600}
 /* #2003: admin events — what an event without a venue shows instead. */

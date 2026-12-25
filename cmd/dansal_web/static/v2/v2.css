@@ -926,3 +926,7 @@ html.dark .v2-suggest .btn-primary{color:#10162B}
 .v2-feedsug .fetch-loc-new-fields:not([hidden]){display:grid;grid-template-columns:repeat(auto-fill,minmax(140px,1fr));gap:6px}
 .v2-feedsug button[type=submit]{width:100%}
 @media (max-width:480px){.v2-feedsug .tab-bar{grid-template-columns:1fr}}
+/* #2366: publish refused (venue check / duplicate review open) */
+.publish-blocked-flash{margin:.75rem auto;max-width:72rem;padding:.6rem 1rem;border:1px solid var(--v2-danger);border-radius:6px;font-size:.9rem}
+.publish-blocked-flash ul{margin:.25rem 0 .25rem 1.2rem}
+.publish-blocked-flash a{font-weight:600}

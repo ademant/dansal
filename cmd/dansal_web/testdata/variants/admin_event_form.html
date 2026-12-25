@@ -2194,7 +2194,7 @@ function safeGoBack(){
   if(!btn||!dlg) return;
   var id=document.getElementById('dup-note').dataset.event;
   var body=dlg.querySelector('.dup-check-body'), clean=dlg.querySelector('.dup-check-clean');
-  var RL={time:dlg.dataset.rTime,venue:dlg.dataset.rVenue,title:dlg.dataset.rTitle,similar_title:dlg.dataset.rSimilar};
+  var RL={time:dlg.dataset.rTime,venue:dlg.dataset.rVenue,title:dlg.dataset.rTitle,similar_title:dlg.dataset.rSimilar,nearby:dlg.dataset.rNearby,similar_title_town:dlg.dataset.rTownTitle};
   
   function reasons(list){
     return (list||[]).filter(function(r){return r!=='time';}).map(function(r){return RL[r]||r;}).join(', ');

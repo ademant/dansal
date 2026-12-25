@@ -251,6 +251,10 @@ func adminEventPublishHandler(cfg *Config, client *DansalClient) http.HandlerFun
 		}
 		token := getSessionToken(r)
 		if err := client.PublishEvent(r.Context(), id, token); err != nil {
+			if code := publishBlockCode(err); code != "" {
+				publishFlashRedirect(w, r, "/admin/events?unpublished=1", nil, publishBlocked(r.Context(), client, token, id, code))
+				return
+			}
 			http.Error(w, "publish failed: "+err.Error(), http.StatusBadGateway)
 			return
 		}
@@ -389,15 +393,19 @@ func adminEventBulkPublishHandler(cfg *Config, client *DansalClient) http.Handle
 		}
 		token := getSessionToken(r)
 		var publishedIDs []int
+		var blocked []PublishBlockedEvent
 		for _, s := range r.Form["event_ids"] {
 			if id, err := strconv.Atoi(s); err == nil {
-				if client.PublishEvent(r.Context(), id, token) == nil {
+				err := client.PublishEvent(r.Context(), id, token)
+				if err == nil {
 					publishedIDs = append(publishedIDs, id)
+				} else if code := publishBlockCode(err); code != "" {
+					blocked = append(blocked, publishBlocked(r.Context(), client, token, id, code))
 				}
 			}
 		}
 		go notifyIndexNow(cfg.publicBaseURL(), siteCfg.IndexNowKey(), publishedIDs)
-		publishFlashRedirect(w, r, "/admin/events/maintenance", unusualPublished(r.Context(), client, token, publishedIDs))
+		publishFlashRedirect(w, r, "/admin/events/maintenance", unusualPublished(r.Context(), client, token, publishedIDs), blocked...)
 	}
 }
 

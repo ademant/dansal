@@ -41,8 +41,11 @@ type AdminDuplicateData struct {
 	// Reason flags from the API's check: Time is the 3h precondition, Venue /
 	// TitleReason the additional match that makes it a collision.
 	Time, Venue, TitleReason bool
-	Still                    bool // a save just happened but they still collide
-	Others                   []DuplicateConflict
+	// Nearby / TownTitle (#2365): venues in the same ~150 m cell, a similar
+	// title in the same town.
+	Nearby, TownTitle bool
+	Still             bool // a save just happened but they still collide
+	Others            []DuplicateConflict
 }
 
 func excerpt(s string, n int) string {
@@ -156,6 +159,10 @@ func adminDuplicatePageHandler(cfg *Config, tmpls *Templates, client *DansalClie
 				data.Venue = true
 			case "title", "similar_title":
 				data.TitleReason = true
+			case "nearby":
+				data.Nearby = true
+			case "similar_title_town":
+				data.TownTitle = true
 			}
 		}
 		renderTemplate(w, tmpls.adminDuplicate, tmplData(r, cfg, i18n, i18n.T(r, "dup_page_title"), data))

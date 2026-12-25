@@ -323,33 +323,7 @@ func ensureLocationCreated(q querier, loc EventLocationRequest) (int64, bool, er
 	loc.ShortName = decodeHTMLEntities(loc.ShortName)
 	loc.Address = decodeHTMLEntities(loc.Address)
 	loc.Town = decodeHTMLEntities(loc.Town)
-	var id int64
-	var matchedByOSM bool
-
-	// Tier 1: OSM identity — most reliable, beats any name variation.
-	if loc.OsmID != nil && loc.OsmType != "" {
-		if q.QueryRow("SELECT id FROM locations WHERE osm_type=? AND osm_id=?", loc.OsmType, *loc.OsmID).Scan(&id) == nil {
-			matchedByOSM = true
-		}
-	}
-
-	// Tier 2/3: name-based lookups (existing behaviour).
-	var err error
-	if !matchedByOSM {
-		err = q.QueryRow("SELECT id FROM locations WHERE location = ?", loc.Location).Scan(&id)
-		if err == sql.ErrNoRows && loc.Address != "" {
-			// Gancio's iCal export stores LOCATION as "name - address". When the
-			// same data arrives via the JSON API (name and address separate), the
-			// exact lookup above misses. Try the composite format as a fallback so
-			// that JSON imports match locations originally created from the iCal feed.
-			composite := loc.Location + " - " + loc.Address
-			err = q.QueryRow("SELECT id FROM locations WHERE location = ?", composite).Scan(&id)
-		}
-		// Tier 4: alias lookup — feed may use a known alternate name for a venue.
-		if err == sql.ErrNoRows {
-			err = q.QueryRow("SELECT location_id FROM location_aliases WHERE alias=? LIMIT 1", loc.Location).Scan(&id)
-		}
-	}
+	id, matchedByOSM, err := findLocationID(q, loc)
 
 	if !matchedByOSM && err == sql.ErrNoRows && loc.matchOnly {
 		return 0, false, nil // #2003: a description hint never creates a venue
@@ -403,6 +377,34 @@ func ensureLocationCreated(q querier, loc EventLocationRequest) (int64, bool, er
 	}
 	newID, err := result.LastInsertId()
 	return newID, err == nil, err
+}
+
+// findLocationID is ensureLocation's read-only lookup: the existing
+// location loc names, by OSM identity, exact name, "name - address" or an
+// alias. err is sql.ErrNoRows when none matches. loc must already be
+// entity-decoded.
+func findLocationID(q querier, loc EventLocationRequest) (id int64, matchedByOSM bool, err error) {
+	// Tier 1: OSM identity — most reliable, beats any name variation.
+	if loc.OsmID != nil && loc.OsmType != "" {
+		if q.QueryRow("SELECT id FROM locations WHERE osm_type=? AND osm_id=?", loc.OsmType, *loc.OsmID).Scan(&id) == nil {
+			return id, true, nil
+		}
+	}
+	// Tier 2/3: name-based lookups.
+	err = q.QueryRow("SELECT id FROM locations WHERE location = ?", loc.Location).Scan(&id)
+	if err == sql.ErrNoRows && loc.Address != "" {
+		// Gancio's iCal export stores LOCATION as "name - address". When the
+		// same data arrives via the JSON API (name and address separate), the
+		// exact lookup above misses. Try the composite format as a fallback so
+		// that JSON imports match locations originally created from the iCal feed.
+		composite := loc.Location + " - " + loc.Address
+		err = q.QueryRow("SELECT id FROM locations WHERE location = ?", composite).Scan(&id)
+	}
+	// Tier 4: alias lookup — feed may use a known alternate name for a venue.
+	if err == sql.ErrNoRows {
+		err = q.QueryRow("SELECT location_id FROM location_aliases WHERE alias=? LIMIT 1", loc.Location).Scan(&id)
+	}
+	return id, false, err
 }
 
 // parseICalGeo splits a GEO property value ("lat;lon") into its components.

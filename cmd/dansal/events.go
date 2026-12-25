@@ -3625,6 +3625,10 @@ func publishEvent(w http.ResponseWriter, r *http.Request) {
 	callerID, userRole := callerFromRequest(r)
 	id := r.PathValue("id")
 
+	if (userRole == RoleAdmin || userRole == RoleUser || userRole == RolePublisher) && !requirePublishable(w, id) {
+		return
+	}
+
 	if userRole == RoleAdmin {
 		// suggester_email has served its purpose (rate-limiting + the
 		// verification/manage-link email) once the event is published, and the
@@ -3667,6 +3671,34 @@ func publishEvent(w http.ResponseWriter, r *http.Request) {
 	}
 
 	writeError(w, "Forbidden", http.StatusForbidden)
+}
+
+// Publish refusal codes (#2366).
+const (
+	publishVenueUnchecked = "venue_unchecked"  // the venue the suggestion/import created is unchecked
+	publishDuplicate      = "duplicate_review" // flagged as a possible duplicate
+)
+
+// requirePublishable answers 409 with a field error while the event's venue
+// check (#2204, venueUncheckedSQL) or a duplicate review (#1427) is open —
+// both are one click to resolve, so there is no override (#2366). An
+// unknown event passes: the caller answers 404 as before.
+func requirePublishable(w http.ResponseWriter, id string) bool {
+	var unchecked, dup int
+	var dupOf sql.NullInt64
+	err := db.QueryRow(`SELECT `+venueUncheckedSQL+`, COALESCE(e.needs_duplicate_review,0), e.duplicate_of_id FROM events e WHERE e.id = ?`, id).
+		Scan(&unchecked, &dup, &dupOf)
+	switch {
+	case err != nil:
+		return true
+	case unchecked == 1:
+		writeFieldError(w, "location_id", publishVenueUnchecked, "the venue check is open: keep or replace the new venue first", http.StatusConflict)
+		return false
+	case dup == 1:
+		writeFieldError(w, "duplicate_of_id", publishDuplicate, "the duplicate review is open: resolve it first", http.StatusConflict)
+		return false
+	}
+	return true
 }
 
 // POST /api/v1/events/{id}/assign-org — deprecated alias (#1380) of

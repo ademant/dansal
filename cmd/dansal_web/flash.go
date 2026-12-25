@@ -5,6 +5,7 @@ import (
 	"errors"
 	"net/http"
 	"net/url"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -78,7 +79,41 @@ type FlashMsg struct {
 	// (publishFlashRedirect) and rendered by base.html for any page, since
 	// the publish actions redirect back to whichever page they came from.
 	PublishedUnusual []PublishedUnusualEvent
-	expires          time.Time
+	// PublishBlocked (#2366) lists events the API refused to publish while
+	// their venue check or duplicate review is open, on the same ?pubmsg=.
+	PublishBlocked []PublishBlockedEvent
+	expires        time.Time
+}
+
+// PublishBlockedEvent is one entry of FlashMsg.PublishBlocked; Code is the
+// API's "venue_unchecked" or "duplicate_review".
+type PublishBlockedEvent struct {
+	ID    int
+	Title string
+	Code  string
+}
+
+// publishBlockCode returns the API's refusal code when err is a publish
+// refused for an open venue check or duplicate review (#2366), else "".
+func publishBlockCode(err error) string {
+	var ae *apiHTTPError
+	if errors.As(err, &ae) && ae.StatusCode == http.StatusConflict {
+		switch ae.ErrorCode {
+		case "venue_unchecked", "duplicate_review":
+			return ae.ErrorCode
+		}
+	}
+	return ""
+}
+
+// publishBlocked builds the flash entry for a refused publish, with the
+// event's title when it can be read.
+func publishBlocked(ctx context.Context, client *DansalClient, token string, id int, code string) PublishBlockedEvent {
+	b := PublishBlockedEvent{ID: id, Code: code, Title: "#" + strconv.Itoa(id)}
+	if ev, err := client.GetEventAuthed(ctx, id, token); err == nil && ev.Title != "" {
+		b.Title = ev.Title
+	}
+	return b
 }
 
 // PublishedUnusualEvent is one entry of FlashMsg.PublishedUnusual; Kind is
@@ -163,7 +198,7 @@ func flashRedirectParam(w http.ResponseWriter, r *http.Request, path, param, tok
 // published events has an unusual date, the redirect carries a one-time
 // ?pubmsg= flash that base.html turns into a warning with edit links. A
 // stale pubmsg from an earlier redirect is dropped from the referer first.
-func publishFlashRedirect(w http.ResponseWriter, r *http.Request, fallback string, items []PublishedUnusualEvent) {
+func publishFlashRedirect(w http.ResponseWriter, r *http.Request, fallback string, items []PublishedUnusualEvent, blocked ...PublishBlockedEvent) {
 	dest := safeReferer(r, fallback)
 	if u, err := url.Parse(dest); err == nil {
 		q := u.Query()
@@ -173,11 +208,11 @@ func publishFlashRedirect(w http.ResponseWriter, r *http.Request, fallback strin
 			dest = u.String()
 		}
 	}
-	if len(items) == 0 {
+	if len(items) == 0 && len(blocked) == 0 {
 		http.Redirect(w, r, dest, http.StatusSeeOther)
 		return
 	}
-	flashRedirectParam(w, r, dest, "pubmsg", newErrorID(), FlashMsg{PublishedUnusual: items})
+	flashRedirectParam(w, r, dest, "pubmsg", newErrorID(), FlashMsg{PublishedUnusual: items, PublishBlocked: blocked})
 }
 
 // unusualPublished fetches each event and keeps those whose date is unusual

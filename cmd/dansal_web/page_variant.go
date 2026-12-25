@@ -1,6 +1,7 @@
 package main
 
 import (
+	"cmp"
 	"context"
 	"net/http"
 	"net/url"
@@ -9,6 +10,8 @@ import (
 	"strconv"
 	"strings"
 	"time"
+
+	"github.com/ademant/dansal/internal/logging"
 )
 
 // The "page" ui variant (#2314): a plain, dense, server-rendered event list
@@ -43,11 +46,12 @@ func pageVariantGuard(cfg *Config) func(http.Handler) http.Handler {
 type pageFilter struct {
 	Past       bool
 	Country    string // ISO code, upper case
+	Region     string // canonical region name (#2363)
 	Town       string
 	Tag        string
+	Type       string // format group key from homeGroups (#2362)
 	Musician   int
 	Instructor int
-	Workshop   bool
 	Page       int // 1-based
 }
 
@@ -63,11 +67,21 @@ func parsePageFilter(q url.Values) pageFilter {
 	if c := strings.ToUpper(strings.TrimSpace(q.Get("country"))); pageCountryRe.MatchString(c) {
 		f.Country = c
 	}
+	if t := strings.TrimSpace(q.Get("region")); t != "" && len(t) <= 80 && f.Country != "" {
+		f.Region = t
+	}
 	if t := strings.TrimSpace(q.Get("town")); t != "" && len(t) <= 80 {
 		f.Town = t
 	}
 	if t := strings.TrimSpace(q.Get("tag")); pageTagRe.MatchString(t) {
 		f.Tag = t
+	}
+	// A type and a single tag exclude each other; the tag is more specific.
+	// workshop=1 is the old form of type=workshop.
+	if t := strings.TrimSpace(q.Get("type")); pageTagRe.MatchString(t) && f.Tag == "" {
+		f.Type = t
+	} else if q.Get("workshop") == "1" && f.Tag == "" {
+		f.Type = "workshop"
 	}
 	if n, err := strconv.Atoi(q.Get("musician")); err == nil && n > 0 {
 		f.Musician = n
@@ -75,7 +89,6 @@ func parsePageFilter(q url.Values) pageFilter {
 	if n, err := strconv.Atoi(q.Get("instructor")); err == nil && n > 0 {
 		f.Instructor = n
 	}
-	f.Workshop = q.Get("workshop") == "1"
 	if n, err := strconv.Atoi(q.Get("page")); err == nil && n > 1 && n <= 100 {
 		f.Page = n
 	}
@@ -91,11 +104,17 @@ func (f pageFilter) values() url.Values {
 	if f.Country != "" {
 		v.Set("country", f.Country)
 	}
+	if f.Region != "" {
+		v.Set("region", f.Region)
+	}
 	if f.Town != "" {
 		v.Set("town", f.Town)
 	}
 	if f.Tag != "" {
 		v.Set("tag", f.Tag)
+	}
+	if f.Type != "" {
+		v.Set("type", f.Type)
 	}
 	if f.Musician > 0 {
 		v.Set("musician", strconv.Itoa(f.Musician))
@@ -103,29 +122,58 @@ func (f pageFilter) values() url.Values {
 	if f.Instructor > 0 {
 		v.Set("instructor", strconv.Itoa(f.Instructor))
 	}
-	if f.Workshop {
-		v.Set("workshop", "1")
-	}
 	return v
 }
 
 // with returns the list URL for f with one filter changed ("" clears it).
+// A place level resets the levels below it (country → region → town), and
+// tag and type replace each other.
 func (f pageFilter) with(key, val string) string {
 	v := f.values()
+	switch key {
+	case "country":
+		v.Del("region")
+		v.Del("town")
+	case "region":
+		v.Del("town")
+	case "tag":
+		v.Del("type")
+	case "type":
+		v.Del("tag")
+	}
 	if val == "" {
 		v.Del(key)
 	} else {
 		v.Set(key, val)
 	}
+	return pageURL(v)
+}
+
+// place returns the list URL with the whole place set at once (a row's
+// town link carries its country and region too).
+func (f pageFilter) place(country, region, town string) string {
+	v := f.values()
+	for k, val := range map[string]string{"country": country, "region": region, "town": town} {
+		if val == "" {
+			v.Del(k)
+		} else {
+			v.Set(k, val)
+		}
+	}
+	return pageURL(v)
+}
+
+func pageURL(v url.Values) string {
 	if e := v.Encode(); e != "" {
 		return "/?" + e
 	}
 	return "/"
 }
 
-// apiParams is the API query for f. The workshop filter is applied to the
-// result (several tags count), the rest by the API.
-func (f pageFilter) apiParams(now time.Time) url.Values {
+// apiParams is the API query for f. typeTags are the tags of f.Type, any
+// of which matches (#2362); rawRegions the stored spellings of f.Region
+// (#2363), f.Region itself when none are known.
+func (f pageFilter) apiParams(now time.Time, typeTags, rawRegions []string) url.Values {
 	p := url.Values{}
 	p.Set("is_published", "true")
 	p.Set("with_musicians", "true")
@@ -140,11 +188,19 @@ func (f pageFilter) apiParams(now time.Time) url.Values {
 	if f.Country != "" {
 		p.Set("country", f.Country)
 	}
+	if f.Region != "" {
+		if len(rawRegions) == 0 {
+			rawRegions = []string{f.Region}
+		}
+		p.Set("region", strings.Join(rawRegions, ","))
+	}
 	if f.Town != "" {
 		p.Set("town", f.Town)
 	}
 	if f.Tag != "" {
 		p.Set("tag", f.Tag)
+	} else if len(typeTags) > 0 {
+		p.Set("tag", strings.Join(typeTags, ","))
 	}
 	if f.Musician > 0 {
 		p.Set("musician_id", strconv.Itoa(f.Musician))
@@ -180,6 +236,27 @@ type pageRow struct {
 	Instructors []pageLink
 }
 
+// pageNavLink is a format button (#2362).
+type pageNavLink struct {
+	Label   string
+	Href    string
+	Current bool
+}
+
+// pagePlace is one choice of the place drill-down (#2363).
+type pagePlace struct {
+	Label string
+	Href  string
+	Count int
+}
+
+// pagePlaceLine is the drill-down's current level: countries, the regions
+// of the chosen country, or the towns of the chosen region.
+type pagePlaceLine struct {
+	Heading string
+	Items   []pagePlace
+}
+
 type pageMonth struct {
 	Label string
 	Rows  []pageRow
@@ -190,9 +267,9 @@ type PageListData struct {
 	Past        bool
 	UpcomingURL string
 	PastURL     string
-	WorkshopURL string // toggles the workshop filter
-	Workshop    bool
-	Active      []pageLink // active filters, Href clears one
+	Types       []pageNavLink  // format buttons (#2362)
+	Places      *pagePlaceLine // place drill-down (#2363)
+	Active      []pageLink     // active filters, Href clears one
 	Months      []pageMonth
 	MoreURL     string
 	MainURL     string // main domain
@@ -213,22 +290,29 @@ var workshopTags = []string{"workshop", "dance-workshop", "musician-workshop", "
 
 func isWorkshopEvent(tags []string) bool { return tagsAnyOf(tags, workshopTags) }
 
-// buildPageList turns the API result into the month-grouped rows.
-func buildPageList(f pageFilter, events []Event, total int, tagMap map[string]Tag, strs I18nStrings, lang, timeFormat, mainBase string) PageListData {
+// buildPageList turns the API result into the month-grouped rows. places
+// are the facet counts for the drill-down (nil: no drill-down).
+func buildPageList(f pageFilter, events []Event, total int, tagMap map[string]Tag, places []EventPlaceFacet, strs I18nStrings, lang, timeFormat, mainBase string) PageListData {
 	d := PageListData{
 		Past:        f.Past,
-		Workshop:    f.Workshop,
 		MainURL:     mainBase + "/",
 		MainHost:    strings.TrimPrefix(strings.TrimPrefix(mainBase, "https://"), "http://"),
 		FeedURL:     mainBase + "/feed/events.ics",
 		UpcomingURL: f.with("when", ""),
 		PastURL:     f.with("when", "past"),
 	}
-	if f.Workshop {
-		d.WorkshopURL = f.with("workshop", "")
-	} else {
-		d.WorkshopURL = f.with("workshop", "1")
+	groups := homeGroups(strs, tagMap)
+	var typeLabel string
+	for _, g := range groups {
+		cur := g.Key == f.Type
+		href := f.with("type", g.Key)
+		if cur {
+			href = f.with("type", "")
+			typeLabel = g.Emoji + " " + g.Label
+		}
+		d.Types = append(d.Types, pageNavLink{Label: g.Emoji + " " + g.Label, Href: href, Current: cur})
 	}
+	d.Places = pagePlaces(f, places, strs)
 
 	usedTags := map[string]bool{}
 	tagLink := func(slug string) pageLink {
@@ -242,9 +326,6 @@ func buildPageList(f pageFilter, events []Event, total int, tagMap map[string]Ta
 
 	var countryName, musicianName, instructorName string
 	for _, ev := range events {
-		if f.Workshop && !isWorkshopEvent(ev.Tags) {
-			continue
-		}
 		row := pageRow{
 			Title:     ev.Title,
 			Cancelled: ev.IsCancelled,
@@ -258,16 +339,18 @@ func buildPageList(f pageFilter, events []Event, total int, tagMap map[string]Ta
 		}
 		row.Date, row.Time, row.MultiDay = pageWhen(ev.StartTime, ev.EndTime, lang, timeFormat)
 		if l := ev.Location; l != nil {
-			if l.Town != "" {
-				row.Town = &pageLink{Label: l.Town, Href: f.with("town", l.Town)}
+			cc := strings.ToUpper(l.CountryCode)
+			region := ""
+			if cc != "" {
+				region = l.DisplayRegion()
 			}
-			if l.CountryCode != "" {
-				label := l.Country
-				if label == "" {
-					label = l.CountryCode
-				}
-				row.Country = &pageLink{Label: label, Href: f.with("country", strings.ToUpper(l.CountryCode))}
-				if strings.EqualFold(l.CountryCode, f.Country) {
+			if l.Town != "" {
+				row.Town = &pageLink{Label: l.Town, Href: f.place(cc, region, l.Town)}
+			}
+			if cc != "" {
+				label := cmp.Or(l.DisplayCountry(), cc)
+				row.Country = &pageLink{Label: label, Href: f.place(cc, "", "")}
+				if cc == f.Country {
 					countryName = label
 				}
 			}
@@ -311,10 +394,16 @@ func buildPageList(f pageFilter, events []Event, total int, tagMap map[string]Ta
 
 	// Active filters, each with a link that clears it.
 	if f.Country != "" {
+		if n := facetCountryName(places, f.Country); n != "" {
+			countryName = n
+		}
 		if countryName == "" {
 			countryName = f.Country
 		}
 		d.Active = append(d.Active, pageLink{Label: countryName, Href: f.with("country", "")})
+	}
+	if f.Region != "" {
+		d.Active = append(d.Active, pageLink{Label: f.Region, Href: f.with("region", "")})
 	}
 	if f.Town != "" {
 		d.Active = append(d.Active, pageLink{Label: f.Town, Href: f.with("town", "")})
@@ -325,6 +414,9 @@ func buildPageList(f pageFilter, events []Event, total int, tagMap map[string]Ta
 			name = t.Name
 		}
 		d.Active = append(d.Active, pageLink{Label: tagLabel(strs, f.Tag, name), Href: f.with("tag", "")})
+	}
+	if typeLabel != "" {
+		d.Active = append(d.Active, pageLink{Label: typeLabel, Href: f.with("type", "")})
 	}
 	if f.Musician > 0 {
 		if musicianName == "" {
@@ -356,6 +448,110 @@ func buildPageList(f pageFilter, events []Event, total int, tagMap map[string]Ta
 		}
 	}
 	return d
+}
+
+// typeTags returns the tags of the format group key, nil if unknown.
+func typeTags(key string, strs I18nStrings, tagMap map[string]Tag) []string {
+	for _, g := range homeGroups(strs, tagMap) {
+		if g.Key == key {
+			return g.Members
+		}
+	}
+	return nil
+}
+
+// facetCountryName is the display name of a country code from the facets.
+func facetCountryName(places []EventPlaceFacet, cc string) string {
+	for _, p := range places {
+		if p.CountryCode == cc && p.Country != "" {
+			return canonicalCountry(p.Country)
+		}
+	}
+	return ""
+}
+
+// rawRegions returns the stored region spellings in country cc whose
+// canonical name is region (#2363), so the API filter catches them all.
+func rawRegions(places []EventPlaceFacet, cc, region string) []string {
+	var out []string
+	seen := map[string]bool{}
+	for _, p := range places {
+		if p.CountryCode != cc || p.Region == "" || seen[p.Region] {
+			continue
+		}
+		if strings.EqualFold(canonicalRegion(p.Region, cc), region) {
+			seen[p.Region] = true
+			out = append(out, p.Region)
+		}
+	}
+	sort.Strings(out)
+	return out
+}
+
+// pagePlaces builds the drill-down line for f (#2363): the countries, the
+// chosen country's regions (spellings merged by canonicalRegion; a country
+// without any region data lists its towns), or the chosen region's towns.
+// Nothing once a town is chosen. places must not be filtered by place.
+func pagePlaces(f pageFilter, places []EventPlaceFacet, strs I18nStrings) *pagePlaceLine {
+	if len(places) == 0 || f.Town != "" {
+		return nil
+	}
+	type agg struct {
+		label string
+		value string
+		count int
+	}
+	counts := map[string]*agg{}
+	add := func(key, label, value string, n int) {
+		a, ok := counts[key]
+		if !ok {
+			a = &agg{label: label, value: value}
+			counts[key] = a
+		}
+		a.count += n
+	}
+	var heading, param string
+	switch {
+	case f.Country == "":
+		heading, param = strs.T("loc_country"), "country"
+		for _, p := range places {
+			add(p.CountryCode, cmp.Or(canonicalCountry(p.Country), p.CountryCode), p.CountryCode, p.Count)
+		}
+	case f.Region == "":
+		heading, param = strs.T("loc_region"), "region"
+		for _, p := range places {
+			if p.CountryCode == f.Country && p.Region != "" {
+				name := canonicalRegion(p.Region, p.CountryCode)
+				add(strings.ToLower(name), name, name, p.Count)
+			}
+		}
+		if len(counts) == 0 { // no region data: towns of the country
+			heading, param = strs.T("loc_town"), "town"
+			for _, p := range places {
+				if p.CountryCode == f.Country && p.Town != "" {
+					add(strings.ToLower(p.Town), p.Town, p.Town, p.Count)
+				}
+			}
+		}
+	default:
+		heading, param = strs.T("loc_town"), "town"
+		for _, p := range places {
+			if p.CountryCode == f.Country && p.Town != "" && strings.EqualFold(canonicalRegion(p.Region, p.CountryCode), f.Region) {
+				add(strings.ToLower(p.Town), p.Town, p.Town, p.Count)
+			}
+		}
+	}
+	if len(counts) == 0 {
+		return nil
+	}
+	line := &pagePlaceLine{Heading: heading}
+	for _, a := range counts {
+		line.Items = append(line.Items, pagePlace{Label: a.label, Href: f.with(param, a.value), Count: a.count})
+	}
+	sort.Slice(line.Items, func(i, j int) bool {
+		return strings.ToLower(line.Items[i].Label) < strings.ToLower(line.Items[j].Label)
+	})
+	return line
 }
 
 // pageWhen formats the date column. A multi-day event shows its date span;
@@ -432,25 +628,49 @@ func pagePrice(p *Pricing, strs I18nStrings) string {
 // pageIndex serves "/" on a page-variant domain.
 func pageIndex(w http.ResponseWriter, r *http.Request, cfg *Config, tmpls *Templates, client *DansalClient, i18n *I18n) {
 	f := parsePageFilter(r.URL.Query())
+	lang := i18n.detectLang(r)
+	strs := i18n.Strings(lang)
+	tagMap := pageTagMap(r.Context(), client)
+	var types []string
+	if f.Type != "" {
+		if types = typeTags(f.Type, strs, tagMap); types == nil {
+			f.Type = "" // unknown group
+		}
+	}
+	now := time.Now()
 	var (
 		events []Event
 		total  int
-		tagMap map[string]Tag
+		places []EventPlaceFacet
 	)
-	err := fetchParallel(
-		func() error {
-			var err error
-			events, total, err = client.GetEventsFilteredWithTotal(r.Context(), f.apiParams(time.Now()))
-			return err
-		},
-		func() error { tagMap = pageTagMap(r.Context(), client); return nil },
-	)
+	// The facets ignore the place filters: the drill-down needs the whole
+	// tree, and a region's stored spellings come from it.
+	loadPlaces := func() error {
+		fp := f
+		fp.Country, fp.Region, fp.Town = "", "", ""
+		var err error
+		if places, err = client.GetEventFacets(r.Context(), fp.apiParams(now, types, nil)); err != nil {
+			logging.Warnf("page variant: facets: %v", err)
+			places = nil
+		}
+		return nil
+	}
+	loadEvents := func() error {
+		var err error
+		events, total, err = client.GetEventsFilteredWithTotal(r.Context(), f.apiParams(now, types, rawRegions(places, f.Country, f.Region)))
+		return err
+	}
+	var err error
+	if f.Region == "" {
+		err = fetchParallel(loadPlaces, loadEvents)
+	} else {
+		loadPlaces()
+		err = loadEvents()
+	}
 	if err != nil {
 		logHTTPError(w, r, err, "could not load events", http.StatusBadGateway)
 		return
 	}
-	lang := i18n.detectLang(r)
-	strs := i18n.Strings(lang)
 	title := strs.T("events_title")
 	if f.Past {
 		title = strs.T("city_past_events")
@@ -459,7 +679,7 @@ func pageIndex(w http.ResponseWriter, r *http.Request, cfg *Config, tmpls *Templ
 	if tf := siteCfg.TimeFormatSite(); tf != "" {
 		timeFormat = tf
 	}
-	data := buildPageList(f, events, total, tagMap, strs, lang, timeFormat, cfg.publicBaseURL())
+	data := buildPageList(f, events, total, tagMap, places, strs, lang, timeFormat, cfg.publicBaseURL())
 	td := tmplData(r, cfg, i18n, title, data)
 	// The list is this domain's own page, not a copy of the main one.
 	td.CanonicalURL = cfg.requestBaseURL(r) + "/"

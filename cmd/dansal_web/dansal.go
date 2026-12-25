@@ -1449,6 +1449,22 @@ func (c *DansalClient) GetEventsFilteredWithTotal(ctx context.Context, params ur
 	return events, total, err
 }
 
+// EventPlaceFacet is one row of GET /api/v1/events/facets (#2363).
+type EventPlaceFacet struct {
+	CountryCode string `json:"country_code"`
+	Country     string `json:"country"`
+	Region      string `json:"region"`
+	Town        string `json:"town"`
+	Count       int    `json:"count"`
+}
+
+// GetEventFacets returns the event counts per country/region/town for the
+// list filters in params (#2363).
+func (c *DansalClient) GetEventFacets(ctx context.Context, params url.Values) ([]EventPlaceFacet, error) {
+	var out []EventPlaceFacet
+	return out, c.get(ctx, "/api/v1/events/facets?"+params.Encode(), &out)
+}
+
 func (c *DansalClient) GetEventsByLocation(ctx context.Context, locationID int) ([]Event, error) {
 	var events []Event
 	return events, c.get(ctx, fmt.Sprintf("/api/v1/events?location_id=%d&with_musicians=true", locationID), &events)

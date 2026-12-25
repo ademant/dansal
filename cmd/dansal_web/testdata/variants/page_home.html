@@ -42,6 +42,8 @@ h2{margin:1.4rem 0 .3rem;font-size:1.15rem;font-weight:600;color:var(--muted)}
 .pg-chip:hover,.pg-band:hover,.pg-teach:hover{text-decoration:none;filter:brightness(1.1)}
 .pg-active{margin:.4rem 0;display:flex;flex-wrap:wrap;gap:.3rem .8rem}
 .pg-active a{font-weight:700}
+.pg-places{margin:.4rem 0;line-height:1.6}
+.pg-places-h{font-weight:700}
 .pg-sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
 .pg-more{margin:1rem 0}
 .t-bal-folk{background:#7c3aed}
@@ -61,8 +63,10 @@ h2{margin:1.4rem 0 .3rem;font-size:1.15rem;font-weight:600;color:var(--muted)}
 <nav class="pg-nav" aria-label="Filters">
   <a href="/" aria-current="page">Upcoming Events</a>
   <a href="/?when=past">Past events</a>
-  <a href="/?workshop=1">🎓 Workshop</a>
+  <a href="/?type=ball">💃 Ball</a>
+  <a href="/?type=workshop">🎓 Workshop</a>
 </nav>
+<p class="pg-places"><span class="pg-places-h">Country:</span> <a href="/?country=BE">Belgium</a>&nbsp;(1) · <a href="/?country=DE">Germany</a>&nbsp;(6) · <a href="/?country=NL">Netherlands</a>&nbsp;(1)</p>
 
 
 <h2>Dec 2099</h2>
@@ -72,7 +76,7 @@ h2{margin:1.4rem 0 .3rem;font-size:1.15rem;font-weight:600;color:var(--muted)}
     <span class="pg-when">Sat 26 20:00–01:00</span>
     <span class="pg-title"><a href="https://example.org/ball" rel="noopener">Folk Ball</a></span>
     <span class="pg-price">10 €</span>
-    <span class="pg-place"><a href="/?town=Freiburg">Freiburg</a>, <a href="/?country=DE">Germany</a></span>
+    <span class="pg-place"><a href="/?country=DE&amp;town=Freiburg">Freiburg</a>, <a href="/?country=DE">Germany</a></span>
     <span class="pg-chips"><a class="pg-chip t-bal-folk" href="/?tag=bal-folk">Ball</a></span>
     <span class="pg-bands"><a class="pg-band" href="/?musician=7">Duo Test</a></span>
   </li>
@@ -81,7 +85,7 @@ h2{margin:1.4rem 0 .3rem;font-size:1.15rem;font-weight:600;color:var(--muted)}
     <span class="pg-when">Mon 28 – Sat 2 Jan</span>
     <span class="pg-title"><a href="https://example.test/events/2">Winter Festival</a></span>
     <span class="pg-price"></span>
-    <span class="pg-place"><a href="/?town=Gent">Gent</a>, <a href="/?country=BE">Belgium</a></span>
+    <span class="pg-place"><a href="/?country=BE&amp;town=Gent">Gent</a>, <a href="/?country=BE">Belgium</a></span>
     <span class="pg-chips"><span title="Workshop">🎓</span><a class="pg-chip t-festival" href="/?tag=festival">Festival</a><a class="pg-chip t-workshop" href="/?tag=workshop">Workshop</a></span>
     <span class="pg-bands"><a class="pg-teach" href="/?instructor=4" title="Instructor"><span class="pg-sr">Instructor: </span>Anna Teach</a></span>
   </li>
@@ -95,7 +99,7 @@ h2{margin:1.4rem 0 .3rem;font-size:1.15rem;font-weight:600;color:var(--muted)}
     <span class="pg-when">Tue 5 19:00–22:00</span>
     <span class="pg-title"><span class="pg-sr">This event has been cancelled: </span><a href="https://example.test/events/3">Cancelled Session</a></span>
     <span class="pg-price"></span>
-    <span class="pg-place"><a href="/?town=Zeist">Zeist</a>, <a href="/?country=NL">Netherlands</a></span>
+    <span class="pg-place"><a href="/?country=NL&amp;town=Zeist">Zeist</a>, <a href="/?country=NL">Netherlands</a></span>
     <span class="pg-chips"><a class="pg-chip t-session" href="/?tag=session">Session</a></span>
     
   </li>

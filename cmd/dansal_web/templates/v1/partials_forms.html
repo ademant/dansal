@@ -496,3 +496,11 @@ function toggleNewLocFields(idx) {
   <ul>{{range .PublishBlocked}}<li>{{.Title}} — {{if eq .Code "venue_unchecked"}}{{$.Strings.T "publish_blocked_venue"}} <a href="/admin/events/{{.ID}}/edit#venue-check">{{$.Strings.T "publish_blocked_venue_link"}}</a>{{else}}{{$.Strings.T "publish_blocked_duplicate"}} <a href="/admin/duplicates/{{.ID}}">{{$.Strings.T "publish_blocked_duplicate_link"}}</a>{{end}}</li>{{end}}</ul>
 </div>
 {{end}}{{end}}
+
+{{/* #2373: Feeds, category mappings and the folkdance.page sync / aliases
+   are one area; each of the three pages shows these tabs under its h1. */}}
+{{define "feeds-tabs"}}<nav class="sub-tabs" aria-label="{{.Strings.T "nav_admin_fetchurls"}}">
+  <a href="/admin/fetchurls"{{if hasPrefix .Path "/admin/fetchurls"}} aria-current="page"{{end}}>{{.Strings.T "nav_admin_fetchurls"}}</a>
+  {{if eq .User.Role "admin"}}<a href="/admin/category-mappings"{{if hasPrefix .Path "/admin/category-mappings"}} aria-current="page"{{end}}>{{.Strings.T "admin_category_mappings_title"}}</a>{{end}}
+  <a href="/admin/enrich"{{if hasPrefix .Path "/admin/enrich"}} aria-current="page"{{end}}>{{.Strings.T "ft_enrich"}}</a>
+</nav>{{end}}

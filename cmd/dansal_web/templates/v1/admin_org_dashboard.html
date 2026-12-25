@@ -18,6 +18,8 @@
   <a href="/admin/events/maintenance?org_id={{.Org.ID}}" class="btn-icon" title="{{$.Strings.T "admin_event_maintenance_title"}}" aria-label="{{$.Strings.T "admin_event_maintenance_title"}}">📅</a>
 </div>
 
+{{if and .Waiting .IsMember}}<p class="org-waiting" role="status">{{$.Strings.TF "org_waiting_n" .Waiting}} <a href="/admin/review">{{$.Strings.T "org_waiting_link"}}</a></p>{{end}}
+
 {{with .Org.Description}}<div class="org-desc">{{markdownHTML .}}</div>{{end}}
 {{with .Org.NotesMd}}<div class="org-notes">{{markdownHTML .}}</div>{{end}}
 
@@ -310,6 +312,7 @@
 
 {{end}}{{/* .Data */}}
 <style nonce="{{$.Nonce}}">
+.org-waiting{margin:.5rem 0 1rem;padding:.6rem .9rem;border-left:4px solid var(--badge-warn-fg,#856404);border-radius:4px;background:var(--badge-warn-bg,#fff3cd);color:var(--fg)}
 .org-promo{margin:.5rem 0 1rem}
 .org-promo .display-builder{margin:.4rem 0}
 .org-social>summary{cursor:pointer;color:var(--link);font-size:.9rem}

@@ -92,7 +92,7 @@
   <input type="hidden" name="from" value="{{.From}}">
 
   <div class="loc-edit-layout">
-  <button type="button" class="loc-nav-toggle" id="loc-nav-toggle">☰ {{$.Strings.T "evt_sections"}}</button>
+  <button type="button" class="loc-nav-toggle" id="loc-nav-toggle" aria-expanded="false" aria-controls="loc-nav">☰ {{$.Strings.T "evt_sections"}}</button>
   <aside class="loc-nav" id="loc-nav">
     <button type="button" class="loc-nav-item loc-nav-fixed" data-target="sec-base">{{$.Strings.T "org_section_base"}}</button>
     <hr class="loc-nav-sep">
@@ -986,7 +986,7 @@ document.addEventListener('DOMContentLoaded', function(){
   var nav=document.getElementById('loc-nav');
   if(!nav) return;
   var toggle=document.getElementById('loc-nav-toggle');
-  if(toggle) toggle.addEventListener('click',function(){nav.classList.toggle('is-open-drawer');});
+  if(toggle) toggle.addEventListener('click',function(){toggle.setAttribute('aria-expanded',nav.classList.toggle('is-open-drawer')?'true':'false');});
 
   var hasData={
     'sec-address':function(){

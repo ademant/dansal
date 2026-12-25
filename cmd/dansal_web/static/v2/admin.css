@@ -165,3 +165,35 @@ th.sortable-th:hover{background:var(--bg-hover)}
 .fest-nav{flex:0 0 auto;background:var(--bg-card);border:1px solid var(--border);border-radius:50%;width:2rem;height:2rem;cursor:pointer;font-size:1.1rem;line-height:1;color:var(--fg-2)}
 .fest-nav:disabled{opacity:.3;cursor:default}
 @media print{.v2a-band,nav.v2a-side,.v2a-footer{display:none!important}.v2a-layout{display:block;padding:0}}
+
+/* Sticky bars of the v1 pages sit below the sticky band (64px). */
+html.v2a .evt-action-bar,html.v2a .org-action-bar,html.v2a .loc-action-bar,html.v2a .fetch-action-bar,html.v2a .instructor-action-bar,html.v2a .dup-actions,html.v2a .maint-sticky{top:64px;background:var(--a-bg)}
+html.v2a .evt-nav,html.v2a .org-nav,html.v2a .loc-nav{top:136px}
+html.v2a .bulk-side,html.v2a .ce-preview,html.v2a .rv-bulk{top:80px}
+
+/* Numbered form sections (#2370, #2374): edit forms with a section nav
+   number their visible sections; hidden optional sections are skipped
+   (display:none does not count). */
+html.v2a .evt-main,html.v2a .org-main,html.v2a .loc-main{counter-reset:v2a-sec}
+html.v2a .evt-main .form-section>h2:first-child::before,html.v2a .org-main .form-section>h2:first-child::before,html.v2a .loc-main .form-section>h2:first-child::before{counter-increment:v2a-sec;content:counter(v2a-sec);display:inline-grid;place-items:center;width:28px;height:28px;margin-right:10px;border-radius:50%;background:var(--a-accent-soft);color:var(--a-accent-strong);font-size:14px;font-weight:700;vertical-align:2px}
+html.v2a .evt-nav,html.v2a .org-nav,html.v2a .loc-nav{padding:8px;background:var(--a-surface);border:1px solid var(--a-line);border-radius:14px}
+html.v2a .evt-nav-item.is-active,html.v2a .org-nav-item.is-active,html.v2a .loc-nav-item.is-active{background:var(--a-accent-soft);color:var(--a-accent-strong)}
+html.v2a .evt-nav-dot.filled{background:var(--a-accent)}
+
+/* Tab row of the Feeds area (#2373). */
+html.v2a .sub-tabs{border-bottom-color:var(--a-line)}
+html.v2a .sub-tabs a{color:var(--a-muted)}
+html.v2a .sub-tabs a[aria-current="page"]{border-bottom-color:var(--a-amber);color:var(--a-text)}
+
+/* List pattern on phones (#2373): admin.js labels the cells of plain data
+   tables (class v2a-cards); each row becomes a card with label: value. */
+@media (max-width:640px){
+  html.v2a table.v2a-cards,html.v2a table.v2a-cards tbody{display:block;width:100%}
+  html.v2a table.v2a-cards thead{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0,0,0,0)}
+  html.v2a table.v2a-cards tr{display:block;margin:0 0 12px;padding:10px 12px;background:var(--a-surface);border:1px solid var(--a-line);border-radius:14px}
+  html.v2a table.v2a-cards tr[hidden]{display:none}
+  html.v2a table.v2a-cards td{display:flex;flex-wrap:wrap;gap:4px 10px;align-items:baseline;padding:4px 0;border:0}
+  html.v2a table.v2a-cards td[data-label]::before{content:attr(data-label);flex:0 0 7.5rem;color:var(--a-muted);font-size:13px;font-weight:600}
+  html.v2a table.v2a-cards td:empty{display:none}
+  html.v2a .table-wrap{overflow:visible}
+}

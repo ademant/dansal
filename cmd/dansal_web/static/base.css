@@ -455,3 +455,9 @@ footer{color:var(--fg-hint);font-size:.8rem;padding:.75rem 1rem;border-top:1px s
 .save-problems button{display:block;width:100%;padding:.1rem 0;border:0;background:none;color:inherit;font:inherit;text-align:left;text-decoration:underline;cursor:pointer}
 /* #2198: the browser refused a submit because of a field it cannot show. */
 .fc-net-error{margin:0 0 1rem;padding:.6rem .9rem;border:1px solid #f5c6cb;border-radius:4px;background:var(--badge-danger-bg);color:var(--badge-danger-fg);font-size:.9rem}
+
+/* #2373: tab row joining related admin pages (Feeds area). */
+.sub-tabs{display:flex;flex-wrap:wrap;gap:.25rem;margin:.25rem 0 1rem;border-bottom:1px solid var(--border)}
+.sub-tabs a{padding:.5rem .8rem;border-bottom:3px solid transparent;color:var(--fg-2);text-decoration:none;font-weight:600;font-size:.92rem}
+.sub-tabs a:hover{color:var(--heading)}
+.sub-tabs a[aria-current="page"]{border-bottom-color:var(--link,#1a6eb5);color:var(--heading)}

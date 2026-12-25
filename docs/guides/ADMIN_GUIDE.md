@@ -241,6 +241,10 @@ Per-user sharing settings (as in Mastodon 5) don't apply: organizations, not use
 
 One page for everything waiting on a decision, one queue per tab, counts from `GET /api/v1/dashboard/attention` (also the v2 menu and the v1 nav badge): visitor suggestions (address confirmed), possible duplicates, imports in review mode, suggestions with unconfirmed address, published upcoming events without a venue, organizers' pending edits, registrations, fediverse photos, feed suggestions, bookings awaiting approval. Imports, photos and feed suggestions are admin-only; a user sees the other queues for their organizations. Actions are the existing admin routes (publish, decline with reason, reject/unreject, accept duplicate, approve photo/edit/feed); registrations and bookings link to their own pages.
 
+### v2 admin pages (#2370–#2374)
+
+On a `v2` domain, beyond the frame: edit forms with a section nav (event, organization, venue, musician) number their visible sections, sticky action bars sit below the band, simple admin tables become cards on phones (`static/v2/admin.js` labels the cells from the header). Both variants: the users page has a stats line and a client-side filter row (search, role, organization incl. "without organization", only disabled); Feeds, category mappings and the folkdance.page sync/aliases share one tab row; an org dashboard shows how many of its upcoming events wait in the review inbox.
+
 ### Webmin: `webmin.yaml`
 
 | Key | Description |

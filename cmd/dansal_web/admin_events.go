@@ -3525,6 +3525,22 @@ type AdminOrgDashboardData struct {
 	OrgTemplates        []EventTemplate
 	OrgSeries           []EventSeries
 	OrgFetchSources     []FetchSource
+	Waiting             int // upcoming events of this org waiting for a decision (#2371)
+}
+
+// orgWaitingCount counts an org's upcoming events that the review inbox
+// (#2369) lists: unpublished (not rejected), flagged duplicates, pending edits.
+func orgWaitingCount(evs []Event, now time.Time) int {
+	n := 0
+	for _, e := range evs {
+		if t, ok := parseTime(e.StartTime); ok && t.Before(now) {
+			continue
+		}
+		if (!e.IsPublished && !e.ImportRejected) || e.NeedsDuplicateReview || e.PendingEditJSON != "" {
+			n++
+		}
+	}
+	return n
 }
 
 func adminOrgDashboardHandler(cfg *Config, tmpls *Templates, db *sql.DB, client *DansalClient, i18n *I18n) http.HandlerFunc {
@@ -3752,6 +3768,7 @@ func adminOrgDashboardHandler(cfg *Config, tmpls *Templates, db *sql.DB, client 
 			OrgTemplates:        orgTemplates,
 			OrgSeries:           orgSeries,
 			OrgFetchSources:     orgFetchSources,
+			Waiting:             orgWaitingCount(allOrgEvents, time.Now()),
 		}))
 	}
 }

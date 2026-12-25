@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"html/template"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
@@ -146,4 +147,65 @@ func TestReviewReturn(t *testing.T) {
 			t.Errorf("reviewReturn(%q) = %q, want %q", in, got, want)
 		}
 	}
+}
+
+// v2 admin pages (#2370–#2374): users filter row and stats, Feeds area
+// tabs, org "waiting" notice, accessible section-nav toggles; the event
+// form renders new/edit in the v2 frame.
+func TestV2AdminPageAdditions(t *testing.T) {
+	cfg := v2Config(t)
+	tmpls := loadTemplates()
+	users := AdminUsersData{IsAdmin: true, Users: []UserInfo{{ID: 3, DisplayName: "Anna", Email: "anna@example.org", Role: "admin"}, {ID: 4, Email: "bo@example.org", Role: "user", Disabled: true}},
+		Orgs: []Organization{{ID: 5, Name: "Folk Club"}}, OrgMap: map[int]Organization{5: {ID: 5, Name: "Folk Club"}}, UserOrgs: map[int][]int{3: {5}}, MyOrgIDs: map[int]bool{}}
+	users.Stats = userStats(users.Users, users.UserOrgs)
+	body := v2RenderTmpl(t, cfg, "/admin/users?lang=de", tmpls.adminUsers, users, "admin")
+	for _, want := range []string{`2 Nutzer · 1 Admins · 1 gesperrt · 1 ohne Organisation`, `id="uf-q"`, `<option value="none">Ohne Organisation</option>`,
+		`id="uf-disabled"`, `data-q="anna anna@example.org #3" data-role="admin" data-orgs=" 5 " data-disabled="false"`, `data-orgs=" " data-disabled="true"`} {
+		if !strings.Contains(body, want) {
+			t.Errorf("users page lacks %q", want)
+		}
+	}
+	feeds := v2RenderTmpl(t, cfg, "/admin/category-mappings?lang=de", tmpls.adminCategoryMappings, nil, "admin")
+	for _, want := range []string{`<nav class="sub-tabs"`, `<a href="/admin/category-mappings" aria-current="page">`, `>Abgleich &amp; Aliase</a>`} {
+		if !strings.Contains(feeds, want) {
+			t.Errorf("feeds tabs lack %q", want)
+		}
+	}
+	if user := v2RenderTmpl(t, cfg, "/admin/enrich?lang=de", tmpls.adminEnrich, AdminEnrichData{}, "user"); strings.Contains(user, `href="/admin/category-mappings"`) {
+		t.Error("category mappings tab shown to a user")
+	}
+	for _, target := range []string{"/admin/events/new?lang=de", "/admin/events/7/edit?lang=de"} {
+		form := v2RenderTmpl(t, cfg, target, tmpls.adminEventForm, AdminEventFormData{IsNew: strings.HasSuffix(target, "new?lang=de"), Event: Event{ID: 7, Title: "Bal"}}, "admin")
+		for _, want := range []string{`v2a-side`, `id="evt-nav-toggle" aria-expanded="false" aria-controls="evt-nav"`, `id="sec-basic"`} {
+			if !strings.Contains(form, want) {
+				t.Errorf("%s lacks %q", target, want)
+			}
+		}
+	}
+}
+
+func TestOrgWaitingCount(t *testing.T) {
+	now, _ := parseTime("2026-12-25T12:00:00Z")
+	evs := []Event{
+		{StartTime: "2027-01-02T20:00:00Z"},                    // unpublished draft
+		{StartTime: "2027-01-02T20:00:00Z", IsPublished: true}, // fine
+		{StartTime: "2027-01-02T20:00:00Z", IsPublished: true, PendingEditJSON: "{}"},
+		{StartTime: "2027-01-02T20:00:00Z", ImportRejected: true}, // decided
+		{StartTime: "2026-12-01T20:00:00Z"},                       // past
+		{StartTime: "2027-01-02T20:00:00Z", IsPublished: true, NeedsDuplicateReview: true},
+	}
+	if n := orgWaitingCount(evs, now); n != 3 {
+		t.Errorf("orgWaitingCount = %d, want 3", n)
+	}
+}
+
+// v2RenderTmpl renders one page template with data on the v2 host.
+func v2RenderTmpl(t *testing.T, cfg *Config, target string, tmpl *template.Template, data any, role string) string {
+	t.Helper()
+	i18n := loadI18n("")
+	return v2Render(t, cfg, target, func(w http.ResponseWriter, r *http.Request) {
+		r = withSessionUser(r, &SessionUser{ID: 1, Role: role})
+		td := tmplData(r, cfg, i18n, "t", data)
+		renderTemplate(w, tmpl, td)
+	})
 }

@@ -185,7 +185,7 @@ var DANSAL_TILE_TOKEN="";
 
 
 <div class="evt-edit-layout">
-<button type="button" class="evt-nav-toggle" id="evt-nav-toggle">☰ Sections</button>
+<button type="button" class="evt-nav-toggle" id="evt-nav-toggle" aria-expanded="false" aria-controls="evt-nav">☰ Sections</button>
 <aside class="evt-nav" id="evt-nav">
   <div class="evt-nav-group">
     <button type="button" class="evt-nav-item evt-nav-fixed" data-target="sec-basic">Basic info</button>
@@ -2335,7 +2335,7 @@ document.addEventListener('DOMContentLoaded',function(){
   var nav=document.getElementById('evt-nav');
   if(!nav) return;
   var toggle=document.getElementById('evt-nav-toggle');
-  if(toggle) toggle.addEventListener('click',function(){ nav.classList.toggle('is-expanded'); });
+  if(toggle) toggle.addEventListener('click',function(){ toggle.setAttribute('aria-expanded',nav.classList.toggle('is-expanded')?'true':'false'); });
 
   var hasData={
     'sec-image':function(){

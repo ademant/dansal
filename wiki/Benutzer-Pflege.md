@@ -46,6 +46,21 @@ Oberhalb der Tabelle kannst du die Liste eingrenzen: nach **Organisation**, **Or
 
 Mit **CSV exportieren** lädst du genau die gefilterten Veranstaltungen als Tabelle herunter. Die Datei nutzt das Trennzeichen `|` und ein UTF-8-Kodierungszeichen. In LibreOffice Calc wählst du dafür im Importdialog das Trennzeichen „Andere“ und tippst `|` ein.
 
+## Zu prüfen
+
+Alles, was auf eine Entscheidung wartet, steht gesammelt unter **„Zu prüfen“** (Menü oben, mit Zähler):
+
+1. Menü öffnen und **„Zu prüfen“** anklicken.
+2. Oben eine Liste wählen, z. B. **„Vorschläge“**, **„Mögliche Duplikate“** oder **„Ohne Ort“**. Die Zahl zeigt, wie viele Einträge warten.
+3. Beim Eintrag den passenden Knopf drücken:
+   - **„Veröffentlichen“**: Der Termin wird öffentlich.
+   - **„Ablehnen“**: Optional einen Grund eintragen, dann **„Ablehnen“** drücken. Der Grund geht per E-Mail an die Person, die den Termin empfohlen hat.
+   - **„Vergleichen“** oder **„Kein Duplikat“** bei möglichen Duplikaten.
+   - **„Ort zuordnen“** öffnet das Bearbeitungsformular beim Abschnitt „Ort“.
+4. Mehrere Vorschläge auf einmal: Häkchen setzen, dann **„Auswahl veröffentlichen“**.
+
+Ist eine Liste leer, steht dort **„Alles geprüft“**. Importe, Fediverse-Fotos und Feed-Vorschläge sehen nur Administratoren.
+
 ## Terminempfehlungen
 
 Besucher können Veranstaltungen empfehlen (siehe [Besucher-Empfehlen](Besucher-Empfehlen)). Diese sind zunächst nicht veröffentlicht. Über den Filter **„Nicht verifiziert"** (👁️, mit Zähler `*`, sofern offene Einträge vorhanden sind) lassen sie sich anzeigen und einzeln veröffentlichen. Veröffentlichen klappt erst, wenn zwei Dinge geklärt sind; sonst erscheint oben ein Hinweis mit Link:

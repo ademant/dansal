@@ -454,6 +454,7 @@ func main() {
 		r.HandleFunc("GET /admin/duplicates/{id}", adminDuplicatePageHandler(cfg, tmpls, client, i18n))
 		// #2034: fediverse photos tagged with an event hashtag.
 		r.HandleFunc("GET /admin/remote-images", adminRemoteImagesHandler(cfg, tmpls, client, i18n))
+		r.HandleFunc("GET /admin/review", adminReviewHandler(cfg, tmpls, client, i18n)) // #2369
 		r.HandleFunc("POST /admin/remote-images/{id}/approve", adminRateLimit(adminRemoteImageActionHandler(client, true)))
 		r.HandleFunc("POST /admin/remote-images/{id}/delete", adminRateLimit(adminRemoteImageActionHandler(client, false)))
 		r.HandleFunc("POST /admin/duplicates/{id}/save", adminRateLimit(adminDuplicateSaveHandler(client)))

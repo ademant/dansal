@@ -1,8 +1,10 @@
 package main
 
 import (
+	"context"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
 	"strings"
 	"testing"
 )
@@ -69,4 +71,79 @@ func renderHost(t *testing.T, cfg *Config, host, target string, render func(w ht
 		t.Fatalf("status %d", rec.Code)
 	}
 	return rec.Body.String()
+}
+
+// The review inbox (#2369): queue tabs with counts, the open queue's items
+// with their actions (return= back to the inbox), admin-only queues hidden
+// for users, the empty state, and the frame's menu group and badge.
+func TestAdminReviewInbox(t *testing.T) {
+	cfg := v2Config(t)
+	dbConn := initDB(":memory:")
+	defer dbConn.Close()
+	siteCfg = newSiteSettingsCache(dbConn)
+	var gotQuery string
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		if r.URL.Path == "/api/v1/events" {
+			gotQuery = r.URL.RawQuery
+			w.Write([]byte(`[{"id":7,"title":"Bal Folk mit Duo B","start_time":"2020-01-22T20:00:00+01:00","suggester_email":"a@example.org","email_verified":true,"created_at":"2026-12-20T10:00:00Z"}]`))
+			return
+		}
+		w.Write([]byte("[]"))
+	}))
+	defer srv.Close()
+	client := &DansalClient{BaseURL: srv.URL, HTTP: srv.Client()}
+	h := adminReviewHandler(cfg, loadTemplates(), client, loadI18n(""))
+	att := DashboardAttention{Suggestions: 1, PossibleDuplicates: 2, ImportReview: 3, RemoteImages: 1}
+	get := func(target, role string) string {
+		return v2Render(t, cfg, target, func(w http.ResponseWriter, r *http.Request) {
+			r = withSessionUser(r, &SessionUser{ID: 1, Role: role})
+			r = r.WithContext(context.WithValue(r.Context(), ctxDashboardAttention, att))
+			h(w, r)
+		})
+	}
+	body := get("/admin/review?q=suggestions&lang=de", "admin")
+	if !strings.Contains(gotQuery, "review_queue=suggestions") {
+		t.Errorf("suggestions queue query = %q", gotQuery)
+	}
+	for _, want := range []string{
+		`<h1>Zu prüfen</h1>`, `7 Einträge warten`,
+		`<a href="/admin/review?q=suggestions" aria-current="page">Vorschläge <span class="rv-n">1</span></a>`,
+		`<a href="/admin/review?q=imports">Importe <span class="rv-n">3</span></a>`,
+		`<a href="/admin/events/7/edit">Bal Folk mit Duo B</a>`, `Datum liegt in der Vergangenheit`,
+		`action="/admin/events/7/publish"`, `action="/admin/events/7/decline"`,
+		`<input type="hidden" name="return" value="/admin/review?q=suggestions">`,
+		`action="/admin/events/bulk-publish"`,
+		`<h2>Zu prüfen</h2>`, `<a href="/admin/review?q=suggestions" aria-current="page">Vorschläge<span class="v2a-n">1</span></a>`,
+		`href="/admin/review" aria-label="Admin: 7 Einträge warten">Admin <span class="v2a-count" aria-hidden="true">7</span>`,
+	} {
+		if !strings.Contains(body, want) {
+			t.Errorf("inbox lacks %q", want)
+		}
+	}
+	user := get("/admin/review?q=imports&lang=de", "user")
+	if strings.Contains(user, `q=imports"`) || strings.Contains(user, `q=photos"`) {
+		t.Error("admin-only queues shown to a user")
+	}
+	empty := get("/admin/review?q=bookings&lang=de", "admin")
+	if !strings.Contains(empty, `<strong>Alles geprüft</strong>`) {
+		t.Error("empty queue lacks the empty state")
+	}
+}
+
+// return= only sends an action back to the inbox, never elsewhere.
+func TestReviewReturn(t *testing.T) {
+	for in, want := range map[string]string{
+		"/admin/review?q=imports":     "/admin/review?q=imports",
+		"//evil.example/admin/review": "/fallback",
+		"https://evil.example/":       "/fallback",
+		"/admin/events":               "/fallback",
+		"":                            "/fallback",
+	} {
+		r := httptest.NewRequest(http.MethodPost, "/x", strings.NewReader(url.Values{"return": {in}}.Encode()))
+		r.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+		if got := reviewReturn(r, "/fallback"); got != want {
+			t.Errorf("reviewReturn(%q) = %q, want %q", in, got, want)
+		}
+	}
 }

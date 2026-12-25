@@ -267,7 +267,7 @@ func adminDuplicateAcceptHandler(client *DansalClient) http.HandlerFunc {
 			return
 		}
 		client.invalidateEvents()
-		http.Redirect(w, r, "/admin/events?flagged=1", http.StatusSeeOther)
+		http.Redirect(w, r, reviewReturn(r, "/admin/events?flagged=1"), http.StatusSeeOther)
 	}
 }
 

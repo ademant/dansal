@@ -4876,6 +4876,14 @@ type DashboardAttention struct {
 	PossibleDuplicates      int `json:"possible_duplicates"`
 	PendingEdits            int `json:"pending_edits"`
 	NotVerifiedEventCount   int `json:"not_verified_event_count"`
+	// Review inbox queues (#2369); the admin-only ones are 0 for others.
+	Suggestions           int `json:"suggestions"`
+	SuggestionsUnverified int `json:"suggestions_unverified"`
+	NoLocation            int `json:"no_location"`
+	ImportReview          int `json:"import_review"`
+	RemoteImages          int `json:"remote_images"`
+	FetchSuggestions      int `json:"fetch_suggestions"`
+	BookingsWaiting       int `json:"bookings_waiting"`
 }
 
 // GetDashboardAttention returns the scoped counts of items needing review for the caller.

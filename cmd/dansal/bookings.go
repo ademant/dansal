@@ -569,3 +569,46 @@ func deleteBooking(w http.ResponseWriter, r *http.Request) {
 	updateEventAvailability(eventID)
 	w.WriteHeader(http.StatusNoContent)
 }
+
+// WaitingBookings is one upcoming event with bookings awaiting approval
+// (status confirmed), for the review inbox (#2369).
+type WaitingBookings struct {
+	EventID   int    `json:"event_id"`
+	Title     string `json:"title"`
+	StartTime string `json:"start_time"`
+	Count     int    `json:"count"`
+}
+
+// GET /api/v1/bookings/waiting — upcoming events with confirmed bookings
+// awaiting approval (#2369). Admins see all; others their organizations'
+// events, the same scope as the review counts.
+func listWaitingBookings(w http.ResponseWriter, r *http.Request) {
+	callerID, role := callerFromRequest(r)
+	q := `SELECT e.id, e.title, e.start_time, COUNT(*) FROM bookings b JOIN events e ON e.id = b.event_id
+		WHERE b.status = 'confirmed' AND e.end_time >= strftime('%s','now')`
+	args := []any{}
+	if role != RoleAdmin {
+		q += ` AND (e.organization_id IN (SELECT organization_id FROM organization_members WHERE user_id = ?)
+			OR e.location_id IN (SELECT location_id FROM location_organizations
+				WHERE organization_id IN (SELECT organization_id FROM organization_members WHERE user_id = ?)))`
+		args = append(args, callerID, callerID)
+	}
+	rows, err := db.Query(q+" GROUP BY e.id ORDER BY e.start_time", args...)
+	if err != nil {
+		writeInternalError(w, err)
+		return
+	}
+	defer rows.Close()
+	out := []WaitingBookings{}
+	for rows.Next() {
+		var wb WaitingBookings
+		var start int64
+		if err := rows.Scan(&wb.EventID, &wb.Title, &start, &wb.Count); err != nil {
+			writeInternalError(w, err)
+			return
+		}
+		wb.StartTime = time.Unix(start, 0).UTC().Format(time.RFC3339)
+		out = append(out, wb)
+	}
+	writeJSON(w, out)
+}

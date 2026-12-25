@@ -69,7 +69,7 @@
   <button type="button" class="v2a-menu-btn" id="v2a-menu-btn" aria-controls="v2a-side" aria-expanded="false">{{template "v2-icon" "menu"}}<span class="v2a-sr">{{.Strings.T "v2a_menu_open"}}</span></button>
   <a class="v2a-brand" href="/">{{template "v2-logo"}}<span>{{.WordmarkName}}<span class="v2a-tld">{{.WordmarkTLD}}</span></span></a>
   <div class="v2a-tools">
-    {{block "v2a_admin_badge" .}}<a class="v2a-pill v2a-pill-admin" href="/admin/management">{{.Strings.T "v2a_admin"}}</a>{{end}}
+    {{if .ReviewQueues}}<a class="v2a-pill v2a-pill-admin" href="/admin/review"{{if .ReviewTotal}} aria-label="{{.Strings.T "v2a_admin"}}: {{.Strings.TF "rv_waiting_n" .ReviewTotal}}"{{end}}>{{.Strings.T "v2a_admin"}}{{if .ReviewTotal}} <span class="v2a-count" aria-hidden="true">{{.ReviewTotal}}</span>{{end}}</a>{{else}}<a class="v2a-pill v2a-pill-admin" href="/admin/management">{{.Strings.T "v2a_admin"}}</a>{{end}}
     <a class="v2a-pill" href="/watchlist">{{template "v2-icon" "star"}}<span class="v2a-pill-text">{{.Strings.T "wl_header_title"}}</span></a>
     {{if .User}}<a class="v2a-pill" href="/dashboard">{{template "v2-icon" "user"}}<span class="v2a-pill-text">{{.Strings.T "v2a_my_area"}}</span></a>{{end}}
   </div>
@@ -141,7 +141,9 @@ var DANSAL_TILE_TOKEN="{{$.TileToken}}";
   <li><a href="/admin/instructors"{{if hasPrefix $p "/admin/instructor"}} aria-current="page"{{end}}>{{.Strings.T "nav_instructors"}}</a></li>
   {{if $admin}}<li><a href="/admin/dances"{{if hasPrefix $p "/admin/dances"}} aria-current="page"{{end}}>{{.Strings.T "nav_admin_dances"}}</a></li>{{end}}
 </ul></div>
-{{block "v2a_review_group" .}}{{end}}
+{{if .ReviewQueues}}<div class="v2a-group"><h2>{{.Strings.T "v2a_group_review"}}</h2><ul>
+  {{range .ReviewQueues}}<li><a href="/admin/review?q={{.Key}}"{{if and (eq $p "/admin/review") .Current}} aria-current="page"{{end}}>{{$.Strings.T .Label}}<span class="v2a-n{{if not .Count}} v2a-n-zero{{end}}">{{.Count}}</span></a></li>
+  {{end}}</ul></div>{{end}}
 <div class="v2a-group"><h2>{{.Strings.T "v2a_group_import"}}</h2><ul>
   <li><a href="/admin/fetchurls"{{if or (hasPrefix $p "/admin/fetchurls") (hasPrefix $p "/admin/category-mappings") (hasPrefix $p "/admin/enrich")}} aria-current="page"{{end}}>{{.Strings.T "nav_admin_fetchurls"}}</a></li>
   <li><a href="/admin/events/import"{{if eq $p "/admin/events/import"}} aria-current="page"{{end}}>{{.Strings.T "admin_import_title"}}</a></li>

@@ -48,8 +48,11 @@ func TestVariantTemplateLookup(t *testing.T) {
 	if variantTemplate(tmpls.orgs, variantV1) != tmpls.orgs {
 		t.Error("v1 request changed template")
 	}
-	if variantTemplate(tmpls.adminUsers, variantV2) != tmpls.adminUsers {
+	if variantTemplate(tmpls.agenda, variantV2) != tmpls.agenda {
 		t.Error("page without a v2 file must stay v1")
+	}
+	if variantTemplate(tmpls.adminUsers, variantV2) == tmpls.adminUsers {
+		t.Error("admin page lacks its v2 admin frame version (#2368)")
 	}
 }
 

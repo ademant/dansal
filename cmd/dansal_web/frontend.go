@@ -984,7 +984,41 @@ func loadVariantSet(family templateFamily, variant templateVariant) map[string]*
 			set[page] = named
 		}
 	}
+	if family == familyPages && variant == variantV2 {
+		addV2AdminPages(set)
+	}
 	return set
+}
+
+// v2AdminShared is what a v1 admin page is parsed with in the v2 variant
+// (#2368): the v1 partials, v2/base.html for its icons and logo, the v2
+// partials, and last the v2 admin frame, whose "base" replaces both others.
+var v2AdminShared = append(append([]string{}, templateSharedFiles[familyPages][variantV1]...),
+	"templates/v2/base.html", "templates/v2/partials_v2.html", "templates/v2/partials_admin.html")
+
+// addV2AdminPages adds every v1 admin_*.html page the v2 directory lacks to
+// the v2 set, framed by templates/v2/partials_admin.html (#2368): the page's
+// content block, scripts and handler stay the v1 ones, only the frame and
+// the styling (static/v2/admin.css) change.
+func addV2AdminPages(set map[string]*template.Template) {
+	dir := templateVariantDirs[familyPages][variantV1]
+	entries, err := fs.ReadDir(templateFS, dir)
+	if err != nil {
+		log.Fatalf("read %s: %v", dir, err)
+	}
+	for _, e := range entries {
+		name := e.Name()
+		page := strings.TrimSuffix(name, ".html")
+		if e.IsDir() || !strings.HasPrefix(name, "admin_") || !strings.HasSuffix(name, ".html") || set[page] != nil {
+			continue
+		}
+		files := append(append([]string{}, v2AdminShared...), dir+"/"+name)
+		t, err := template.New("base").Funcs(tmplFuncMap).ParseFS(templateFS, files...)
+		if err != nil {
+			log.Fatalf("load v2 admin template %s: %v", name, err)
+		}
+		set[page] = t
+	}
 }
 
 type Templates struct {

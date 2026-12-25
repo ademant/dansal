@@ -1801,6 +1801,7 @@ paths:
       - in: query
         name: tag
         required: false
+        description: Tag slug, or a comma-separated list meaning any of them (#2362)
         schema:
           type: string
       - in: query
@@ -1905,6 +1906,12 @@ paths:
       - in: query
         name: town
         required: false
+        schema:
+          type: string
+      - in: query
+        name: region
+        required: false
+        description: Region, or a comma-separated list meaning any of them; case-insensitive, raw stored values; a room uses its building's (#2363)
         schema:
           type: string
       - $ref: '#/components/parameters/limit'
@@ -2238,6 +2245,74 @@ paths:
           $ref: '#/components/responses/Unauthorized'
         '403':
           $ref: '#/components/responses/Forbidden'
+  /api/v1/events/facets:
+    get:
+      operationId: getEventFacets
+      summary: Number of matching published events per country, region and town
+      description: |-
+        #2363: one row per (country_code, region, town) with the number of published events matching the list filters (tag, country, region, town, musician_id, instructor_id, … as on GET /api/v1/events). Upcoming only unless include_past=true; end_time_after/end_time_before as on the list. Region and town are the raw stored values; a room counts with its building's. Events without a country are left out. Always public and published-only.
+      tags:
+      - events
+      security: []
+      parameters:
+      - in: query
+        name: include_past
+        required: false
+        schema:
+          type: boolean
+      - in: query
+        name: end_time_after
+        required: false
+        schema:
+          type: integer
+      - in: query
+        name: end_time_before
+        required: false
+        schema:
+          type: integer
+      - in: query
+        name: tag
+        required: false
+        schema:
+          type: string
+      - in: query
+        name: country
+        required: false
+        schema:
+          type: string
+      - in: query
+        name: region
+        required: false
+        schema:
+          type: string
+      - in: query
+        name: town
+        required: false
+        schema:
+          type: string
+      - in: query
+        name: musician_id
+        required: false
+        schema:
+          type: integer
+      - in: query
+        name: instructor_id
+        required: false
+        schema:
+          type: integer
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                items:
+                  $ref: '#/components/schemas/EventPlaceFacet'
+                type: array
+          description: OK
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '500':
+          $ref: '#/components/responses/InternalError'
   /api/v1/events/nearby-counts:
     get:
       operationId: getEventsNearbyCounts
@@ -12941,6 +13016,20 @@ components:
           type: string
         wikidata_id:
           type: string
+      type: object
+    EventPlaceFacet:
+      properties:
+        country_code:
+          type: string
+        country:
+          description: a stored country name of these events (raw, any language)
+          type: string
+        region:
+          type: string
+        town:
+          type: string
+        count:
+          type: integer
       type: object
     NearbyCountsResponse:
       properties:

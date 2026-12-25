@@ -16,6 +16,8 @@
 .pg-chip:hover,.pg-band:hover,.pg-teach:hover{text-decoration:none;filter:brightness(1.1)}
 .pg-active{margin:.4rem 0;display:flex;flex-wrap:wrap;gap:.3rem .8rem}
 .pg-active a{font-weight:700}
+.pg-places{margin:.4rem 0;line-height:1.6}
+.pg-places-h{font-weight:700}
 .pg-sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
 .pg-more{margin:1rem 0}
 {{range .Data.TagCSS}}.{{.Class}}{background:{{.Color}}}
@@ -33,8 +35,11 @@
 <nav class="pg-nav" aria-label="{{$.Strings.T "mobile_filter_toggle"}}">
   <a href="{{.UpcomingURL}}"{{if not .Past}} aria-current="page"{{end}}>{{$.Strings.T "events_title"}}</a>
   <a href="{{.PastURL}}"{{if .Past}} aria-current="page"{{end}}>{{$.Strings.T "city_past_events"}}</a>
-  <a href="{{.WorkshopURL}}"{{if .Workshop}} aria-current="true"{{end}}>🎓 {{$.Strings.T "filter_type_workshop"}}</a>
+  {{- range .Types}}
+  <a href="{{.Href}}"{{if .Current}} aria-current="true"{{end}}>{{.Label}}</a>
+  {{- end}}
 </nav>
+{{with .Places}}<p class="pg-places"><span class="pg-places-h">{{.Heading}}:</span> {{range $i, $p := .Items}}{{if $i}} · {{end}}<a href="{{$p.Href}}">{{$p.Label}}</a>&nbsp;({{$p.Count}}){{end}}</p>{{end}}
 {{if .Active}}<p class="pg-active">{{range .Active}}<a href="{{.Href}}" title="{{$.Strings.T "filter_clear"}}">{{.Label}} ×</a>{{end}}</p>{{end}}
 {{range .Months}}
 <h2>{{.Label}}</h2>

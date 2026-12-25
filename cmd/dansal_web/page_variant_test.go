@@ -17,7 +17,7 @@ import (
 func TestParsePageFilter(t *testing.T) {
 	q, _ := url.ParseQuery("when=past&country=de&town=Freiburg&tag=bal-folk&musician=7&instructor=4&workshop=1&page=3")
 	f := parsePageFilter(q)
-	want := pageFilter{Past: true, Country: "DE", Town: "Freiburg", Tag: "bal-folk", Musician: 7, Instructor: 4, Workshop: true, Page: 3}
+	want := pageFilter{Past: true, Country: "DE", Town: "Freiburg", Tag: "bal-folk", Musician: 7, Instructor: 4, Page: 3}
 	if f != want {
 		t.Fatalf("got %+v, want %+v", f, want)
 	}
@@ -25,14 +25,14 @@ func TestParsePageFilter(t *testing.T) {
 	if f := parsePageFilter(bad); f != (pageFilter{Page: 1}) {
 		t.Fatalf("invalid values not dropped: %+v", f)
 	}
-	if got := want.with("town", ""); got != "/?country=DE&instructor=4&musician=7&tag=bal-folk&when=past&workshop=1" {
+	if got := want.with("town", ""); got != "/?country=DE&instructor=4&musician=7&tag=bal-folk&when=past" {
 		t.Errorf("with clear = %q", got)
 	}
 	if got := (pageFilter{Page: 1}).with("when", ""); got != "/" {
 		t.Errorf("empty filter link = %q", got)
 	}
 	now := time.Date(2026, 12, 24, 12, 0, 0, 0, time.UTC)
-	p := want.apiParams(now)
+	p := want.apiParams(now, nil, nil)
 	for k, v := range map[string]string{"include_past": "true", "order": "desc", "country": "DE", "town": "Freiburg", "tag": "bal-folk", "musician_id": "7", "offset": "600", "limit": "300", "with_musicians": "true", "with_instructors": "true", "instructor_id": "4", "end_time_before": strconv.FormatInt(now.Unix(), 10)} {
 		if p.Get(k) != v {
 			t.Errorf("api param %s = %q, want %q", k, p.Get(k), v)
@@ -93,9 +93,10 @@ func pageFixture() ([]Event, map[string]Tag) {
 			IsCancelled: true, Tags: []string{"session"}, Location: loc("Zeist", "Netherlands", "NL")},
 	}
 	tags := map[string]Tag{
-		"bal-folk": {Slug: "bal-folk", Name: "Bal folk", Color: "#7c3aed", SortOrder: 1},
+		"bal-folk": {Slug: "bal-folk", Name: "Bal folk", Color: "#7c3aed", SortOrder: 1, Emoji: "💃", HomeGroup: "ball"},
+		"fest-noz": {Slug: "fest-noz", Name: "Fest-noz", SortOrder: 2, Emoji: "💃", HomeGroup: "ball"},
 		"festival": {Slug: "festival", Name: "Festival", Color: "red;}", SortOrder: 5},
-		"workshop": {Slug: "workshop", Name: "Workshop", SortOrder: 7},
+		"workshop": {Slug: "workshop", Name: "Workshop", SortOrder: 7, Emoji: "🎓", HomeGroup: "workshop"},
 		"session":  {Slug: "session", Name: "Session", SortOrder: 3},
 	}
 	return events, tags
@@ -104,7 +105,7 @@ func pageFixture() ([]Event, map[string]Tag) {
 func TestBuildPageList(t *testing.T) {
 	events, tags := pageFixture()
 	f := pageFilter{Page: 1, Country: "DE", Musician: 7}
-	d := buildPageList(f, events, 700, tags, I18nStrings{}, "en", "24h", "https://main.example")
+	d := buildPageList(f, events, 700, tags, nil, I18nStrings{}, "en", "24h", "https://main.example")
 	if len(d.Months) != 2 || d.Months[0].Label != "Dec 2099" || len(d.Months[0].Rows) != 2 || d.Months[1].Label != "Jan 2100" {
 		t.Fatalf("months = %+v", d.Months)
 	}
@@ -142,16 +143,21 @@ func TestBuildPageList(t *testing.T) {
 		t.Errorf("tag css = %+v", d.TagCSS)
 	}
 
-	w := buildPageList(pageFilter{Page: 1, Workshop: true}, events, 3, tags, I18nStrings{}, "en", "24h", "https://main.example")
-	if len(w.Months) != 1 || len(w.Months[0].Rows) != 1 || w.Months[0].Rows[0].Title != "Winter Festival" || w.MoreURL != "" {
-		t.Errorf("workshop filter: %+v", w.Months)
+	// #2362: one button per format group, the current one toggles off.
+	w := buildPageList(pageFilter{Page: 1, Type: "workshop", Country: "DE"}, events, 3, tags, nil, I18nStrings{}, "en", "24h", "https://main.example")
+	if len(w.Types) != 2 || w.Types[0].Label != "💃 Bal folk" || w.Types[0].Href != "/?country=DE&type=ball" || w.Types[0].Current ||
+		!w.Types[1].Current || w.Types[1].Href != "/?country=DE" {
+		t.Errorf("types = %+v", w.Types)
+	}
+	if last := w.Active[len(w.Active)-1]; last.Label != "🎓 Workshop" || last.Href != "/?country=DE" {
+		t.Errorf("type active = %+v", w.Active)
 	}
 
-	in := buildPageList(pageFilter{Page: 1, Instructor: 4}, events, 3, tags, I18nStrings{}, "en", "24h", "https://main.example")
+	in := buildPageList(pageFilter{Page: 1, Instructor: 4}, events, 3, tags, nil, I18nStrings{}, "en", "24h", "https://main.example")
 	if len(in.Active) != 1 || in.Active[0].Label != "Anna Teach" || in.Active[0].Href != "/" {
 		t.Errorf("instructor active filter = %+v", in.Active)
 	}
-	if un := buildPageList(pageFilter{Page: 1, Instructor: 99}, nil, 0, tags, I18nStrings{}, "en", "24h", "https://main.example"); len(un.Active) != 1 || un.Active[0].Label != "#99" {
+	if un := buildPageList(pageFilter{Page: 1, Instructor: 99}, nil, 0, tags, nil, I18nStrings{}, "en", "24h", "https://main.example"); len(un.Active) != 1 || un.Active[0].Label != "#99" {
 		t.Errorf("unknown instructor label = %+v", un.Active)
 	}
 }
@@ -201,7 +207,7 @@ func TestPageVariantGolden(t *testing.T) {
 	req.AddCookie(&http.Cookie{Name: "dsw_lang", Value: "en"})
 	req = withUIVariant(req, variantPage)
 	strs := i18n.Strings("en")
-	data := buildPageList(pageFilter{Page: 1}, events, 3, tags, strs, "en", "24h", cfg.publicBaseURL())
+	data := buildPageList(pageFilter{Page: 1}, events, 3, tags, pageFacetFixture(), strs, "en", "24h", cfg.publicBaseURL())
 	td := tmplData(req, cfg, i18n, "Upcoming Events", data)
 	td.Nonce = "fixed-nonce-for-golden-test"
 	td.CanonicalURL = cfg.requestBaseURL(req) + "/"
@@ -240,5 +246,96 @@ func TestPageVariantGolden(t *testing.T) {
 	}
 	if string(body) != string(want) {
 		t.Errorf("rendered output differs from %s", golden)
+	}
+}
+
+func pageFacetFixture() []EventPlaceFacet {
+	return []EventPlaceFacet{
+		{CountryCode: "BE", Country: "Belgium", Region: "Flanders", Town: "Gent", Count: 1},
+		{CountryCode: "DE", Country: "Germany", Region: "Sachsen", Town: "Leipzig", Count: 2},
+		{CountryCode: "DE", Country: "Germany", Region: "Saxony", Town: "Dresden", Count: 1},
+		{CountryCode: "DE", Country: "Germany", Region: "Bayern", Town: "München", Count: 3},
+		{CountryCode: "NL", Country: "Netherlands", Town: "Zeist", Count: 1},
+	}
+}
+
+// #2362/#2363: type and region parsing, tag ↔ type, place levels reset.
+func TestParsePageFilterTypeRegion(t *testing.T) {
+	q, _ := url.ParseQuery("country=DE&region=Sachsen&town=Leipzig&type=ball")
+	f := parsePageFilter(q)
+	if f.Region != "Sachsen" || f.Type != "ball" || f.Town != "Leipzig" {
+		t.Fatalf("parsed %+v", f)
+	}
+	for key, want := range map[string]string{
+		"country": "/?country=FR&type=ball",
+		"region":  "/?country=DE&region=Bayern&type=ball",
+		"tag":     "/?country=DE&region=Sachsen&tag=concert&town=Leipzig",
+	} {
+		val := map[string]string{"country": "FR", "region": "Bayern", "tag": "concert"}[key]
+		if got := f.with(key, val); got != want {
+			t.Errorf("with(%s) = %q, want %q", key, got, want)
+		}
+	}
+	// A region needs a country; workshop=1 is type=workshop; a tag wins over a type.
+	for raw, want := range map[string]pageFilter{
+		"region=Sachsen":        {Page: 1},
+		"workshop=1":            {Page: 1, Type: "workshop"},
+		"tag=concert&type=ball": {Page: 1, Tag: "concert"},
+		"type=Bad%20Key":        {Page: 1},
+	} {
+		q, _ := url.ParseQuery(raw)
+		if got := parsePageFilter(q); got != want {
+			t.Errorf("%s: %+v, want %+v", raw, got, want)
+		}
+	}
+	p := f.apiParams(time.Now(), []string{"bal-folk", "fest-noz"}, []string{"Sachsen", "Saxony"})
+	if p.Get("tag") != "bal-folk,fest-noz" || p.Get("region") != "Sachsen,Saxony" {
+		t.Errorf("api params = %v", p)
+	}
+	if p := (pageFilter{Page: 1, Country: "DE", Region: "Sachsen"}).apiParams(time.Now(), nil, nil); p.Get("region") != "Sachsen" {
+		t.Errorf("region without known spellings = %q", p.Get("region"))
+	}
+}
+
+// #2363: countries → regions (spellings merged) → towns.
+func TestPagePlaces(t *testing.T) {
+	db, err := sql.Open("sqlite3", ":memory:")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	db.Exec(`CREATE TABLE country_aliases (id INTEGER PRIMARY KEY, alias TEXT, canonical TEXT)`)
+	db.Exec(`CREATE TABLE region_aliases (id INTEGER PRIMARY KEY, country_code TEXT, alias TEXT, canonical TEXT)`)
+	db.Exec(`INSERT INTO region_aliases (country_code, alias, canonical) VALUES ('DE', 'Saxony', 'Sachsen')`)
+	old := locAliasCache
+	locAliasCache = newLocationAliasCache(db)
+	t.Cleanup(func() { locAliasCache = old })
+
+	strs := I18nStrings{"loc_country": "Country", "loc_region": "Region", "loc_town": "Town"}
+	places := pageFacetFixture()
+	line := func(f pageFilter) string {
+		l := pagePlaces(f, places, strs)
+		if l == nil {
+			return ""
+		}
+		var parts []string
+		for _, it := range l.Items {
+			parts = append(parts, it.Label+"="+strconv.Itoa(it.Count)+"@"+it.Href)
+		}
+		return l.Heading + ": " + strings.Join(parts, " ")
+	}
+	for f, want := range map[pageFilter]string{
+		{Page: 1}:                                                    "Country: Belgium=1@/?country=BE Germany=6@/?country=DE Netherlands=1@/?country=NL",
+		{Page: 1, Country: "DE", Type: "ball"}:                       "Region: Bayern=3@/?country=DE&region=Bayern&type=ball Sachsen=3@/?country=DE&region=Sachsen&type=ball",
+		{Page: 1, Country: "DE", Region: "Sachsen"}:                  "Town: Dresden=1@/?country=DE&region=Sachsen&town=Dresden Leipzig=2@/?country=DE&region=Sachsen&town=Leipzig",
+		{Page: 1, Country: "NL"}:                                     "Town: Zeist=1@/?country=NL&town=Zeist",
+		{Page: 1, Country: "DE", Region: "Sachsen", Town: "Leipzig"}: "",
+	} {
+		if got := line(f); got != want {
+			t.Errorf("%+v:\n got %s\nwant %s", f, got, want)
+		}
+	}
+	if got := rawRegions(places, "DE", "sachsen"); strings.Join(got, ",") != "Sachsen,Saxony" {
+		t.Errorf("raw regions = %v", got)
 	}
 }

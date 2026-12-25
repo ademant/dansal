@@ -975,6 +975,7 @@ const (
 	evLonSQL     = "COALESCE(l.longitude, lp.longitude)"
 	evCountrySQL = "COALESCE(NULLIF(l.country_code,''), lp.country_code)"
 	evTownSQL    = "COALESCE(NULLIF(l.town,''), lp.town)"
+	evRegionSQL  = "COALESCE(NULLIF(l.region,''), lp.region)"
 
 	eventLocationJoins = "LEFT JOIN locations l ON e.location_id = l.id LEFT JOIN locations lp ON l.parent_id = lp.id"
 )
@@ -1020,9 +1021,12 @@ func applyEventFilters(r *http.Request, query *string, args *[]any) error {
 	if q.Get("has_festival") == "true" {
 		*query += " AND EXISTS (SELECT 1 FROM event_tags et WHERE et.event_id = e.id AND et.tag = 'festival')"
 	}
-	if tag := q.Get("tag"); tag != "" {
-		*query += " AND EXISTS (SELECT 1 FROM event_tags et WHERE et.event_id = e.id AND et.tag = ?)"
-		*args = append(*args, tag)
+	// #2362: tag=a,b = any of the tags.
+	if tags := parseValueList(q.Get("tag"), maxListFilter); len(tags) > 0 {
+		*query += " AND EXISTS (SELECT 1 FROM event_tags et WHERE et.event_id = e.id AND et.tag IN (" + sqlPlaceholders(len(tags)) + "))"
+		for _, t := range tags {
+			*args = append(*args, t)
+		}
 	}
 	if country := q.Get("country"); country != "" {
 		codes, err := parseCountryCodes(country)
@@ -1201,7 +1205,37 @@ func applyEventFilters(r *http.Request, query *string, args *[]any) error {
 		*query += " AND LOWER(COALESCE(NULLIF(l.town,''), lp.town, '')) = LOWER(?)"
 		*args = append(*args, town)
 	}
+	// #2363: region=a,b — any of the raw region values, case-insensitive,
+	// a room inheriting the building's (clients merge spellings themselves).
+	if regions := parseValueList(q.Get("region"), maxListFilter); len(regions) > 0 {
+		*query += " AND LOWER(COALESCE(" + evRegionSQL + ", '')) IN (" + sqlPlaceholders(len(regions)) + ")"
+		for _, rg := range regions {
+			*args = append(*args, strings.ToLower(rg))
+		}
+	}
 	return nil
+}
+
+// maxListFilter caps the values of a comma-separated list filter.
+const maxListFilter = 30
+
+// parseValueList splits a comma-separated filter value, trims and drops
+// empty entries and duplicates, keeping at most max.
+func parseValueList(raw string, max int) []string {
+	var out []string
+	seen := map[string]bool{}
+	for _, p := range strings.Split(raw, ",") {
+		p = strings.TrimSpace(p)
+		if p == "" || seen[p] || len(p) > 100 {
+			continue
+		}
+		seen[p] = true
+		out = append(out, p)
+		if len(out) == max {
+			break
+		}
+	}
+	return out
 }
 
 // applyListPagination appends "ORDER BY <orderBy> LIMIT ? OFFSET ?" to a list query.

@@ -61,7 +61,7 @@ func adminFetchurlSuggestionApproveHandler(client *DansalClient) http.HandlerFun
 				flash = "fetchurl_suggestion_robots_error"
 			}
 		}
-		http.Redirect(w, r, reviewReturn(r, "/admin/fetchurl-suggestions?flash="+flash), http.StatusSeeOther)
+		http.Redirect(w, r, "/admin/fetchurl-suggestions?flash="+flash, http.StatusSeeOther)
 	}
 }
 
@@ -81,6 +81,6 @@ func adminFetchurlSuggestionRejectHandler(client *DansalClient) http.HandlerFunc
 			logging.Errorf("reject fetchurl suggestion %d: %v", id, err)
 			flash = "fetchurl_suggestion_reject_error"
 		}
-		http.Redirect(w, r, reviewReturn(r, "/admin/fetchurl-suggestions?flash="+flash), http.StatusSeeOther)
+		http.Redirect(w, r, "/admin/fetchurl-suggestions?flash="+flash, http.StatusSeeOther)
 	}
 }

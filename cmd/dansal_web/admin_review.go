@@ -191,20 +191,40 @@ func reviewEventItems(ctx context.Context, client *DansalClient, token, queue st
 }
 
 // reviewReturn is where an admin action redirects: the inbox page the form
-// came from (return=, only /admin/review…), else the action's own target.
+// came from (return=, only explicitly allowed /admin/review routes), else the action's own target.
 func reviewReturn(r *http.Request, fallback string) string {
 	p := strings.ReplaceAll(r.FormValue("return"), "\\", "/")
 	u, err := url.Parse(p)
 	if err != nil ||
 		u.Scheme != "" ||
 		u.Host != "" ||
-		!isLocalPath(u.Path) {
 		return fallback
 	}
 
-	// Strict allowlist of local review targets.
-	if u.Path != "/admin/review" {
+
+	allowedPaths := map[string]struct{}{
+		"/admin/review": {},
 		return fallback
+	if _, ok := allowedPaths[u.Path]; !ok {
+		return fallback
+	}
+
+	if u.RawQuery == "" {
+		return u.Path
+	}
+
+	q := u.Query()
+	clean := url.Values{}
+	for _, key := range []string{"q", "history", "page"} {
+		if vals, ok := q[key]; ok {
+			for _, v := range vals {
+				clean.Add(key, v)
+			}
+		}
+	}
+	if enc := clean.Encode(); enc != "" {
+		return u.Path + "?" + enc
+	}
 	}
 
 	// Allow only known query parameters used by the review inbox.

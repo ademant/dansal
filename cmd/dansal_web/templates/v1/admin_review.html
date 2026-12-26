@@ -1,0 +1,179 @@
+{{template "base" .}}
+{{define "head_styles"}}<style nonce="{{.Nonce}}">
+/* Review inbox (#2369, artboard "Zu prüfen"). Both variants: v1 frame, or
+   the v2 admin frame, whose tokens these rules use. */
+.rv-stat{color:var(--fg-muted);margin:-.5rem 0 1rem}
+.rv-tabs{display:flex;flex-wrap:wrap;gap:.5rem;margin:0 0 1.25rem;padding:0;list-style:none}
+.rv-tabs a{display:inline-flex;align-items:center;gap:.4rem;min-height:44px;padding:0 .9rem;border:1px solid var(--border-mid);border-radius:12px;background:var(--bg-card);color:var(--fg);text-decoration:none;font-weight:600;font-size:.92rem}
+.rv-tabs a[aria-current="page"]{border-color:var(--link);background:var(--tag-bg);color:var(--link)}
+.rv-n{min-width:1.5rem;padding:0 .4rem;border-radius:999px;background:#F2A93B;color:#1E1B2E;font-size:.78rem;font-weight:700;line-height:1.4rem;text-align:center}
+.rv-n-zero{background:var(--bg-subtle);color:var(--fg-muted)}
+.rv-head{display:flex;flex-wrap:wrap;align-items:baseline;justify-content:space-between;gap:.5rem 1rem;margin-bottom:.75rem}
+.rv-head h2{margin:0}
+.rv-desc{color:var(--fg-muted);margin:.25rem 0 0}
+.rv-list{list-style:none;margin:0;padding:0;display:grid;gap:.75rem}
+.rv-item{display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:.75rem 1rem;align-items:start;padding:1rem 1.1rem;background:var(--bg-card);border:1px solid var(--border);border-radius:16px}
+.rv-item.no-cb{grid-template-columns:minmax(0,1fr) auto}
+.rv-title{font-weight:700;font-size:1.02rem}
+.rv-meta,.rv-src{color:var(--fg-muted);font-size:.9rem}
+.rv-badges{display:flex;flex-wrap:wrap;gap:.35rem;margin-top:.35rem}
+.rv-k{display:inline-block;border-radius:999px;padding:.1rem .6rem;font-size:.78rem;font-weight:600;background:var(--bg-subtle);color:var(--fg-2)}
+.rv-k.warn{background:var(--badge-warn-bg);color:var(--badge-warn-fg)}
+.rv-actions{display:flex;flex-wrap:wrap;gap:.4rem;justify-content:flex-end}
+.rv-actions form{margin:0}
+.rv-reject{grid-column:1/-1}
+.rv-reject[open]{padding-top:.25rem}
+.rv-reject summary{cursor:pointer;color:var(--badge-danger-fg);font-weight:600;font-size:.9rem;width:max-content}
+.rv-reject textarea{width:100%;min-height:4rem;margin:.4rem 0}
+.rv-photo{max-width:160px;max-height:120px;border-radius:10px;object-fit:cover}
+.rv-bulk{position:sticky;top:.5rem;z-index:5;display:flex;flex-wrap:wrap;align-items:center;gap:.5rem;padding:.6rem .9rem;margin:0 0 .75rem;border-radius:16px;background:var(--heading);color:var(--on-heading)}
+.rv-bulk label{color:inherit;display:inline-flex;align-items:center;gap:.4rem}
+.rv-empty{padding:2rem 1rem;text-align:center;background:var(--bg-card);border:1px dashed var(--border-mid);border-radius:16px}
+.rv-empty strong{display:block;font-size:1.1rem;margin-bottom:.25rem}
+.rv-toggle{font-size:.92rem}
+@media (max-width:640px){.rv-item{grid-template-columns:auto minmax(0,1fr)}.rv-item.no-cb{grid-template-columns:minmax(0,1fr)}.rv-actions{grid-column:1/-1;justify-content:flex-start}}
+</style>{{end}}
+{{define "content"}}{{$S := .Strings}}{{with .Data}}
+<h1>{{$S.T "rv_title"}}</h1>
+<p class="rv-stat">{{if eq .Total 1}}{{$S.T "rv_waiting_one"}}{{else}}{{$S.TF "rv_waiting_n" .Total}}{{end}}</p>
+<nav aria-label="{{$S.T "rv_queues"}}"><ul class="rv-tabs">
+{{range .Queues}}<li><a href="/admin/review?q={{.Key}}"{{if .Current}} aria-current="page"{{end}}>{{$S.T .Label}} <span class="rv-n{{if not .Count}} rv-n-zero{{end}}">{{.Count}}</span></a></li>
+{{end}}</ul></nav>
+{{$q := .Queue.Key}}{{$ret := .Return}}
+<div class="rv-head">
+  <div><h2>{{$S.T .Queue.Label}}</h2><p class="rv-desc">{{$S.T .Queue.Desc}}</p></div>
+  {{if eq $q "imports"}}<a class="rv-toggle" href="/admin/review?q=imports{{if not .History}}&amp;history=1{{end}}">{{if .History}}{{$S.T "rv_show_open"}}{{else}}{{$S.T "admin_import_review_show_rejected"}}{{end}}</a>{{end}}
+  {{if eq $q "photos"}}<a class="rv-toggle" href="/admin/review?q=photos{{if not .History}}&amp;history=1{{end}}">{{if .History}}{{$S.T "rv_show_open"}}{{else}}{{$S.T "rv_show_approved"}}{{end}}</a>{{end}}
+</div>
+{{if .History}}<p class="hint">{{$S.T "rv_history_hint"}}</p>{{end}}
+{{if .Err}}<p class="form-error" role="alert">{{$S.T "rv_load_error"}}</p>{{end}}
+
+{{if .Items}}
+{{$bulk := and (or (eq $q "suggestions") (eq $q "imports")) (not .History)}}
+{{if $bulk}}<form method="post" action="/admin/events/bulk-publish" id="rv-bulk-form">
+<input type="hidden" name="return" value="{{$ret}}">
+<div class="rv-bulk"><label><input type="checkbox" id="rv-all" data-on="change" data-fn="rvSelectAll" data-args="{{dargs "@this"}}"> {{$S.T "rv_select_all"}}</label>
+<button type="submit" class="btn-primary">{{$S.T "rv_publish_selected"}}</button></div>
+</form>{{end}}
+<ul class="rv-list">
+{{range .Items}}{{$e := .Event}}
+<li class="rv-item{{if not $bulk}} no-cb{{end}}">
+  {{if $bulk}}<input type="checkbox" name="event_ids" value="{{$e.ID}}" form="rv-bulk-form" class="rv-cb" aria-label="{{$S.T "rv_select"}}: {{$e.Title}}">{{end}}
+  <div>
+    <div class="rv-title"><a href="/admin/events/{{$e.ID}}/edit">{{$e.Title}}</a></div>
+    <div class="rv-meta">{{formatTime $.LangCode $.TimeFormat $.DateFormat $e.StartTime}}{{if $e.Location}} · {{$e.Location.PublicLabel}}{{end}}</div>
+    <div class="rv-src">{{if $e.FetchSourceID}}{{$S.T "rv_src_feed"}}{{with $e.SourceAttribution}}: {{.}}{{end}}{{else if $e.SuggesterEmail}}{{$S.TF "rv_src_suggested" (formatDate $.LangCode $.DateFormat $e.CreatedAt)}}{{if $e.EmailVerified}} · {{$S.T "rv_email_ok"}}{{end}}{{else}}{{$S.T "rv_src_manual"}}{{end}}</div>
+    <div class="rv-badges">
+      {{if .Past}}<span class="rv-k warn">{{$S.T "rv_b_past"}}</span>{{end}}
+      {{if .NoVenue}}<span class="rv-k warn">{{$S.T "rv_b_no_venue"}}</span>{{end}}
+      {{if $e.VenueUnchecked}}<span class="rv-k warn">{{$S.T "rv_b_new_venue"}}</span>{{end}}
+      {{if and (eq $q "unverified") (not $e.EmailVerified)}}<span class="rv-k warn">{{$S.T "rv_b_email"}}</span>{{end}}
+      {{if $e.DuplicateOfID}}<span class="rv-k">{{$S.TF "rv_b_dup_of" (print "#" (derefInt $e.DuplicateOfID))}}</span>{{end}}
+    </div>
+  </div>
+  <div class="rv-actions">
+    {{if eq $q "duplicates"}}
+      <a class="btn-primary" href="/admin/duplicates/{{$e.ID}}">{{$S.T "rv_compare"}}</a>
+      <form method="post" action="/admin/duplicates/{{$e.ID}}/accept"><input type="hidden" name="return" value="{{$ret}}"><button type="submit" class="btn-secondary">{{$S.T "rv_not_duplicate"}}</button></form>
+    {{else if eq $q "edits"}}
+      <a class="btn-secondary" href="/admin/events/{{$e.ID}}/edit">{{$S.T "rv_review_edit"}}</a>
+      <form method="post" action="/admin/events/{{$e.ID}}/pending-edit/approve"><input type="hidden" name="return" value="{{$ret}}"><button type="submit" class="btn-primary">{{$S.T "rimg_approve"}}</button></form>
+    {{else if eq $q "no_location"}}
+      <a class="btn-primary" href="/admin/events/{{$e.ID}}/edit#sec-location">{{$S.T "rv_assign_venue"}}</a>
+    {{else if eq $q "unverified"}}
+      <a class="btn-secondary" href="/admin/events/{{$e.ID}}/edit">{{$S.T "admin_edit"}}</a>
+      <form method="post" action="/admin/events/{{$e.ID}}/delete" data-on="submit" data-confirm="{{$S.T "rv_delete_confirm"}}"><input type="hidden" name="return" value="{{$ret}}"><button type="submit" class="btn-del">{{$S.T "admin_delete"}}</button></form>
+    {{else if and (eq $q "imports") .Rejected}}
+      <form method="post" action="/admin/events/{{$e.ID}}/unreject"><button type="submit" class="btn-secondary">{{$S.T "rv_take_back"}}</button></form>
+    {{else}}
+      <form method="post" action="/admin/events/{{$e.ID}}/publish"><button type="submit" class="btn-primary">{{$S.T "admin_event_publish"}}</button></form>
+      <a class="btn-secondary" href="/admin/events/{{$e.ID}}/edit">{{$S.T "admin_edit"}}</a>
+      {{if eq $q "imports"}}<form method="post" action="/admin/events/{{$e.ID}}/reject"><button type="submit" class="btn-del">{{$S.T "admin_import_reject"}}</button></form>{{end}}
+    {{end}}
+  </div>
+  {{if eq $q "suggestions"}}
+  <details class="rv-reject"><summary>{{$S.T "admin_reg_reject"}}</summary>
+    <form method="post" action="/admin/events/{{$e.ID}}/decline">
+      <input type="hidden" name="return" value="{{$ret}}">
+      <label for="rv-reason-{{$e.ID}}">{{$S.T "rv_reject_reason"}}</label>
+      <textarea id="rv-reason-{{$e.ID}}" name="reason" maxlength="1000"></textarea>
+      <button type="submit" class="btn-del">{{$S.T "admin_reg_reject"}}</button>
+    </form>
+  </details>
+  {{end}}
+</li>
+{{end}}
+</ul>
+
+{{else if .Photos}}
+<ul class="rv-list">
+{{range .Photos}}
+<li class="rv-item no-cb">
+  <div>
+    <img class="rv-photo" src="{{.URL}}" alt="{{.Alt}}" loading="lazy" referrerpolicy="no-referrer">
+    <div class="rv-title">{{$S.TF "rv_photo_for" .EventTitle}}</div>
+    <div class="rv-meta">{{$S.TF "rv_posted_by" .Actor}}</div>
+    <div class="rv-src">{{$S.T "rv_photo_linked"}} · <a href="{{.NoteID}}" rel="noopener nofollow" target="_blank">{{$S.T "rv_view_post"}}</a></div>
+  </div>
+  <div class="rv-actions">
+    {{if eq .Status "pending"}}<form method="post" action="/admin/remote-images/{{.ID}}/approve"><button type="submit" class="btn-primary">{{$S.T "rimg_approve"}}</button></form>{{end}}
+    <form method="post" action="/admin/remote-images/{{.ID}}/delete" data-on="submit" data-confirm="{{$S.T "rimg_delete_confirm"}}"><button type="submit" class="btn-del">{{if eq .Status "pending"}}{{$S.T "rimg_reject"}}{{else}}{{$S.T "rimg_remove"}}{{end}}</button></form>
+  </div>
+</li>
+{{end}}
+</ul>
+
+{{else if .Feeds}}
+<ul class="rv-list">
+{{range .Feeds}}
+<li class="rv-item no-cb">
+  <div>
+    <div class="rv-title">{{.FeedURL}}</div>
+    <div class="rv-meta">{{.FeedType}} · {{$S.TF "rv_feed_events" .EventCount}}{{if .OrgName}} · {{.OrgName}}{{if .IsNewOrg}} ({{$S.T "rv_new_org"}}){{end}}{{end}}</div>
+    <div class="rv-src">{{.Email}} · {{formatDate $.LangCode $.DateFormat .CreatedAt}}</div>
+  </div>
+  <div class="rv-actions">
+    <form method="post" action="/admin/fetchurl-suggestions/{{.ID}}/approve"><input type="hidden" name="return" value="{{$ret}}">
+      <label class="rv-meta"><input type="checkbox" name="robots_ack" value="1"> {{$S.T "fetch_robots_accept_short"}}</label>
+      <button type="submit" class="btn-primary">{{$S.T "admin_reg_approve"}}</button></form>
+    <form method="post" action="/admin/fetchurl-suggestions/{{.ID}}/reject"><input type="hidden" name="return" value="{{$ret}}"><button type="submit" class="btn-del">{{$S.T "admin_reg_reject"}}</button></form>
+  </div>
+</li>
+{{end}}
+</ul>
+
+{{else if .Regs}}
+<ul class="rv-list">
+{{range .Regs}}
+<li class="rv-item no-cb">
+  <div>
+    <div class="rv-title">{{if .Email}}{{.Email}}{{else if .Telegram}}@{{.Telegram}}{{else}}{{$S.T "admin_reg_no_contact"}}{{end}}</div>
+    <div class="rv-meta">{{.RegType}}{{if .OrgName}} · {{.OrgName}}{{end}}{{with .Description}} · {{.}}{{end}}</div>
+    <div class="rv-src">{{formatDate $.LangCode $.DateFormat .CreatedAt}}{{if not .Verified}} · {{$S.T "rv_b_email"}}{{end}}</div>
+  </div>
+  <div class="rv-actions"><a class="btn-primary" href="/admin/registrations">{{$S.T "rv_decide"}}</a></div>
+</li>
+{{end}}
+</ul>
+
+{{else if .Bookings}}
+<ul class="rv-list">
+{{range .Bookings}}
+<li class="rv-item no-cb">
+  <div>
+    <div class="rv-title">{{.Title}}</div>
+    <div class="rv-meta">{{formatTime $.LangCode $.TimeFormat $.DateFormat .StartTime}} · {{$S.TF "rv_bookings_n" .Count}}</div>
+  </div>
+  <div class="rv-actions"><a class="btn-primary" href="/admin/events/{{.EventID}}/bookings">{{$S.T "rv_decide"}}</a></div>
+</li>
+{{end}}
+</ul>
+
+{{else if not .Err}}
+<div class="rv-empty" role="status"><strong>{{$S.T "rv_empty_title"}}</strong>{{$S.T "rv_empty_text"}}</div>
+{{end}}
+{{end}}
+<script nonce="{{.Nonce}}">
+function rvSelectAll(box){document.querySelectorAll('.rv-cb').forEach(function(c){c.checked=box.checked;});}
+</script>
+{{end}}

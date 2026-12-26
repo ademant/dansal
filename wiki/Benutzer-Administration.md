@@ -131,6 +131,17 @@ sudo make deploy INSTANCE=prod
 
 > 💡 **Tipp für Bulk-Operationen**: Nutze [Multi-Select](Benutzer-Multi-Select) in der Webmin-Oberfläche, um mehrere Benutzer gleichzeitig auszuwählen und gemeinsam zu bearbeiten (z. B. Rollen ändern, Organisation zuweisen, löschen).
 
+### Nutzer im Web finden
+
+Unter **„Nutzer“** (`/admin/users`) steht oben, wie viele Nutzer es gibt, wie viele Admins, gesperrte und ohne Organisation.
+
+1. In **„Suche“** einen Namen, eine E-Mail-Adresse oder `#` mit der Nummer eingeben.
+2. Optional **„Rolle“** oder **„Organisation“** wählen. **„Ohne Organisation“** zeigt Nutzer, die noch keiner Organisation zugeordnet sind.
+3. **„Nur gesperrte“** zeigt nur gesperrte Konten.
+4. **„Zurücksetzen“** zeigt wieder alle.
+
+„Alle auswählen“ wählt nur die gerade angezeigten Nutzer aus.
+
 ### Benutzer anlegen
 
 ```bash

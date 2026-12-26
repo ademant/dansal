@@ -23,6 +23,26 @@ type AdminUsersData struct {
 	BaseURL          string
 	NewInviteToken   string
 	PreselectedOrgID int // first org in sorted MyOrgs for non-admins; 0 for admins
+	Stats            UserStats
+}
+
+// UserStats is the line above the user table (#2372).
+type UserStats struct{ Total, Admins, Disabled, NoOrg int }
+
+func userStats(users []UserInfo, userOrgs map[int][]int) UserStats {
+	s := UserStats{Total: len(users)}
+	for _, u := range users {
+		if u.Role == "admin" {
+			s.Admins++
+		}
+		if u.Disabled {
+			s.Disabled++
+		}
+		if len(userOrgs[u.ID]) == 0 {
+			s.NoOrg++
+		}
+	}
+	return s
 }
 
 func adminUsersHandler(cfg *Config, tmpls *Templates, client *DansalClient, i18n *I18n) http.HandlerFunc {
@@ -140,6 +160,7 @@ func adminUsersHandler(cfg *Config, tmpls *Templates, client *DansalClient, i18n
 			BaseURL:          cfg.requestBaseURL(r),
 			NewInviteToken:   r.URL.Query().Get("new_invite"),
 			PreselectedOrgID: preselectedOrgID,
+			Stats:            userStats(users, userOrgs),
 		}))
 	}
 }

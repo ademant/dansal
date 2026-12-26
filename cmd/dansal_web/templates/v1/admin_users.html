@@ -23,6 +23,17 @@
 </div>
 {{end}}
 
+{{/* #2372: filter row; filtering is client-side over the rendered rows. */}}
+<p class="uf-stats">{{$.Strings.TF "uf_stats" .Stats.Total .Stats.Admins .Stats.Disabled .Stats.NoOrg}}</p>
+<div class="uf-bar" role="search" aria-label="{{$.Strings.T "uf_filter_label"}}">
+  <label>{{$.Strings.T "uf_search"}} <input type="search" id="uf-q" autocomplete="off"></label>
+  <label>{{$.Strings.T "settings_role"}} <select id="uf-role"><option value="">{{$.Strings.T "uf_all"}}</option><option value="admin">admin</option><option value="publisher">publisher</option><option value="user">user</option></select></label>
+  <label>{{$.Strings.T "fetch_org"}} <select id="uf-org"><option value="">{{$.Strings.T "uf_all"}}</option><option value="none">{{$.Strings.T "uf_no_org"}}</option>{{range .Orgs}}<option value="{{.ID}}">{{.Name}}</option>{{end}}</select></label>
+  {{if .IsAdmin}}<label class="uf-check"><input type="checkbox" id="uf-disabled"> {{$.Strings.T "uf_only_disabled"}}</label>{{end}}
+  <button type="button" class="btn-secondary" id="uf-reset">{{$.Strings.T "uf_reset"}}</button>
+  <span id="uf-count" class="muted" aria-live="polite" data-msg="{{$.Strings.T "uf_shown"}}"></span>
+</div>
+
 <div class="table-wrap">
 <table class="event-table" id="user-table" data-sortable>
   <thead>
@@ -40,7 +51,7 @@
   {{$userOrgs := index $.Data.UserOrgs $uid}}
   {{$canManage := $.Data.IsAdmin}}
   {{if not $canManage}}{{range $userOrgs}}{{if index $.Data.MyOrgIDs .}}{{$canManage = true}}{{end}}{{end}}{{end}}
-  <tr{{if .Disabled}} class="user-disabled-row"{{end}} data-user-row data-user-id="{{$uid}}">
+  <tr{{if .Disabled}} class="user-disabled-row"{{end}} data-user-row data-user-id="{{$uid}}" data-q="{{lower (printf "%s %s #%d" .DisplayName .Email $uid)}}" data-role="{{.Role}}" data-orgs="{{range $userOrgs}} {{.}}{{end}} " data-disabled="{{.Disabled}}">
     {{if $.Data.IsAdmin}}<td class="col-cb cell-cb"><input type="checkbox" name="user_ids" value="{{$uid}}" class="user-cb" aria-label="{{$.Strings.T "js_select"}}"></td>{{end}}
     <td class="cell-name">{{if .DisplayName}}{{.DisplayName}}{{else if .Email}}{{.Email}}{{else}}<span class="muted">{{$.Strings.T "admin_user_no_name"}}</span>{{end}} <span class="muted user-id-tag">#{{$uid}}</span>{{if .Disabled}} <span class="badge-disabled">disabled</span>{{end}}</td>
     <td class="cell-role" data-val="{{.Role}}">
@@ -303,7 +314,12 @@
   </div>
 </div>
 
-<style>
+<style nonce="{{$.Nonce}}">
+.uf-stats{margin:.2rem 0 .6rem;color:var(--fg-2)}
+.uf-bar{display:flex;flex-wrap:wrap;align-items:flex-end;gap:.5rem .9rem;margin:0 0 .8rem}
+.uf-bar label{display:flex;flex-direction:column;gap:.2rem;font-size:.85rem;font-weight:600}
+.uf-bar label.uf-check{flex-direction:row;align-items:center;gap:.35rem;font-weight:400;min-height:2.2rem}
+.uf-bar input[type=search]{min-width:14rem}
 .user-id-tag{font-size:.8rem;font-family:monospace}
 .page-header{display:flex;align-items:center;gap:1rem;margin-bottom:.5rem}
 .page-header h1{margin:0}
@@ -615,10 +631,32 @@ function sendTelegramMsg(uid) {
     if (bar) bar.style.display = n > 0 ? 'flex' : 'none';
   }
   cbAll.addEventListener('change', function() {
-    cbs.forEach(function(cb){ cb.checked = cbAll.checked; });
+    cbs.forEach(function(cb){ if (!cb.closest('tr').hidden) cb.checked = cbAll.checked; });
     updateCount();
   });
   cbs.forEach(function(cb){ cb.addEventListener('change', updateCount); });
+})();
+(function(){
+  var q = document.getElementById('uf-q'), role = document.getElementById('uf-role'),
+      org = document.getElementById('uf-org'), dis = document.getElementById('uf-disabled'),
+      count = document.getElementById('uf-count'), reset = document.getElementById('uf-reset');
+  if (!q) return;
+  var rows = document.querySelectorAll('tr[data-user-row]');
+  function apply() {
+    var t = q.value.trim().toLowerCase(), r = role.value, o = org.value, d = dis && dis.checked, n = 0;
+    rows.forEach(function(tr) {
+      var ok = (!t || tr.dataset.q.indexOf(t) >= 0) && (!r || tr.dataset.role === r) &&
+        (!o || (o === 'none' ? tr.dataset.orgs.trim() === '' : tr.dataset.orgs.indexOf(' ' + o + ' ') >= 0)) &&
+        (!d || tr.dataset.disabled === 'true');
+      tr.hidden = !ok;
+      if (!ok) { var cb = tr.querySelector('.user-cb'); if (cb && cb.checked) { cb.checked = false; cb.dispatchEvent(new Event('change')); } }
+      if (ok) n++;
+    });
+    count.textContent = count.dataset.msg.replace('%d', n).replace('%d', rows.length);
+  }
+  [q, role, org, dis].forEach(function(el){ if (el) el.addEventListener(el === q ? 'input' : 'change', apply); });
+  reset.addEventListener('click', function(){ q.value = ''; role.value = ''; org.value = ''; if (dis) dis.checked = false; apply(); q.focus(); });
+  apply();
 })();
 function toggleDisable(id, disabled) {
   var f = document.createElement('form');

@@ -648,6 +648,37 @@ paths:
           $ref: '#/components/responses/Gone'
         '500':
           $ref: '#/components/responses/InternalError'
+  /api/v1/bookings/waiting:
+    get:
+      operationId: listWaitingBookings
+      summary: Upcoming events with bookings awaiting approval
+      description: Review inbox (#2369). Upcoming events with confirmed bookings (status `confirmed`)
+        not yet approved. Admins see all; other roles their organizations' events and venues.
+      tags:
+      - bookings
+      security:
+      - bearerAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  type: object
+                  properties:
+                    event_id:
+                      type: integer
+                    title:
+                      type: string
+                    start_time:
+                      type: string
+                      format: date-time
+                    count:
+                      type: integer
+          description: OK
+        '401':
+          $ref: '#/components/responses/Unauthorized'
   /api/v1/bookings/verify:
     post:
       operationId: postBookingsVerify
@@ -1585,6 +1616,27 @@ paths:
                 properties:
                   not_verified_event_count:
                     type: integer
+                  suggestions:
+                    type: integer
+                    description: Visitor suggestions with a confirmed address, unpublished (#2369).
+                  suggestions_unverified:
+                    type: integer
+                    description: Visitor suggestions whose address is not confirmed (#2369).
+                  no_location:
+                    type: integer
+                    description: Published upcoming events without a venue (#2369).
+                  import_review:
+                    type: integer
+                    description: Imports awaiting review; admins only, 0 otherwise (#2369).
+                  remote_images:
+                    type: integer
+                    description: Fediverse photos awaiting approval; admins only (#2369).
+                  fetch_suggestions:
+                    type: integer
+                    description: Feed suggestions awaiting a decision; admins only (#2369).
+                  bookings_waiting:
+                    type: integer
+                    description: Confirmed bookings of upcoming events awaiting approval (#2369).
                   pending_edits:
                     type: integer
                   pending_event_suggestions:
@@ -1688,6 +1740,19 @@ paths:
           enum:
           - awaiting
           - rejected
+      - in: query
+        name: review_queue
+        required: false
+        description: 'Admin views only (#2369). One review inbox queue, the same clause as its count in
+          GET /api/v1/dashboard/attention: `suggestions` (visitor submissions, address confirmed),
+          `suggestions_unverified` (address not confirmed), `no_location` (published upcoming events
+          without a venue, online-only excluded).'
+        schema:
+          type: string
+          enum:
+          - suggestions
+          - suggestions_unverified
+          - no_location
       - in: query
         name: source_missing
         required: false

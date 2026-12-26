@@ -2362,6 +2362,8 @@ func getEvents(w http.ResponseWriter, r *http.Request) {
 		// #2003: the "no venue" worklist — events without a real location.
 		// #2026: imported events awaiting review / rejected.
 		where += importReviewFilter(r.URL.Query().Get("import_review"))
+		// #2369: one review inbox queue, same clause as its count.
+		where += reviewQueueWhere[r.URL.Query().Get("review_queue")]
 		where += sourceMissingFilter(r.URL.Query().Get("source_missing"))
 		if r.URL.Query().Get("no_location") == "true" {
 			// An online-only event has no venue by design (#2044).

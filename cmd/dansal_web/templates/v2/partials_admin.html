@@ -1,0 +1,157 @@
+{{/* v2 admin frame (#2368): the v1 admin pages (their content blocks, page
+     scripts and handlers unchanged) inside the "Admin-Menü" layout of the
+     redesign: indigo band, grouped side menu, drawer on phones. Loaded for
+     every v1 admin_*.html page of the v2 variant (loadVariantSet); base.css
+     stays for the page components, admin.css maps its tokens to v2. */}}
+{{define "base"}}<!DOCTYPE html>
+<html lang="{{.LangCode}}" class="v2a{{if eq .DarkMode "dark"}} dark{{else if eq .DarkMode "light"}} light{{end}}">
+<head>
+<script nonce="{{$.Nonce}}">
+(function(){
+  var s=localStorage.getItem('colorScheme');
+  var h=document.documentElement;
+  if(s==='dark'){h.classList.add('dark');h.classList.remove('light')}
+  else if(s==='light'){h.classList.add('light');h.classList.remove('dark')}
+  else if(s==='auto'){h.classList.remove('dark');h.classList.remove('light')}
+})();
+</script>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>{{.DocTitle}}</title>
+<meta name="robots" content="noindex, nofollow">
+{{- $desc := .MetaDescription}}{{if eq $desc ""}}{{$desc = .Strings.T "meta_description"}}{{end}}
+<meta name="description" content="{{$desc}}">
+<link rel="canonical" href="{{.CanonicalURL}}">
+{{- if .SiteNoIndex}}
+<meta name="robots" content="noindex, nofollow">
+{{- end}}
+{{- if .RelayActorURL}}
+<link rel="alternate" type="application/activity+json" href="{{.RelayActorURL}}">
+{{- end}}
+<meta property="og:site_name" content="{{.SiteName}}">
+<meta property="og:title" content="{{.Title}}">
+<meta property="og:description" content="{{$desc}}">
+<meta property="og:url" content="{{.CanonicalURL}}">
+<meta property="og:type" content="{{if .OGType}}{{.OGType}}{{else}}website{{end}}">
+{{- if .OGLocale}}<meta property="og:locale" content="{{.OGLocale}}">{{end}}
+{{- if .OGImage}}<meta property="og:image" content="{{.OGImage}}">{{end}}
+{{- if and .OGImage .OGImageAlt}}<meta property="og:image:alt" content="{{.OGImageAlt}}">{{end}}
+<meta name="twitter:card" content="summary{{if .OGImage}}_large_image{{end}}">
+<meta name="twitter:title" content="{{.Title}}">
+<meta name="twitter:description" content="{{$desc}}">
+{{- if .OGImage}}<meta name="twitter:image" content="{{.OGImage}}">{{end}}
+{{block "head_extra" .}}{{end}}
+<link rel="icon" href="/favicon.svg">
+<link rel="apple-touch-icon" href="/apple-touch-icon.png">
+<link rel="manifest" href="/manifest.json">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta name="apple-mobile-web-app-title" content="{{.SiteName}}">
+<link rel="search" type="application/opensearchdescription+xml" href="/opensearch.xml" title="{{.SiteName}}">
+{{- if .GoogleSiteVerification}}<meta name="google-site-verification" content="{{.GoogleSiteVerification}}">{{end}}
+{{- if .BingSiteVerification}}<meta name="msvalidate.01" content="{{.BingSiteVerification}}">{{end}}
+<meta name="rating" content="general">
+<meta name="theme-color" content="#1B2340">
+<link rel="preload" href="/static/v2/fonts/inter-latin-wght-normal.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="/static/base.css?v={{.AppVersion}}">
+<link rel="stylesheet" href="/static/v2/admin.css?v={{.AppVersion}}">
+{{/* #1358: page styles that must apply before the first paint go here —
+     after the base styles, so they keep overriding them as before. A
+     <style> block left at the end of a page's content arrives after the
+     content is painted and shifts the layout (index: CLS 0.25–0.38). */}}
+{{block "head_styles" .}}{{end}}
+</head>
+<body>
+<a class="v2a-skip" href="#main">{{.Strings.T "v2_skip_to_content"}}</a>
+<div id="offline-banner" role="status" hidden>{{.Strings.T "pwa_offline_banner"}}</div>
+<header class="v2a-band">
+  <button type="button" class="v2a-menu-btn" id="v2a-menu-btn" aria-controls="v2a-side" aria-expanded="false">{{template "v2-icon" "menu"}}<span class="v2a-sr">{{.Strings.T "v2a_menu_open"}}</span></button>
+  <a class="v2a-brand" href="/">{{template "v2-logo"}}<span>{{.WordmarkName}}<span class="v2a-tld">{{.WordmarkTLD}}</span></span></a>
+  <div class="v2a-tools">
+    {{if .ReviewQueues}}<a class="v2a-pill v2a-pill-admin" href="/admin/review"{{if .ReviewTotal}} aria-label="{{.Strings.T "v2a_admin"}}: {{.Strings.TF "rv_waiting_n" .ReviewTotal}}"{{end}}>{{.Strings.T "v2a_admin"}}{{if .ReviewTotal}} <span class="v2a-count" aria-hidden="true">{{.ReviewTotal}}</span>{{end}}</a>{{else}}<a class="v2a-pill v2a-pill-admin" href="/admin/management">{{.Strings.T "v2a_admin"}}</a>{{end}}
+    <a class="v2a-pill" href="/watchlist">{{template "v2-icon" "star"}}<span class="v2a-pill-text">{{.Strings.T "wl_header_title"}}</span></a>
+    {{if .User}}<a class="v2a-pill" href="/dashboard">{{template "v2-icon" "user"}}<span class="v2a-pill-text">{{.Strings.T "v2a_my_area"}}</span></a>{{end}}
+  </div>
+</header>
+<div class="v2a-layout">
+<nav class="v2a-side" id="v2a-side" aria-label="{{.Strings.T "v2a_menu_label"}}">
+  {{template "v2a-menu" .}}
+</nav>
+<main id="main" class="v2a-main">
+{{template "publish-blocked" . -}}
+{{if .PublishFlash}}
+<div class="publish-unusual-flash" role="status">
+  {{$past := false}}{{$far := false}}{{range .PublishFlash}}{{if eq .Kind "past"}}{{$past = true}}{{else}}{{$far = true}}{{end}}{{end}}
+  {{if $past}}<p>⚠ {{$.Strings.T "published_unusual_past"}}</p>
+  <ul>{{range .PublishFlash}}{{if eq .Kind "past"}}<li>{{.Title}} — <a href="/admin/events/{{.ID}}/edit">{{$.Strings.T "admin_edit"}}</a></li>{{end}}{{end}}</ul>{{end}}
+  {{if $far}}<p>⚠ {{$.Strings.T "published_unusual_far"}}</p>
+  <ul>{{range .PublishFlash}}{{if eq .Kind "far"}}<li>{{.Title}} — <a href="/admin/events/{{.ID}}/edit">{{$.Strings.T "admin_edit"}}</a></li>{{end}}{{end}}</ul>{{end}}
+</div>
+{{end}}
+{{block "breadcrumb" .}}{{end}}
+{{block "content" .}}{{end}}
+</main>
+</div>
+<div id="form-check-msgs" hidden
+     data-missing="{{.Strings.T "sg_err_missing"}}" data-link="{{.Strings.T "sg_err_url"}}"
+     data-email="{{.Strings.T "sg_err_email"}}" data-number="{{.Strings.T "sg_err_number"}}"
+     data-time="{{.Strings.T "sg_err_time"}}" data-list-title="{{.Strings.T "form_err_list_title"}}"
+     data-required="{{.Strings.T "form_required"}}"></div>
+{{if .User}}
+<!-- #1413: shared "are you sure about this date?" dialog, driven by
+     confirmUnusualDate() in base.js. %s placeholders are filled client-side. -->
+<dialog id="unusual-date-dialog" class="unusual-date-dialog" aria-labelledby="ud-title"
+        data-msg-past="{{.Strings.T "unusual_date_past"}}" data-msg-far="{{.Strings.T "unusual_date_far"}}"
+        data-msg-bulk="{{.Strings.T "unusual_date_bulk"}}"
+        data-ok-save="{{.Strings.T "unusual_date_save_anyway"}}" data-ok-publish="{{.Strings.T "unusual_date_publish_anyway"}}">
+  <h2 id="ud-title">⚠ {{.Strings.T "unusual_date_title"}}</h2>
+  <p class="ud-msg"></p>
+  <div class="ud-actions">
+    <button type="button" class="btn-secondary ud-back">{{.Strings.T "unusual_date_back"}}</button>
+    <button type="button" class="btn-primary ud-ok"></button>
+  </div>
+</dialog>
+{{end}}
+<footer class="v2a-footer">
+  <a href="/help">{{.Strings.T "nav_help"}}</a>{{if .GuideURL}} · <a href="{{.GuideURL}}">{{.Strings.T "nav_guide"}}</a>{{end}} · <button type="button" class="v2a-linkbtn" data-fn="cycleTheme" data-args="[]" title="{{.Strings.T "nav_theme_title"}}">{{.Strings.T "nav_theme"}}</button> · <span class="v2a-ver">{{.AppVersion}}</span>
+  {{if ne .UIVariant "v1"}}<p class="footer-alt-view"><a href="{{.CanonicalURL}}">{{.Strings.TF "footer_alt_view" .Domain}}</a></p>{{end}}
+</footer>
+<script nonce="{{$.Nonce}}">
+var I18N={event:"{{.Strings.T "js_event"}}",events:"{{.Strings.T "js_events"}}",showing:"{{.Strings.T "js_showing"}}",of:"{{.Strings.T "js_of"}}",noEventsDay:"{{.Strings.T "js_no_events_day"}}",cancel:"{{.Strings.T "js_cancel"}}",select:"{{.Strings.T "js_select"}}",prevWeek:"{{.Strings.T "js_prev_week"}}",nextWeek:"{{.Strings.T "js_next_week"}}",tableModeWeek:"{{.Strings.T "table_mode_week"}}",tableModeAll:"{{.Strings.T "table_mode_all"}}",mapExternalVia:"{{.Strings.T "js_map_external_via"}}"};
+var DANSAL_TILE_TOKEN="{{$.TileToken}}";
+</script>
+<script nonce="{{$.Nonce}}" defer src="/static/base.js?v={{.AppVersion}}"></script>
+<script nonce="{{$.Nonce}}" defer src="/static/v2/admin.js?v={{.AppVersion}}"></script>
+</body>
+</html>{{end}}
+{{/* v2a-menu: the grouped admin menu (artboard "Admin-Menü"). Admin-only
+     entries as in the v1 nav; aria-current by path prefix. */}}
+{{define "v2a-menu"}}{{$p := .Path}}{{$admin := and .User (eq .User.Role "admin")}}
+<div class="v2a-group"><h2>{{.Strings.T "v2a_group_events"}}</h2><ul>
+  <li><a href="/admin/events"{{if or (eq $p "/admin/events") (hasPrefix $p "/admin/events/")}} aria-current="page"{{end}}>{{.Strings.T "nav_events"}}</a></li>
+  <li><a href="/admin/series"{{if hasPrefix $p "/admin/series"}} aria-current="page"{{end}}>{{.Strings.T "v2a_series"}}</a></li>
+  <li><a href="/admin/templates"{{if hasPrefix $p "/admin/templates"}} aria-current="page"{{end}}>{{.Strings.T "nav_admin_templates"}}</a></li>
+  {{if $admin}}<li><a href="/admin/collections"{{if hasPrefix $p "/admin/collections"}} aria-current="page"{{end}}>{{.Strings.T "admin_coll_title"}}</a></li>{{end}}
+</ul></div>
+<div class="v2a-group"><h2>{{.Strings.T "v2a_group_directory"}}</h2><ul>
+  <li><a href="/admin/organizations"{{if or (hasPrefix $p "/admin/organization") (hasPrefix $p "/admin/orgs")}} aria-current="page"{{end}}>{{.Strings.T "nav_orgs"}}</a></li>
+  <li><a href="/admin/locations"{{if hasPrefix $p "/admin/location"}} aria-current="page"{{end}}>{{.Strings.T "nav_admin_locations"}}</a></li>
+  <li><a href="/admin/musicians"{{if hasPrefix $p "/admin/musician"}} aria-current="page"{{end}}>{{.Strings.T "nav_musicians"}}</a></li>
+  <li><a href="/admin/instructors"{{if hasPrefix $p "/admin/instructor"}} aria-current="page"{{end}}>{{.Strings.T "nav_instructors"}}</a></li>
+  {{if $admin}}<li><a href="/admin/dances"{{if hasPrefix $p "/admin/dances"}} aria-current="page"{{end}}>{{.Strings.T "nav_admin_dances"}}</a></li>{{end}}
+</ul></div>
+{{if .ReviewQueues}}<div class="v2a-group"><h2>{{.Strings.T "v2a_group_review"}}</h2><ul>
+  {{range .ReviewQueues}}<li><a href="/admin/review?q={{.Key}}"{{if and (eq $p "/admin/review") .Current}} aria-current="page"{{end}}>{{$.Strings.T .Label}}<span class="v2a-n{{if not .Count}} v2a-n-zero{{end}}">{{.Count}}</span></a></li>
+  {{end}}</ul></div>{{end}}
+<div class="v2a-group"><h2>{{.Strings.T "v2a_group_import"}}</h2><ul>
+  <li><a href="/admin/fetchurls"{{if or (hasPrefix $p "/admin/fetchurls") (hasPrefix $p "/admin/category-mappings") (hasPrefix $p "/admin/enrich")}} aria-current="page"{{end}}>{{.Strings.T "nav_admin_fetchurls"}}</a></li>
+  <li><a href="/admin/events/import"{{if eq $p "/admin/events/import"}} aria-current="page"{{end}}>{{.Strings.T "admin_import_title"}}</a></li>
+</ul></div>
+<div class="v2a-group"><h2>{{.Strings.T "v2a_group_system"}}</h2><ul>
+  <li><a href="/admin/users"{{if hasPrefix $p "/admin/users"}} aria-current="page"{{end}}>{{.Strings.T "nav_admin_users"}}</a></li>
+  {{if $admin}}<li><a href="/admin/oidc-providers"{{if hasPrefix $p "/admin/oidc-providers"}} aria-current="page"{{end}}>{{.Strings.T "v2a_sso"}}</a></li>
+  <li><a href="/admin/stats"{{if hasPrefix $p "/admin/stats"}} aria-current="page"{{end}}>{{.Strings.T "nav_admin_stats"}}</a></li>
+  <li><a href="/admin/recent-changes"{{if hasPrefix $p "/admin/recent-changes"}} aria-current="page"{{end}}>{{.Strings.T "recent_changes_title"}}</a></li>{{end}}
+</ul></div>
+{{end}}

@@ -310,7 +310,7 @@ func adminPendingEditHandler(cfg *Config, client *DansalClient, approve bool) ht
 			http.Error(w, "pending edit action failed: "+actionErr.Error(), http.StatusBadGateway)
 			return
 		}
-		http.Redirect(w, r, fmt.Sprintf("/admin/events/%d/edit", id), http.StatusSeeOther)
+		http.Redirect(w, r, reviewReturn(r, fmt.Sprintf("/admin/events/%d/edit", id)), http.StatusSeeOther)
 	}
 }
 
@@ -352,7 +352,7 @@ func adminEventDeleteHandler(cfg *Config, db *sql.DB, client *DansalClient) http
 		if fetchErr == nil && event.OrganizationID != nil {
 			go deliverDeleteToFollowers(cfg, db, id, *event.OrganizationID)
 		}
-		http.Redirect(w, r, "/admin/events", http.StatusSeeOther)
+		http.Redirect(w, r, reviewReturn(r, "/admin/events"), http.StatusSeeOther)
 	}
 }
 
@@ -377,7 +377,7 @@ func adminEventDeclineHandler(client *DansalClient) http.HandlerFunc {
 		if err := client.DeclineEvent(r.Context(), id, getSessionToken(r), reason); err != nil {
 			logging.Errorf("decline event %d: %v", id, err)
 		}
-		http.Redirect(w, r, "/admin/events", http.StatusSeeOther)
+		http.Redirect(w, r, reviewReturn(r, "/admin/events"), http.StatusSeeOther)
 	}
 }
 
@@ -3525,6 +3525,22 @@ type AdminOrgDashboardData struct {
 	OrgTemplates        []EventTemplate
 	OrgSeries           []EventSeries
 	OrgFetchSources     []FetchSource
+	Waiting             int // upcoming events of this org waiting for a decision (#2371)
+}
+
+// orgWaitingCount counts an org's upcoming events that the review inbox
+// (#2369) lists: unpublished (not rejected), flagged duplicates, pending edits.
+func orgWaitingCount(evs []Event, now time.Time) int {
+	n := 0
+	for _, e := range evs {
+		if t, ok := parseTime(e.StartTime); ok && t.Before(now) {
+			continue
+		}
+		if (!e.IsPublished && !e.ImportRejected) || e.NeedsDuplicateReview || e.PendingEditJSON != "" {
+			n++
+		}
+	}
+	return n
 }
 
 func adminOrgDashboardHandler(cfg *Config, tmpls *Templates, db *sql.DB, client *DansalClient, i18n *I18n) http.HandlerFunc {
@@ -3752,6 +3768,7 @@ func adminOrgDashboardHandler(cfg *Config, tmpls *Templates, db *sql.DB, client 
 			OrgTemplates:        orgTemplates,
 			OrgSeries:           orgSeries,
 			OrgFetchSources:     orgFetchSources,
+			Waiting:             orgWaitingCount(allOrgEvents, time.Now()),
 		}))
 	}
 }

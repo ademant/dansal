@@ -5555,6 +5555,7 @@ func registerAPIRoutes(smux routeMux) {
 	smux.Handle("DELETE /api/v1/events/{id}/timetable/{entry_id}", auth(deleteTimetableEntry))
 	smux.Handle("GET /api/v1/events/{id}/timetable/history", optAuth(http.HandlerFunc(getTimetableHistory)))
 	smux.Handle("GET /api/v1/events/{id}/bookings", auth(listBookings))
+	smux.Handle("GET /api/v1/bookings/waiting", auth(listWaitingBookings)) // #2369
 	// Syndication (#971, #953)
 	smux.Handle("GET /api/v1/events/{id}/share-text", auth(http.HandlerFunc(getEventShareText)))
 	smux.Handle("GET /api/v1/events/{id}/syndication", auth(http.HandlerFunc(getEventSyncStatus)))

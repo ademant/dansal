@@ -1038,14 +1038,60 @@ func dashboardAttentionHandler(w http.ResponseWriter, r *http.Request) {
 		).Scan(&notVerifiedCount)
 	}
 
-	w.Header().Set("Content-Type", "application/json")
-	json.NewEncoder(w).Encode(map[string]int{
+	out := map[string]int{
 		"pending_registrations":     regCount,
 		"pending_event_suggestions": suggestionCount,
 		"possible_duplicates":       duplicateCount,
 		"pending_edits":             pendingEditCount,
 		"not_verified_event_count":  notVerifiedCount,
-	})
+	}
+	for k, v := range reviewQueueCounts(callerID, callerRole == RoleAdmin) {
+		out[k] = v
+	}
+	w.Header().Set("Content-Type", "application/json")
+	json.NewEncoder(w).Encode(out)
+}
+
+// Review inbox queues (#2369): the WHERE clauses (events alias e) that
+// GET /api/v1/events (?review_queue=) and the counts share, so a queue's
+// count and its list can't disagree. Suggestions are visitor submissions
+// (suggester_email set), split by whether the address was confirmed.
+var reviewQueueWhere = map[string]string{
+	"suggestions":            " AND e.is_published = 0 AND COALESCE(e.suggester_email,'') <> '' AND e.email_verified = 1 AND COALESCE(e.import_rejected,0) = 0",
+	"suggestions_unverified": " AND e.is_published = 0 AND COALESCE(e.suggester_email,'') <> '' AND e.email_verified = 0",
+	"no_location":            " AND e.is_published = 1 AND e.location_id IS NULL AND COALESCE(e.attendance_mode,'offline') <> 'online' AND e.end_time >= strftime('%s','now')",
+}
+
+// reviewQueueCounts returns the extra review inbox counts (#2369): admins
+// instance-wide; RoleUser scoped like the counts above (own organizations
+// and their venues) and only for queues a user can act on.
+func reviewQueueCounts(callerID int, isAdmin bool) map[string]int {
+	scope, args := "", []any{}
+	if !isAdmin {
+		scope = ` AND (e.organization_id IN (SELECT organization_id FROM organization_members WHERE user_id = ?)
+			OR e.location_id IN (SELECT location_id FROM location_organizations
+				WHERE organization_id IN (SELECT organization_id FROM organization_members WHERE user_id = ?)))`
+		args = []any{callerID, callerID}
+	}
+	n := func(query string, a ...any) int {
+		var c int
+		db.QueryRow(query, a...).Scan(&c)
+		return c
+	}
+	out := map[string]int{}
+	for k, where := range reviewQueueWhere {
+		out[k] = n("SELECT COUNT(*) FROM events e WHERE 1=1"+where+scope, args...)
+	}
+	out["bookings_waiting"] = n(`SELECT COUNT(*) FROM bookings b JOIN events e ON e.id = b.event_id
+		WHERE b.status = 'confirmed' AND e.end_time >= strftime('%s','now')`+scope, args...)
+	if isAdmin {
+		out["import_review"] = n("SELECT COUNT(*) FROM events e WHERE 1=1" + importReviewFilter("awaiting"))
+		out["remote_images"] = n("SELECT COUNT(*) FROM event_remote_images WHERE status = 'pending'")
+		out["fetch_suggestions"] = n("SELECT COUNT(*) FROM pending_fetch_suggestions WHERE status = 'pending'")
+	} else {
+		out["import_review"], out["remote_images"], out["fetch_suggestions"] = 0, 0, 0
+	}
+	return out
 }
 
 // startAutoDeclineJob runs an hourly sweep that deletes expired pending registrations

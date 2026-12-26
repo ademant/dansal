@@ -75,14 +75,19 @@ type TemplateData struct {
 	RegistrationEnabled    bool
 	SyndicationEnabled     bool // #1409: gates the org/event syndication admin UI, off by default (untested)
 	SessionIdleTimeoutMins int
-	PendingRegCount        int    // verified pending registrations awaiting action (scoped to caller)
-	PendingSuggestionCount int    // unpublished events awaiting review (scoped to caller)
-	PossibleDuplicateCount int    // events flagged as possible duplicates (scoped to caller)
-	PendingEditCount       int    // published events with a pending suggester edit awaiting review
-	NotVerifiedEventCount  int    // events with email_verified=0, invisible everywhere until verified/backfilled
-	Path                   string // current request path, for building "return to this page" links
-	CanonicalURL           string // absolute canonical URL: the path, no query — one indexed version per page (#2226)
-	HreflangBaseURL        string // the path without query, base of the footer language links so ?lang=X?lang=Y never chains (#1089)
+	PendingRegCount        int // verified pending registrations awaiting action (scoped to caller)
+	PendingSuggestionCount int // unpublished events awaiting review (scoped to caller)
+	PossibleDuplicateCount int // events flagged as possible duplicates (scoped to caller)
+	PendingEditCount       int // published events with a pending suggester edit awaiting review
+	NotVerifiedEventCount  int // events with email_verified=0, invisible everywhere until verified/backfilled
+	// Attention is the whole scoped review count set (#2369); ReviewQueues
+	// and ReviewTotal are the review inbox menu and the "Admin N" badge.
+	Attention       DashboardAttention
+	ReviewQueues    []ReviewQueueLink
+	ReviewTotal     int
+	Path            string // current request path, for building "return to this page" links
+	CanonicalURL    string // absolute canonical URL: the path, no query — one indexed version per page (#2226)
+	HreflangBaseURL string // the path without query, base of the footer language links so ?lang=X?lang=Y never chains (#1089)
 	// OGType overrides og:type (#1898); empty means "website". Event pages use "article".
 	OGType string
 	// OGImageAlt is the og:image:alt text for the page's social image (#1897).
@@ -259,7 +264,17 @@ func tmplData(r *http.Request, cfg *Config, i18n *I18n, title string, data any) 
 		publishFlash, publishBlockedFlash = m.PublishedUnusual, m.PublishBlocked
 	}
 
+	att := dashAttention(r)
+	var reviewLinks []ReviewQueueLink
+	var reviewN int
+	if user != nil && (user.Role == "admin" || user.Role == "user") {
+		reviewLinks = reviewQueueLinks(att, user.Role == "admin", "")
+		reviewN = reviewTotal(att, user.Role == "admin")
+	}
 	return TemplateData{
+		Attention:        att,
+		ReviewQueues:     reviewLinks,
+		ReviewTotal:      reviewN,
 		DocURL:           strings.TrimRight(cfg.DocURL, "/"),
 		PasswordPolicy:   currentPasswordPolicy(),
 		PublishFlash:     publishFlash,
@@ -984,7 +999,41 @@ func loadVariantSet(family templateFamily, variant templateVariant) map[string]*
 			set[page] = named
 		}
 	}
+	if family == familyPages && variant == variantV2 {
+		addV2AdminPages(set)
+	}
 	return set
+}
+
+// v2AdminShared is what a v1 admin page is parsed with in the v2 variant
+// (#2368): the v1 partials, v2/base.html for its icons and logo, the v2
+// partials, and last the v2 admin frame, whose "base" replaces both others.
+var v2AdminShared = append(append([]string{}, templateSharedFiles[familyPages][variantV1]...),
+	"templates/v2/base.html", "templates/v2/partials_v2.html", "templates/v2/partials_admin.html")
+
+// addV2AdminPages adds every v1 admin_*.html page the v2 directory lacks to
+// the v2 set, framed by templates/v2/partials_admin.html (#2368): the page's
+// content block, scripts and handler stay the v1 ones, only the frame and
+// the styling (static/v2/admin.css) change.
+func addV2AdminPages(set map[string]*template.Template) {
+	dir := templateVariantDirs[familyPages][variantV1]
+	entries, err := fs.ReadDir(templateFS, dir)
+	if err != nil {
+		log.Fatalf("read %s: %v", dir, err)
+	}
+	for _, e := range entries {
+		name := e.Name()
+		page := strings.TrimSuffix(name, ".html")
+		if e.IsDir() || !strings.HasPrefix(name, "admin_") || !strings.HasSuffix(name, ".html") || set[page] != nil {
+			continue
+		}
+		files := append(append([]string{}, v2AdminShared...), dir+"/"+name)
+		t, err := template.New("base").Funcs(tmplFuncMap).ParseFS(templateFS, files...)
+		if err != nil {
+			log.Fatalf("load v2 admin template %s: %v", name, err)
+		}
+		set[page] = t
+	}
 }
 
 type Templates struct {
@@ -1033,6 +1082,7 @@ type Templates struct {
 	adminEventForm            *template.Template
 	adminDuplicate            *template.Template
 	adminRemoteImages         *template.Template // #2034
+	adminReview               *template.Template // #2369
 	adminEventsImport         *template.Template
 	adminTemplates            *template.Template
 	adminTemplateAssign       *template.Template
@@ -1160,6 +1210,7 @@ func loadTemplates() *Templates {
 		adminEventForm:            load("admin_event_form"),
 		adminDuplicate:            load("admin_duplicate"),
 		adminRemoteImages:         load("admin_remote_images"),
+		adminReview:               load("admin_review"),
 		adminEventsImport:         load("admin_events_import"),
 		adminTemplates:            load("admin_templates"),
 		adminTemplateAssign:       load("admin_template_assign"),

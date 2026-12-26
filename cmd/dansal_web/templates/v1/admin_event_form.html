@@ -70,7 +70,7 @@
 {{/* #2221: how complete this suggestion is, before publishing. */}}
 {{with .Fill}}<div class="evt-fill">{{template "fill-meter" (dict "F" . "S" $.Strings)}}</div>{{end}}
 <div class="evt-edit-layout">
-<button type="button" class="evt-nav-toggle" id="evt-nav-toggle">☰ {{$.Strings.T "evt_sections"}}</button>
+<button type="button" class="evt-nav-toggle" id="evt-nav-toggle" aria-expanded="false" aria-controls="evt-nav">☰ {{$.Strings.T "evt_sections"}}</button>
 <aside class="evt-nav" id="evt-nav">
   <div class="evt-nav-group">
     <button type="button" class="evt-nav-item evt-nav-fixed" data-target="sec-basic">{{$.Strings.T "evt_basic_info"}}</button>
@@ -2718,7 +2718,7 @@ document.addEventListener('DOMContentLoaded',function(){
   var nav=document.getElementById('evt-nav');
   if(!nav) return;
   var toggle=document.getElementById('evt-nav-toggle');
-  if(toggle) toggle.addEventListener('click',function(){ nav.classList.toggle('is-expanded'); });
+  if(toggle) toggle.addEventListener('click',function(){ toggle.setAttribute('aria-expanded',nav.classList.toggle('is-expanded')?'true':'false'); });
 
   var hasData={
     'sec-image':function(){

@@ -95,6 +95,7 @@
         </div>
         <div class="nav-divider"></div>
         <div class="nav-section">
+          {{if .ReviewQueues}}<a href="/admin/review">{{.Strings.T "rv_title"}}{{if .ReviewTotal}}<span class="pending-badge">{{.ReviewTotal}}</span>{{end}}</a>{{end}}
           <a href="/admin/events/maintenance">{{.Strings.T "admin_event_maintenance_title"}}</a>
           {{if eq .User.Role "admin"}}<a href="/admin/locations/maintenance">{{.Strings.T "admin_loc_maintenance_title"}}</a>{{end}}
           {{if eq .User.Role "admin"}}

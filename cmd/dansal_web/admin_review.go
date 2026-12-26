@@ -5,7 +5,6 @@ import (
 	"net/http"
 	"net/url"
 	"strconv"
-	"strings"
 	"time"
 )
 
@@ -190,67 +189,28 @@ func reviewEventItems(ctx context.Context, client *DansalClient, token, queue st
 	return out, nil
 }
 
-// reviewReturn is where an admin action redirects: the inbox page the form
-// came from (return=, only explicitly allowed /admin/review routes), else the action's own target.
+// reviewReturn is where an admin action redirects: back to the inbox queue
+// the form came from (return=/admin/review?q=<queue>[&history=1]), else the
+// action's own target. The URL is rebuilt from a known queue key, never
+// passed through, so return= can't point anywhere else (CodeQL open
+// redirect).
 func reviewReturn(r *http.Request, fallback string) string {
-	p := strings.ReplaceAll(r.FormValue("return"), "\\", "/")
-	u, err := url.Parse(p)
-	if err != nil ||
-		u.Scheme != "" ||
-		u.Host != "" ||
+	u, err := url.Parse(r.FormValue("return"))
+	if err != nil || u.Scheme != "" || u.Host != "" || u.Path != "/admin/review" {
 		return fallback
 	}
-
-
-	allowedPaths := map[string]struct{}{
-		"/admin/review": {},
-		return fallback
-	if _, ok := allowedPaths[u.Path]; !ok {
-		return fallback
-	}
-
-	if u.RawQuery == "" {
-		return u.Path
-	}
-
 	q := u.Query()
-	clean := url.Values{}
-	for _, key := range []string{"q", "history", "page"} {
-		if vals, ok := q[key]; ok {
-			for _, v := range vals {
-				clean.Add(key, v)
-			}
+	for _, rq := range reviewQueues {
+		if rq.Key != q.Get("q") {
+			continue
 		}
-	}
-	if enc := clean.Encode(); enc != "" {
-		return u.Path + "?" + enc
-	}
-	}
-
-	// Allow only known query parameters used by the review inbox.
-	in := u.Query()
-	out := url.Values{}
-
-	if q := strings.TrimSpace(in.Get("q")); q != "" {
-		switch q {
-		case "events", "edits", "bookings", "followers", "organizers":
-			out.Set("q", q)
-		default:
-			return fallback
+		ret := "/admin/review?q=" + rq.Key
+		if q.Get("history") == "1" && (rq.Key == "imports" || rq.Key == "photos") {
+			ret += "&history=1"
 		}
+		return ret
 	}
-	if h := strings.TrimSpace(in.Get("history")); h != "" {
-		if h == "1" || strings.EqualFold(h, "true") {
-			out.Set("history", "1")
-		} else {
-			return fallback
-		}
-	}
-
-	if enc := out.Encode(); enc != "" {
-		return u.Path + "?" + enc
-	}
-	return u.Path
+	return "/admin/review"
 }
 
 // WaitingBookings mirrors the API's GET /api/v1/bookings/waiting rows.

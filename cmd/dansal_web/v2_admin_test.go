@@ -135,11 +135,21 @@ func TestAdminReviewInbox(t *testing.T) {
 // return= only sends an action back to the inbox, never elsewhere.
 func TestReviewReturn(t *testing.T) {
 	for in, want := range map[string]string{
-		"/admin/review?q=imports":     "/admin/review?q=imports",
-		"//evil.example/admin/review": "/fallback",
-		"https://evil.example/":       "/fallback",
-		"/admin/events":               "/fallback",
-		"":                            "/fallback",
+		"/admin/review?q=imports":                   "/admin/review?q=imports",
+		"/admin/review?q=photos&history=1":          "/admin/review?q=photos&history=1",
+		"/admin/review?q=edits&history=1":           "/admin/review?q=edits", // history only for imports/photos
+		"/admin/review?q=nope":                      "/admin/review",
+		"/admin/review?q=edits&next=//evil":         "/admin/review?q=edits",
+		"/admin/review":                             "/admin/review",
+		"/admin/reviewer":                           "/fallback",
+		"/admin/review/../events":                   "/fallback",
+		"/admin/review\\evil.example":               "/fallback",
+		"//evil.example/admin/review":               "/fallback",
+		"/\\evil.example/admin/review":              "/fallback",
+		"https://evil.example/admin/review?q=edits": "/fallback",
+		"javascript:alert(1)":                       "/fallback",
+		"/admin/events":                             "/fallback",
+		"":                                          "/fallback",
 	} {
 		r := httptest.NewRequest(http.MethodPost, "/x", strings.NewReader(url.Values{"return": {in}}.Encode()))
 		r.Header.Set("Content-Type", "application/x-www-form-urlencoded")

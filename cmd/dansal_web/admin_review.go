@@ -198,12 +198,37 @@ func reviewReturn(r *http.Request, fallback string) string {
 	if err != nil ||
 		u.Scheme != "" ||
 		u.Host != "" ||
-		!strings.HasPrefix(u.Path, "/admin/review") ||
 		!isLocalPath(u.Path) {
 		return fallback
 	}
-	if u.RawQuery != "" {
-		return u.Path + "?" + u.RawQuery
+
+	// Strict allowlist of local review targets.
+	if u.Path != "/admin/review" {
+		return fallback
+	}
+
+	// Allow only known query parameters used by the review inbox.
+	in := u.Query()
+	out := url.Values{}
+
+	if q := strings.TrimSpace(in.Get("q")); q != "" {
+		switch q {
+		case "events", "edits", "bookings", "followers", "organizers":
+			out.Set("q", q)
+		default:
+			return fallback
+		}
+	}
+	if h := strings.TrimSpace(in.Get("history")); h != "" {
+		if h == "1" || strings.EqualFold(h, "true") {
+			out.Set("history", "1")
+		} else {
+			return fallback
+		}
+	}
+
+	if enc := out.Encode(); enc != "" {
+		return u.Path + "?" + enc
 	}
 	return u.Path
 }

@@ -195,14 +195,17 @@ func reviewEventItems(ctx context.Context, client *DansalClient, token, queue st
 func reviewReturn(r *http.Request, fallback string) string {
 	p := strings.ReplaceAll(r.FormValue("return"), "\\", "/")
 	u, err := url.Parse(p)
-	if err == nil &&
-		u.Scheme == "" &&
-		u.Host == "" &&
-		strings.HasPrefix(u.Path, "/admin/review") &&
-		isLocalPath(u.String()) {
-		return u.String()
+	if err != nil ||
+		u.Scheme != "" ||
+		u.Host != "" ||
+		!strings.HasPrefix(u.Path, "/admin/review") ||
+		!isLocalPath(u.Path) {
+		return fallback
 	}
-	return fallback
+	if u.RawQuery != "" {
+		return u.Path + "?" + u.RawQuery
+	}
+	return u.Path
 }
 
 // WaitingBookings mirrors the API's GET /api/v1/bookings/waiting rows.

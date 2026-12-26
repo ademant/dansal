@@ -193,8 +193,14 @@ func reviewEventItems(ctx context.Context, client *DansalClient, token, queue st
 // reviewReturn is where an admin action redirects: the inbox page the form
 // came from (return=, only /admin/review…), else the action's own target.
 func reviewReturn(r *http.Request, fallback string) string {
-	if p := r.FormValue("return"); strings.HasPrefix(p, "/admin/review") && isLocalPath(p) {
-		return p
+	p := strings.ReplaceAll(r.FormValue("return"), "\\", "/")
+	u, err := url.Parse(p)
+	if err == nil &&
+		u.Scheme == "" &&
+		u.Host == "" &&
+		strings.HasPrefix(u.Path, "/admin/review") &&
+		isLocalPath(u.String()) {
+		return u.String()
 	}
 	return fallback
 }

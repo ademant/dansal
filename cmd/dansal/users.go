@@ -777,6 +777,7 @@ func changeOwnPassword(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		logging.Infof("password: user %d removed their password (authorised by %s)", userID, authorisedBy)
+		endOtherSessions(r, userID)
 		notifyPasswordChanged(email, req.Lang, existingHash != "")
 		w.WriteHeader(http.StatusNoContent)
 		return
@@ -797,6 +798,7 @@ func changeOwnPassword(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	logging.Infof("password: user %d set a new password (authorised by %s)", userID, authorisedBy)
+	endOtherSessions(r, userID)
 	notifyPasswordChanged(email, req.Lang, existingHash != "")
 	w.WriteHeader(http.StatusNoContent)
 }

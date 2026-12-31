@@ -249,6 +249,19 @@ var DANSAL_TILE_TOKEN="";
     return out.buffer;
   }
 
+  
+  
+  var passkeyErrors = {
+    passkey_uv_required: 'Admin accounts need a passkey with PIN or biometrics. Sign in with a login link and set one up.',
+    account_disabled: 'This account is disabled or not approved yet. Please contact the administrator.',
+    too_many_attempts: 'Too many failed attempts, please try again later.'
+  };
+  function passkeyError(data) {
+    var e = new Error('passkey login refused');
+    e.shown = passkeyErrors[data.error_code];
+    return e;
+  }
+
   async function doPasskeyLogin(email) {
     var msgEl = document.getElementById('passkey-msg');
     msgEl.hidden = true;
@@ -258,7 +271,7 @@ var DANSAL_TILE_TOKEN="";
         body: JSON.stringify({email: email})
       });
       var beginData = await beginResp.json();
-      if(!beginResp.ok) throw new Error(beginData.error || beginResp.statusText);
+      if(!beginResp.ok) throw passkeyError(beginData);
 
       var opts = beginData.options.publicKey;
       opts.challenge = b64urlDecode(opts.challenge);
@@ -290,12 +303,12 @@ var DANSAL_TILE_TOKEN="";
         document.getElementById('wa-totp-code').focus();
         return;
       }
-      if(!finishResp.ok) throw new Error(finishData.error || finishResp.statusText);
+      if(!finishResp.ok) throw passkeyError(finishData);
 
       window.location.href = '/';
     } catch(err) {
       msgEl.hidden = false;
-      msgEl.textContent = err.message || 'Passkey sign-in failed';
+      msgEl.textContent = err.shown || 'No matching passkey found. Check the address, or sign in another way.';
     }
   }
 

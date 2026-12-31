@@ -159,6 +159,17 @@ Tier 4 fires as a fallback when tiers 1–3 all miss. This catches: (a) feeds us
 
 `insertEvent(q querier, in EventInput) (id int, shortCode, outcome string, err error)` takes an `EventInput` struct (not positional params — it grew past 28 of those). Both call sites (`createEventFromRequest`, the clone-event handler) build a named `EventInput{...}` literal; do the same for any new call site rather than adding another positional wrapper.
 
+## Login hardening (#2384)
+
+- **Refusals look alike**: password login answers one generic 401 (`refuse` in `login`, dummy hash for the timing); passkey `login/begin` answers every identifier with options (`placeholderWAUser` when there is no passkey); magic link 204. The reason goes to the log only. Account-specific messages only after a valid assertion (`error_code` `account_disabled`, `passkey_uv_required`), worded by the login page.
+- **Admins need user verification** (PIN/biometrics) on every passkey login, checked on the assertion's own flag in `webauthnLoginFinish`, not on the stored credential's.
+- **One-time rows** (`webauthn_sessions`, `oidc_flows`, `magic_login_tokens`): `DELETE … RETURNING`, never SELECT then DELETE. Invites: `consumeInviteOrError` in the redeeming transaction.
+- **Lock vs. suspension**: failed passwords set `users.locked_until` (temporary); `users.disabled` is only set by an admin or on accounts not finished/approved yet.
+- **Changing or removing a login method** calls `endOtherSessions`; a role change prunes the credential cache.
+- **External identities** carry the provider that verified them; `identityUsableVia` decides which provider may sign in. OIDC/Mastodon requests go through `safeClient` (`oidcHTTPContext`).
+- dansal-web calls a per-IP limited API endpoint with `withVisitorIP(ctx, r)`, else all visitors share one bucket.
+- Tests: `softKey` / `ceremony` in `login_hardening_helpers_test.go` = software authenticator.
+
 ## Event org access-control helpers
 
 `cmd/dansal/events.go` has two shared helpers used everywhere an event/timetable/image/registration handler needs to check the caller belongs to the relevant organization — don't reintroduce a hand-rolled `!orgID.Valid || !isOrgMember(...)` check:

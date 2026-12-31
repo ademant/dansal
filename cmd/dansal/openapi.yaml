@@ -124,6 +124,8 @@ paths:
     post:
       operationId: createAPIKey
       summary: Create an API key
+      description: Needs a signed-in session. An API key, or a publisher token made from one, cannot create
+        keys (403, #2384).
       tags:
       - apikeys
       security:
@@ -350,7 +352,9 @@ paths:
       operationId: webauthnLoginBegin
       summary: Begin
       description: 'Body: {"email":"…"} — email optional; omitting triggers discoverable (resident-key)
-        login Returns: {"session_id":"…","options":{…}}'
+        login Returns: {"session_id":"…","options":{…}}. The answer is the same for every identifier
+        (#2384): one without a usable passkey gets a placeholder credential ID, and login/finish answers
+        401. Limited per client IP by server.login_rate_limit; without an identifier by six times that.'
       tags:
       - auth
       security: []
@@ -374,14 +378,8 @@ paths:
                     type: string
                 type: object
           description: OK
-        '400':
-          $ref: '#/components/responses/BadRequest'
-        '403':
-          $ref: '#/components/responses/Forbidden'
-        '404':
-          $ref: '#/components/responses/NotFound'
-        '409':
-          $ref: '#/components/responses/Conflict'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
         '500':
           $ref: '#/components/responses/InternalError'
         '503':
@@ -390,7 +388,9 @@ paths:
     post:
       operationId: webauthnLoginFinish
       summary: Finish
-      description: 'Body: PublicKeyCredential JSON from navigator.credentials.get() Returns: {"token":"…","expires_at":"…","user_id":…,"email":"…","role":"…"}'
+      description: 'Body: PublicKeyCredential JSON from navigator.credentials.get() Returns: {"token":"…","expires_at":"…","user_id":…,"email":"…","role":"…"}. Any failed
+        check is one generic 401. After a valid assertion 403 with error_code account_disabled, or
+        passkey_uv_required for an admin whose passkey did not verify the user (PIN or biometrics).'
       tags:
       - auth
       security: []
@@ -399,7 +399,7 @@ paths:
         name: session_id
         required: false
         schema:
-          type: integer
+          type: string
       responses:
         '200':
           content:
@@ -412,8 +412,8 @@ paths:
           $ref: '#/components/responses/Unauthorized'
         '403':
           $ref: '#/components/responses/Forbidden'
-        '404':
-          $ref: '#/components/responses/NotFound'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
         '500':
           $ref: '#/components/responses/InternalError'
         '503':
@@ -6551,6 +6551,10 @@ paths:
     post:
       operationId: login
       summary: Login
+      description: Password login. Every refusal is the same 401 (unknown account, wrong password, admin,
+        no password, disabled, temporarily locked), except totp_required and a wrong TOTP code, which
+        need the correct password. server.login_max_failures wrong passwords lock password login for
+        server.login_failure_window_secs (#2384).
       tags:
       - login
       security: []
@@ -6581,8 +6585,6 @@ paths:
           $ref: '#/components/responses/BadRequest'
         '401':
           $ref: '#/components/responses/Unauthorized'
-        '403':
-          $ref: '#/components/responses/Forbidden'
         '413':
           $ref: '#/components/responses/PayloadTooLarge'
         '429':
@@ -6603,7 +6605,8 @@ paths:
       operationId: requestMagicLogin
       summary: Request a magic login link
       description: 'Request a magic login link. Body: {"email":"..."}, optional "channel":"email"|"telegram".
-        Always returns 204 to prevent user enumeration. Returns 429 when the per-user rate limit is active.'
+        Always returns 204 to prevent user enumeration. A request within server.magic_login_rate_secs
+        of the last one is ignored, also with 204. 429 is the per-IP server.login_rate_limit.'
       tags:
       - login
       security: []
@@ -13183,6 +13186,10 @@ components:
           type: string
         flow_id:
           type: string
+        provider_id:
+          description: The provider whose callback URL the browser came back to; must be the one the flow
+            was started with.
+          type: integer
         state:
           type: string
       type: object

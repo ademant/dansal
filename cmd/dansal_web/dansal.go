@@ -116,6 +116,23 @@ func (c *DansalClient) setInternalHeader(req *http.Request) {
 	}
 }
 
+// visitorIPKey is the context key of withVisitorIP.
+type visitorIPKey struct{}
+
+// withVisitorIP makes API calls made with the returned context name r's
+// visitor in X-Forwarded-For, so the API's per-IP login limits count the
+// visitor and not dansal-web, which all visitors share (#2384).
+func withVisitorIP(ctx context.Context, r *http.Request) context.Context {
+	return context.WithValue(ctx, visitorIPKey{}, getClientIP(r))
+}
+
+// setVisitorIP adds the address withVisitorIP put into req's context, if any.
+func setVisitorIP(req *http.Request) {
+	if ip, _ := req.Context().Value(visitorIPKey{}).(string); ip != "" {
+		req.Header.Set("X-Forwarded-For", ip)
+	}
+}
+
 // cached fetches from cache when fresh; otherwise calls fetch and stores the result.
 // On fetch error, returns the previous stale value if one exists so a transient
 // API outage does not blank pages that were working moments before.
@@ -449,6 +466,7 @@ func (c *DansalClient) doWithTimeout(ctx context.Context, timeout time.Duration,
 			req.Header.Set("Authorization", "Bearer "+token)
 		}
 		c.setInternalHeader(req)
+		setVisitorIP(req)
 		resp, err := c.HTTP.Do(req)
 		if err != nil {
 			// Transport-level error (connection refused/reset, dial timeout —
@@ -2688,6 +2706,7 @@ func (c *DansalClient) RequestMagicLogin(ctx context.Context, email, channel, ba
 	req.Header.Set("Content-Type", "application/json")
 	// The API honours base_url only from an internal caller (#2300).
 	c.setInternalHeader(req)
+	setVisitorIP(req)
 	resp, err := c.HTTP.Do(req)
 	if err != nil {
 		return err
@@ -3985,13 +4004,15 @@ func (c *DansalClient) OIDCStart(ctx context.Context, providerID int, redirectUR
 
 // OIDCCallback completes the flow: exchanges the code, verifies the ID
 // token, and either redeems the flow's invite or logs in an existing linked
-// account.
-func (c *DansalClient) OIDCCallback(ctx context.Context, flowID, code, state string) (*OIDCSessionResponse, error) {
+// account. providerID is the one in the callback URL; the API refuses a flow
+// started with another provider.
+func (c *DansalClient) OIDCCallback(ctx context.Context, providerID int, flowID, code, state string) (*OIDCSessionResponse, error) {
 	body, _ := json.Marshal(struct {
-		FlowID string `json:"flow_id"`
-		Code   string `json:"code"`
-		State  string `json:"state"`
-	}{flowID, code, state})
+		FlowID     string `json:"flow_id"`
+		ProviderID int    `json:"provider_id"`
+		Code       string `json:"code"`
+		State      string `json:"state"`
+	}{flowID, providerID, code, state})
 	var out OIDCSessionResponse
 	if err := c.do(ctx, http.MethodPost, "/api/v1/oidc/callback", "", body, &out, http.StatusOK, http.StatusCreated); err != nil {
 		return nil, err
@@ -4042,12 +4063,13 @@ func (c *DansalClient) OIDCLinkStart(ctx context.Context, providerID int, redire
 // OIDCLinkCallback completes a link flow started via OIDCLinkStart. Unlike
 // OIDCCallback, no session is issued — the caller is already logged in —
 // so this just reports success or failure of attaching the identity.
-func (c *DansalClient) OIDCLinkCallback(ctx context.Context, flowID, code, state string) error {
+func (c *DansalClient) OIDCLinkCallback(ctx context.Context, providerID int, flowID, code, state string) error {
 	body, _ := json.Marshal(struct {
-		FlowID string `json:"flow_id"`
-		Code   string `json:"code"`
-		State  string `json:"state"`
-	}{flowID, code, state})
+		FlowID     string `json:"flow_id"`
+		ProviderID int    `json:"provider_id"`
+		Code       string `json:"code"`
+		State      string `json:"state"`
+	}{flowID, providerID, code, state})
 	return c.do(ctx, http.MethodPost, "/api/v1/oidc/callback", "", body, nil, http.StatusOK, http.StatusCreated)
 }
 

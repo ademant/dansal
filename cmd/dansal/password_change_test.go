@@ -54,19 +54,25 @@ func TestChangeOwnPasswordWithoutOld(t *testing.T) {
 	newPw := map[string]string{"new_password": "a fresh and long passphrase 42"}
 
 	for _, tc := range []struct {
-		name      string
-		sessionID int
-		want      int
+		name   string
+		method string
+		age    time.Duration // 0 = no session
+		want   int
 	}{
-		{"no session (API key)", 0, http.StatusBadRequest},
-		{"password session", session(loginMethodPassword, time.Minute), http.StatusBadRequest},
-		{"legacy session without method", session("", time.Minute), http.StatusBadRequest},
-		{"old magic session", session(loginMethodMagic, 20*time.Minute), http.StatusBadRequest},
-		{"recent magic session", session(loginMethodMagic, time.Minute), http.StatusNoContent},
-		{"recent passkey session", session(loginMethodPasskey, time.Minute), http.StatusNoContent},
-		{"recent oidc session", session(loginMethodOIDC, time.Minute), http.StatusNoContent},
+		{"no session (API key)", "", 0, http.StatusBadRequest},
+		{"password session", loginMethodPassword, time.Minute, http.StatusBadRequest},
+		{"legacy session without method", "", time.Minute, http.StatusBadRequest},
+		{"old magic session", loginMethodMagic, 20 * time.Minute, http.StatusBadRequest},
+		{"recent magic session", loginMethodMagic, time.Minute, http.StatusNoContent},
+		{"recent passkey session", loginMethodPasskey, time.Minute, http.StatusNoContent},
+		{"recent oidc session", loginMethodOIDC, time.Minute, http.StatusNoContent},
 	} {
-		if got := change(tc.sessionID, newPw); got != tc.want {
+		// Made one at a time: a successful change ends the other sessions (#2384).
+		id := 0
+		if tc.age > 0 {
+			id = session(tc.method, tc.age)
+		}
+		if got := change(id, newPw); got != tc.want {
 			t.Errorf("%s: status %d, want %d", tc.name, got, tc.want)
 		}
 	}

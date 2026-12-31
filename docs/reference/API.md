@@ -291,7 +291,7 @@ Authentication required. Revokes the current session token. Returns `204 No Cont
 POST /api/v1/login/magic
 ```
 
-Request body: `{ "email": "user@example.com" }`. Sends a one-time login link to the address if it exists. Returns `204 No Content`.
+Request body: `{ "email": "user@example.com" }`. Sends a one-time login link to the address if it exists. Always returns `204 No Content`, also for an unknown address and for a request within `server.magic_login_rate_secs` of the last one (which is ignored); `429` is the per-IP `server.login_rate_limit`.
 
 ```
 POST /api/v1/login/magic/consume
@@ -564,6 +564,8 @@ POST   /api/v1/auth/webauthn/totp-challenge       # complete TOTP second factor 
 
 All credential management endpoints require authentication. Login endpoints are public.
 
+**Login answers (#2384):** `login/begin` with an `email` answers the same for every identifier — one without a usable passkey gets a placeholder credential ID, and `login/finish` then answers the generic `401`. After a valid assertion `login/finish` can refuse with `403` and `error_code` `account_disabled` (disabled or not approved yet) or `passkey_uv_required`: admin accounts need a passkey with PIN or biometrics, whatever `server.webauthn_user_verification` says. A passkey whose signature counter does not increase is refused. Both steps count against `server.login_rate_limit` (`429`, `too_many_attempts`); `login/begin` without an `email` has six times that limit.
+
 **Passkey login with TOTP:** when a user has both a passkey and TOTP enrolled, `login/finish` returns `200` with `{"totp_required": true, "pending_token": "..."}` instead of a session token. The client must then POST to `totp-challenge`:
 
 ```json
@@ -612,7 +614,7 @@ Both kinds ultimately produce a stable `(issuer, subject)` pair stored in `user_
   "enabled": true
 }
 ```
-`kind` is `"oidc"` (default) or `"mastodon"`. `org_id` omitted/null makes the provider instance-wide (admin only). On create, dansal validates the provider is reachable before accepting it: for `oidc` it runs OIDC discovery against `issuer_url`; for `mastodon` it calls `GET {issuer_url}/api/v1/instance`. A bad or unreachable URL returns `400` immediately rather than accepting a provider that would fail on every login attempt.
+`kind` is `"oidc"` (default) or `"mastodon"`. `org_id` omitted/null makes the provider instance-wide (admin only). On create, dansal validates the provider is reachable before accepting it: for `oidc` it runs OIDC discovery against `issuer_url`; for `mastodon` it calls `GET {issuer_url}/api/v1/instance`. A bad, private or unreachable URL returns `400` immediately rather than accepting a provider that would fail on every login attempt.
 
 **Mastodon self-service app auto-registration (#1098):** for `kind: "mastodon"`, `client_id`/`client_secret` may both be omitted — dansal then registers a real OAuth app on the instance itself via `POST {issuer_url}/api/v1/apps` (no login/admin approval needed on Mastodon's side) and fills in the returned credentials automatically. It tries registering both the login/invite and account-linking callback URLs together first; if the instance rejects multiple `redirect_uris`, it retries with just the login/invite one and returns the provider with `"link_enabled": false` — `/settings`'s "Link" button is hidden for that provider rather than sending users into a redirect the instance will reject. If self-service registration fails entirely, the request returns `400` and the caller should retry with `client_id`/`client_secret` supplied manually (obtained however the admin prefers).
 
@@ -638,11 +640,13 @@ Redirect the browser to `authorize_url`. `flow_id` must be round-tripped to `cal
 
 **`POST /api/v1/oidc/callback`**
 ```json
-{ "flow_id": "...", "code": "...", "state": "..." }
+{ "flow_id": "...", "provider_id": 3, "code": "...", "state": "..." }
 ```
-`code`/`state` come from the provider's redirect back to your `redirect_uri`. On success:
+`provider_id` is the provider whose callback URL the browser came back to; it must be the one the flow was started with, otherwise `400`. `code`/`state` come from the provider's redirect back to your `redirect_uri`. On success:
 - If the flow carried an `invite_token`: creates a new zero-PII account and returns `201` with a session token (`{"token":...,"expires_at":...,"user_id":...,"email":"","role":"user"}` — the same flat shape as WebAuthn login).
 - Otherwise: looks up the already-linked `(issuer, subject)` and returns `200` with a session token, or `404` if no account is linked to this identity yet.
+
+An identity belongs to the provider it was linked or registered through (`user_identities.provider_id`). It also signs in through an instance-wide provider with the same issuer, but never through another organization's one.
 
 Both endpoints are public but rate-limited per client IP, same limiter as password login.
 
@@ -656,6 +660,8 @@ Both endpoints are public but rate-limited per client IP, same limiter as passwo
 ```
 
 **`DELETE /api/v1/me/oidc-identities/{id}`** — authenticated. Unlinks one. `{id}` is the value from the list response above, not a provider ID. Rejected with `409` if it's the caller's last login method — the same self-lockout guard also applies to deleting a passkey (`DELETE /api/v1/me/webauthn/credentials/{id}`) and to clearing a password (below): all three require at least one other login method (password, passkey, or a linked identity) to remain.
+
+Unlinking an identity, deleting a passkey and changing or removing the password end all other sessions of the account; the current one stays (#2384).
 
 **Removing a password:** `POST /api/v1/me/password` (see [Users](#users)) accepts an empty `new_password` to mean "remove my password entirely" — allowed only when a passkey or linked identity remains, guarded the same way.
 
@@ -689,6 +695,8 @@ Authentication required (except `current`, `renew`, and `rotate-signing-secret`,
   "expires_at": "2027-01-01T00:00:00Z"
 }
 ```
+
+Needs a signed-in session: an API key, or a publisher token made from one, cannot create keys (`403`, #2384).
 
 `expires_at` is optional (RFC3339). There are no scopes — the key carries the same permissions as the user who created it.
 

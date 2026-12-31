@@ -6,6 +6,7 @@ import (
 	"encoding/base64"
 	"fmt"
 	"net/http"
+	"strconv"
 	"strings"
 	"time"
 )
@@ -60,7 +61,7 @@ func hashAPIKey(key string) string {
 // callers that don't need it can just discard the fourth return value).
 // Results are cached for up to credCacheTTL; the cache is invalidated on deletion.
 func validateAPIKey(key string) (int, string, int, error) {
-	if userID, role, _, apiKeyID, ok := credentials.get(key, ""); ok { // API keys are never IP-pinned
+	if userID, role, _, apiKeyID, ok := credentials.get(key, ""); ok && apiKeyID > 0 { // API keys are never IP-pinned
 		return userID, role, apiKeyID, nil
 	}
 
@@ -134,8 +135,21 @@ func listAPIKeys(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, keys)
 }
 
+// createAPIKey needs a signed-in session (#2384): a key that could make keys
+// would outlive its own deletion or expiry. The IP-pinned tokens a publisher
+// gets for its API key count as the key, not as a session.
 func createAPIKey(w http.ResponseWriter, r *http.Request) {
 	callerID, callerRole := callerFromRequest(r)
+
+	sessionID, _ := strconv.Atoi(r.Header.Get("X-Session-ID"))
+	var ownSession int
+	if sessionID > 0 {
+		db.QueryRow("SELECT COUNT(*) FROM tokens WHERE id=? AND user_id=? AND ip_pinned=0", sessionID, callerID).Scan(&ownSession)
+	}
+	if ownSession == 0 {
+		writeError(w, "API keys can only be created from a signed-in session", http.StatusForbidden)
+		return
+	}
 
 	var req CreateAPIKeyRequest
 	if !decodeJSONBody(w, r, &req) {

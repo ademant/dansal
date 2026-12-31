@@ -47,6 +47,7 @@ func doProxyPost(ctx context.Context, client *DansalClient, apiPath, rawQuery, t
 		req.Header.Set("X-Base-URL", baseURL)
 	}
 	client.setInternalHeader(req)
+	setVisitorIP(req)
 	if token != "" {
 		req.Header.Set("Authorization", "Bearer "+token)
 	}
@@ -67,7 +68,7 @@ func webauthnAuthedProxyDo(cfg *Config, client *DansalClient, apiPath string, to
 		http.Error(w, "read error", http.StatusBadRequest)
 		return
 	}
-	resp, respBody, err := doProxyPost(r.Context(), client, apiPath, r.URL.RawQuery, token, cfg.requestBaseURL(r), body)
+	resp, respBody, err := doProxyPost(withVisitorIP(r.Context(), r), client, apiPath, r.URL.RawQuery, token, cfg.requestBaseURL(r), body)
 	if err != nil {
 		http.Error(w, "proxy error", http.StatusBadGateway)
 		return
@@ -84,7 +85,7 @@ func webauthnProxyDo(cfg *Config, client *DansalClient, apiPath string, w http.R
 		return
 	}
 
-	resp, respBody, err := doProxyPost(r.Context(), client, apiPath, r.URL.RawQuery, "", cfg.requestBaseURL(r), body)
+	resp, respBody, err := doProxyPost(withVisitorIP(r.Context(), r), client, apiPath, r.URL.RawQuery, "", cfg.requestBaseURL(r), body)
 	if err != nil {
 		http.Error(w, "proxy error", http.StatusBadGateway)
 		return

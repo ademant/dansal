@@ -10,6 +10,7 @@ import (
 	"net/http"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 )
 
@@ -35,8 +36,11 @@ type LoginResponse struct {
 	User      User   `json:"user"`
 }
 
-// recordFailedLogin increments the per-user failure counter and disables the
-// account when the configured threshold is reached within the window.
+// recordFailedLogin increments the per-user failure counter. At the configured
+// threshold within the window it locks password login for one window length
+// (users.locked_until, #2384). Anyone who knows an address can cause that, so
+// it is temporary, leaves running sessions and the other login methods alone,
+// and never touches disabled, which is an admin's suspension.
 func recordFailedLogin(userID int, clientIP string, storedCount int, failedSince string) {
 	maxFailures := config.Server.LoginMaxFailures
 	windowSecs := config.Server.LoginFailureWindowSecs
@@ -58,21 +62,31 @@ func recordFailedLogin(userID int, clientIP string, storedCount int, failedSince
 		newSince = now.Unix()
 	}
 
+	var lockedUntil any
 	if newCount >= maxFailures {
-		if newSince != nil {
-			db.Exec("UPDATE users SET disabled=1, failed_login_count=?, failed_login_since=? WHERE id=?", newCount, newSince, userID)
-		} else {
-			db.Exec("UPDATE users SET disabled=1, failed_login_count=? WHERE id=?", newCount, userID)
-		}
-		logging.Warnf("auth: user %d disabled after %d failed logins within window (last from %s)", userID, newCount, clientIP)
-		credentials.pruneByUserID(userID)
-		db.Exec("DELETE FROM tokens WHERE user_id=?", userID)
-	} else if newSince != nil {
-		db.Exec("UPDATE users SET failed_login_count=1, failed_login_since=? WHERE id=?", newSince, userID)
+		lockedUntil = now.Add(window).Unix()
+		logging.Warnf("auth: password login of user %d locked for %s after %d failed logins (last from %s)", userID, window, newCount, clientIP)
+	}
+	if newSince != nil {
+		db.Exec("UPDATE users SET failed_login_count=?, failed_login_since=?, locked_until=? WHERE id=?", newCount, newSince, lockedUntil, userID)
 	} else {
-		db.Exec("UPDATE users SET failed_login_count=? WHERE id=?", newCount, userID)
+		db.Exec("UPDATE users SET failed_login_count=?, locked_until=? WHERE id=?", newCount, lockedUntil, userID)
 	}
 }
+
+// dummyPasswordHash is what a login is checked against when there is no
+// password to check, so the answer takes as long as for a wrong one (#2384).
+var dummyPasswordHash = sync.OnceValue(func() string {
+	secret, err := generateToken(16)
+	if err != nil {
+		return ""
+	}
+	h, err := hashPassword(secret)
+	if err != nil {
+		return ""
+	}
+	return h
+})
 
 // authUserRow holds the DB columns needed to resolve and authenticate a
 // login identifier — a superset of the public User type (adds
@@ -88,6 +102,7 @@ type authUserRow struct {
 	Disabled         int
 	FailedLoginCount int
 	FailedLoginSince string
+	LockedUntil      int64 // epoch, 0 = not locked
 }
 
 // errAmbiguousIdentifier is returned by resolveLoginUser when a
@@ -100,10 +115,10 @@ var errAmbiguousIdentifier = errors.New("multiple accounts share that identifier
 // password_hash to a public-safe "has a password" boolean and has no
 // lockout state at all) — merging them would mean adding login-only fields
 // to every other caller of userSelectCols.
-const authUserCols = "id, COALESCE(email,''), COALESCE(display_name,''), role, created_at, COALESCE(password_hash,''), COALESCE(disabled,0), COALESCE(failed_login_count,0), COALESCE(failed_login_since,'')"
+const authUserCols = "id, COALESCE(email,''), COALESCE(display_name,''), role, created_at, COALESCE(password_hash,''), COALESCE(disabled,0), COALESCE(failed_login_count,0), COALESCE(failed_login_since,''), COALESCE(locked_until,0)"
 
 func scanAuthUserRow(row interface{ Scan(...any) error }, u *authUserRow) error {
-	return row.Scan(&u.ID, &u.Email, &u.DisplayName, &u.Role, &u.CreatedAt, &u.PasswordHash, &u.Disabled, &u.FailedLoginCount, &u.FailedLoginSince)
+	return row.Scan(&u.ID, &u.Email, &u.DisplayName, &u.Role, &u.CreatedAt, &u.PasswordHash, &u.Disabled, &u.FailedLoginCount, &u.FailedLoginSince, &u.LockedUntil)
 }
 
 // resolveLoginUser resolves a login identifier to a user row: first by exact
@@ -247,7 +262,12 @@ func createPinnedTokenInDB(userID int, ip string) (string, time.Time, error) {
 // Results are cached for up to credCacheTTL to avoid a DB round-trip per request.
 // Returns userID, role, tokenID (DB row id of the token).
 func validateToken(token, currentIP string) (int, string, int, error) {
-	if userID, role, tokenID, _, ok := credentials.get(token, currentIP); ok {
+	if userID, role, tokenID, apiKeyID, ok := credentials.get(token, currentIP); ok {
+		if apiKeyID > 0 {
+			// A cached API key is not a session (#2384): validateAPIKey has to
+			// handle it, or the caller would skip the signature check.
+			return 0, "", 0, fmt.Errorf("not a session token")
+		}
 		return userID, role, tokenID, nil
 	}
 
@@ -369,11 +389,19 @@ func login(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	// Every refusal looks the same from outside: the answer must not tell
+	// whether the account exists, is an admin, has no password, is disabled
+	// or is locked (#2384). The reason goes to the log only.
+	refuse := func(reason string) {
+		logging.Warnf("auth failed from %s: %s", clientIP, reason)
+		writeError(w, "Invalid email or password", http.StatusUnauthorized)
+	}
+
 	// Verify user credentials
 	authUser, err := resolveLoginUser(req.Email, true)
 	if err == sql.ErrNoRows || err == errAmbiguousIdentifier {
-		logging.Warnf("auth failed from %s: invalid credentials", clientIP)
-		writeError(w, "Invalid email or password", http.StatusUnauthorized)
+		checkPassword(req.Password, dummyPasswordHash())
+		refuse("invalid credentials")
 		return
 	}
 	if err != nil {
@@ -381,37 +409,31 @@ func login(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	user := User{ID: authUser.ID, Email: authUser.Email, DisplayName: authUser.DisplayName, Role: authUser.Role, CreatedAt: authUser.CreatedAt}
-	passwordHash := authUser.PasswordHash
-	failedCount := authUser.FailedLoginCount
-	failedSince := authUser.FailedLoginSince
-
-	if authUser.Disabled != 0 {
-		logging.Warnf("auth failed from %s: user %d is disabled", clientIP, user.ID)
-		writeError(w, "Invalid email or password", http.StatusUnauthorized)
-		return
-	}
 
 	// Admin accounts must use a passkey, magic link, OIDC, or mTLS — password
 	// login is disabled for them regardless of whether a password is set.
-	if user.Role == RoleAdmin {
-		logging.Warnf("auth failed from %s: password login attempted for admin user %d", clientIP, user.ID)
-		writeError(w, "Admin accounts cannot use password login — use a passkey or magic link", http.StatusForbidden)
-		return
+	var blocked string
+	switch {
+	case authUser.Disabled != 0:
+		blocked = fmt.Sprintf("user %d is disabled", user.ID)
+	case user.Role == RoleAdmin:
+		blocked = fmt.Sprintf("password login attempted for admin user %d", user.ID)
+	case authUser.PasswordHash == "":
+		blocked = fmt.Sprintf("no password set for user %d", user.ID)
+	case time.Now().Unix() < authUser.LockedUntil:
+		blocked = fmt.Sprintf("user %d is locked after failed logins", user.ID)
 	}
-
-	// Reject empty password logins — user must use passkey or magic link.
-	if passwordHash == "" {
-		logging.Warnf("auth failed from %s: no password set for user %d", clientIP, user.ID)
-		writeError(w, "No password set — use a passkey or magic link", http.StatusUnauthorized)
+	if blocked != "" {
+		checkPassword(req.Password, dummyPasswordHash())
+		refuse(blocked)
 		return
 	}
 
 	// Verify password; migrate legacy SHA-256 hashes to bcrypt on first successful login.
-	ok, migrate := checkPassword(req.Password, passwordHash)
+	ok, migrate := checkPassword(req.Password, authUser.PasswordHash)
 	if !ok {
-		logging.Warnf("auth failed from %s: invalid credentials", clientIP)
-		recordFailedLogin(user.ID, clientIP, failedCount, failedSince)
-		writeError(w, "Invalid email or password", http.StatusUnauthorized)
+		recordFailedLogin(user.ID, clientIP, authUser.FailedLoginCount, authUser.FailedLoginSince)
+		refuse("invalid credentials")
 		return
 	}
 	if migrate {
@@ -421,7 +443,7 @@ func login(w http.ResponseWriter, r *http.Request) {
 			db.Exec("UPDATE users SET password_hash = ? WHERE id = ?", newHash, user.ID)
 		}
 	}
-	db.Exec("UPDATE users SET failed_login_count=0, failed_login_since=NULL WHERE id=?", user.ID)
+	db.Exec("UPDATE users SET failed_login_count=0, failed_login_since=NULL, locked_until=NULL WHERE id=?", user.ID)
 
 	// Check TOTP when enabled.
 	totpSecret := getUserTOTPSecret(user.ID)
@@ -478,15 +500,21 @@ func certLogin(w http.ResponseWriter, r *http.Request) {
 	}
 
 	var user User
+	var disabled int
 	err := db.QueryRow(
 		"SELECT id, email, COALESCE(display_name,''), role, created_at, COALESCE(disabled,0) FROM users WHERE email=?",
 		req.Email,
-	).Scan(&user.ID, &user.Email, &user.DisplayName, &user.Role, &user.CreatedAt, new(int))
+	).Scan(&user.ID, &user.Email, &user.DisplayName, &user.Role, &user.CreatedAt, &disabled)
 	if !rowOr404(w, err, "user not found") {
 		return
 	}
 	if user.Role != RoleAdmin {
 		writeError(w, "Forbidden: only admin users may authenticate via certificate", http.StatusForbidden)
+		return
+	}
+
+	if disabled != 0 {
+		writeError(w, "Forbidden: this account is disabled", http.StatusForbidden)
 		return
 	}
 

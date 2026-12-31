@@ -62,6 +62,13 @@ var (
 	oidcDiscoveryCache = map[string]*oidc.Provider{}
 )
 
+// oidcHTTPContext makes go-oidc and oauth2 (discovery, JWKS, code exchange)
+// use safeClient: a provider URL can come from an org member, so it must not
+// reach private addresses.
+func oidcHTTPContext(ctx context.Context) context.Context {
+	return oidc.ClientContext(ctx, safeClient)
+}
+
 func oidcDiscover(ctx context.Context, issuerURL string) (*oidc.Provider, error) {
 	oidcDiscoveryMu.Lock()
 	if p, ok := oidcDiscoveryCache[issuerURL]; ok {
@@ -70,7 +77,7 @@ func oidcDiscover(ctx context.Context, issuerURL string) (*oidc.Provider, error)
 	}
 	oidcDiscoveryMu.Unlock()
 
-	p, err := oidc.NewProvider(ctx, issuerURL)
+	p, err := oidc.NewProvider(oidcHTTPContext(ctx), issuerURL)
 	if err != nil {
 		return nil, err
 	}
@@ -155,7 +162,7 @@ func mastodonCheckReachable(ctx context.Context, issuerURL string) error {
 // the account's stable numeric id (never the @username, which can change).
 func mastodonExchangeAndIdentify(ctx context.Context, p OIDCProvider, secret, redirectURI, code, verifier string) (issuer, subject string, err error) {
 	cfg := mastodonOAuth2Config(p, secret, redirectURI)
-	token, err := cfg.Exchange(ctx, code, oauth2.VerifierOption(verifier))
+	token, err := cfg.Exchange(oidcHTTPContext(ctx), code, oauth2.VerifierOption(verifier))
 	if err != nil {
 		return "", "", fmt.Errorf("token exchange: %w", err)
 	}
@@ -177,7 +184,7 @@ func mastodonExchangeAndIdentify(ctx context.Context, p OIDCProvider, secret, re
 	var account struct {
 		ID string `json:"id"`
 	}
-	if err := json.NewDecoder(resp.Body).Decode(&account); err != nil {
+	if err := json.NewDecoder(io.LimitReader(resp.Body, 1<<20)).Decode(&account); err != nil {
 		return "", "", err
 	}
 	if account.ID == "" {
@@ -321,7 +328,8 @@ func createOIDCProvider(w http.ResponseWriter, r *http.Request) {
 		}
 		provider, err := createMastodonProviderAutoRegistered(ctx, orgVal, req.IssuerURL, req.DisplayName, enabled, mastodonCallbackBases(publicBaseURL(), extra))
 		if err != nil {
-			writeError(w, err.Error(), http.StatusBadRequest)
+			logging.Warnf("oidc: provider registration by user %d for %q failed: %v", callerID, req.IssuerURL, err)
+			writeError(w, "could not register an app on this Mastodon instance; check the URL or enter client_id/client_secret manually", http.StatusBadRequest)
 			return
 		}
 		w.WriteHeader(http.StatusCreated)
@@ -335,11 +343,13 @@ func createOIDCProvider(w http.ResponseWriter, r *http.Request) {
 	// answers at all.
 	if req.Kind == oidcProviderKindMastodon {
 		if err := mastodonCheckReachable(ctx, req.IssuerURL); err != nil {
-			writeError(w, fmt.Sprintf("could not reach Mastodon instance: %v", err), http.StatusBadRequest)
+			logging.Warnf("oidc: provider %q of user %d refused: %v", req.IssuerURL, callerID, err)
+			writeError(w, "could not reach Mastodon instance", http.StatusBadRequest)
 			return
 		}
 	} else if _, err := oidcDiscover(ctx, req.IssuerURL); err != nil {
-		writeError(w, fmt.Sprintf("could not discover OIDC issuer: %v", err), http.StatusBadRequest)
+		logging.Warnf("oidc: provider %q of user %d refused: %v", req.IssuerURL, callerID, err)
+		writeError(w, "could not discover OIDC issuer", http.StatusBadRequest)
 		return
 	}
 	result, err := db.Exec(
@@ -680,14 +690,14 @@ type oidcFlow struct {
 	ExpiresAt    int64
 }
 
-// loadAndConsumeOIDCFlow retrieves and immediately deletes a flow row
-// (one-time use, mirrors loadWASession).
+// loadAndConsumeOIDCFlow deletes a flow row and returns it, in one statement
+// so that parallel callbacks get it only once (mirrors loadWASession, #2384).
 func loadAndConsumeOIDCFlow(flowID string) (oidcFlow, error) {
 	var f oidcFlow
 	var inviteToken sql.NullString
 	var linkUserID sql.NullInt64
 	err := db.QueryRow(
-		"SELECT provider_id, state, nonce, pkce_verifier, redirect_uri, invite_token, link_user_id, expires_at FROM oidc_flows WHERE id=?", flowID,
+		"DELETE FROM oidc_flows WHERE id=? RETURNING provider_id, state, nonce, pkce_verifier, redirect_uri, invite_token, link_user_id, expires_at", flowID,
 	).Scan(&f.ProviderID, &f.State, &f.Nonce, &f.PKCEVerifier, &f.RedirectURI, &inviteToken, &linkUserID, &f.ExpiresAt)
 	if err == sql.ErrNoRows {
 		return oidcFlow{}, fmt.Errorf("flow not found")
@@ -695,7 +705,6 @@ func loadAndConsumeOIDCFlow(flowID string) (oidcFlow, error) {
 	if err != nil {
 		return oidcFlow{}, err
 	}
-	db.Exec("DELETE FROM oidc_flows WHERE id=?", flowID)
 	if inviteToken.Valid {
 		f.InviteToken = inviteToken.String
 	}
@@ -711,8 +720,11 @@ func loadAndConsumeOIDCFlow(flowID string) (oidcFlow, error) {
 // oidcCallbackRequest is the body of POST /api/v1/oidc/callback.
 type oidcCallbackRequest struct {
 	FlowID string `json:"flow_id"`
-	Code   string `json:"code"`
-	State  string `json:"state"`
+	// ProviderID is the provider whose callback URL the browser came back to;
+	// it must be the one the flow was started with (#2384).
+	ProviderID int    `json:"provider_id"`
+	Code       string `json:"code"`
+	State      string `json:"state"`
 }
 
 // POST /api/v1/oidc/callback — completes the authorization-code+PKCE
@@ -739,6 +751,11 @@ func oidcCallback(w http.ResponseWriter, r *http.Request) {
 	flow, err := loadAndConsumeOIDCFlow(req.FlowID)
 	if err != nil {
 		logging.Errorf("oidc callback from %s: %v", clientIP, err)
+		writeError(w, "Login flow expired or invalid — please try again", http.StatusBadRequest)
+		return
+	}
+	if req.ProviderID != flow.ProviderID {
+		logging.Warnf("oidc callback from %s: flow of provider %d came back on provider %d", clientIP, flow.ProviderID, req.ProviderID)
 		writeError(w, "Login flow expired or invalid — please try again", http.StatusBadRequest)
 		return
 	}
@@ -773,7 +790,7 @@ func oidcCallback(w http.ResponseWriter, r *http.Request) {
 		}
 		oauth2Cfg := oidcOAuth2Config(p, secret, discovered, flow.RedirectURI)
 
-		token, err2 := oauth2Cfg.Exchange(r.Context(), req.Code, oauth2.VerifierOption(flow.PKCEVerifier))
+		token, err2 := oauth2Cfg.Exchange(oidcHTTPContext(r.Context()), req.Code, oauth2.VerifierOption(flow.PKCEVerifier))
 		if err2 != nil {
 			logging.Errorf("oidc callback from %s: code exchange failed: %v", clientIP, err2)
 			writeError(w, "Could not complete login with provider", http.StatusBadGateway)
@@ -784,7 +801,7 @@ func oidcCallback(w http.ResponseWriter, r *http.Request) {
 			writeError(w, "Provider did not return an ID token", http.StatusBadGateway)
 			return
 		}
-		idToken, err2 := discovered.Verifier(&oidc.Config{ClientID: p.ClientID}).Verify(r.Context(), rawIDToken)
+		idToken, err2 := discovered.Verifier(&oidc.Config{ClientID: p.ClientID}).Verify(oidcHTTPContext(r.Context()), rawIDToken)
 		if err2 != nil {
 			logging.Warnf("oidc callback from %s: id_token verification failed: %v", clientIP, err2)
 			writeError(w, "Invalid ID token", http.StatusBadGateway)
@@ -804,26 +821,53 @@ func oidcCallback(w http.ResponseWriter, r *http.Request) {
 
 	switch {
 	case flow.InviteToken != "":
-		oidcRedeemInvite(w, r, flow.InviteToken, issuer, subject)
+		oidcRedeemInvite(w, r, flow.InviteToken, p, issuer, subject)
 	case flow.LinkUserID != 0:
-		oidcLinkIdentity(w, r, flow.LinkUserID, issuer, subject)
+		oidcLinkIdentity(w, r, flow.LinkUserID, p, issuer, subject)
 	default:
-		oidcLoginExisting(w, r, issuer, subject)
+		oidcLoginExisting(w, r, p, issuer, subject)
 	}
+}
+
+// identityUsableVia reports whether an identity bound to provider boundID may
+// sign in through p (#2384): p is that provider, or p is instance-wide
+// (registered by an admin) and the bound one is gone or is instance-wide with
+// the same kind — the issuer already matched. An org's own provider never
+// opens an account linked through another provider.
+func identityUsableVia(p OIDCProvider, boundID sql.NullInt64) bool {
+	if boundID.Valid && int(boundID.Int64) == p.ID {
+		return true
+	}
+	if p.OrgID != nil {
+		return false
+	}
+	if !boundID.Valid {
+		return true
+	}
+	bound, _, err := getOIDCProviderByID(int(boundID.Int64))
+	if err == sql.ErrNoRows {
+		return true
+	}
+	return err == nil && bound.OrgID == nil && bound.Kind == p.Kind
 }
 
 // oidcLoginExisting looks up an already-linked (issuer, subject) and issues
 // a session if found — the "returning user" path, reached from the plain
 // login page rather than an invite link.
-func oidcLoginExisting(w http.ResponseWriter, r *http.Request, issuer, subject string) {
+func oidcLoginExisting(w http.ResponseWriter, r *http.Request, p OIDCProvider, issuer, subject string) {
 	var userID int
 	var email, role string
 	var disabled int
+	var boundID sql.NullInt64
 	err := db.QueryRow(
-		`SELECT u.id, COALESCE(u.email,''), u.role, u.disabled
+		`SELECT u.id, COALESCE(u.email,''), u.role, u.disabled, i.provider_id
 		 FROM user_identities i JOIN users u ON u.id = i.user_id
 		 WHERE i.issuer_url=? AND i.subject=?`, issuer, subject,
-	).Scan(&userID, &email, &role, &disabled)
+	).Scan(&userID, &email, &role, &disabled, &boundID)
+	if err == nil && !identityUsableVia(p, boundID) {
+		logging.Warnf("oidc: provider %d refused for user %d, identity belongs to provider %d", p.ID, userID, boundID.Int64)
+		err = sql.ErrNoRows
+	}
 	if !rowOr404(w, err, "No dansal account is linked to this identity — use an invite link first") {
 		return
 	}
@@ -840,7 +884,7 @@ func oidcLoginExisting(w http.ResponseWriter, r *http.Request, issuer, subject s
 // see useInvite's existing "passkey-only accounts are supported" precedent)
 // bound to the given external identity, and consumes the invite. Mirrors
 // webauthnInviteFinish's transaction shape.
-func oidcRedeemInvite(w http.ResponseWriter, r *http.Request, inviteToken, issuer, subject string) {
+func oidcRedeemInvite(w http.ResponseWriter, r *http.Request, inviteToken string, p OIDCProvider, issuer, subject string) {
 	invite, ok := loadValidInviteOrError(w, inviteToken)
 	if !ok {
 		return
@@ -867,6 +911,9 @@ func oidcRedeemInvite(w http.ResponseWriter, r *http.Request, inviteToken, issue
 	}
 	defer tx.Rollback()
 
+	if !consumeInviteOrError(w, tx, invite.ID) {
+		return
+	}
 	result, err := tx.Exec(
 		"INSERT INTO users (email, display_name, password_hash, role) VALUES (NULL, NULL, '', ?)",
 		invite.Role,
@@ -878,8 +925,8 @@ func oidcRedeemInvite(w http.ResponseWriter, r *http.Request, inviteToken, issue
 	userID, _ := result.LastInsertId()
 
 	if _, err := tx.Exec(
-		"INSERT INTO user_identities (user_id, issuer_url, subject) VALUES (?, ?, ?)",
-		userID, issuer, subject,
+		"INSERT INTO user_identities (user_id, issuer_url, subject, provider_id) VALUES (?, ?, ?, ?)",
+		userID, issuer, subject, p.ID,
 	); err != nil {
 		writeInternalError(w, err)
 		return
@@ -888,7 +935,6 @@ func oidcRedeemInvite(w http.ResponseWriter, r *http.Request, inviteToken, issue
 	if invite.OrgID.Valid {
 		addOrgMember(tx, invite.OrgID.Int64, userID)
 	}
-	tx.Exec("UPDATE invite_links SET used_at=? WHERE id=?", time.Now().UTC().Unix(), invite.ID)
 
 	if err := tx.Commit(); err != nil {
 		writeError(w, "Internal server error", http.StatusInternalServerError)
@@ -908,7 +954,7 @@ func oidcRedeemInvite(w http.ResponseWriter, r *http.Request, inviteToken, issue
 // to oidcRedeemInvite for people who already have a dansal account and want
 // SSO as an additional login method, reached from /settings rather than an
 // invite link. No new session is issued; the caller is already logged in.
-func oidcLinkIdentity(w http.ResponseWriter, r *http.Request, userID int, issuer, subject string) {
+func oidcLinkIdentity(w http.ResponseWriter, r *http.Request, userID int, p OIDCProvider, issuer, subject string) {
 	// One identity links to exactly one dansal account.
 	var existingUserID int
 	err := db.QueryRow("SELECT user_id FROM user_identities WHERE issuer_url=? AND subject=?", issuer, subject).Scan(&existingUserID)
@@ -925,8 +971,8 @@ func oidcLinkIdentity(w http.ResponseWriter, r *http.Request, userID int, issuer
 		return
 	}
 	if _, err := db.Exec(
-		"INSERT INTO user_identities (user_id, issuer_url, subject) VALUES (?, ?, ?)",
-		userID, issuer, subject,
+		"INSERT INTO user_identities (user_id, issuer_url, subject, provider_id) VALUES (?, ?, ?, ?)",
+		userID, issuer, subject, p.ID,
 	); err != nil {
 		writeInternalError(w, err)
 		return
@@ -973,7 +1019,8 @@ func listUserOIDCIdentities(w http.ResponseWriter, r *http.Request) {
 	callerID, _ := callerFromRequest(r)
 	rows, err := db.Query(
 		`SELECT i.rowid, i.issuer_url, i.linked_at,
-		        COALESCE((SELECT p.display_name FROM oidc_providers p WHERE p.issuer_url = i.issuer_url ORDER BY p.id LIMIT 1), '')
+		        COALESCE((SELECT p.display_name FROM oidc_providers p WHERE p.id = i.provider_id),
+		                 (SELECT p.display_name FROM oidc_providers p WHERE p.issuer_url = i.issuer_url AND p.org_id IS NULL ORDER BY p.id LIMIT 1), '')
 		 FROM user_identities i WHERE i.user_id=? ORDER BY i.linked_at`, callerID,
 	)
 	if err != nil {
@@ -1017,5 +1064,6 @@ func deleteUserOIDCIdentity(w http.ResponseWriter, r *http.Request) {
 		writeError(w, "Not found", http.StatusNotFound)
 		return
 	}
+	endOtherSessions(r, callerID)
 	w.WriteHeader(http.StatusNoContent)
 }

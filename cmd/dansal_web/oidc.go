@@ -32,7 +32,7 @@ func oidcStartHandler(cfg *Config, client *DansalClient) http.HandlerFunc {
 		}
 		redirectURI := cfg.requestBaseURL(r) + "/oidc/" + strconv.Itoa(providerID) + "/callback"
 
-		ctx, cancel := context.WithTimeout(r.Context(), 10*time.Second)
+		ctx, cancel := context.WithTimeout(withVisitorIP(r.Context(), r), 10*time.Second)
 		defer cancel()
 		flowID, authorizeURL, err := client.OIDCStart(ctx, providerID, redirectURI, invite)
 		if err != nil {
@@ -60,6 +60,10 @@ func oidcStartHandler(cfg *Config, client *DansalClient) http.HandlerFunc {
 // GET /oidc/{id}/callback
 func oidcCallbackHandler(cfg *Config, client *DansalClient) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
+		providerID, ok := intPathValueOr404(w, r, "id")
+		if !ok {
+			return
+		}
 		code := r.URL.Query().Get("code")
 		state := r.URL.Query().Get("state")
 		cookie, cookieErr := r.Cookie(oidcFlowCookie)
@@ -71,9 +75,9 @@ func oidcCallbackHandler(cfg *Config, client *DansalClient) http.HandlerFunc {
 			return
 		}
 
-		ctx, cancel := context.WithTimeout(r.Context(), 10*time.Second)
+		ctx, cancel := context.WithTimeout(withVisitorIP(r.Context(), r), 10*time.Second)
 		defer cancel()
-		sess, err := client.OIDCCallback(ctx, cookie.Value, code, state)
+		sess, err := client.OIDCCallback(ctx, providerID, cookie.Value, code, state)
 		if err != nil {
 			logging.Errorf("oidc callback: %v", err)
 			flashRedirect(w, r, "/login", flashToken(err), FlashMsg{OIDCLoginError: true})
@@ -124,7 +128,7 @@ func oidcLinkStartHandler(cfg *Config, client *DansalClient) http.HandlerFunc {
 		redirectURI := cfg.requestBaseURL(r) + "/settings/oidc/" + strconv.Itoa(providerID) + "/link-callback"
 		token := getSessionToken(r)
 
-		ctx, cancel := context.WithTimeout(r.Context(), 10*time.Second)
+		ctx, cancel := context.WithTimeout(withVisitorIP(r.Context(), r), 10*time.Second)
 		defer cancel()
 		flowID, authorizeURL, err := client.OIDCLinkStart(ctx, providerID, redirectURI, token)
 		if err != nil {
@@ -154,6 +158,10 @@ func oidcLinkCallbackHandler(cfg *Config, client *DansalClient) http.HandlerFunc
 		if _, ok := requireLogin(w, r); !ok {
 			return
 		}
+		providerID, ok := intPathValueOr404(w, r, "id")
+		if !ok {
+			return
+		}
 		code := r.URL.Query().Get("code")
 		state := r.URL.Query().Get("state")
 		cookie, cookieErr := r.Cookie(oidcLinkFlowCookie)
@@ -164,9 +172,9 @@ func oidcLinkCallbackHandler(cfg *Config, client *DansalClient) http.HandlerFunc
 			return
 		}
 
-		ctx, cancel := context.WithTimeout(r.Context(), 10*time.Second)
+		ctx, cancel := context.WithTimeout(withVisitorIP(r.Context(), r), 10*time.Second)
 		defer cancel()
-		if err := client.OIDCLinkCallback(ctx, cookie.Value, code, state); err != nil {
+		if err := client.OIDCLinkCallback(ctx, providerID, cookie.Value, code, state); err != nil {
 			logging.Errorf("oidc link callback: %v", err)
 			settingsRedirect(w, r, secSecurity, FlashMsg{SettingsLinkError: true})
 			return

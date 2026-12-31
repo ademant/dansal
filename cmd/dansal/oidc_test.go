@@ -29,6 +29,11 @@ type fakeOIDCProvider struct {
 	key    *rsa.PrivateKey
 	kid    string
 	issuer string
+
+	// Tests set these to make the provider misbehave.
+	changeClaims func(jwt.MapClaims)
+	signWith     *rsa.PrivateKey
+	noIDToken    bool
 }
 
 func newFakeOIDCProvider(t *testing.T, clientID string) *fakeOIDCProvider {
@@ -98,9 +103,16 @@ func newFakeOIDCProvider(t *testing.T, clientID string) *fakeOIDCProvider {
 			"iat":   now.Unix(),
 			"nonce": nonce,
 		}
+		if f.changeClaims != nil {
+			f.changeClaims(claims)
+		}
 		tok := jwt.NewWithClaims(jwt.SigningMethodRS256, claims)
 		tok.Header["kid"] = f.kid
-		signed, err := tok.SignedString(f.key)
+		signKey := f.key
+		if f.signWith != nil {
+			signKey = f.signWith
+		}
+		signed, err := tok.SignedString(signKey)
 		if err != nil {
 			http.Error(w, err.Error(), http.StatusInternalServerError)
 			return
@@ -109,11 +121,11 @@ func newFakeOIDCProvider(t *testing.T, clientID string) *fakeOIDCProvider {
 		// other than application/x-www-form-urlencoded/text-plain is parsed
 		// as JSON, so this must be explicit (the default sniffed type isn't).
 		w.Header().Set("Content-Type", "application/json")
-		json.NewEncoder(w).Encode(map[string]any{
-			"access_token": "test-access-token",
-			"token_type":   "Bearer",
-			"id_token":     signed,
-		})
+		answer := map[string]any{"access_token": "test-access-token", "token_type": "Bearer", "id_token": signed}
+		if f.noIDToken {
+			delete(answer, "id_token")
+		}
+		json.NewEncoder(w).Encode(answer)
 	})
 
 	f.srv = httptest.NewServer(mux)
@@ -187,7 +199,9 @@ func setupOIDCTestDB(t *testing.T) (inviteToken string) {
 		t.Fatalf("loadOrGenerateInviteSigningKey: %v", err)
 	}
 
-	loginRateLimiter = NewRateLimiter(1000, time.Minute)
+	withLoginLimiters(t, 1000)
+	// The fake providers listen on localhost, which safeClient refuses.
+	withPlainSafeClient(t)
 
 	res, err := db.Exec("INSERT INTO users (email, display_name, password_hash, role) VALUES ('admin@example.com','Admin','x','admin')")
 	if err != nil {
@@ -263,7 +277,7 @@ func TestOIDCInviteRedemptionEndToEnd(t *testing.T) {
 	}
 
 	// 3. Complete the callback.
-	cbBody, _ := json.Marshal(oidcCallbackRequest{FlowID: startResp.FlowID, Code: code, State: state})
+	cbBody, _ := json.Marshal(oidcCallbackRequest{FlowID: startResp.FlowID, ProviderID: int(providerID), Code: code, State: state})
 	var cbResp struct {
 		Token  string `json:"token"`
 		UserID int    `json:"user_id"`
@@ -323,9 +337,10 @@ func TestOIDCInviteRedemptionEndToEnd(t *testing.T) {
 	defer authResp2.Body.Close()
 	loc2, _ := url.Parse(authResp2.Header.Get("Location"))
 	cbBody2, _ := json.Marshal(oidcCallbackRequest{
-		FlowID: startResp2.FlowID,
-		Code:   loc2.Query().Get("code"),
-		State:  loc2.Query().Get("state"),
+		FlowID:     startResp2.FlowID,
+		ProviderID: int(providerID),
+		Code:       loc2.Query().Get("code"),
+		State:      loc2.Query().Get("state"),
 	})
 	var cbResp2 struct {
 		Token  string `json:"token"`
@@ -417,9 +432,10 @@ func TestOIDCLinkExistingAccount(t *testing.T) {
 		}
 
 		cbBody, _ := json.Marshal(oidcCallbackRequest{
-			FlowID: startResp.FlowID,
-			Code:   loc.Query().Get("code"),
-			State:  loc.Query().Get("state"),
+			FlowID:     startResp.FlowID,
+			ProviderID: int(providerID),
+			Code:       loc.Query().Get("code"),
+			State:      loc.Query().Get("state"),
 		})
 		return doHandler(t, oidcCallback, http.MethodPost, "/api/v1/oidc/callback", cbBody, nil)
 	}
@@ -680,9 +696,10 @@ func TestMastodonOAuth2LoginAndLink(t *testing.T) {
 			t.Fatal(err)
 		}
 		cbBody, _ := json.Marshal(oidcCallbackRequest{
-			FlowID: startResp.FlowID,
-			Code:   loc.Query().Get("code"),
-			State:  loc.Query().Get("state"),
+			FlowID:     startResp.FlowID,
+			ProviderID: int(providerID),
+			Code:       loc.Query().Get("code"),
+			State:      loc.Query().Get("state"),
 		})
 		return doHandler(t, oidcCallback, http.MethodPost, "/api/v1/oidc/callback", cbBody, nil)
 	}

@@ -3319,6 +3319,20 @@ func migrateDB() {
 		db.Exec("CREATE INDEX IF NOT EXISTS idx_locations_geohash ON locations(geohash)")
 	}
 
+	// v73: how a suggestion's manage token was handed out (#2379): 'email',
+	// 'api' or '' (unknown/not handed out).
+	if !applied(73) {
+		db.Exec("ALTER TABLE events ADD COLUMN suggestion_token_via TEXT NOT NULL DEFAULT ''")
+		mark(73)
+	}
+	{ // safety net: createTables may have pre-marked 73 on an old DB
+		var n int
+		db.QueryRow("SELECT COUNT(*) FROM pragma_table_info('events') WHERE name='suggestion_token_via'").Scan(&n)
+		if n == 0 {
+			db.Exec("ALTER TABLE events ADD COLUMN suggestion_token_via TEXT NOT NULL DEFAULT ''")
+		}
+	}
+
 	// #2189: keep this last — every block above has run by now.
 	if legacyMigrations {
 		convertLegacySchemaMigrations(seenVersions)
@@ -4416,6 +4430,7 @@ func createTables() error {
 		suggestion_token TEXT,
 		email_verified INTEGER DEFAULT 0,
 		suggestion_token_expires_at INTEGER,
+		suggestion_token_via TEXT NOT NULL DEFAULT '', -- 'email', 'api' or '' (#2379)
 		pending_edit_json TEXT,
 		pending_edit_submitted_at INTEGER,
 		changed_at INTEGER,
@@ -5108,6 +5123,7 @@ func createTables() error {
 	db.Exec("INSERT OR IGNORE INTO schema_migrations(version) VALUES(70)")
 	db.Exec("INSERT OR IGNORE INTO schema_migrations(version) VALUES(71)")
 	db.Exec("INSERT OR IGNORE INTO schema_migrations(version) VALUES(72)")
+	db.Exec("INSERT OR IGNORE INTO schema_migrations(version) VALUES(73)")
 	db.Exec(`CREATE UNIQUE INDEX IF NOT EXISTS idx_users_display_name_unique
 		ON users(display_name COLLATE NOCASE)
 		WHERE display_name IS NOT NULL AND display_name != ''`)

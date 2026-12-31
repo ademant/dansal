@@ -346,6 +346,10 @@ function setGeoToken(tok){ _geoToken = tok || ''; }
 // for days — and the refresh on return covers the gap. onRefresh(d), if
 // given, receives the first response of each run (e.g. for d.geo_token).
 // Fails soft: on any error the old token stays.
+// #2380: a token missing at load — an empty input, or no geo token on a page
+// that passes onRefresh for it — is fetched at once, not after 10 minutes.
+// Inputs marked data-token-lazy are left empty until their form is used
+// (dansalFillFormToken).
 function keepFormTokensFresh(inputs, onRefresh){
   inputs = Array.prototype.filter.call(inputs || [], Boolean);
   if (!inputs.length && !onRefresh) return;
@@ -369,7 +373,31 @@ function keepFormTokensFresh(inputs, onRefresh){
   }
   document.addEventListener('visibilitychange', function(){ if (document.visibilityState === 'visible') refresh(); });
   setInterval(refresh, 10 * 60 * 1000);
+  if ((onRefresh && !_geoToken) || inputs.some(function(el){ return !el.value && !el.hasAttribute('data-token-lazy'); })) refresh();
 }
+
+// dansalFillFormToken fetches the token of a form whose _form_token input is
+// data-token-lazy (event and board pages), once, and keeps it fresh from then
+// on. Such pages render the input empty so that crawlers' page views don't use
+// up the token cap (#1486). Called on the first focus inside any such form;
+// a script that opens a form may call it earlier. Resolves when done.
+function dansalFillFormToken(form){
+  var ti = form && form.querySelector('input[name="_form_token"][data-token-lazy]');
+  if (!ti || ti.value || ti.dataset.loading) return Promise.resolve();
+  ti.dataset.loading = '1';
+  return fetch('/api-internal/refresh-form-token', {credentials:'same-origin'})
+    .then(function(r){ return r.ok ? r.json() : null; })
+    .then(function(d){
+      if (!d || !d.token) return;
+      ti.value = d.token;
+      keepFormTokensFresh([ti]);
+    })
+    .catch(function(){})
+    .then(function(){ delete ti.dataset.loading; });
+}
+document.addEventListener('focusin', function(e){
+  if (e.target.form) dansalFillFormToken(e.target.form);
+});
 
 // tzNote (#1392, de-duplicated #1404): builds the "N <fallback label>, N
 // <unparsed label>" warning suffix appended to a fetch-source run toast when

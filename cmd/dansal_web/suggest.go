@@ -87,6 +87,21 @@ func suggestCanUploadImage(r *http.Request) bool {
 	return getSessionUser(r) != nil
 }
 
+// newSuggestPage returns the parts of the wizard page every render needs
+// (#2380): without the dances or the email hint, an error page showed a form
+// that could not be filled in properly. The tokens come from tmplData.
+func newSuggestPage(r *http.Request, cfg *Config, client *DansalClient) SuggestPageData {
+	dances, err := client.GetDances(r.Context())
+	if err != nil {
+		logging.Errorf("suggest: could not load dances: %v", err)
+	}
+	return SuggestPageData{
+		HintSMTP:          cfg.SMTPHost != "" || cfg.SMTPSendmail != "",
+		CanUploadImageNow: suggestCanUploadImage(r),
+		Dances:            dances,
+	}
+}
+
 func suggestPageHandler(cfg *Config, tmpls *Templates, client *DansalClient, i18n *I18n) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		if !suggestAvailable(cfg) {
@@ -109,17 +124,8 @@ func suggestPageHandler(cfg *Config, tmpls *Templates, client *DansalClient, i18
 			return
 		}
 		tokenThrottle.record(ip)
-		dances, err := client.GetDances(r.Context())
-		if err != nil {
-			logging.Errorf("suggest: could not load dances: %v", err)
-		}
-		data := SuggestPageData{
-			HintSMTP:          cfg.SMTPHost != "" || cfg.SMTPSendmail != "",
-			FormToken:         tok,
-			GeoToken:          newFormToken(),
-			Dances:            dances,
-			CanUploadImageNow: suggestCanUploadImage(r),
-		}
+		data := newSuggestPage(r, cfg, client)
+		data.FormToken = tok
 		// #1468: "suggest another event" lands here with ?next=1, optionally
 		// carrying the same remaining-count hint shown on the done page
 		// (left/cap — small, non-identifying integers, unlike the manage
@@ -153,13 +159,9 @@ func suggestPreviewHandler(cfg *Config, tmpls *Templates, client *DansalClient, 
 		if publicThrottle.isBlocked(key) {
 			logging.Warnf("%s ip=%s path=%s", publicBlock, ip, r.URL.Path)
 			title := i18n.T(r, "suggest_event_title")
-			renderTemplate(w, tmpls.suggestEvent, tmplData(r, cfg, i18n, title, SuggestPageData{
-				HintSMTP:          cfg.SMTPHost != "" || cfg.SMTPSendmail != "",
-				CanUploadImageNow: suggestCanUploadImage(r),
-				Error:             i18n.T(r, "suggest_error_rate_limit"),
-				FormToken:         issueFormToken(ip),
-				GeoToken:          newFormToken(),
-			}))
+			data := newSuggestPage(r, cfg, client)
+			data.Error = i18n.T(r, "suggest_error_rate_limit")
+			renderTemplate(w, tmpls.suggestEvent, tmplData(r, cfg, i18n, title, data))
 			return
 		}
 		publicThrottle.record(key)
@@ -167,13 +169,9 @@ func suggestPreviewHandler(cfg *Config, tmpls *Templates, client *DansalClient, 
 		events, err := client.SuggestEventPreview(r.Context(), r.Body, r.Header.Get("Content-Type"))
 		if err != nil {
 			title := i18n.T(r, "suggest_event_title")
-			renderTemplate(w, tmpls.suggestEvent, tmplData(r, cfg, i18n, title, SuggestPageData{
-				HintSMTP:          cfg.SMTPHost != "" || cfg.SMTPSendmail != "",
-				CanUploadImageNow: suggestCanUploadImage(r),
-				Error:             i18n.T(r, "suggest_error_parse"),
-				FormToken:         issueFormToken(ip),
-				GeoToken:          newFormToken(),
-			}))
+			data := newSuggestPage(r, cfg, client)
+			data.Error = i18n.T(r, "suggest_error_parse")
+			renderTemplate(w, tmpls.suggestEvent, tmplData(r, cfg, i18n, title, data))
 			return
 		}
 
@@ -225,23 +223,14 @@ func suggestPreviewHandler(cfg *Config, tmpls *Templates, client *DansalClient, 
 			}
 		}
 
-		dances, err := client.GetDances(r.Context())
-		if err != nil {
-			logging.Errorf("suggest: could not load dances: %v", err)
-		}
 		title := i18n.T(r, "suggest_event_title")
-		renderTemplate(w, tmpls.suggestEvent, tmplData(r, cfg, i18n, title, SuggestPageData{
-			HintSMTP:          cfg.SMTPHost != "" || cfg.SMTPSendmail != "",
-			CanUploadImageNow: suggestCanUploadImage(r),
-			PreviewEvents:     events,
-			FormToken:         issueFormToken(ip),
-			GeoToken:          newFormToken(),
-			Dances:            dances,
-			IsImportMode:      true,
-			PrefillJSON:       prefillJSON,
-			PrefillTags:       prefillTags,
-			ImportAllPrefills: importAllPrefills,
-		}))
+		data := newSuggestPage(r, cfg, client)
+		data.PreviewEvents = events
+		data.IsImportMode = true
+		data.PrefillJSON = prefillJSON
+		data.PrefillTags = prefillTags
+		data.ImportAllPrefills = importAllPrefills
+		renderTemplate(w, tmpls.suggestEvent, tmplData(r, cfg, i18n, title, data))
 	}
 }
 
@@ -264,11 +253,15 @@ func trimmedNonEmpty(vals []string) []string {
 // POST's own r.Form — every suggestSubmitHandler rejection path (pending
 // lock, captcha, links, rate limit, the API call itself) calls this after
 // guardFormSubmit has parsed the form, so r.Form is always populated here.
-func suggestError(w http.ResponseWriter, r *http.Request, cfg *Config, tmpls *Templates, client *DansalClient, i18n *I18n, errMsg, ip string) {
-	dances, err := client.GetDances(r.Context())
-	if err != nil {
-		logging.Errorf("suggest: could not load dances: %v", err)
-	}
+func suggestError(w http.ResponseWriter, r *http.Request, cfg *Config, tmpls *Templates, client *DansalClient, i18n *I18n, errMsg string) {
+	data := newSuggestPage(r, cfg, client)
+	data.Error = errMsg
+	renderSuggestInput(w, r, cfg, tmpls, i18n, data)
+}
+
+// renderSuggestInput renders the wizard with what the visitor entered, read
+// back from the just-rejected POST; r's form must be parsed.
+func renderSuggestInput(w http.ResponseWriter, r *http.Request, cfg *Config, tmpls *Templates, i18n *I18n, data SuggestPageData) {
 	pf := wizPrefillFromForm(r)
 	prefillJSON := template.JS("{}")
 	if b, merr := json.Marshal(pf); merr == nil {
@@ -286,17 +279,10 @@ func suggestError(w http.ResponseWriter, r *http.Request, cfg *Config, tmpls *Te
 	}
 
 	title := i18n.T(r, "suggest_event_title")
-	renderTemplate(w, tmpls.suggestEvent, tmplData(r, cfg, i18n, title, SuggestPageData{
-		HintSMTP:          cfg.SMTPHost != "" || cfg.SMTPSendmail != "",
-		CanUploadImageNow: suggestCanUploadImage(r),
-		Error:             errMsg,
-		FormToken:         issueFormToken(ip),
-		GeoToken:          newFormToken(),
-		Dances:            dances,
-		PrefillJSON:       prefillJSON,
-		PrefillTags:       prefillTags,
-		PrefillDanceIDs:   prefillDanceIDs,
-	}))
+	data.PrefillJSON = prefillJSON
+	data.PrefillTags = prefillTags
+	data.PrefillDanceIDs = prefillDanceIDs
+	renderTemplate(w, tmpls.suggestEvent, tmplData(r, cfg, i18n, title, data))
 }
 
 func suggestSubmitHandler(cfg *Config, tmpls *Templates, client *DansalClient, i18n *I18n) http.HandlerFunc {
@@ -319,7 +305,7 @@ func suggestSubmitHandler(cfg *Config, tmpls *Templates, client *DansalClient, i
 		key := ip + "|" + r.UserAgent()
 		if publicThrottle.isBlocked(key) {
 			logging.Warnf("%s ip=%s path=%s", publicBlock, ip, r.URL.Path)
-			suggestError(w, r, cfg, tmpls, client, i18n, i18n.T(r, "suggest_error_rate_limit"), ip)
+			suggestError(w, r, cfg, tmpls, client, i18n, i18n.T(r, "suggest_error_rate_limit"))
 			return
 		}
 
@@ -343,7 +329,7 @@ func suggestSubmitHandler(cfg *Config, tmpls *Templates, client *DansalClient, i
 
 		if hasPendingSubmission(ip, r.UserAgent(), pendingScope) {
 			logFormReject(r, "PENDING_SUBMISSION", ip, nil)
-			suggestError(w, r, cfg, tmpls, client, i18n, i18n.T(r, "suggest_error_pending"), ip)
+			suggestError(w, r, cfg, tmpls, client, i18n, i18n.T(r, "suggest_error_pending"))
 			return
 		}
 
@@ -351,7 +337,7 @@ func suggestSubmitHandler(cfg *Config, tmpls *Templates, client *DansalClient, i
 
 		if strings.Contains(title, "http://") || strings.Contains(title, "https://") ||
 			strings.Contains(description, "http://") || strings.Contains(description, "https://") {
-			suggestError(w, r, cfg, tmpls, client, i18n, i18n.T(r, "suggest_error_links"), ip)
+			suggestError(w, r, cfg, tmpls, client, i18n, i18n.T(r, "suggest_error_links"))
 			return
 		}
 
@@ -399,7 +385,7 @@ func suggestSubmitHandler(cfg *Config, tmpls *Templates, client *DansalClient, i
 		setPendingSubmission(ip, r.UserAgent(), pendingScope, stdFormMaxAge(cfg))
 		globalEmailSendRate.record()
 
-		result, err := client.SuggestEvent(r.Context(), req, cfg.requestBaseURL(r), getBoardSessionToken(r))
+		result, err := client.SuggestEvent(r.Context(), req, cfg.requestBaseURL(r), getBoardSessionToken(r), getSessionToken(r))
 		if err != nil {
 			clearPendingSubmission(ip, r.UserAgent(), pendingScope)
 			logging.Errorf("dansal-web: suggest submit failed ip_hash=%s err=%v", hashIP(ip), err)
@@ -410,7 +396,7 @@ func suggestSubmitHandler(cfg *Config, tmpls *Templates, client *DansalClient, i
 			if errors.As(err, &ae) && ae.StatusCode == http.StatusTooManyRequests {
 				msgKey = "suggest_error_rate_limit"
 			}
-			suggestError(w, r, cfg, tmpls, client, i18n, i18n.T(r, msgKey), ip)
+			suggestError(w, r, cfg, tmpls, client, i18n, i18n.T(r, msgKey))
 			return
 		}
 		token := result.Token
@@ -420,10 +406,14 @@ func suggestSubmitHandler(cfg *Config, tmpls *Templates, client *DansalClient, i
 		// suggestion itself already went through, so an upload failure rides
 		// along as a flash (#1285) rather than blocking the redirect.
 		var flash FlashMsg
-		if suggestCanUploadImage(r) && token != "" {
+		if suggestCanUploadImage(r) {
 			if file, header, ferr := r.FormFile("image"); ferr == nil {
 				defer file.Close()
-				if data, rerr := io.ReadAll(file); rerr == nil {
+				if token == "" {
+					// #2379: the API no longer accepts the session (expired),
+					// so it kept the token back; say the image is missing.
+					flash = imageUploadErrorFlash("image", errors.New("no manage token"))
+				} else if data, rerr := io.ReadAll(file); rerr == nil {
 					if uerr := client.UploadSuggestManageImage(r.Context(), token, data, header.Filename); uerr != nil {
 						logging.Errorf("suggest: upload image: %v", uerr)
 						flash = imageUploadErrorFlash("image", uerr)
@@ -637,25 +627,21 @@ func suggestManagePageHandler(cfg *Config, tmpls *Templates, client *DansalClien
 		ev, err := client.GetSuggestManageEvent(r.Context(), token)
 		if err != nil {
 			title := i18n.T(r, "suggest_event_title")
-			renderTemplate(w, tmpls.suggestEvent, tmplData(r, cfg, i18n, title, SuggestPageData{
-				Error: i18n.T(r, "suggest_error_token"),
-			}))
+			data := newSuggestPage(r, cfg, client)
+			data.Error = i18n.T(r, "suggest_error_token")
+			renderTemplate(w, tmpls.suggestEvent, tmplData(r, cfg, i18n, title, data))
 			return
 		}
 
-		ip := getClientIP(r)
-		dances, err := client.GetDances(r.Context())
-		if err != nil {
-			logging.Errorf("suggest: could not load dances: %v", err)
-		}
+		data := newSuggestPage(r, cfg, client)
 
 		// Build a name→ID map so we can pre-check dance checkboxes both
 		// server-side (PrefillDanceIDs) and via the JS wizard (pf.DanceIDs).
 		// The event API only returns dance names; the form uses IDs.
 		prefillDanceIDs := make(map[int]bool)
 		if len(ev.DanceNames) > 0 {
-			nameToID := make(map[string]int, len(dances))
-			for _, d := range dances {
+			nameToID := make(map[string]int, len(data.Dances))
+			for _, d := range data.Dances {
 				nameToID[d.Name] = d.ID
 			}
 			for _, name := range ev.DanceNames {
@@ -708,19 +694,13 @@ func suggestManagePageHandler(cfg *Config, tmpls *Templates, client *DansalClien
 		}
 
 		title := i18n.T(r, "suggest_event_title")
-		renderTemplate(w, tmpls.suggestEvent, tmplData(r, cfg, i18n, title, SuggestPageData{
-			HintSMTP:          cfg.SMTPHost != "" || cfg.SMTPSendmail != "",
-			CanUploadImageNow: suggestCanUploadImage(r),
-			FormToken:         issueFormToken(ip),
-			GeoToken:          newFormToken(),
-			Dances:            dances,
-			ManageToken:       token,
-			ManageEventID:     ev.ID,
-			PrefillJSON:       template.JS(b),
-			PrefillTags:       prefillTags,
-			PrefillDanceIDs:   prefillDanceIDs,
-			ExistingImageURL:  ev.ImageURL,
-		}))
+		data.ManageToken = token
+		data.ManageEventID = ev.ID
+		data.PrefillJSON = template.JS(b)
+		data.PrefillTags = prefillTags
+		data.PrefillDanceIDs = prefillDanceIDs
+		data.ExistingImageURL = ev.ImageURL
+		renderTemplate(w, tmpls.suggestEvent, tmplData(r, cfg, i18n, title, data))
 	}
 }
 
@@ -856,11 +836,16 @@ func suggestManageSubmitHandler(cfg *Config, tmpls *Templates, client *DansalCli
 			if ae, ok := errors.AsType[*apiHTTPError](err); ok && ae.ErrorCode == "start_time_past" {
 				errKey = "suggest_date_past" // #1413
 			}
-			title := i18n.T(r, "suggest_event_title")
-			renderTemplate(w, tmpls.suggestEvent, tmplData(r, cfg, i18n, title, SuggestPageData{
-				Error:       i18n.T(r, errKey),
-				ManageToken: token,
-			}))
+			// #2380: keep the visitor's changes; the page used to come back
+			// blank and without a geocoder token.
+			data := newSuggestPage(r, cfg, client)
+			data.Error = i18n.T(r, errKey)
+			data.ManageToken = token
+			if ev, evErr := client.GetSuggestManageEvent(r.Context(), token); evErr == nil {
+				data.ManageEventID = ev.ID
+				data.ExistingImageURL = ev.ImageURL
+			}
+			renderSuggestInput(w, r, cfg, tmpls, i18n, data)
 			return
 		}
 		var flash FlashMsg

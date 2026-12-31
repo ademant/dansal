@@ -75,7 +75,7 @@
       <button type="button" class="btn-contact-toggle" data-id="{{.ID}}">{{$.Strings.T "board_contact_btn"}}</button>
     </div>
     <form id="bgc-cf-{{.ID}}" data-form-name="board-contact" class="board-contact-form hidden" method="post" action="/events/{{.EventID}}/board/{{.ID}}/contact" data-form-check>
-      <input type="hidden" name="_form_token" value="{{$.Data.FormToken}}">
+      <input type="hidden" name="_form_token" value="" data-token-lazy>
       <div class="board-contact-method">
         <label><input type="radio" name="contact_method" value="email" checked data-on="change" data-fn="bgcToggle" data-args="{{dargs .ID "email"}}"> Email</label>
         <label><input type="radio" name="contact_method" value="telegram" data-on="change" data-fn="bgcToggle" data-args="{{dargs .ID "telegram"}}"> Telegram</label>
@@ -101,7 +101,7 @@
   <div class="board-resend-body">
     <p class="board-resend-title">{{$.Strings.T "board_resend_title"}}</p>
     <form class="board-resend-form" method="post" action="/board/resend-manage">
-      <input type="hidden" name="_form_token" value="{{.ResendToken}}">
+      <input type="hidden" name="_form_token" value="" data-token-lazy>
       <div style="display:none"><input type="text" name="_hp" tabindex="-1" autocomplete="off"></div>
       <label class="board-resend-label" for="resend-email">{{$.Strings.T "board_resend_email_label"}}</label>
       <div class="board-resend-row">
@@ -118,7 +118,7 @@
     <p class="board-resend-title">{{$.Strings.T "board_renew_title"}}</p>
     <p class="board-resend-body-text">{{$.Strings.T "board_renew_body"}}</p>
     <form class="board-resend-form" method="post" action="/board/renew-session">
-      <input type="hidden" name="_form_token" value="{{.RenewToken}}">
+      <input type="hidden" name="_form_token" value="" data-token-lazy>
       <div style="display:none"><input type="text" name="phone2" tabindex="-1" autocomplete="off"></div>
       <label class="board-resend-label" for="renew-email">{{$.Strings.T "board_resend_email_label"}}</label>
       <div class="board-resend-row">
@@ -265,28 +265,13 @@ document.querySelectorAll('.btn-contact-toggle').forEach(function(btn){
     var wasHidden = f.classList.contains('hidden');
     f.classList.toggle('hidden');
     // #1486: fetch token on first open (empty = not yet issued)
-    if (wasHidden) {
-      var ti = f.querySelector('input[name="_form_token"]');
-      if (ti && !ti.value) {
-        fetch('/api-internal/refresh-form-token', {credentials:'same-origin'})
-          .then(function(r){ return r.ok ? r.json() : null; })
-          .then(function(d){ if (d && d.token) ti.value = d.token; })
-          .catch(function(){});
-      }
-    }
+    if (wasHidden) dansalFillFormToken(f);
   });
 });
 // #1486: fetch tokens for resend/renew panels lazily on first toggle open
 document.querySelectorAll('.board-resend-panel').forEach(function(panel){
   panel.addEventListener('toggle', function(){
-    if (!panel.open) return;
-    var ti = panel.querySelector('input[name="_form_token"]');
-    if (ti && !ti.value) {
-      fetch('/api-internal/refresh-form-token', {credentials:'same-origin'})
-        .then(function(r){ return r.ok ? r.json() : null; })
-        .then(function(d){ if (d && d.token) ti.value = d.token; })
-        .catch(function(){});
-    }
+    if (panel.open) dansalFillFormToken(panel.querySelector('form'));
   });
 });
 function bgcToggle(id, method){
@@ -304,11 +289,6 @@ window.addEventListener('pageshow', function(){
   document.querySelectorAll('form[id^="bgc-cf-"] input[name="contact_method"]:checked').forEach(function(r){
     bgcToggle(r.form.id.slice(7), r.value);
   });
-});
-// Background form-token refresh (#1211, #1430): 10-min keepalive for any
-// tokens already filled in by the lazy open-handlers above.
-document.addEventListener('DOMContentLoaded', function(){
-  keepFormTokensFresh(document.querySelectorAll('input[name="_form_token"]'));
 });
 </script>
 <!-- #1730: phone bottom bar, same destinations as the homepage tabs. A div, not nav: the global nav{} rule would restyle it. -->

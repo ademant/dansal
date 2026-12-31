@@ -595,6 +595,22 @@ func resolveCaller(w http.ResponseWriter, r *http.Request) (ok bool, noAuth bool
 	return true, false
 }
 
+// discardResponse is a ResponseWriter that drops everything written to it.
+type discardResponse struct{ header http.Header }
+
+func (d discardResponse) Header() http.Header         { return d.header }
+func (d discardResponse) Write(b []byte) (int, error) { return len(b), nil }
+func (d discardResponse) WriteHeader(int)             {}
+
+// callerIsAuthenticated reports whether r carries valid credentials, for a
+// public endpoint that gives authenticated callers something extra. Unlike
+// OptionalTokenMiddleware, invalid or expired credentials count as anonymous
+// instead of 401: a visitor whose session ran out must not lose a submission.
+func callerIsAuthenticated(r *http.Request) bool {
+	ok, _ := resolveCaller(discardResponse{http.Header{}}, r)
+	return ok
+}
+
 // TokenMiddleware validates the token in the Authorization header
 func TokenMiddleware(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {

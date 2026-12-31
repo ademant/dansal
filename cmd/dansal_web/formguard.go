@@ -172,6 +172,65 @@ func issueFormToken(ip string) string {
 	return id
 }
 
+// guardedFormData is implemented by the data of every page that renders a
+// guarded public form (#2380). tmplData calls it, so no render — error and
+// expired-link variants included — can leave a visible form without tokens,
+// which would refuse the visitor's submission as BAD_TOKEN and their address
+// searches with 403. Handlers only set FormToken themselves to answer a
+// reached token cap with 503 before rendering; a token already set is kept.
+//
+// The event and board pages are deliberately not included: they fetch their
+// form tokens when a form is opened, so that crawlers' page views don't use up
+// form_token_cap (#1486). Their inputs carry data-token-lazy.
+type guardedFormData interface {
+	withFormTokens(issue func() string) any
+}
+
+func (d SuggestPageData) withFormTokens(issue func() string) any {
+	if d.FormToken == "" && d.ManageToken == "" { // a manage link is its own guard
+		d.FormToken = issue()
+	}
+	if d.GeoToken == "" {
+		d.GeoToken = newFormToken()
+	}
+	return d
+}
+
+func (d FetchSuggestPageData) withFormTokens(issue func() string) any {
+	if d.FormToken == "" {
+		d.FormToken = issue()
+	}
+	return d
+}
+
+func (d RegisterPageData) withFormTokens(issue func() string) any {
+	if d.FormToken == "" && d.PendingID == 0 { // the pending view has no guarded form
+		d.FormToken = issue()
+	}
+	return d
+}
+
+func (d LoginPageData) withFormTokens(issue func() string) any {
+	if d.FormToken == "" {
+		d.FormToken = issue()
+	}
+	return d
+}
+
+func (d ContactManageData) withFormTokens(issue func() string) any {
+	if d.FormToken == "" && !d.NotFound {
+		d.FormToken = issue()
+	}
+	return d
+}
+
+func (d ConfirmLinkData) withFormTokens(issue func() string) any {
+	if d.FormToken == "" {
+		d.FormToken = issue()
+	}
+	return d
+}
+
 // consumeFormToken validates and atomically deletes a token.
 // minAge: token must be at least this old (0 = skip check).
 // maxAge: token must not be older than this (0 = skip check).

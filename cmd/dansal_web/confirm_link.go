@@ -34,7 +34,6 @@ type ConfirmLinkData struct {
 func confirmLinkRoute(cfg *Config, tmpls *Templates, i18n *I18n, page ConfirmLinkData, act http.HandlerFunc) (get, post http.HandlerFunc) {
 	render := func(w http.ResponseWriter, r *http.Request, retry bool) {
 		d := page
-		d.FormToken = issueFormToken(getClientIP(r))
 		d.Retry = retry
 		// The token sits in this page's URL: keep it out of caches and out
 		// of the Referer of anything the page loads or links to.

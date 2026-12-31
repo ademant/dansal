@@ -47,14 +47,12 @@ func fetchSuggestPageHandler(cfg *Config, tmpls *Templates, client *DansalClient
 			http.NotFound(w, r)
 			return
 		}
-		ip := getClientIP(r)
 		orgs, _ := client.GetOrganizations(r.Context())
 		sort.Slice(orgs, func(i, j int) bool { return strings.ToLower(orgs[i].Name) < strings.ToLower(orgs[j].Name) })
 		title := i18n.T(r, "fetch_suggest_title")
 		renderTemplate(w, tmpls.suggestFetch, tmplData(r, cfg, i18n, title, FetchSuggestPageData{
 			Orgs:      orgs,
 			OrgChoice: "existing",
-			FormToken: issueFormToken(ip),
 		}))
 	}
 }
@@ -146,7 +144,6 @@ func fetchSuggestPreviewPageHandler(cfg *Config, tmpls *Templates, client *Dansa
 				Error:           msg,
 				ErrorField:      errField,
 				Orgs:            orgs,
-				FormToken:       issueFormToken(ip),
 				Email:           fields.Email,
 				OrgChoice:       fields.OrgChoice,
 				OrgID:           fields.OrgID,
@@ -215,7 +212,6 @@ func fetchSuggestPreviewPageHandler(cfg *Config, tmpls *Templates, client *Dansa
 		renderTemplate(w, tmpls.suggestFetch, tmplData(r, cfg, i18n, title, FetchSuggestPageData{
 			Orgs:            orgs,
 			Locations:       locs,
-			FormToken:       issueFormToken(ip),
 			Email:           fields.Email,
 			OrgChoice:       fields.OrgChoice,
 			OrgID:           fields.OrgID,
@@ -250,7 +246,6 @@ func fetchSuggestSubmitPageHandler(cfg *Config, tmpls *Templates, client *Dansal
 				Error:           msg,
 				ErrorField:      errField,
 				Orgs:            orgs,
-				FormToken:       issueFormToken(ip),
 				Email:           fields.Email,
 				OrgChoice:       fields.OrgChoice,
 				OrgID:           fields.OrgID,

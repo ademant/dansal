@@ -2475,6 +2475,9 @@ paths:
     post:
       operationId: suggestHandler
       summary: Submit an anonymous event suggestion
+      description: 'Public. Credentials are optional: an authenticated caller (session token or API key)
+        gets the suggestion''s manage token in the response, an anonymous caller never does and receives the
+        manage link by email only (#2379). Invalid or expired credentials are treated as anonymous.'
       tags:
       - events
       security: []
@@ -13837,7 +13840,7 @@ components:
     SuggestResponse:
       description: SuggestResponse is the POST /api/v1/events/suggest response. Remaining/ Limit (#1468)
         are pointers so they're omitted entirely (rather than sent as 0) when the per-address cap doesn't
-        apply to this submission.
+        apply to this submission. Token is only present for authenticated callers (#2379).
       properties:
         limit:
           type:
@@ -13848,6 +13851,7 @@ components:
           - integer
           - 'null'
         token:
+          description: Manage token of the suggestion; only for authenticated callers.
           type: string
       type: object
     Tag:

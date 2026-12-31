@@ -39,7 +39,7 @@ func TestTemplateVariantsGolden(t *testing.T) {
 		{"location", "/location/1", tmpls.location, LocationPageData{}},
 		{"festivals", "/festivals", tmpls.festivals, FestivalsData{}},
 		{"calendar", "/agenda", tmpls.agenda, agendaPageData{}},
-		{"login", "/login", tmpls.login, LoginPageData{}},
+		{"login", "/login", tmpls.login, LoginPageData{FormToken: "tok"}},
 		{"admin_event_form", "/admin/events/new", tmpls.adminEventForm, AdminEventFormData{IsNew: true}},
 	}
 

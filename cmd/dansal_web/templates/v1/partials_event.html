@@ -414,7 +414,7 @@
   <details class="booking-details">
     <summary>{{$.Strings.T "book_summary"}}</summary>
     <form class="booking-form" data-form-name="booking-form" method="post" action="/events/{{.Event.ID}}/book" data-form-check>
-      <input type="hidden" name="_form_token" value="{{$.Data.BookFormToken}}">
+      <input type="hidden" name="_form_token" value="" data-token-lazy>
       <div class="booking-form-row">
         <label for="book-name">{{$.Strings.T "book_name_label"}}</label>
         <input type="text" id="book-name" name="name" required placeholder="{{$.Strings.T "book_name_placeholder"}}">
@@ -514,7 +514,7 @@
         {{end}}
       </div>
       <form id="contact-form-{{.ID}}" class="board-contact-form hidden" method="post" action="/events/{{$.Data.Event.ID}}/board/{{.ID}}/contact" data-form-check data-on="submit" data-fn="boardContactValidate" data-args="{{dargs "@this"}}">
-        <input type="hidden" name="_form_token" value="{{$.Data.BoardFormToken}}">
+        <input type="hidden" name="_form_token" value="" data-token-lazy>
         <div class="board-contact-method board-contact-method-icons">
           <label class="board-method-icon active" data-value="email" title="{{$.Strings.T "board_email_label"}}">
             <input type="radio" name="contact_method" value="email" checked data-on="change" data-fn="boardContactToggleFromRadio" data-args='["@this"]'><span aria-hidden="true">✉️</span>
@@ -554,7 +554,7 @@
     <summary>{{$.Strings.T "board_post_summary"}}</summary>
     <form class="board-post-form" data-form-name="board-post-form" method="post" action="/events/{{.Event.ID}}/board" data-form-check data-field-map='{"email":["email","telegram"]}'>
     {{with .BoardErrorField}}<span hidden data-server-field="{{.}}" data-server-msg="{{if eq $.Data.BoardErrorCode "required"}}{{else if eq $.Data.BoardErrorCode "duplicate"}}{{$.Strings.T "form_field_duplicate"}}{{else}}{{$.Data.BoardErrorMsg}}{{end}}"></span>{{end}}
-      <input type="hidden" name="_form_token" value="{{$.Data.BoardFormToken}}">
+      <input type="hidden" name="_form_token" value="" data-token-lazy>
       <div class="board-form-row">
         <label>{{$.Strings.T "board_type_label"}}</label>
         <div class="board-type-tabs" id="board-type-tabs">
@@ -683,7 +683,9 @@ function saveTpl(id, btn) {
 document.querySelectorAll('.btn-contact-toggle').forEach(function(btn){
   btn.addEventListener('click',function(){
     var form=document.getElementById(btn.dataset.target);
-    if(form) form.classList.toggle('hidden');
+    if(!form) return;
+    form.classList.toggle('hidden');
+    dansalFillFormToken(form); // #2380: this form never got a token
   });
 });
 function boardToggleMethod(val) {
@@ -897,56 +899,29 @@ document.querySelectorAll('.board-post-form').forEach(function(form){
     if (msg && boardContainsLink(msg.value)) { e.preventDefault(); alert('{{$.Strings.T "board_no_links_error"}}'); }
   });
 });
-// Refresh the board-post form token when the panel is opened (#979): the
-// page-rendered token can already be past its max age by the time a visitor
-// who read the page first gets around to filling this out. Failure is
-// silent — the page-rendered token is left in place and submission still
-// works if it hasn't actually expired yet.
+// Fetch the board-post form token when the panel is opened (#979, #1486).
+// Failure is silent; the first focus in the form tries again.
 (function(){
   var details = document.querySelector('.board-post-details');
   if (!details) return;
   var form = details.querySelector('.board-post-form');
-  var tokenInput = form && form.querySelector('input[name="_form_token"]');
   var submitBtn = form && form.querySelector('.btn-board-submit');
-  // Derived from the form's own action (".../board") rather than a Go
-  // template value — this script runs outside the page-data template scope.
-  if (!tokenInput || !form || !/\/board$/.test(form.action)) return;
-  var tokenURL = form.action.replace(/\/board$/, '/board/form-token');
+  if (!form) return;
   var refreshed = false;
   details.addEventListener('toggle', function(){
     if (!details.open || refreshed) return;
     refreshed = true;
     if (submitBtn) submitBtn.disabled = true;
-    fetch(tokenURL, {credentials:'same-origin'})
-      .then(function(r){ return r.ok ? r.json() : null; })
-      .then(function(data){ if (data && data.form_token) tokenInput.value = data.form_token; })
-      .catch(function(){})
-      .finally(function(){ if (submitBtn) submitBtn.disabled = false; });
+    dansalFillFormToken(form).then(function(){ if (submitBtn) submitBtn.disabled = false; });
   });
 })();
-// Booking form token (#1211) + geo_token (#1314) setup.
-// Board-post token is handled separately (on-panel-open, above).
+// geo_token (#1314) setup. The booking form's token is fetched on its first
+// focus (dansalFillFormToken in base.js, #1486).
 // base.js is deferred (#1326): setGeoToken() only exists once it has run,
 // so this must wait for DOMContentLoaded (#1379).
-// #1486: booking form token issued lazily on first focusin so bot/crawler
-// page views don't consume the form_token_cap. keepFormTokensFresh still
-// handles 10-min background refresh after the first token is in place.
 document.addEventListener('DOMContentLoaded', function(){
   setGeoToken({{$.Data.GeoToken | jsStr}});
-  var bookingInput = document.querySelector('.booking-form input[name="_form_token"]');
-  if (bookingInput) {
-    var bookingForm = bookingInput.form || bookingInput.closest('form');
-    if (bookingForm) {
-      bookingForm.addEventListener('focusin', function onFirstFocus() {
-        bookingForm.removeEventListener('focusin', onFirstFocus);
-        fetch('/api-internal/refresh-form-token', {credentials: 'same-origin'})
-          .then(function(r){ return r.ok ? r.json() : null; })
-          .then(function(d){ if (d && d.token) bookingInput.value = d.token; if (d && d.geo_token) setGeoToken(d.geo_token); })
-          .catch(function(){});
-      });
-    }
-  }
-  keepFormTokensFresh([bookingInput], function(d){
+  keepFormTokensFresh([], function(d){
     if (d.geo_token) setGeoToken(d.geo_token);
   });
 });

@@ -52,7 +52,7 @@
     {{if not .TelegramUsername}}
     <button type="button" class="v2-btn v2-btn-outline" data-reply="{{.ID}}" aria-expanded="false" aria-controls="bgc-cf-{{.ID}}">{{$.Strings.T "v2_board_reply"}}</button>
     <form id="bgc-cf-{{.ID}}" class="v2-reply" data-form-name="board-contact" method="post" action="/events/{{.EventID}}/board/{{.ID}}/contact" data-form-check hidden>
-      <input type="hidden" name="_form_token" value="">
+      <input type="hidden" name="_form_token" value="" data-token-lazy>
       <div class="v2-seg" role="radiogroup" aria-label="{{$.Strings.T "v2_board_reply_via"}}">
         <label><input type="radio" name="contact_method" value="email" checked data-reply-way> {{$.Strings.T "board_email_label"}}</label>
         <label><input type="radio" name="contact_method" value="telegram" data-reply-way> {{$.Strings.T "board_telegram_label"}}</label>
@@ -74,7 +74,7 @@
     <h2 class="v2-h2" id="v2-board-new-h">{{$.Strings.T "v2_board_form_title"}}</h2>
     <p class="v2-muted">{{$.Strings.T "v2_board_form_note"}}</p>
     <form class="v2-board-form" data-form-name="board-new-post" method="post" action="/board/post" data-form-check data-field-map='{"email":["email","telegram"]}'>
-      <input type="hidden" name="_form_token" value="">
+      <input type="hidden" name="_form_token" value="" data-token-lazy>
       <div class="v2-fld"><label for="bn-category">{{$.Strings.T "board_type_label"}}
         </label><select id="bn-category" name="category" required>
           <option value="ride">{{$.Strings.T "board_type_group_rides"}}</option>
@@ -113,7 +113,7 @@
       <summary>{{$.Strings.T "board_resend_btn"}}</summary>
       <p class="v2-muted">{{$.Strings.T "board_resend_title"}}</p>
       <form method="post" action="/board/resend-manage">
-        <input type="hidden" name="_form_token" value="">
+        <input type="hidden" name="_form_token" value="" data-token-lazy>
         <input type="text" name="_hp" class="v2-hp" tabindex="-1" autocomplete="off" aria-hidden="true">
         <div class="v2-fld"><label for="resend-email">{{$.Strings.T "board_resend_email_label"}}</label><input id="resend-email" type="email" name="email" required placeholder="you@example.com"></div>
         <button type="submit" class="v2-btn v2-btn-outline">{{$.Strings.T "board_resend_submit"}}</button>
@@ -123,7 +123,7 @@
       <summary>{{$.Strings.T "board_renew_title"}}</summary>
       <p class="v2-muted">{{$.Strings.T "board_renew_body"}}</p>
       <form method="post" action="/board/renew-session">
-        <input type="hidden" name="_form_token" value="">
+        <input type="hidden" name="_form_token" value="" data-token-lazy>
         <input type="text" name="phone2" class="v2-hp" tabindex="-1" autocomplete="off" aria-hidden="true">
         <div class="v2-fld"><label for="renew-email">{{$.Strings.T "board_resend_email_label"}}</label><input id="renew-email" type="email" name="email" required placeholder="you@example.com"></div>
         <button type="submit" class="v2-btn v2-btn-outline">{{$.Strings.T "board_renew_submit"}}</button>

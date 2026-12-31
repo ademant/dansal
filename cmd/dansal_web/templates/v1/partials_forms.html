@@ -353,7 +353,7 @@
 <script nonce="{{$.Nonce}}">
 // Background form-token refresh (#1211).
 document.addEventListener('DOMContentLoaded', function(){
-  keepFormTokensFresh([document.querySelector('form.manage-form input[name="_form_token"]')]);
+  keepFormTokensFresh(document.querySelectorAll('form[action^="/contact-posts/manage/"] input[name="_form_token"]'));
 });
 </script>
 {{end}}
@@ -484,6 +484,10 @@ function toggleNewLocFields(idx) {
   var box = document.getElementById('loc-new-' + idx);
   if (sel && box) box.hidden = sel.value !== '';
 }
+// Keep the form token valid while the page stays open (#2380).
+document.addEventListener('DOMContentLoaded', function(){
+  keepFormTokensFresh([document.querySelector('form[data-form-name="feed-suggest"] input[name="_form_token"]')]);
+});
 </script>
 {{end}}
 

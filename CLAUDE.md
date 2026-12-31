@@ -317,6 +317,10 @@ Every Save button that edits stored data goes through the save gate in `static/b
 - A Send/Save press the shared checks refuse is reported by `dansalReportBlocked` (base.js) to `POST /api-internal/form-blocked`, which only logs (`form_blocked.go`). A new gated form (`data-save-gate`, `data-form-check`, a scripted `dansalSaveGate`) needs a name the endpoint accepts: `data-form-name` (or an id) listed in `blockedFormNames` — `TestBlockedFormNamesCoverTemplates` fails otherwise. A form editing a record behind a token sets `data-form-ref` to the record id. Never put field values in the report.
 - The suggestion fill indicator's item list exists twice: `fillItems` (`fill_indicator.go`, admin side, plus organizer) and `SG_FILL_ITEMS` (`events_suggest.html`). Change both together; show it through the `fill-meter` partial.
 
+## Form tokens on public pages (#2380)
+
+Every page showing a guarded public form (`guardFormSubmit`) must have valid tokens. Either its data type implements `guardedFormData` (`formguard.go`): `tmplData` then fills `FormToken`/`GeoToken` on every render, error variants included, so handlers don't set them by hand; or, on high-traffic pages (event, board), the input is `value="" data-token-lazy` and base.js fetches the token on first use (`dansalFillFormToken`). `TestPublicFormPagesHaveTokens` renders each page: add a new one there.
+
 ## Parent-child locations (rooms / buildings)
 
 Locations can have a parent via `parent_id`. A child (room) inherits empty address, coordinates, and parking from its parent at read time via `inheritLocationFields()` in `cmd/dansal/locations.go`. Rules:

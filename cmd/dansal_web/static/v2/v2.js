@@ -840,24 +840,6 @@ if (typeof module !== 'undefined' && module.exports) module.exports = V2;
     group('data-bcat', 'cat');
     group('data-bdir', 'dir');
 
-    // One-time form tokens are fetched when a form is first used (#1486)
-    // and kept fresh afterwards, as on the v1 board.
-    function token(form) {
-      var ti = form.querySelector('input[name="_form_token"]');
-      if (!ti || ti.value || ti.dataset.loading) return;
-      ti.dataset.loading = '1';
-      fetch('/api-internal/refresh-form-token', { credentials: 'same-origin' })
-        .then(function (r) { return r.ok ? r.json() : null; })
-        .then(function (d) {
-          if (d && d.token) ti.value = d.token;
-          if (typeof keepFormTokensFresh === 'function') keepFormTokensFresh([ti]);
-        })
-        .catch(function () {})
-        .then(function () { delete ti.dataset.loading; });
-    }
-    document.querySelectorAll('.v2-board form').forEach(function (f) {
-      f.addEventListener('focusin', function () { token(f); });
-    });
     // Email or Telegram: the other field is hidden, and data-disable-hidden
     // (base.js) switches it off so it is neither checked nor sent.
     function way(form, w) {
@@ -870,7 +852,7 @@ if (typeof module !== 'undefined' && module.exports) module.exports = V2;
       if (!f) return;
       f.hidden = !f.hidden;
       b.setAttribute('aria-expanded', f.hidden ? 'false' : 'true');
-      if (!f.hidden) { token(f); var first = f.querySelector('input:not([type=hidden]):not([type=radio]):not(:disabled), textarea'); if (first) first.focus(); }
+      if (!f.hidden) { dansalFillFormToken(f); var first = f.querySelector('input:not([type=hidden]):not([type=radio]):not(:disabled), textarea'); if (first) first.focus(); }
     });
     board.addEventListener('change', function (e) {
       var t = e.target;

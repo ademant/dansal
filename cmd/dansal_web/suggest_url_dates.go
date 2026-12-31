@@ -80,8 +80,14 @@ func suggestURLDatesHandler(cfg *Config, client *DansalClient) http.HandlerFunc 
 		mw.Close()
 		events, err := client.SuggestEventPreview(r.Context(), &body, mw.FormDataContentType())
 		if err != nil {
-			logging.Errorf("suggest url-dates: %v", err)
-			respond(urlDatesStatus(err), []string{})
+			status := urlDatesStatus(err)
+			if status == urlDatesNoEvents {
+				// #2380: a website without event data is a normal answer here.
+				logging.Debugf("suggest url-dates: %v", err)
+			} else {
+				logging.Errorf("suggest url-dates: %v", err)
+			}
+			respond(status, []string{})
 			return
 		}
 		if len(events) == 0 {

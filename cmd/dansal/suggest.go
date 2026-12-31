@@ -55,12 +55,22 @@ type SuggestRequest struct {
 
 // SuggestResponse is the POST /api/v1/events/suggest response. Remaining/
 // Limit (#1468) are pointers so they're omitted entirely (rather than sent
-// as 0) when the per-address cap doesn't apply to this submission.
+// as 0) when the per-address cap doesn't apply to this submission. Token is
+// only present for an authenticated caller (#2379): an anonymous submitter gets
+// the manage link by email alone, so holding it proves access to the mailbox.
 type SuggestResponse struct {
-	Token     string `json:"token"`
+	Token     string `json:"token,omitempty"`
 	Remaining *int   `json:"remaining,omitempty"`
 	Limit     *int   `json:"limit,omitempty"`
 }
+
+// How a suggestion's manage token reached the submitter
+// (events.suggestion_token_via, #2379). Empty = not handed out, or unknown
+// (suggestions from before the column existed).
+const (
+	suggestionTokenViaEmail = "email" // only through the mail to the suggester's address
+	suggestionTokenViaAPI   = "api"   // in the response to an authenticated caller
+)
 
 // findOrCreateMusicianID resolves a musician by name (case-insensitive),
 // creating a new unreviewed record if no match exists. Used by the anonymous
@@ -191,6 +201,9 @@ func suggestHandler(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	// Before the body is read: a signed API-key request is verified over it.
+	authenticated := callerIsAuthenticated(r)
+
 	body, ok := readBodyOrError(w, r)
 	if !ok {
 		return
@@ -296,6 +309,15 @@ func suggestHandler(w http.ResponseWriter, r *http.Request) {
 		req.HasBall, req.HasWorkshop, req.HasFestival, req.Tags = w.HasBall, w.HasWorkshop, w.HasFestival, w.Tags
 	}
 
+	// #2379: "api" wins when both apply — the mailbox proves nothing then.
+	sendManageMail := smtpConfigured && req.Email != ""
+	tokenVia := ""
+	if authenticated {
+		tokenVia = suggestionTokenViaAPI
+	} else if sendManageMail {
+		tokenVia = suggestionTokenViaEmail
+	}
+
 	tx, err := db.Begin()
 	if err != nil {
 		writeError(w, "db error", http.StatusInternalServerError)
@@ -379,13 +401,13 @@ func suggestHandler(w http.ResponseWriter, r *http.Request) {
 			  has_ball, has_workshop, has_festival, is_cancelled, no_live_music, workshop_difficulty,
 			  is_published, url, food, drink, pricing, contact_name, contact_email,
 			  suggester_email, suggester_name, suggestion_token, suggestion_token_expires_at, email_verified, short_code,
-			  suggested_location_id)
-			 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, ?, ?, ?, jsonb(?), ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+			  suggested_location_id, suggestion_token_via)
+			 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, ?, ?, ?, jsonb(?), ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
 			req.Title, req.Description, startTime, endTime, locIDArg,
 			req.HasBall, req.HasWorkshop, req.HasFestival, req.IsCancelled, boolToInt(req.NoLiveMusic), req.WorkshopDifficulty,
 			urlVal(req.URL), req.Food, req.Drink, pricingArg, req.ContactName, req.ContactEmail,
 			req.Email, req.SuggesterName, tokenArg, tokenExpiryArg, emailVerified, shortCode,
-			suggestedLocArg,
+			suggestedLocArg, tokenVia,
 		)
 		if insertErr == nil {
 			eventID, _ = res.LastInsertId()
@@ -445,7 +467,7 @@ func suggestHandler(w http.ResponseWriter, r *http.Request) {
 	// #1272: one path for everyone now — send the edit-link mail (when SMTP
 	// is configured) and notify admins immediately, rather than delaying the
 	// admin alert until a since-removed confirm step.
-	if smtpConfigured && req.Email != "" {
+	if sendManageMail {
 		base := buildBaseURL(r)
 		manageURL := base + "/events/suggest/manage/" + suggestionToken
 		subject := "Your event suggestion"
@@ -465,10 +487,13 @@ func suggestHandler(w http.ResponseWriter, r *http.Request) {
 	}
 	go notifyAdminsSuggestion(req.Title, req.StartTime)
 
-	// Return the standing manage token so an authenticated submitter can
-	// attach an event image right away (#1050); the anonymous web flow ignores
-	// it and only receives the token via the edit-link email.
-	resp := SuggestResponse{Token: suggestionToken}
+	// Return the standing manage token only to an authenticated submitter, who
+	// can attach an event image right away (#1050). Everyone else receives it
+	// via the edit-link email only (#2379).
+	var resp SuggestResponse
+	if authenticated {
+		resp.Token = suggestionToken
+	}
 	// #1468: "remaining" (and the cap itself, "limit") are only meaningful
 	// when the per-address cap actually applies -- omitted otherwise (no
 	// email, or SMTP not configured) so the done page shows no hint at all

@@ -201,6 +201,9 @@ func effectiveSiteName(cfg *Config) string {
 }
 
 func tmplData(r *http.Request, cfg *Config, i18n *I18n, title string, data any) TemplateData {
+	if g, ok := data.(guardedFormData); ok { // #2380
+		data = g.withFormTokens(func() string { return issueFormToken(getClientIP(r)) })
+	}
 	lang := i18n.detectLang(r)
 	contact := siteCfg.Contact()
 	if contact == "" {
@@ -385,14 +388,12 @@ type EventData struct {
 	BookingErrorMsg   string
 	BookingErrorID    string
 	UserOrgs          []Organization
-	BookFormToken     string
-	BoardFormToken    string
 	// GeoToken (#1314) gates the public geocode-search proxy used by the
 	// board-post form's location search — a stateless HMAC'd timestamp
-	// (newFormToken/validGeoToken, formguard.go), distinct from
-	// BoardFormToken above: that one is consumed by the real board-post
-	// submission, but a visitor can fire several location lookups first, so
-	// its token must not be invalidated by being used.
+	// (newFormToken/validGeoToken, formguard.go), distinct from the form's
+	// one-time token: that one is consumed by the real board-post submission,
+	// but a visitor can fire several location lookups first, so its token
+	// must not be invalidated by being used.
 	GeoToken string
 	// FediBoosts/FediLikes (#2041): fediverse boosts and favourites of the
 	// event's post; counts only.
@@ -2245,9 +2246,6 @@ type BoardData struct {
 	ShowSleep     bool
 	ShowTickets   bool
 	ShowLostFound bool
-	FormToken     string  // shared token for the per-post contact forms (one per page)
-	ResendToken   string  // dedicated token for POST /board/resend-manage (#1303)
-	RenewToken    string  // dedicated token for POST /board/renew-session (#1303)
 	ResendSent    bool    // true when redirected back from POST /board/resend-manage
 	RenewSent     bool    // true when redirected back from POST /board/renew-session
 	RenewDone     bool    // true when redirected back from GET /board/renew-session/{token} (session set)

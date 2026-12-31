@@ -156,6 +156,19 @@ test.describe("Bulletin board", () => {
       const boardItem = anonPage.locator(".board-item").filter({ hasText: message });
       await expect(boardItem).toBeVisible();
 
+      // The contact form on the event page gets its token when opened (#2380):
+      // it used to post an empty one, which is refused without a message.
+      await boardItem.locator(".btn-contact-toggle").click();
+      const contactForm = anonPage.locator('form.board-contact-form:not(.hidden)');
+      await expect(contactForm.locator('input[name="_form_token"]')).not.toHaveValue("");
+      await anonPage.waitForTimeout(1200); // minimum token age, see above
+      await contactForm.locator('input[name="email"]').fill(`e2e-contact-${Date.now()}@example.com`);
+      await contactForm.locator('textarea[name="message"]').fill("E2E contact message");
+      await contactForm.locator('button[type="submit"]').click();
+      await anonPage.waitForURL((url) => url.searchParams.has("msg"));
+      await openBoardTabOnPhone(anonPage);
+      await expect(anonPage.locator(".msg-ok")).toBeVisible();
+
       // -- Scenario 2: attach an image via the manage endpoint. No auth
       //    header needed — the token in the URL is the credential. --
       const imageBuf = await makeImage("png", 128, 128);

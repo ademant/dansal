@@ -196,18 +196,16 @@ func loginHandler(cfg *Config, tmpls *Templates, client *DansalClient, i18n *I18
 		if !consumeFormToken(r.FormValue("_form_token"), ip, loginMinAge, loginFormMaxAge(cfg), cfg.FormTokenBindIP) {
 			// #2335: an expired or reused page says so instead of failing silently.
 			renderLogin(w, r, cfg, tmpls, client, i18n, LoginPageData{
-				ErrorKey: "login_error_expired", Email: r.FormValue("email"), Next: r.FormValue("next"), FormToken: issueFormToken(ip),
+				ErrorKey: "login_error_expired", Email: r.FormValue("email"), Next: r.FormValue("next"),
 			})
 			return
 		}
 
 		if throttle.isBlocked(ip) {
 			logging.Warnf("%s ip=%s path=/login", authBlock, ip)
-			tok := issueFormToken(ip)
 			renderLogin(w, r, cfg, tmpls, client, i18n, LoginPageData{
-				ErrorKey:  "login_error_throttled",
-				Next:      r.FormValue("next"),
-				FormToken: tok,
+				ErrorKey: "login_error_throttled",
+				Next:     r.FormValue("next"),
 			})
 			return
 		}
@@ -217,11 +215,9 @@ func loginHandler(cfg *Config, tmpls *Templates, client *DansalClient, i18n *I18
 		if pt := r.FormValue("pending_token"); pt != "" {
 			pending, ok := consumeTOTPPending(pt)
 			if !ok {
-				tok := issueFormToken(ip)
 				renderLogin(w, r, cfg, tmpls, client, i18n, LoginPageData{
-					ErrorKey:  "login_error_invalid",
-					Next:      r.FormValue("next"),
-					FormToken: tok,
+					ErrorKey: "login_error_invalid",
+					Next:     r.FormValue("next"),
 				})
 				return
 			}
@@ -234,13 +230,11 @@ func loginHandler(cfg *Config, tmpls *Templates, client *DansalClient, i18n *I18
 		lr, err := client.Login(r.Context(), email, password, totpCode, ip, r.UserAgent())
 		if err == ErrTOTPRequired {
 			pending := issueTOTPPending(email, password)
-			tok := issueFormToken(ip)
 			renderLogin(w, r, cfg, tmpls, client, i18n, LoginPageData{
 				TotpRequired: true,
 				Email:        email,
 				PendingToken: pending,
 				Next:         r.FormValue("next"),
-				FormToken:    tok,
 			})
 			return
 		}
@@ -258,12 +252,10 @@ func loginHandler(cfg *Config, tmpls *Templates, client *DansalClient, i18n *I18
 			if throttle.isBlocked(ip) {
 				errorKey = "login_error_throttled"
 			}
-			tok := issueFormToken(ip)
 			renderLogin(w, r, cfg, tmpls, client, i18n, LoginPageData{
-				ErrorKey:  errorKey,
-				Email:     email,
-				Next:      r.FormValue("next"),
-				FormToken: tok,
+				ErrorKey: errorKey,
+				Email:    email,
+				Next:     r.FormValue("next"),
 			})
 			return
 		}
@@ -296,10 +288,8 @@ func magicRequestHandler(cfg *Config, tmpls *Templates, client *DansalClient, i1
 		ip := getClientIP(r)
 		if authThrottle.isBlocked(ip) {
 			logging.Warnf("%s ip=%s path=/magic", authBlock, ip)
-			tok := issueFormToken(ip)
 			renderLogin(w, r, cfg, tmpls, client, i18n, LoginPageData{
-				ErrorKey:  "login_error_throttled",
-				FormToken: tok,
+				ErrorKey: "login_error_throttled",
 			})
 			return
 		}
@@ -319,7 +309,7 @@ func magicRequestHandler(cfg *Config, tmpls *Templates, client *DansalClient, i1
 			// #2335: no fake "sent" for a page left open past the token age;
 			// nothing was sent, so say the page expired and keep the input.
 			renderLogin(w, r, cfg, tmpls, client, i18n, LoginPageData{
-				ErrorKey: "login_error_expired", Email: r.FormValue("identifier"), Next: r.FormValue("next"), FormToken: issueFormToken(ip),
+				ErrorKey: "login_error_expired", Email: r.FormValue("identifier"), Next: r.FormValue("next"),
 			})
 			return
 		}

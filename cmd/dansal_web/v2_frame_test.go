@@ -189,7 +189,7 @@ func TestV2EventRender(t *testing.T) {
 		Timetable:      []TimetableEntry{{ID: 1, StartTime: "20:00", EndTime: "21:00", Title: "Workshop A", Room: "A"}},
 	}
 	tagMap := map[string]Tag{"bal-folk": {Slug: "bal-folk", Name: "Ball", Emoji: "💃", HomeGroup: "ball"}}
-	data := EventData{Event: ev, TagMap: tagMap, BoardFormToken: "tok", ContactPosts: []ContactPost{{ID: 5, Type: "ride_offer", City: "Augsburg", Persons: 2, Nickname: "nick"}}}
+	data := EventData{Event: ev, TagMap: tagMap, ContactPosts: []ContactPost{{ID: 5, Type: "ride_offer", City: "Augsburg", Persons: 2, Nickname: "nick"}}}
 	body := v2Render(t, cfg, "/events/1?lang=de", func(w http.ResponseWriter, r *http.Request) {
 		renderTemplate(w, tmpls.page(r, "event"), tmplData(r, cfg, i18n, "Rich", data))
 	})

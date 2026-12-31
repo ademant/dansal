@@ -128,11 +128,9 @@ func contactBoardPostHandler(cfg *Config, db *sql.DB, client *DansalClient, i18n
 }
 
 // GET /events/{id}/board/form-token — issues a fresh one-time form token for
-// the board-post panel (#979). The page-rendered token is embedded at page
-// load and can expire (max age commonly 5 min) before a visitor who reads
-// the event first gets around to opening the "add a post" panel and filling
-// it out; the panel's toggle handler calls this to swap in a live token
-// right when it opens, without a full page reload.
+// the board-post panel (#979). The page itself now uses
+// /api-internal/refresh-form-token (dansalFillFormToken in base.js, #2380);
+// kept for pages still open or cached from before that.
 func boardFormTokenHandler(cfg *Config) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		if _, ok := intPathValueOr404(w, r, "id"); !ok {
@@ -288,7 +286,6 @@ func contactManageGetHandler(cfg *Config, db *sql.DB, tmpls *Templates, client *
 		}
 
 		flash := flashTake(r.URL.Query().Get("msg"))
-		ip := getClientIP(r)
 
 		// Check for an existing board session cookie (#1047).
 		var boardSession *BoardSessionInfo
@@ -305,7 +302,6 @@ func contactManageGetHandler(cfg *Config, db *sql.DB, tmpls *Templates, client *
 		data := ContactManageData{
 			Token:            token,
 			Post:             post,
-			FormToken:        issueFormToken(ip),
 			Updated:          flash.ManageUpdated,
 			Deleted:          flash.ManageDeleted,
 			BoardSession:     boardSession,

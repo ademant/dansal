@@ -236,7 +236,6 @@ func renderDedupOffer(w http.ResponseWriter, r *http.Request, cfg *Config, tmpls
 	data := registerFormPrefill(r)
 	data.Orgs = orgs
 	data.TelegramAvailable = info.TelegramChannelAvailable
-	data.FormToken = issueFormToken(ip)
 	for _, o := range offers {
 		data.DedupOffers = append(data.DedupOffers, DedupOfferView{ID: o.Org.ID, Name: o.Org.Name, Strong: o.Strong})
 	}
@@ -254,8 +253,7 @@ func registerSubmitHandler(cfg *Config, tmpls *Templates, client *DansalClient, 
 			logging.Warnf("%s ip=%s path=/register", authBlock, ip)
 			title := i18n.T(r, "register_title")
 			renderTemplate(w, tmpls.register, tmplData(r, cfg, i18n, title, RegisterPageData{
-				Error:     "login_error_throttled",
-				FormToken: issueFormToken(ip),
+				Error: "login_error_throttled",
 			}))
 			return
 		}
@@ -286,7 +284,6 @@ func registerSubmitHandler(cfg *Config, tmpls *Templates, client *DansalClient, 
 			data.Orgs = orgs
 			data.Error = errKey
 			data.TelegramAvailable = info.TelegramChannelAvailable
-			data.FormToken = issueFormToken(ip)
 			renderTemplate(w, tmpls.register, tmplData(r, cfg, i18n, i18n.T(r, "register_title"), data))
 		}
 		if hasPendingSubmission(ip, r.UserAgent(), "register") {

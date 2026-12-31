@@ -4471,7 +4471,6 @@ func (c *DansalClient) SuggestEventPreview(ctx context.Context, body io.Reader, 
 	return events, nil
 }
 
-// SuggestEvent calls POST /api/v1/events/suggest.
 // SuggestEventResult is SuggestEvent's decoded response. Remaining/Limit
 // are nil when the API omitted them (#1468: the per-address cap doesn't
 // apply — no email, or SMTP not configured).
@@ -4481,7 +4480,10 @@ type SuggestEventResult struct {
 	Limit     *int
 }
 
-func (c *DansalClient) SuggestEvent(ctx context.Context, req SuggestEventReq, baseURL, bsToken string) (SuggestEventResult, error) {
+// SuggestEvent submits a suggestion. sessionToken is the logged-in submitter's
+// API token ("" for anonymous): the API returns the manage token only to an
+// authenticated caller (#2379).
+func (c *DansalClient) SuggestEvent(ctx context.Context, req SuggestEventReq, baseURL, bsToken, sessionToken string) (SuggestEventResult, error) {
 	body, _ := json.Marshal(req)
 	httpReq, err := http.NewRequestWithContext(ctx, http.MethodPost, c.BaseURL+"/api/v1/events/suggest", bytes.NewReader(body))
 	if err != nil {
@@ -4493,6 +4495,9 @@ func (c *DansalClient) SuggestEvent(ctx context.Context, req SuggestEventReq, ba
 	}
 	if bsToken != "" {
 		httpReq.Header.Set("X-Board-Session", bsToken)
+	}
+	if sessionToken != "" {
+		httpReq.Header.Set("Authorization", "Bearer "+sessionToken)
 	}
 	c.setInternalHeader(httpReq)
 	resp, err := c.HTTP.Do(httpReq)

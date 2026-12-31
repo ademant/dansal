@@ -40,7 +40,7 @@ func TestRobotsTxtLangVariants(t *testing.T) {
 		if !ok {
 			t.Fatalf("noindex=%v: no \"User-agent: *\" group:\n%s", noIndex, rec.Body.String())
 		}
-		for _, ua := range append([]string{"PetalBot", "meta-webindexer", "ClaudeBot", "Amzn-SearchBot"}, robotsLangBots...) { // #2224, #2290
+		for _, ua := range append([]string{"PetalBot", "meta-webindexer", "ClaudeBot", "Amzn-SearchBot", "Claude-SearchBot", "SERankingBacklinksBot"}, robotsLangBots...) { // #2224, #2290, #2386
 			if !strings.Contains(named, "User-agent: "+ua+"\n") {
 				t.Errorf("noindex=%v: named group missing %s", noIndex, ua)
 			}
@@ -50,13 +50,48 @@ func TestRobotsTxtLangVariants(t *testing.T) {
 				t.Errorf("noindex=%v: named group missing %q", noIndex, want)
 			}
 		}
-		for _, ua := range []string{"Googlebot", "bingbot", "OAI-SearchBot", "PerplexityBot", "Claude-SearchBot"} {
+		for _, ua := range []string{"Googlebot", "bingbot", "OAI-SearchBot", "PerplexityBot"} {
 			if strings.Contains(named, ua) {
 				t.Errorf("noindex=%v: %s must not be in the named group", noIndex, ua)
 			}
 		}
 		if strings.Contains(star, "lang=") {
 			t.Errorf("noindex=%v: \"*\" group must keep ?lang= crawlable:\n%s", noIndex, star)
+		}
+		if strings.Contains(star, "Disallow: /?\n") {
+			t.Errorf("noindex=%v: \"*\" group must keep home page filters crawlable:\n%s", noIndex, star)
+		}
+	}
+}
+
+// TestRobotsTxtHomeFilterBots covers #2386: ElevenlabsCrawler gets its own
+// group with the full disallow block plus "Disallow: /?" (home page filter
+// combinations); "/" itself stays allowed, and no ?lang= rule is added.
+func TestRobotsTxtHomeFilterBots(t *testing.T) {
+	for _, noIndex := range []bool{false, true} {
+		rec := httptest.NewRecorder()
+		robotsTxtHandler(&Config{Domain: "example.org", NoIndex: noIndex})(rec, httptest.NewRequest(http.MethodGet, "/robots.txt", nil))
+		var group string
+		for g := range strings.SplitSeq(rec.Body.String(), "\n\n") {
+			if strings.Contains(g, "User-agent: ElevenlabsCrawler\n") {
+				group = g + "\n"
+			}
+		}
+		if group == "" {
+			t.Fatalf("noindex=%v: no ElevenlabsCrawler group:\n%s", noIndex, rec.Body.String())
+		}
+		for _, want := range append(strings.Split(strings.TrimSpace(robotsDisallowBlock), "\n"), "Disallow: /?") {
+			if !strings.Contains(group, want+"\n") {
+				t.Errorf("noindex=%v: ElevenlabsCrawler group missing %q:\n%s", noIndex, want, group)
+			}
+		}
+		for _, bad := range []string{"Disallow: /\n", "lang=", "User-agent: *"} {
+			if strings.Contains(group, bad) {
+				t.Errorf("noindex=%v: ElevenlabsCrawler group must not contain %q", noIndex, bad)
+			}
+		}
+		if strings.Count(rec.Body.String(), "User-agent: ElevenlabsCrawler") != 1 {
+			t.Errorf("noindex=%v: ElevenlabsCrawler in more than one group", noIndex)
 		}
 	}
 }

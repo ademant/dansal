@@ -265,26 +265,32 @@ func citiesHandler(cfg *Config, tmpls *Templates, client *DansalClient, i18n *I1
 	}
 }
 
+// cityBySlug resolves a /city/{slug} slug to its town, via the full city
+// list including towns with no upcoming event (#1506) — otherwise a town
+// whose only events are in the past 404s even though it has a venue and
+// history. The city page and its calendar feed (#2388) both use it, so
+// they can't disagree on which slugs exist.
+func cityBySlug(ctx context.Context, client *DansalClient, slug string) (City, bool, error) {
+	cities, err := client.GetCities(ctx, true)
+	if err != nil {
+		return City{}, false, err
+	}
+	for _, c := range cities {
+		if c.Town != "" && townSlug(c.Town) == slug {
+			return c, true, nil
+		}
+	}
+	return City{}, false, nil
+}
+
 func cityHubHandler(cfg *Config, tmpls *Templates, db *sql.DB, client *DansalClient, i18n *I18n) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		slug := r.PathValue("slug")
-
-		// Resolve slug → town name via the full city list, including towns
-		// with no upcoming event (#1506) — otherwise a town whose only
-		// events are in the past 404s even though it has a venue and history.
-		cities, err := client.GetCities(r.Context(), true)
+		city, ok, err := cityBySlug(r.Context(), client, r.PathValue("slug"))
 		if err != nil {
 			http.Error(w, "could not load cities", http.StatusBadGateway)
 			return
 		}
-		var city City
-		for _, c := range cities {
-			if townSlug(c.Town) == slug {
-				city = c
-				break
-			}
-		}
-		if city.Town == "" {
+		if !ok {
 			http.NotFound(w, r)
 			return
 		}

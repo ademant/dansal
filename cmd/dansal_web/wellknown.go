@@ -149,15 +149,38 @@ const robotsDisallowBlock = "Disallow: /admin/\n" +
 // robotsLangBots are SEO tools and AI training crawlers kept off the ?lang=
 // language variants (#2133): each page links its 12 translations, which only
 // search engines (they index each language) benefit from. AI search bots
-// (OAI-SearchBot, PerplexityBot, Claude-SearchBot) are deliberately not listed.
+// (OAI-SearchBot, PerplexityBot) are deliberately not listed.
 // PetalBot and meta-webindexer (#2224) index for search, but ignore hreflang and
 // crawl every page in all 12 languages; they keep the canonical pages.
 // ClaudeBot (Anthropic training crawler) and Amzn-SearchBot fetched almost only
-// ?lang= copies from the "*" group (#2290).
+// ?lang= copies from the "*" group (#2290). Claude-SearchBot (3,445 of 3,447
+// requests) and SERankingBacklinksBot (SEO tool, 1,392 of 1,974) did the same
+// in Dec 2026 (#2386): the copies carry the bare canonical (#2226), so they
+// gain nothing from them.
 var robotsLangBots = []string{
 	"SemrushBot", "AhrefsBot", "MJ12bot", "DataForSeoBot", "DotBot",
 	"Amazonbot", "GPTBot", "CCBot", "Bytespider", "meta-externalagent",
 	"PetalBot", "meta-webindexer", "ClaudeBot", "Amzn-SearchBot",
+	"Claude-SearchBot", "SERankingBacklinksBot",
+}
+
+// robotsHomeFilterBots are kept off the home page's filter combinations
+// (/?town=…&musician=…&type=…&when=…), a practically endless URL space:
+// ElevenlabsCrawler made ~7,600 such requests in one week (#2386). "/" itself
+// and every other page stay allowed.
+var robotsHomeFilterBots = []string{"ElevenlabsCrawler"}
+
+// robotsHomeFilterGroup is the named group for robotsHomeFilterBots; like
+// robotsLangBotsGroup it repeats robotsDisallowBlock (a named group ignores
+// "*", RFC 9309).
+func robotsHomeFilterGroup() string {
+	var b strings.Builder
+	for _, ua := range robotsHomeFilterBots {
+		b.WriteString("User-agent: " + ua + "\n")
+	}
+	b.WriteString(strings.TrimSuffix(robotsDisallowBlock, "\n"))
+	b.WriteString("Disallow: /?\n\n")
+	return b.String()
 }
 
 // robotsLangBotsGroup is the named group for robotsLangBots. A crawler that
@@ -191,10 +214,10 @@ func robotsTxtHandler(cfg *Config) http.HandlerFunc {
 		w.Header().Set("Content-Type", "text/plain; charset=utf-8")
 		w.Header().Set("Cache-Control", "public, max-age=86400")
 		if cfg.NoIndex || variantForRequest(r) != variantV1 {
-			fmt.Fprintf(w, "%sUser-agent: *\n%s", robotsLangBotsGroup(), robotsDisallowBlock)
+			fmt.Fprintf(w, "%s%sUser-agent: *\n%s", robotsLangBotsGroup(), robotsHomeFilterGroup(), robotsDisallowBlock)
 			return
 		}
-		fmt.Fprintf(w, "%sUser-agent: *\n%sSitemap: %s/sitemap.xml\n", robotsLangBotsGroup(), robotsDisallowBlock, base)
+		fmt.Fprintf(w, "%s%sUser-agent: *\n%sSitemap: %s/sitemap.xml\n", robotsLangBotsGroup(), robotsHomeFilterGroup(), robotsDisallowBlock, base)
 	}
 }
 

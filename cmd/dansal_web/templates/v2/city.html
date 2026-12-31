@@ -14,7 +14,11 @@
       <p class="v2-band-lead">{{$n := len .Intro.Upcoming}}{{if $n}}{{$.Strings.TNF "v2_n_dates" $n $n}}{{else}}{{$.Strings.T "v2_no_dates_now"}}{{end}}{{with .DanceLinks}} · {{range $i, $d := .}}{{if $i}}, {{end}}{{$d.Name}}{{end}}{{end}}</p>
       {{with .Aliases}}<p class="v2-note">{{$.Strings.TF "city_aka" (joinList $.Strings .)}}</p>{{end}}
     </div>
-    {{with .Intro.AgendaURL}}<div class="v2-loc-ctas"><a class="v2-btn v2-btn-amber" href="{{.}}">{{template "v2-icon" "calendar"}}{{$.Strings.T "v2_city_agenda"}}</a></div>{{end}}
+    <div class="v2-loc-ctas">
+      {{with .Intro.AgendaURL}}<a class="v2-btn v2-btn-amber" href="{{.}}">{{template "v2-icon" "calendar"}}{{$.Strings.T "v2_city_agenda"}}</a>{{end}}
+      {{/* #2388: the town's calendar, also without upcoming events. */}}
+      <a class="v2-pill" href="webcal://{{$.Domain}}/feed/city/{{townSlug .City.Town}}/events.ics">{{template "v2-icon" "calendar"}}{{$.Strings.TF "city_cal_subscribe" .City.Town}}</a>
+    </div>
   </div>
 </div>{{end}}{{end}}
 {{define "content"}}{{with .Data}}{{$groups := v2Groups $.Strings}}{{$pins := v2VenuePins .Events}}{{$venues := v2Venues .Events}}

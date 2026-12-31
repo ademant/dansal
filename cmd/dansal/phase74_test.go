@@ -19,6 +19,7 @@ func TestNotifyUserWithoutConfigDoesNotPanic(t *testing.T) {
 
 // #1826: a legacy locations table without organization_id, with the old
 // aliases JSON column, must migrate instead of failing on the missing column.
+// #2378: the column is dropped in place, other columns are left alone.
 func TestAliasMigrationAcceptsLegacyLocationsWithoutOrganizationID(t *testing.T) {
 	old := db
 	conn, err := sql.Open("sqlite3", filepath.Join(t.TempDir(), "legacy.db"))
@@ -53,16 +54,12 @@ func TestAliasMigrationAcceptsLegacyLocationsWithoutOrganizationID(t *testing.T)
 	if n != 0 {
 		t.Fatalf("aliases column should be gone after the migration")
 	}
-	db.QueryRow("SELECT COUNT(*) FROM pragma_table_info('locations') WHERE name='organization_id'").Scan(&n)
-	if n != 1 {
-		t.Fatalf("the rebuilt table should have organization_id")
-	}
 	db.QueryRow("SELECT COUNT(*) FROM location_aliases WHERE alias='Old Hall'").Scan(&n)
 	if n != 1 {
 		t.Fatalf("alias should move to location_aliases")
 	}
-	db.QueryRow("SELECT COUNT(*) FROM locations WHERE location='Hall' AND organization_id IS NULL").Scan(&n)
+	db.QueryRow("SELECT COUNT(*) FROM locations WHERE location='Hall'").Scan(&n)
 	if n != 1 {
-		t.Fatalf("location should survive the rebuild, org-free")
+		t.Fatalf("location should survive the migration")
 	}
 }

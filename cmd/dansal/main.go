@@ -2042,16 +2042,9 @@ func migrateDB() {
 			db.Exec("ALTER TABLE users ADD COLUMN totp_pending TEXT")
 		}
 	}
-	// Safety net: ensure aliases column exists even if v6 was pre-marked before
-	// schema_migrations existed (legacy upgrade path where createTables created the
-	// table and marked all versions applied without running the ALTER TABLE).
-	{
-		var n int
-		db.QueryRow("SELECT COUNT(*) FROM pragma_table_info('locations') WHERE name='aliases'").Scan(&n)
-		if n == 0 {
-			db.Exec("ALTER TABLE locations ADD COLUMN aliases TEXT NOT NULL DEFAULT '[]'")
-		}
-	}
+	// (#2378: the old safety net re-adding locations.aliases is gone — the
+	// column is retired by migrateLocationAliasesToJunction, and re-adding it
+	// made every start add and drop it again.)
 	// Safety net: ensure no_street_shoes column exists even if v1 was pre-marked
 	// before this ALTER TABLE was added to the v1 block.
 	{
@@ -2360,6 +2353,8 @@ func migrateDB() {
 	// Go-side validation. Each is guarded by a schema check and only rebuilds once.
 	migrateFetchSourcesTypeCheck()
 	migrateEventsEnumChecks()
+	// #2378: aliases column first, so the CHECK rebuild below never copies it.
+	migrateLocationAliasesToJunction()
 	migrateLocationsEnumChecks()
 
 	// #932: widen fetch_sources.type CHECK to allow 'kufer'.
@@ -2445,9 +2440,6 @@ func migrateDB() {
 			db.Exec("CREATE INDEX IF NOT EXISTS idx_timetable_event_id ON timetable_entries(event_id)")
 		}
 	}
-
-	// #740: migrate locations.aliases JSON column to location_aliases junction table.
-	migrateLocationAliasesToJunction()
 
 	// #763: drop FK from event_tags.tag → tags.slug so feed-provided tags are preserved.
 	migrateEventTagsDropTagFK()
@@ -4063,195 +4055,6 @@ func migrateEventsEnumChecks() {
 	logging.Infof("migrateEventsEnumChecks: added CHECK constraints to events.workshop_difficulty and events.availability")
 }
 
-// migrateLocationsEnumChecks adds CHECK constraints to locations.parking and
-// locations.floor_condition, and ensures no_street_shoes column exists.
-func migrateLocationsEnumChecks() {
-	var schema string
-	db.QueryRow("SELECT sql FROM sqlite_master WHERE type='table' AND name='locations'").Scan(&schema)
-	if strings.Contains(schema, "CHECK(parking") || strings.Contains(schema, "CHECK (parking") {
-		return
-	}
-	if err := rebuildTable("locations_chk", []string{
-		`CREATE TABLE locations_chk (
-			id INTEGER PRIMARY KEY AUTOINCREMENT,
-			location TEXT NOT NULL,
-			short_name TEXT,
-			address TEXT,
-			zipcode TEXT,
-			town TEXT,
-			country TEXT,
-			country_code TEXT,
-			region TEXT,
-			latitude REAL,
-			longitude REAL,
-			internetsite TEXT,
-			osm_id INTEGER,
-			osm_type TEXT,
-			geohash TEXT,
-			wikidata_id TEXT,
-			mb_place_id TEXT,
-			notes_md TEXT,
-			attributes TEXT,
-			parking TEXT CHECK(parking IS NULL OR parking IN ('','none','free','paid')),
-			floor_condition TEXT CHECK(floor_condition IS NULL OR floor_condition IN ('','parquet','stone','tiles','grass','sand','pavement')),
-			no_street_shoes INTEGER DEFAULT 0,
-			aliases TEXT NOT NULL DEFAULT '[]',
-			created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
-			updated_at INTEGER,
-			updated_by TEXT DEFAULT '',
-			organization_id INTEGER,
-			wheelchair_accessible INTEGER NOT NULL DEFAULT 0,
-			hearing_loop INTEGER NOT NULL DEFAULT 0,
-			visual_support INTEGER NOT NULL DEFAULT 0
-		)`,
-		`INSERT INTO locations_chk
-			(id, location, short_name, address, zipcode, town, country, country_code, region,
-			 latitude, longitude, internetsite, osm_id, osm_type, geohash, wikidata_id, mb_place_id,
-			 notes_md, attributes, parking, floor_condition, no_street_shoes, aliases,
-			 created_at, updated_at, updated_by,
-			 organization_id, wheelchair_accessible, hearing_loop, visual_support)
-		SELECT id, location, short_name, address, zipcode, town, country, country_code, region,
-			 latitude, longitude, internetsite, osm_id, osm_type, geohash, wikidata_id, mb_place_id,
-			 notes_md, attributes,
-			 CASE WHEN parking IS NULL OR parking IN ('','none','free','paid')
-			      THEN parking ELSE '' END,
-			 CASE WHEN floor_condition IS NULL OR floor_condition IN ('','parquet','stone','tiles','grass','sand','pavement')
-			      THEN floor_condition ELSE '' END,
-			 COALESCE(no_street_shoes, 0),
-			 COALESCE(aliases, '[]'),
-			 created_at, updated_at, COALESCE(updated_by, ''),
-			 organization_id, COALESCE(wheelchair_accessible, 0), COALESCE(hearing_loop, 0), COALESCE(visual_support, 0)
-		FROM locations`,
-		`DROP TABLE locations`,
-		`ALTER TABLE locations_chk RENAME TO locations`,
-	}); err != nil {
-		logging.Errorf("migrateLocationsEnumChecks: %v", err)
-		return
-	}
-	db.Exec("CREATE INDEX IF NOT EXISTS idx_fetch_sources_organization_id ON fetch_sources(organization_id)")
-	db.Exec("CREATE INDEX IF NOT EXISTS idx_location_organizations_location_id ON location_organizations(location_id)")
-	logging.Infof("migrateLocationsEnumChecks: added CHECK constraints to locations.parking and locations.floor_condition")
-}
-
-// migrateLocationAliasesToJunction migrates locations.aliases (JSON TEXT column) to
-// the location_aliases junction table and drops the column from locations.
-func migrateLocationAliasesToJunction() {
-	var n int
-	db.QueryRow("SELECT COUNT(*) FROM pragma_table_info('locations') WHERE name='aliases'").Scan(&n)
-	if n == 0 {
-		return // already migrated
-	}
-
-	// Create junction table and index (idempotent).
-	db.Exec(`CREATE TABLE IF NOT EXISTS location_aliases (
-		location_id INTEGER NOT NULL REFERENCES locations(id) ON DELETE CASCADE,
-		alias TEXT NOT NULL,
-		PRIMARY KEY (location_id, alias)
-	)`)
-	db.Exec("CREATE INDEX IF NOT EXISTS idx_location_aliases_alias ON location_aliases(alias)")
-
-	// Populate from existing JSON data.
-	db.Exec(`INSERT OR IGNORE INTO location_aliases (location_id, alias)
-		SELECT locations.id, j.value FROM locations, json_each(COALESCE(aliases,'[]')) j
-		WHERE j.value != ''`)
-
-	// Rebuild locations table without the aliases column. A legacy table may
-	// predate organization_id (#1826): copy NULL for it then, instead of
-	// selecting a column that is not there.
-	var hasOrgCol int
-	db.QueryRow("SELECT COUNT(*) FROM pragma_table_info('locations') WHERE name='organization_id'").Scan(&hasOrgCol)
-	orgSel := "organization_id"
-	if hasOrgCol == 0 {
-		orgSel = "NULL"
-	}
-	conn, err := db.Conn(context.Background())
-	if err != nil {
-		logging.Errorf("migrateLocationAliasesToJunction: get conn: %v", err)
-		return
-	}
-	defer conn.Close()
-	ctx := context.Background()
-	if _, err = conn.ExecContext(ctx, "PRAGMA foreign_keys=OFF"); err != nil {
-		logging.Errorf("migrateLocationAliasesToJunction: pragma off: %v", err)
-		return
-	}
-	tx, err := conn.BeginTx(ctx, nil)
-	if err != nil {
-		logging.Errorf("migrateLocationAliasesToJunction: begin: %v", err)
-		conn.ExecContext(ctx, "PRAGMA foreign_keys=ON")
-		return
-	}
-	stmts := []string{
-		`CREATE TABLE locations_new (
-			id INTEGER PRIMARY KEY AUTOINCREMENT,
-			location TEXT NOT NULL,
-			short_name TEXT,
-			address TEXT,
-			zipcode TEXT,
-			town TEXT,
-			country TEXT,
-			country_code TEXT,
-			region TEXT,
-			latitude REAL,
-			longitude REAL,
-			internetsite TEXT,
-			osm_id INTEGER,
-			osm_type TEXT,
-			geohash TEXT,
-			wikidata_id TEXT,
-			mb_place_id TEXT,
-			notes_md TEXT,
-			attributes TEXT,
-			parking TEXT CHECK(parking IS NULL OR parking IN ('','none','free','paid')),
-			floor_condition TEXT CHECK(floor_condition IS NULL OR floor_condition IN ('','parquet','stone','tiles','grass','sand','pavement')),
-			no_street_shoes INTEGER DEFAULT 0,
-			created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
-			updated_at INTEGER,
-			updated_by TEXT DEFAULT '',
-			organization_id INTEGER,
-			wheelchair_accessible INTEGER NOT NULL DEFAULT 0,
-			hearing_loop INTEGER NOT NULL DEFAULT 0,
-			visual_support INTEGER NOT NULL DEFAULT 0
-		)`,
-		`INSERT INTO locations_new
-			(id, location, short_name, address, zipcode, town, country, country_code, region,
-			 latitude, longitude, internetsite, osm_id, osm_type, geohash, wikidata_id, mb_place_id,
-			 notes_md, attributes, parking, floor_condition, no_street_shoes,
-			 created_at, updated_at, updated_by,
-			 organization_id, wheelchair_accessible, hearing_loop, visual_support)
-		SELECT id, location, short_name, address, zipcode, town, country, country_code, region,
-			 latitude, longitude, internetsite, osm_id, osm_type, geohash, wikidata_id, mb_place_id,
-			 notes_md, attributes,
-			 CASE WHEN parking IS NULL OR parking IN ('','none','free','paid')
-			      THEN parking ELSE '' END,
-			 CASE WHEN floor_condition IS NULL OR floor_condition IN ('','parquet','stone','tiles','grass','sand','pavement')
-			      THEN floor_condition ELSE '' END,
-			 COALESCE(no_street_shoes, 0),
-			 created_at, updated_at, COALESCE(updated_by, ''),
-			 ` + orgSel + `, COALESCE(wheelchair_accessible, 0), COALESCE(hearing_loop, 0), COALESCE(visual_support, 0)
-		FROM locations`,
-		`DROP TABLE locations`,
-		`ALTER TABLE locations_new RENAME TO locations`,
-	}
-	for _, s := range stmts {
-		if _, err := tx.ExecContext(ctx, s); err != nil {
-			tx.Rollback()
-			conn.ExecContext(ctx, "PRAGMA foreign_keys=ON")
-			logging.Errorf("migrateLocationAliasesToJunction: %v", err)
-			return
-		}
-	}
-	if err := tx.Commit(); err != nil {
-		conn.ExecContext(ctx, "PRAGMA foreign_keys=ON")
-		logging.Errorf("migrateLocationAliasesToJunction: commit: %v", err)
-		return
-	}
-	conn.ExecContext(ctx, "PRAGMA foreign_keys=ON")
-	db.Exec("CREATE INDEX IF NOT EXISTS idx_fetch_sources_organization_id ON fetch_sources(organization_id)")
-	db.Exec("CREATE INDEX IF NOT EXISTS idx_location_organizations_location_id ON location_organizations(location_id)")
-	logging.Infof("migrateLocationAliasesToJunction: migrated locations.aliases to location_aliases junction table")
-}
-
 // migrateUsersEmailOptional makes users.email nullable so passkey-only accounts
 // (no email address) are supported.
 func migrateUsersEmailOptional() {
@@ -4584,8 +4387,8 @@ func createTables() error {
 		mb_place_id TEXT,
 		notes_md TEXT,
 		attributes TEXT,
-		parking TEXT CHECK(parking IS NULL OR parking IN ('','none','free','paid')),
-		floor_condition TEXT CHECK(floor_condition IS NULL OR floor_condition IN ('','parquet','stone','tiles','grass','sand','pavement')),
+		` + locParkingColDef + `,
+		` + locFloorColDef + `,
 		no_street_shoes INTEGER DEFAULT 0,
 		parent_id INTEGER REFERENCES locations(id) ON DELETE CASCADE,
 		capacity INTEGER,

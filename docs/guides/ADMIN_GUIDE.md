@@ -152,6 +152,7 @@ Key settings (all others have sensible defaults):
 | `doc_url` | Base URL of this instance's dansal-doc site. The dashboard and the event, series and location forms link to its how-to pages; empty hides those links (#1881, #1882) |
 | `db_path` | SQLite database for ActivityPub keys and followers |
 | `poll_secs` | How often to push new events to fediverse followers (default 300) |
+| `ap_announce_days` | The relay boost and tag followers get an event this many days before it starts (default 60, `0` = as soon as it is published). See [ActivityPub relay](#activitypub-relay) |
 | `pages_file` | Path to YAML file with per-language contact info and Impressum text |
 | `i18n_file` | Path to YAML file overriding built-in translations |
 | `relay_actor_name` | Name of the ActivityPub relay actor (default `relay`; set before first deploy) |
@@ -206,6 +207,16 @@ What dansal sends and accepts, for admins of other fediverse servers, is describ
 1. `Create` from the organization's actor to the organization's followers (always).
 2. `Announce` (boost) from the relay actor (`relay_actor_name`) to the relay's followers.
 3. `Create` from the relay actor to followers of each of the event's tags (`/tags/{slug}`).
+
+**When (#2387).** Every delivery poll (`poll_secs`) looks at all upcoming published events, not only the next 100:
+
+- 1 goes out as soon as the event is published, whatever its start date.
+- 2 and 3 go out once the event starts within `ap_announce_days` (default 60; `0` = no limit), so every event gets the same notice period, however many others there are.
+- At most 3 new events per audience (relay, tag followers, each organization) per poll, earliest start first; the rest follow in the next polls. A bulk or series import therefore reaches an organization's followers over a few polls, not in one burst.
+- Events that have already started, and cancelled events nobody received yet, are not announced.
+- Rollout: the first run of this version stores its time (site setting `ap_announce_since`). Events created before it are treated like 2 and 3 for the organization's followers too, so the backlog drains gradually instead of in one go; nothing is skipped or marked as sent without sending.
+
+The poll also pings IndexNow for newly published and cancelled events, in one batch per poll.
 
 An organization can opt out of 2 and 3 on its edit page ("Share through the instance relay and with tag followers", stored as `organizations.relay_opt_out`, default off = shared). Opting out applies from then on; nothing already sent is withdrawn. Opting back in shares the organization's upcoming events that were held back on the next delivery poll. Webmin's "Re-deliver to relay followers" skips opted-out organizations. 
 **Changes after sending (#2032).** Every five minutes the web server compares each event it has sent with the event as it is now, whatever changed it (edit form, API, feed import, cancel button):

@@ -16,7 +16,6 @@ import (
 
 func startDelivery(cfg *Config, db *sql.DB, client *DansalClient, relayActor *ActorRecord) {
 	ticker := time.NewTicker(time.Duration(cfg.PollSecs) * time.Second)
-	lastPoll := time.Now().Add(-time.Duration(cfg.PollSecs) * time.Second)
 	// #2032: changes, unpublishing and deletions, whatever path made them.
 	go func() {
 		t := time.NewTicker(apReconcileInterval)
@@ -27,8 +26,7 @@ func startDelivery(cfg *Config, db *sql.DB, client *DansalClient, relayActor *Ac
 	}()
 
 	for range ticker.C {
-		pollAndDeliver(cfg, db, client, relayActor, lastPoll)
-		lastPoll = time.Now()
+		pollAndDeliver(cfg, db, client, relayActor)
 	}
 }
 
@@ -142,94 +140,96 @@ func retryFailedDeliveries(cfg *Config, db *sql.DB) {
 	}
 }
 
-func pollAndDeliver(cfg *Config, db *sql.DB, client *DansalClient, relayActor *ActorRecord, since time.Time) {
+// pollAndDeliver announces newly published events (#2387: all upcoming
+// ones, chosen by planAPAnnounce) and pings IndexNow for publishes and
+// cancellations, batched.
+func pollAndDeliver(cfg *Config, db *sql.DB, client *DansalClient, relayActor *ActorRecord) {
 	// #1950: also flushes what deliveries outside the poll (Accepts,
 	// board-open notes, updates) counted since the last cycle.
 	defer flushDeliveryStats(db, time.Now())
 	retryFailedDeliveries(cfg, db)
 
-	after := since.UTC().Format(time.RFC3339)
 	ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
 	defer cancel()
 	setAPZone(client.InstanceLocation(ctx)) // #2022: Event times and timezone
 
-	events, err := client.GetEvents(ctx, after)
+	// All pages; reaches back 48 h — the planners drop what has started.
+	events, err := client.GetUpcomingPublishedEvents(ctx)
 	if err != nil {
 		logging.Errorf("delivery poll: %v", err)
 		return
 	}
+	delivered, err := deliveredSet(db, events)
+	if err != nil {
+		logging.Errorf("delivery poll: load delivered: %v", err)
+		return
+	}
+	isDone := func(eventID, audience int) bool { return delivered[[2]int{eventID, audience}] }
+	now := time.Now()
 
-	for _, e := range events {
-		// #1363: ping IndexNow for a publish/cancel regardless of which
-		// client made the change. The admin UI already does this
-		// synchronously at save time (admin_events.go), but a write coming
-		// straight through the API (e.g. wp-dansal flipping is_published/
-		// is_cancelled via PATCH) never touches dansal_web at all, so
-		// nothing pings IndexNow for it. This poll already re-fetches every
-		// upcoming published event each cycle, so it doubles as the catch:
-		// reuse the `delivered` table's org_id-sentinel convention (see
-		// #956's tag delivery, org_id=-1) to ping each transition once.
-		if !isDelivered(db, e.ID, indexNowPublishedSentinel) {
-			go notifyIndexNow(cfg.publicBaseURL(), siteCfg.IndexNowKey(), []int{e.ID})
-			markDelivered(db, e.ID, indexNowPublishedSentinel, false)
+	// #1363: ping IndexNow for a publish/cancel regardless of which client
+	// made the change. The admin UI already does this at save time
+	// (admin_events.go), but a write straight through the API (e.g.
+	// wp-dansal PATCHing is_published/is_cancelled) never touches
+	// dansal_web, so this poll is the catch. Sentinel rows in `delivered`
+	// ping each transition once.
+	if ids, marks := planIndexNow(events, now, isDone); len(ids) > 0 {
+		go indexNowPing(cfg.publicBaseURL(), siteCfg.IndexNowKey(), ids)
+		for _, m := range marks {
+			markDelivered(db, m[0], m[1], false)
 		}
-		if e.IsCancelled && !isDelivered(db, e.ID, indexNowCancelledSentinel) {
-			go notifyIndexNow(cfg.publicBaseURL(), siteCfg.IndexNowKey(), []int{e.ID})
-			markDelivered(db, e.ID, indexNowCancelledSentinel, false)
-		}
+	}
 
-		if e.OrganizationID == nil {
+	actors := map[int]*ActorRecord{}
+	hasActor := func(orgID int) bool {
+		a, ok := actors[orgID]
+		if !ok {
+			a, _ = getActorByOrgID(db, orgID)
+			actors[orgID] = a
+		}
+		return a != nil
+	}
+	shares := map[int]bool{}
+	sharing := func(orgID int) bool {
+		s, ok := shares[orgID]
+		if !ok {
+			s, _ = orgRelaySharing(ctx, client, orgID)
+			shares[orgID] = s
+		}
+		return s
+	}
+	plan := planAPAnnounce(events, apAnnounceState{
+		Now: now, Since: apAnnounceSince(db, now), Days: cfg.APAnnounceDays, Cap: apAnnounceCapPerRun,
+		Relay: relayActor != nil, Delivered: isDone, HasActor: hasActor, Shares: sharing,
+	})
+
+	for _, a := range plan {
+		e := a.Event
+		var err error
+		switch a.Audience {
+		case apAudienceRelay:
+			// Relay Announce{Note}: the relay actor signs the boost; the
+			// Note stays attributed to the org.
+			org := actors[*e.OrganizationID]
+			err = deliverPairToFollowers(cfg, db, relayActor, buildAnnounceActivity(cfg, relayActor.OrgSlug, org.OrgSlug, e), buildAnnounceEventActivity(cfg, relayActor.OrgSlug, e))
+		case apAudienceTags:
+			// #956: Create to remote actors following any of the tags.
+			err = deliverEventToTagFollowers(cfg, db, relayActor, e)
+		default:
+			actor := actors[a.Audience]
+			err = deliverPairToFollowers(cfg, db, actor, buildCreateActivity(cfg, actor.OrgSlug, e), buildCreateEventActivity(cfg, actor.OrgSlug, e))
+		}
+		if err != nil {
+			logging.Errorf("delivery event %d audience %d: %v", e.ID, a.Audience, err)
 			continue
 		}
-		orgID := *e.OrganizationID
-		actor, actorErr := getActorByOrgID(db, orgID)
-
-		// Deliver to org followers
-		if actorErr == nil && !isDelivered(db, e.ID, orgID) {
-			if err := deliverPairToFollowers(cfg, db, actor, buildCreateActivity(cfg, actor.OrgSlug, e), buildCreateEventActivity(cfg, actor.OrgSlug, e)); err != nil {
-				logging.Errorf("delivery event %d org %d: %v", e.ID, orgID, err)
-			} else {
-				if err := markDelivered(db, e.ID, orgID, false); err != nil {
-					logging.Errorf("mark delivered event %d org %d: %v", e.ID, orgID, err)
-				}
-				setDeliveredHash(db, e.ID, orgID, apContentHash(cfg, e)) // #2032
-			}
+		if err := markDelivered(db, e.ID, a.Audience, false); err != nil {
+			logging.Errorf("mark delivered event %d audience %d: %v", e.ID, a.Audience, err)
 		}
-
-		// #2010: an org that opted out is neither boosted by the relay nor
-		// sent to tag followers. Nothing is marked delivered for it, so
-		// opting back in shares its upcoming events on the next poll.
-		share := false
-		if relayActor != nil && (!isDelivered(db, e.ID, 0) || len(e.Tags) > 0 && !isDelivered(db, e.ID, -1)) {
-			share, _ = orgRelaySharing(ctx, client, orgID)
-		}
-
-		// Relay Announce{Note}: the relay actor signs the boost; the Note
-		// stays attributed to the org.
-		if share && relayActor != nil && actorErr == nil && !isDelivered(db, e.ID, 0) {
-			if err := deliverPairToFollowers(cfg, db, relayActor, buildAnnounceActivity(cfg, relayActor.OrgSlug, actor.OrgSlug, e), buildAnnounceEventActivity(cfg, relayActor.OrgSlug, e)); err != nil {
-				logging.Errorf("relay delivery event %d: %v", e.ID, err)
-			} else {
-				if err := markDelivered(db, e.ID, 0, false); err != nil {
-					logging.Errorf("mark relay delivered event %d: %v", e.ID, err)
-				}
-				setDeliveredHash(db, e.ID, 0, apContentHash(cfg, e))
-			}
-		}
-
-		// Tag follower delivery (#956): deliver Create{Note} to remote actors
-		// that follow any of the event's tags. Uses org_id = -1 as a sentinel
-		// in the delivered table so each event is delivered at most once.
-		if share && relayActor != nil && len(e.Tags) > 0 && !isDelivered(db, e.ID, -1) {
-			if err := deliverEventToTagFollowers(cfg, db, relayActor, e); err != nil {
-				logging.Errorf("tag delivery event %d: %v", e.ID, err)
-			} else {
-				if err := markDelivered(db, e.ID, -1, false); err != nil {
-					logging.Errorf("mark tag delivered event %d: %v", e.ID, err)
-				}
-				setDeliveredHash(db, e.ID, -1, apContentHash(cfg, e))
-			}
-		}
+		setDeliveredHash(db, e.ID, a.Audience, apContentHash(cfg, e)) // #2032
+	}
+	if len(plan) > 0 {
+		logging.Infof("delivery: %d sent", len(plan))
 	}
 }
 

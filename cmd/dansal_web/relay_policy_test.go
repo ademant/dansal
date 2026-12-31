@@ -46,12 +46,13 @@ func TestPollRelayOptOut(t *testing.T) {
 	t.Cleanup(func() { fedHTTPClient = old })
 
 	optOut := true
+	start := time.Now().Add(7 * 24 * time.Hour).UTC().Format(time.RFC3339)
 	api := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch {
 		case strings.HasPrefix(r.URL.Path, "/api/v1/organizations"):
 			json.NewEncoder(w).Encode([]map[string]any{{"id": orgID, "name": "Folk", "relay_opt_out": optOut}})
 		case r.URL.Path == "/api/v1/events":
-			json.NewEncoder(w).Encode([]map[string]any{{"id": eventID, "title": "Bal", "organization_id": orgID, "is_published": true, "start_time": "2027-01-01T20:00:00Z", "tags": []string{"bal-folk"}}})
+			json.NewEncoder(w).Encode([]map[string]any{{"id": eventID, "title": "Bal", "organization_id": orgID, "is_published": true, "start_time": start, "tags": []string{"bal-folk"}}})
 		default:
 			http.NotFound(w, r)
 		}
@@ -64,7 +65,7 @@ func TestPollRelayOptOut(t *testing.T) {
 	addTagFollower(db, "bal-folk", inbox.URL+"/users/t", inbox.URL+"/tag/inbox", "f1")
 	cfg := &Config{Domain: "example.test", RelayActorName: "relay"}
 
-	pollAndDeliver(cfg, db, client, relay, time.Now())
+	pollAndDeliver(cfg, db, client, relay)
 	if g := got["/org/inbox"]; len(g) != 1 || g[0] != "Create" {
 		t.Errorf("opted out: org follower got %v, want [Create]", g)
 	}
@@ -79,7 +80,7 @@ func TestPollRelayOptOut(t *testing.T) {
 	optOut = false
 	client.invalidateOrgs()
 	got = map[string][]string{}
-	pollAndDeliver(cfg, db, client, relay, time.Now())
+	pollAndDeliver(cfg, db, client, relay)
 	if g := got["/org/inbox"]; len(g) != 0 {
 		t.Errorf("org follower got the event twice: %v", g)
 	}

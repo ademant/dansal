@@ -71,6 +71,10 @@ type Config struct {
 	// APOutboxCatchupHours (#2025): how often the outboxes of followed
 	// fediverse sources are re-read to fill delivery gaps; 0 = never.
 	APOutboxCatchupHours int `yaml:"ap_outbox_catchup_hours"`
+	// APAnnounceDays (#2387): the relay boost and tag followers get an
+	// event this many days before it starts (org followers at once);
+	// 0 = no limit. Default 60.
+	APAnnounceDays int `yaml:"ap_announce_days"`
 	// EventHashtagPrefix (#2034): every event's fediverse posts carry the
 	// hashtag #<prefix>_<short code>; a followed account's photo post with
 	// it is offered as the event's image. Letters/digits only; "" = off.
@@ -518,6 +522,7 @@ func loadConfig() *Config {
 		DBPath:                    "web.db",
 		PollSecs:                  300,
 		APOutboxCatchupHours:      24,
+		APAnnounceDays:            60,
 		EventHashtagPrefix:        "dansal",
 		ExternalOverlayPollMins:   30,
 		ImagesDir:                 "/var/lib/dansal-web",
@@ -647,6 +652,7 @@ func reloadConfig(path string) *Config {
 		DBPath:                    "web.db",
 		PollSecs:                  300,
 		APOutboxCatchupHours:      24,
+		APAnnounceDays:            60,
 		EventHashtagPrefix:        "dansal",
 		ExternalOverlayPollMins:   30,
 		ImagesDir:                 "/var/lib/dansal-web",

@@ -122,6 +122,8 @@ func main() {
 		return mux
 	}
 
+	go watchCRL(cfg) // #2385
+
 	var live liveHandler
 	live.store(buildHandler(cfg))
 

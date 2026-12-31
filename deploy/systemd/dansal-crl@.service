@@ -1,0 +1,36 @@
+[Unit]
+Description=Dansal webmin CRL renewal (%i)
+Documentation=file:///usr/share/doc/dansal/ADMIN_GUIDE.md
+# Re-signs the certificate revocation list before its nextUpdate passes:
+# nginx (ssl_crl) refuses every client certificate once it has (#2385).
+# Only renews within 60 days of expiry; dansal-crl-reload@%i.path reloads
+# nginx when crl.pem changes. No CA on this instance → nothing to do.
+ConditionPathExists=/var/lib/dansal/%i/pki/ca.crt
+
+[Service]
+Type=oneshot
+User=dansal
+Group=dansal
+ExecStart=/usr/lib/dansal/%i/dansal_admin --config /etc/dansal/%i/config.yaml mtls-crl-renew --due 60
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=true
+ReadWritePaths=/var/lib/dansal/%i/pki
+PrivateDevices=true
+PrivateNetwork=true
+ProtectKernelTunables=true
+ProtectKernelModules=true
+ProtectKernelLogs=true
+ProtectControlGroups=true
+ProtectClock=true
+ProtectHostname=true
+LockPersonality=true
+RestrictRealtime=true
+RestrictNamespaces=true
+RestrictSUIDSGID=true
+RestrictAddressFamilies=AF_UNIX
+SystemCallFilter=@system-service
+SystemCallArchitectures=native
+MemoryDenyWriteExecute=true
+RemoveIPC=true

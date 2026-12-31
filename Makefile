@@ -278,6 +278,10 @@ install-units:
 	install -m 644 deploy/systemd/dansal-prune-images@.timer   $(SYSTEMDDIR)/dansal-prune-images@.timer
 	install -m 644 deploy/systemd/dansal-mailcheck@.service    $(SYSTEMDDIR)/dansal-mailcheck@.service
 	install -m 644 deploy/systemd/dansal-mailcheck@.timer      $(SYSTEMDDIR)/dansal-mailcheck@.timer
+	install -m 644 deploy/systemd/dansal-crl@.service          $(SYSTEMDDIR)/dansal-crl@.service
+	install -m 644 deploy/systemd/dansal-crl@.timer            $(SYSTEMDDIR)/dansal-crl@.timer
+	install -m 644 deploy/systemd/dansal-crl-reload@.service   $(SYSTEMDDIR)/dansal-crl-reload@.service
+	install -m 644 deploy/systemd/dansal-crl-reload@.path      $(SYSTEMDDIR)/dansal-crl-reload@.path
 	systemctl daemon-reload
 
 update: build install-units
@@ -431,7 +435,8 @@ endif
 	systemctl enable dansal@$(INSTANCE) dansal-web@$(INSTANCE) dansal-webmin@$(INSTANCE) dansal-doc@$(INSTANCE)
 	systemctl enable dansal-fetch@$(INSTANCE).timer dansal-backup@$(INSTANCE).timer \
 	                 dansal-vacuum@$(INSTANCE).timer dansal-prune-images@$(INSTANCE).timer \
-	                 dansal-mailcheck@$(INSTANCE).timer
+	                 dansal-mailcheck@$(INSTANCE).timer \
+	                 dansal-crl@$(INSTANCE).timer dansal-crl-reload@$(INSTANCE).path
 	@echo ""
 	@echo "Instance '$(INSTANCE)' is set up.  Next steps:"
 	@echo "  1. Edit $(SYSCONFDIR)/$(INSTANCE)/config.yaml  (port, base_url, smtp, …)"
@@ -566,20 +571,31 @@ endif
 	    fi; \
 	fi
 	CA_CERT=$$PKI_DIR/ca.crt
+	CRL=$$PKI_DIR/crl.pem
 	sed \
 	    -e "s/webmin\.example\.com/$$WEBMIN_DOMAIN/g" \
 	    -e "s/127\.0\.0\.1:8090/127.0.0.1:$$WEBMIN_PORT/g" \
 	    -e "s/\bdansal_webmin\b/dansal_webmin_$(INSTANCE)/g" \
 	    -e "s/zone=conn_limit/zone=conn_limit_$(INSTANCE)/g" \
 	    -e "s|/etc/dansal/mtls/ca\.crt|$$CA_CERT|g" \
+	    -e "s|/etc/dansal/mtls/crl\.pem|$$CRL|g" \
 	    deploy/nginx/dansal-webmin.conf > /etc/nginx/conf.d/dansal-webmin-$(INSTANCE).conf
 	if [ ! -f "$$CA_CERT" ]; then \
 	    sed -i \
 	        -e '/ssl_verify_client/s/.*/    ssl_verify_client off;/' \
 	        -e '/ssl_client_certificate/d' \
 	        -e '/ssl_verify_depth/d' \
+	        -e '/ssl_crl/d' \
 	        /etc/nginx/conf.d/dansal-webmin-$(INSTANCE).conf; \
 	    echo "  Note: mTLS disabled (no CA cert for this instance)"; \
+	elif [ ! -f "$$CRL" ]; then \
+	    sed -i -e '/ssl_crl/d' /etc/nginx/conf.d/dansal-webmin-$(INSTANCE).conf; \
+	    echo "  Note: certificate revocation NOT enforced — no $$CRL."; \
+	    echo "        Create it: sudo -u dansal /usr/lib/dansal/$(INSTANCE)/dansal_admin --config $$API_CONF mtls-crl-renew"; \
+	    echo "        then re-run: sudo make deploy-nginx-webmin INSTANCE=$(INSTANCE)"; \
+	else \
+	    systemctl enable --now dansal-crl@$(INSTANCE).timer dansal-crl-reload@$(INSTANCE).path; \
+	    echo "  Certificate revocation enforced ($$CRL); renewal timer and nginx reload on change enabled."; \
 	fi
 	nginx -t || { rm -f /etc/nginx/conf.d/dansal-webmin-$(INSTANCE).conf; exit 1; }
 	systemctl reload nginx

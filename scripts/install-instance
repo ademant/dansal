@@ -255,59 +255,6 @@ sed -i "s|^listen: \"127.0.0.1:8070\"|listen: \"127.0.0.1:${DOC_PORT}\"|" "$DOC"
 sed -i "s|^domain: \"doc.example.com\"|domain: \"${DOC_DOMAIN}\"|" "$DOC"
 sed -i "s|^base_url: \"\"|base_url: \"https://${DOC_DOMAIN}\"|" "$DOC"
 
-# ── mTLS certificates ─────────────────────────────────────────────────────────
-
-if [[ $MTLS == true ]]; then
-    section "Generating mTLS certificates"
-    MTLS_DIR="${CONFDIR}/mtls"
-    install -d -m 750 -o root -g dansal "$MTLS_DIR"
-
-    openssl genrsa -out "${MTLS_DIR}/ca.key" 4096 2>/dev/null
-    openssl req -new -x509 -days 3650 \
-        -key "${MTLS_DIR}/ca.key" \
-        -out "${MTLS_DIR}/ca.crt" \
-        -subj "/CN=dansal-webmin-${INSTANCE}-ca" 2>/dev/null
-    chmod 640 "${MTLS_DIR}/ca.key"
-
-    CERT_CN=$(cat /dev/urandom | tr -dc 'a-z' | head -c 12)
-
-    openssl genrsa -out "${MTLS_DIR}/client.key" 4096 2>/dev/null
-    openssl req -new \
-        -key "${MTLS_DIR}/client.key" \
-        -out "${MTLS_DIR}/client.csr" \
-        -subj "/CN=${CERT_CN}" 2>/dev/null
-    openssl x509 -req -days 3650 \
-        -in  "${MTLS_DIR}/client.csr" \
-        -CA  "${MTLS_DIR}/ca.crt" \
-        -CAkey "${MTLS_DIR}/ca.key" \
-        -CAcreateserial \
-        -out "${MTLS_DIR}/client.crt" 2>/dev/null
-    rm -f "${MTLS_DIR}/client.csr" "${MTLS_DIR}/ca.srl"
-
-    P12="${HOME}/dansal-webmin-${INSTANCE}.p12"
-    ask P12_PASSWORD "Password for p12 browser import (any word or phrase)"
-    openssl pkcs12 -export \
-        -in    "${MTLS_DIR}/client.crt" \
-        -inkey "${MTLS_DIR}/client.key" \
-        -out   "$P12" \
-        -passout "pass:${P12_PASSWORD}" 2>/dev/null
-    chmod 600 "$P12"
-
-    info "CA cert    : ${MTLS_DIR}/ca.crt"
-    info "Client p12 : ${P12}  (password: ${P12_PASSWORD})"
-    echo
-    echo "  Certificate CN: ${CERT_CN}"
-    echo "  Webmin auto-login matches the CN against admin user emails."
-    echo "  Create the first admin user with this email:"
-    echo
-    echo "    /usr/lib/dansal/${INSTANCE}/dansal_admin create-user --email ${CERT_CN} --role admin"
-    echo
-    echo
-    info "Add to your nginx webmin server block:"
-    info "  ssl_client_certificate ${MTLS_DIR}/ca.crt;"
-    info "  ssl_verify_client on;"
-fi
-
 # ── binaries ──────────────────────────────────────────────────────────────────
 
 section "Binaries"
@@ -336,6 +283,53 @@ else
     echo "    make build"
     echo "    sudo make deploy INSTANCE=${INSTANCE}"
     echo
+fi
+
+# ── mTLS certificates ─────────────────────────────────────────────────────────
+# Created with dansal_admin (#2385), in the instance's PKI dir — where
+# make deploy-nginx-webmin looks for ca.crt and crl.pem, and where
+# dansal_admin mtls-revoke / mtls-crl-renew work. Needs the binaries, so it
+# runs after they are installed.
+
+if [[ $MTLS == true ]]; then
+    section "mTLS certificates"
+    ADMIN_BIN="${BINDIR}/dansal_admin"
+    ADMIN=(sudo -u dansal "$ADMIN_BIN" --config "${CONFDIR}/config.yaml")
+    CERT_CN=$(tr -dc 'a-z' </dev/urandom | head -c 12 || true)
+
+    if [[ -x $ADMIN_BIN ]]; then
+        # mtls-init: CA key + certificate and an empty CRL; it prints the paths.
+        INIT_OUT=$("${ADMIN[@]}" mtls-init)
+        echo "$INIT_OUT" | sed 's/^/  /'
+        PKI_DIR=$(dirname "$(echo "$INIT_OUT" | sed -n 's/^ *CA cert: *//p')")
+        ask P12_PASSWORD "Password for p12 browser import (any word or phrase)"
+        # mtls-issue also creates the admin user (CN = email) when the API runs.
+        "${ADMIN[@]}" mtls-issue --email "$CERT_CN" --password "$P12_PASSWORD"
+        P12_SRC="${PKI_DIR}/issued/${CERT_CN}.p12"
+        P12="${HOME}/dansal-webmin-${INSTANCE}.p12"
+        if [[ -f $P12_SRC ]]; then
+            install -m 600 -o "${SUDO_USER:-root}" "$P12_SRC" "$P12"
+            info "Client p12 : ${P12}  (password: ${P12_PASSWORD})"
+        else
+            info "Client p12 : in the PKI dir under issued/${CERT_CN}.p12"
+        fi
+        echo
+        echo "  Certificate CN: ${CERT_CN}"
+        echo "  Webmin auto-login matches the CN against admin user emails."
+        echo "  If the API was not running, create that admin user now:"
+        echo
+        echo "    ${ADMIN_BIN} --config ${CONFDIR}/config.yaml create-user --email ${CERT_CN} --role admin"
+        echo
+        echo "  Revoke a certificate later with mtls-revoke; nginx reloads the CRL"
+        echo "  through dansal-crl-reload@${INSTANCE}.path (see ADMIN_GUIDE.md)."
+    else
+        echo "  dansal_admin not installed yet — after 'sudo make deploy INSTANCE=${INSTANCE}' run:"
+        echo
+        echo "    sudo -u dansal ${ADMIN_BIN} --config ${CONFDIR}/config.yaml mtls-init"
+        echo "    sudo -u dansal ${ADMIN_BIN} --config ${CONFDIR}/config.yaml mtls-issue --email ${CERT_CN}"
+        echo "    sudo make deploy-nginx-webmin INSTANCE=${INSTANCE}"
+        echo
+    fi
 fi
 
 # ── certbot ───────────────────────────────────────────────────────────────────

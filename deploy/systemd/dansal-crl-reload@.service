@@ -1,0 +1,8 @@
+[Unit]
+Description=Reload nginx for a new Dansal webmin CRL (%i)
+
+[Service]
+Type=oneshot
+# Reload only if nginx runs; a CRL nginx can't load keeps the old config
+# (nginx -t fails, the master keeps its workers) and shows in the journal.
+ExecStart=/usr/bin/systemctl try-reload-or-restart nginx.service

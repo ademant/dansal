@@ -7,6 +7,7 @@ import (
 	"crypto/x509/pkix"
 	"encoding/json"
 	"encoding/pem"
+	"errors"
 	"flag"
 	"fmt"
 	"math/big"
@@ -147,6 +148,67 @@ func revokedSerials(crl *x509.RevocationList) map[string]bool {
 	return out
 }
 
+// crlValidity is how long a freshly signed CRL is valid (its nextUpdate).
+// nginx (ssl_crl) refuses every client certificate once that has passed, so
+// dansal-crl@.timer re-signs it long before that
+// (mtls-crl-renew --due 60, #2385).
+const crlValidity = 365 * 24 * time.Hour
+
+// crlEntries returns the revoked certificates of crl (nil: none).
+func crlEntries(crl *x509.RevocationList) []pkix.RevokedCertificate {
+	if crl == nil {
+		return nil
+	}
+	out := make([]pkix.RevokedCertificate, 0, len(crl.RevokedCertificateEntries))
+	for _, rc := range crl.RevokedCertificateEntries {
+		out = append(out, pkix.RevokedCertificate{SerialNumber: rc.SerialNumber, RevocationTime: rc.RevocationTime})
+	}
+	return out
+}
+
+var errAlreadyRevoked = errors.New("already revoked")
+
+// revokeSerial adds serial to the CRL in dir and re-signs it.
+func revokeSerial(dir string, caCert *x509.Certificate, caKey *rsa.PrivateKey, serial *big.Int, now time.Time) error {
+	existingCRL, err := loadCRL(dir)
+	if err != nil {
+		return fmt.Errorf("read CRL: %w", err)
+	}
+	entries := crlEntries(existingCRL)
+	for _, rc := range entries {
+		if rc.SerialNumber.Cmp(serial) == 0 {
+			return errAlreadyRevoked
+		}
+	}
+	entries = append(entries, pkix.RevokedCertificate{SerialNumber: serial, RevocationTime: now})
+	return regenerateCRL(dir, caCert, caKey, entries)
+}
+
+// renewCRL re-signs the CRL in dir with a new nextUpdate, keeping its entries.
+func renewCRL(dir string, caCert *x509.Certificate, caKey *rsa.PrivateKey) error {
+	crl, err := loadCRL(dir)
+	if err != nil {
+		return fmt.Errorf("read CRL: %w", err)
+	}
+	return regenerateCRL(dir, caCert, caKey, crlEntries(crl))
+}
+
+// crlRenewalDue reports whether the CRL in dir expires within days (or is
+// missing while a CA exists). No CA → nothing to renew.
+func crlRenewalDue(dir string, days int, now time.Time) (bool, error) {
+	if _, err := os.Stat(filepath.Join(dir, "ca.crt")); os.IsNotExist(err) {
+		return false, nil
+	}
+	crl, err := loadCRL(dir)
+	if err != nil {
+		return false, err
+	}
+	if crl == nil {
+		return true, nil
+	}
+	return !now.Add(time.Duration(days) * 24 * time.Hour).Before(crl.NextUpdate), nil
+}
+
 func regenerateCRL(dir string, caCert *x509.Certificate, caKey *rsa.PrivateKey, revoked []pkix.RevokedCertificate) error {
 	entries := make([]x509.RevocationListEntry, len(revoked))
 	for i, rc := range revoked {
@@ -159,20 +221,40 @@ func regenerateCRL(dir string, caCert *x509.Certificate, caKey *rsa.PrivateKey, 
 	tpl := &x509.RevocationList{
 		Number:                    big.NewInt(now.Unix()),
 		ThisUpdate:                now,
-		NextUpdate:                now.Add(365 * 24 * time.Hour),
+		NextUpdate:                now.Add(crlValidity),
 		RevokedCertificateEntries: entries,
 	}
 	der, err := x509.CreateRevocationList(rand.Reader, tpl, caCert, caKey)
 	if err != nil {
 		return err
 	}
-	f, err := os.OpenFile(filepath.Join(dir, "crl.pem"), os.O_WRONLY|os.O_CREATE|os.O_TRUNC, 0644)
+	// Written to a temp file and renamed into place: nginx (and the
+	// dansal-crl-reload@.path unit watching the file) must never see half a
+	// CRL (#2385).
+	f, err := os.CreateTemp(dir, ".crl-*.pem")
 	if err != nil {
 		return err
 	}
-	defer f.Close()
-	return pem.Encode(f, &pem.Block{Type: "X509 CRL", Bytes: der})
+	tmp := f.Name()
+	defer os.Remove(tmp)
+	if err := pem.Encode(f, &pem.Block{Type: "X509 CRL", Bytes: der}); err != nil {
+		f.Close()
+		return err
+	}
+	if err := f.Chmod(0644); err != nil {
+		f.Close()
+		return err
+	}
+	if err := f.Close(); err != nil {
+		return err
+	}
+	return os.Rename(tmp, filepath.Join(dir, "crl.pem"))
 }
+
+// nginxReloadHint is printed after the CRL changed: nginx reads ssl_crl only
+// on start/reload.
+const nginxReloadHint = "  nginx reads the CRL only on reload: dansal-crl-reload@<instance>.path does it\n" +
+	"  automatically when enabled, otherwise run: sudo systemctl reload nginx\n"
 
 func cmdMTLSInit(args []string) {
 	fs := flag.NewFlagSet("mtls-init", flag.ExitOnError)
@@ -392,40 +474,49 @@ func cmdMTLSRevoke(args []string) {
 		die("parse cert: %v", err)
 	}
 
-	// Load existing CRL entries
-	existingCRL, _ := loadCRL(dir)
-	existing := make([]pkix.RevokedCertificate, 0)
-	if existingCRL != nil {
-		for _, rc := range existingCRL.RevokedCertificateEntries {
-			existing = append(existing, pkix.RevokedCertificate{
-				SerialNumber:   rc.SerialNumber,
-				RevocationTime: rc.RevocationTime,
-			})
-		}
-	}
-
-	// Check if already revoked
-	alreadyRevoked := false
-	for _, rc := range existing {
-		if rc.SerialNumber.Cmp(cert.SerialNumber) == 0 {
-			alreadyRevoked = true
-			break
-		}
-	}
-	if alreadyRevoked {
+	switch err := revokeSerial(dir, caCert, caKey, cert.SerialNumber, time.Now()); {
+	case errors.Is(err, errAlreadyRevoked):
 		die("cert for %q is already revoked", *email)
-	}
-
-	existing = append(existing, pkix.RevokedCertificate{
-		SerialNumber:   cert.SerialNumber,
-		RevocationTime: time.Now(),
-	})
-
-	if err := regenerateCRL(dir, caCert, caKey, existing); err != nil {
+	case err != nil:
 		die("regenerate CRL: %v", err)
 	}
 
 	fmt.Printf("Revoked cert for %q (serial %s). CRL updated.\n", *email, cert.SerialNumber)
+	fmt.Print(nginxReloadHint)
+}
+
+// cmdMTLSCRLRenew re-signs the CRL with a new nextUpdate, keeping every
+// revocation (#2385). With --due N it does nothing unless the CRL expires
+// within N days — what dansal-crl@.timer runs. The due check reads only
+// crl.pem, so an encrypted CA key is asked for only when a renewal is due.
+func cmdMTLSCRLRenew(args []string) {
+	fs := flag.NewFlagSet("mtls-crl-renew", flag.ExitOnError)
+	fs.Usage = func() { fmt.Println(commandHelp["mtls-crl-renew"]) }
+	due := fs.Int("due", 0, "only renew when the CRL expires within this many days (0 = always)")
+	fs.Parse(args)
+
+	dir := pkiDir()
+	if *due > 0 {
+		ok, err := crlRenewalDue(dir, *due, time.Now())
+		if err != nil {
+			die("read CRL: %v", err)
+		}
+		if !ok {
+			fmt.Printf("CRL in %s not due for renewal.\n", dir)
+			return
+		}
+	}
+	caCert, caKey, err := loadCACert(dir)
+	if err != nil {
+		die("load CA: %v", err)
+	}
+	if err := renewCRL(dir, caCert, caKey); err != nil {
+		die("renew CRL: %v", err)
+	}
+	crl, _ := loadCRL(dir)
+	fmt.Printf("CRL renewed: %s, valid until %s, %d revoked.\n",
+		filepath.Join(dir, "crl.pem"), crl.NextUpdate.Format("2006-01-02"), len(crl.RevokedCertificateEntries))
+	fmt.Print(nginxReloadHint)
 }
 
 func cmdMTLSList(args []string) {
@@ -478,6 +569,9 @@ func cmdMTLSList(args []string) {
 		)
 	}
 	w.Flush()
+	if crl != nil {
+		fmt.Printf("\nCRL valid until %s.\n", crl.NextUpdate.Format("2006-01-02"))
+	}
 }
 
 func cmdMTLSCACert(args []string) {

@@ -29,6 +29,22 @@
     {{end}}
   </div>
 
+  {{with .CRL}}
+  <div class="card">
+    <div class="card-title">Certificate revocation list</div>
+    {{if .Error}}
+    <div class="alert alert-danger crl-alert">{{.Path}}: {{.Error}}. Run <code>dansal_admin mtls-crl-renew</code>.</div>
+    {{else}}
+    {{if eq .Level "warn"}}<div class="alert alert-warn crl-alert">Expires in {{.DaysLeft}} days — nginx then refuses every client certificate. Run <code>dansal_admin mtls-crl-renew</code> or check the <code>dansal-crl</code> timer.</div>{{end}}
+    <table>
+      <tr><th class="crl-th">Next update</th><td>{{.NextUpdate.Format "2006-01-02"}} ({{.DaysLeft}} days)</td></tr>
+      <tr><th>Revoked certificates</th><td>{{.Revoked}}</td></tr>
+      <tr><th>File</th><td><code>{{.Path}}</code></td></tr>
+    </table>
+    {{end}}
+  </div>
+  {{end}}
+
   {{if .Disk}}
   <div class="card">
     <div class="card-title">Disk — {{.Disk.Path}}</div>

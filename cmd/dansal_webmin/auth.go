@@ -51,7 +51,9 @@ func extractCN(dn string) string {
 }
 
 // lookupAdminUser returns the admin user whose email matches email, or nil if
-// no such user exists. listAdminUsers already filters to role=admin.
+// no such user exists or the account is disabled. listAdminUsers already
+// filters to role=admin; it keeps disabled admins so the users page still
+// lists them (#2385).
 func lookupAdminUser(cfg *Config, email string) (*SessionUser, error) {
 	users, err := listAdminUsers(cfg.AdminSocket)
 	if err != nil {
@@ -59,6 +61,9 @@ func lookupAdminUser(cfg *Config, email string) (*SessionUser, error) {
 	}
 	for _, u := range users {
 		if u.Email == email {
+			if u.Disabled {
+				return nil, nil
+			}
 			return &SessionUser{ID: u.ID, Email: u.Email, Role: u.Role, CertAuth: true}, nil
 		}
 	}
@@ -81,6 +86,9 @@ func certAuthSession(cfg *Config, r *http.Request) *SessionUser {
 	if err != nil {
 		logging.Errorf("cert auth: socket error: %v", err)
 		return nil
+	}
+	if su == nil {
+		logging.Warnf("cert auth refused: %q is no enabled admin", cn)
 	}
 	return su
 }
@@ -161,8 +169,18 @@ func apiMe(ctx context.Context, dansalURL, token string) (*meResponse, error) {
 // expired yet). A successful revalidation re-issues the signed blob with
 // the correct expiry; a failed one (revoked token, disabled/deleted user)
 // leaves the caller unauthenticated (#995).
+//
+// A session started by certificate (CertAuth, no token) is only good while
+// the certificate still authenticates: certAuthSession checks that on every
+// request before this runs. When it didn't, the admin was disabled or lost
+// the role since (#2385), so the leftover cookie is cleared instead of
+// keeping them signed in until it expires.
 func refreshedSessionUser(cfg *Config, w http.ResponseWriter, r *http.Request) *SessionUser {
 	if su := getSessionUser(r); su != nil {
+		if su.CertAuth {
+			clearSession(w)
+			return nil
+		}
 		return su
 	}
 	token := getSessionToken(r)
@@ -311,7 +329,7 @@ func loginPageHandler(cfg *Config, tmpls *Templates) http.HandlerFunc {
 			http.Redirect(w, r, "/", http.StatusSeeOther)
 			return
 		}
-		if getSessionUser(r) != nil {
+		if su := getSessionUser(r); su != nil && !su.CertAuth {
 			http.Redirect(w, r, "/", http.StatusSeeOther)
 			return
 		}

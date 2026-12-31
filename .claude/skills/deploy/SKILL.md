@@ -27,7 +27,7 @@ LAYOUT
 - Binaries: `/usr/lib/dansal/<i>/bin/<name>.<git-describe>` symlinked from `/usr/lib/dansal/<i>/<name>`; last 5 versions kept (`scripts/deploy-instance`); DB+config snapshotted per version (`calendar.db.<version>`).
 - Running version: `readlink /usr/lib/dansal/<i>/dansal-web` → `…-g<sha>`; is commit X live: `git merge-base --is-ancestor X <sha> && echo yes`.
 - API DB `/var/lib/dansal/<i>/calendar.db`; web DB `/var/lib/dansal-web/<i>/web.db`; configs `/etc/dansal/<i>/{config,web,webmin}.yaml` (not touched by deploy).
-- Units: `dansal@ dansal-web@ dansal-webmin@ dansal-doc@`; timers `dansal-fetch@ dansal-backup@ dansal-mailcheck@ dansal-prune-images@ dansal-vacuum@`.
+- Units: `dansal@ dansal-web@ dansal-webmin@ dansal-doc@`; timers `dansal-fetch@ dansal-backup@ dansal-mailcheck@ dansal-prune-images@ dansal-vacuum@ dansal-crl@` (CRL renewal); path unit `dansal-crl-reload@` reloads nginx when crl.pem changes (enabled by `deploy-nginx-webmin` once the CRL exists).
 - `VERSION` = `git describe --tags --always --dirty` (uncommitted changes → `-dirty`).
 
 VERIFY AFTER DEPLOY

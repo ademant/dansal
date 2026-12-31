@@ -19,7 +19,7 @@ Complete guide for installing, configuring, and maintaining dansal instances.
 - **Go**: 1.26+ (for building from source)
 - **nginx**: Reverse proxy for TLS termination
 - **certbot**: Let's Encrypt TLS certificates
-- **openssl**: Required by the installer for secret generation and mTLS certificates
+- **openssl**: Required by the installer for secret generation
 
 ## Installation
 
@@ -37,7 +37,7 @@ The installer prompts for:
 - **Domains** for the web frontend, API, and optionally webmin
 - **Mail**: local MTA (postfix/sendmail) or remote SMTP server
 - **Instance identity**: description, maintainer name/email, security contact for federation metadata
-- **mTLS**: optionally generates a CA and client certificate for webmin access
+- **mTLS**: optionally creates a CA, an empty revocation list and a client certificate for webmin access (`dansal_admin mtls-init` / `mtls-issue`, in the instance's PKI dir)
 - **certbot**: optionally obtains Let's Encrypt certificates and configures nginx
 
 After the installer completes:
@@ -256,6 +256,7 @@ On a `v2` domain, beyond the frame: edit forms with a section nav (event, organi
 | `instance` | Systemd instance name, used for the dashboard unit status |
 | `site_name` | Display name in the webmin navigation header |
 | `webmin_domain` | Public subdomain for `deploy-nginx-webmin` |
+| `crl_path` | CRL shown on the dashboard (default `/var/lib/dansal/<instance>/pki/crl.pem`) |
 
 **Identity in structured data.** Webmin's site-config page has two cards that feed the site-wide `WebSite` JSON-LD in every page, without a restart: *External profile links (sameAs)*, one URL per line (Mastodon, GitHub, Wikidata …), and *Publisher* (#2109): the name of whoever runs the instance, its type (`Organization` for a club or company, `Person` for a privately run instance) and an optional website. With a name set, the `WebSite` node gets `"publisher": {"@type", "name", "url", "logo", "sameAs"}`; `logo` is the site icon (`/apple-touch-icon.png`) and only for an Organization, `sameAs` repeats the profile links. Without a name nothing is emitted. Search engines and AI search systems use this to see who operates the site.
 
@@ -323,14 +324,52 @@ dansal_admin revoke-session --id SESSION_ID
 
 ### mTLS Certificates for Webmin
 
-After initial setup, issue additional client certificates:
+The CA, the issued certificates and the revocation list (`crl.pem`) live in the
+instance's PKI dir: `server.pki_dir` in `config.yaml`, else `pki/` next to the
+database (`/var/lib/dansal/<instance>/pki`). Run the commands as the `dansal` user.
 
 ```bash
-dansal_admin --config /etc/dansal/prod/config.yaml \
-  mtls-issue --email admin@example.com --days 1095
-dansal_admin mtls-list
-dansal_admin mtls-revoke --email user@example.com
+A="sudo -u dansal /usr/lib/dansal/prod/dansal_admin --config /etc/dansal/prod/config.yaml"
+$A mtls-issue --email admin@example.com --days 1095   # also creates the admin user
+$A mtls-list                                          # status + CRL expiry
+$A mtls-revoke --email user@example.com
+$A mtls-crl-renew                                     # re-sign the CRL, keep revocations
 ```
+
+A certificate opens webmin only for an **enabled admin** whose email is the
+certificate's CN. Disabling the user (or changing the role) locks it out at
+once — the browser's earlier session cookie is dropped on the next request.
+
+**Revoking a certificate.** `mtls-revoke` adds the serial to `crl.pem`; nginx
+refuses the certificate after its next reload. `dansal-crl-reload@<instance>.path`
+watches `crl.pem` and reloads nginx whenever it changes — without it, run
+`sudo systemctl reload nginx` yourself.
+
+**CRL renewal.** A CRL is valid for one year (its *nextUpdate*). Once that has
+passed, nginx refuses **every** client certificate and nobody gets into webmin.
+`dansal-crl@<instance>.timer` runs `mtls-crl-renew --due 60` weekly: it re-signs
+the CRL when less than 60 days remain, and the path unit reloads nginx. The
+webmin dashboard and log warn when less than 30 days remain. With a
+passphrase-protected CA key (`mtls-init --encrypt-key`) the timer can't sign:
+renew by hand.
+
+**Existing instances** (CA created before #2385): `deploy-nginx-webmin` rewrites
+the vhost from the template, which now has `ssl_crl`. It enables it only when
+`crl.pem` exists — and then also enables the timer and the path unit:
+
+```bash
+sudo make deploy INSTANCE=prod                 # installs the new systemd units
+$A mtls-list                                   # check: "CRL valid until …"
+$A mtls-crl-renew                              # only if no CRL / expired
+sudo make deploy-nginx-webmin INSTANCE=prod    # ssl_crl + timer + path unit
+```
+
+A vhost you maintain by hand needs `ssl_crl <pki_dir>/crl.pem;` next to
+`ssl_client_certificate`, plus
+`sudo systemctl enable --now dansal-crl@prod.timer dansal-crl-reload@prod.path`.
+A CA made by older versions of `install-instance` (openssl, in
+`/etc/dansal/<instance>/mtls`) can't be used by `dansal_admin`: create a new one
+with `mtls-init`, issue new certificates and redeploy the vhost.
 
 ### SMTP Configuration
 

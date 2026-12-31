@@ -174,6 +174,7 @@ GET /feed/org/{slug}/events.{format}        # one organization's events
 GET /feed/musician/{slug}/events.{format}   # one musician's events
 GET /feed/instructor/{id}/events.{format}   # one instructor's events
 GET /feed/location/{slug}/events.{format}   # one location's events
+GET /feed/city/{slug}/events.{format}       # one town's events, every venue there
 GET /feed/ball/events.{format}              # events tagged as a ball/bal
 GET /feed/workshop/events.{format}          # events tagged as a workshop
 GET /feed/festival/events.{format}          # events tagged as a festival
@@ -186,6 +187,15 @@ location feeds is the same slug used in that entity's page URL
 (`orgSlug`/`effectiveSlug`) — not the numeric ID. Instructor feeds use the
 numeric `{id}` (matching the `/instructors/{id}` page URL) because instructors
 have no unique slug. All feeds are public and contain only published events.
+
+**Town feeds (#2388).** `/feed/city/{slug}` uses the slug of the `/city/{slug}`
+page (`townSlug`; both resolve it with `cityBySlug`, so they agree on which
+towns exist) and holds the events of every venue in that town. The iCal
+calendar is named after the town. A known town without upcoming events answers
+an empty calendar (200), not 404, so subscriptions survive a quiet period; an
+unknown slug is 404. Town aliases and surrounding towns are not included. The
+city page's subscribe button links it (`webcal://…/feed/city/{slug}/events.ics`)
+with or without upcoming events.
 
 **iCal windowing (#1590).** iCal feeds (`.ical`/`.ics`) accept two optional
 parameters: `?days=N` limits the feed to events starting within the next N

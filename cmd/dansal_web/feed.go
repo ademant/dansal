@@ -277,6 +277,35 @@ func feedLocationHandler(cfg *Config, client *DansalClient, i18n *I18n) http.Han
 	}
 }
 
+// feedCityHandler serves the events of one town, identified by its /city/
+// slug (#2388): every venue in the town, all pages. A known town without
+// upcoming events answers an empty calendar, not 404, so a subscription
+// keeps working until the next event is announced.
+func feedCityHandler(cfg *Config, client *DansalClient, i18n *I18n) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		city, ok, err := cityBySlug(r.Context(), client, r.PathValue("slug"))
+		if err != nil {
+			http.Error(w, "could not load cities", http.StatusBadGateway)
+			return
+		}
+		if !ok {
+			http.NotFound(w, r)
+			return
+		}
+		past, err := feedPastParams(r, cfg, time.Now())
+		if err != nil {
+			http.Error(w, err.Error(), http.StatusBadRequest)
+			return
+		}
+		events, err := client.feedEventsQuery(r.Context(), withParams("is_published=true&town="+url.QueryEscape(city.Town), past))
+		if err != nil {
+			http.Error(w, "could not load events", http.StatusBadGateway)
+			return
+		}
+		serveEventFeed(w, r, cfg, client, city.Town, city.Town, events, i18n)
+	}
+}
+
 // feedTypeHandler serves events filtered by tag slug via the API.
 func feedTypeHandler(cfg *Config, client *DansalClient, feedType string, i18n *I18n) http.HandlerFunc {
 	tagMap := map[string]string{
@@ -782,6 +811,7 @@ func feedRouter(cfg *Config, db *sql.DB, client *DansalClient, i18n *I18n) func(
 	musicianH := feedMusicianHandler(cfg, client, i18n)
 	instructorH := feedInstructorHandler(cfg, client, i18n)
 	locationH := feedLocationHandler(cfg, client, i18n)
+	cityH := feedCityHandler(cfg, client, i18n)
 	ballH := feedTypeHandler(cfg, client, "ball", i18n)
 	workshopH := feedTypeHandler(cfg, client, "workshop", i18n)
 	festivalH := feedTypeHandler(cfg, client, "festival", i18n)
@@ -851,6 +881,15 @@ func feedRouter(cfg *Config, db *sql.DB, client *DansalClient, i18n *I18n) func(
 					r.SetPathValue("slug", slug)
 					r.SetPathValue("format", format)
 					locationH.ServeHTTP(w, r)
+				} else {
+					next.ServeHTTP(w, r)
+				}
+			case strings.HasPrefix(p, "/feed/city/"):
+				rest := strings.TrimPrefix(p, "/feed/city/")
+				if slug, format, ok := strings.CutLast(rest, evDot); ok {
+					r.SetPathValue("slug", slug)
+					r.SetPathValue("format", format)
+					cityH.ServeHTTP(w, r)
 				} else {
 					next.ServeHTTP(w, r)
 				}

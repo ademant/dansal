@@ -232,6 +232,9 @@ func requestMagicLogin(w http.ResponseWriter, r *http.Request) {
 	// Sent asynchronously — the response doesn't wait on delivery, so a
 	// failure here is logged and cleans up the token, but is never surfaced
 	// to the caller (matches this handler's "always returns 204" contract).
+	// conn is taken now: the goroutine may outlive a test that swaps the
+	// package db and restores it (to nil) when it ends.
+	conn := db
 	go func() {
 		var err error
 		switch req.Channel {
@@ -243,7 +246,7 @@ func requestMagicLogin(w http.ResponseWriter, r *http.Request) {
 			_, err = SendEmail(user.Email, "Your passwordless login link", msgText, false)
 		}
 		if err != nil {
-			db.Exec("DELETE FROM magic_login_tokens WHERE token=?", sha256Hex(token))
+			conn.Exec("DELETE FROM magic_login_tokens WHERE token=?", sha256Hex(token))
 			logging.Errorf("magic: send failed for user %d (%s) via %s: %v", user.ID, user.Email, req.Channel, err)
 			return
 		}

@@ -53,7 +53,8 @@ func migrateXNewValue() {
 - INSERT…SELECT must list every column existing at that point (incl. ones added by earlier widenings/ALTERs) or data is silently dropped.
 - If the rebuild adds a column: add a pragma safety net after the call; carry existing values (`COALESCE(col,0)`).
 - Test: hand-create the table with the OLD check and ALL real columns; assert new value rejected before, accepted after `migrateDB()` (`TestSmokeMigrationFetchSourcesJcalType`). Orphan/rollback refs: `TestSmokeMigrationOrphanedChkTable`, `TestRebuildTableRollsBack`.
-- Known: prod/dev/test carry orphan `fetch_sources_chk`/`locations_chk` from before #1419 (journal noise on start).
+- Don't hard-code the column list of a table that later migrations keep changing: `migrateLocationsEnumChecks` (#2378) derives the shadow from the live CREATE TABLE via `rewriteColumnDefs` + `tableColumnNames` and recreates the table's indexes/triggers in the same tx. Dropping a plain column: `ALTER TABLE … DROP COLUMN`, not a rebuild.
+- An obsolete column must also lose its safety net, or every start re-adds it (#2378: `locations.aliases`).
 
 ## Verify (always before commit)
 Throwaway `cmd/dansal/zz_smoke_test.go` (delete after unless risky):

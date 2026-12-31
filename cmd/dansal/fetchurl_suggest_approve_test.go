@@ -55,7 +55,7 @@ func TestApproveFetchSuggestionExistingOrg(t *testing.T) {
 		t.Fatal(err)
 	}
 	var existingLocID int64
-	if err := db.QueryRow("INSERT INTO locations (location, aliases) VALUES ('Salle Testville', '[]') RETURNING id").Scan(&existingLocID); err != nil {
+	if err := db.QueryRow("INSERT INTO locations (location) VALUES ('Salle Testville') RETURNING id").Scan(&existingLocID); err != nil {
 		t.Fatal(err)
 	}
 	callerID := 1

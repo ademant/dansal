@@ -126,9 +126,14 @@ func generateSelfMagicLink(w http.ResponseWriter, r *http.Request) {
 
 // POST /api/v1/login/magic — request a magic login link.
 // Body: {"email":"..."}, optional "channel":"email"|"telegram".
-// Always returns 204 to prevent user enumeration.
-// Returns 429 when the per-user rate limit is active.
+// Always returns 204 to prevent user enumeration, also while the per-user
+// cooldown runs (only an existing account has one, #2384). 429 comes from the
+// per-IP login limit, the same for every address.
 func requestMagicLogin(w http.ResponseWriter, r *http.Request) {
+	if !loginRateLimiter.Allow(getClientIP(r)) {
+		writeError(w, "Too many requests", http.StatusTooManyRequests)
+		return
+	}
 	var req struct {
 		Email   string `json:"email"`
 		Channel string `json:"channel"` // "email" (default) or "telegram"
@@ -199,16 +204,13 @@ func requestMagicLogin(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 
-	// Per-user rate limit: enforce minimum seconds between magic link requests.
-	rateSecs := config.Server.MagicLoginRateSecs
+	// Per-user cooldown between login links; silent, see above.
 	if lastMagicSentAt != "" {
-		if last, err := parseTokenExpiration(lastMagicSentAt); err == nil {
-			retryAfter := int(time.Until(last.Add(time.Duration(rateSecs) * time.Second)).Seconds())
-			if retryAfter > 0 {
-				w.Header().Set("Retry-After", strconv.Itoa(retryAfter))
-				writeError(w, "Too many magic link requests", http.StatusTooManyRequests)
-				return
-			}
+		cooldown := time.Duration(config.Server.MagicLoginRateSecs) * time.Second
+		if last, err := parseTokenExpiration(lastMagicSentAt); err == nil && time.Now().Before(last.Add(cooldown)) {
+			logging.Debugf("magic: request for user %d ignored, last link is under %s old", user.ID, cooldown)
+			w.WriteHeader(http.StatusNoContent)
+			return
 		}
 	}
 
@@ -314,28 +316,25 @@ func useMagicLogin(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	var id, userID int
+	var userID int
 	var expiresAt string
+	// Consumed in one statement, so parallel requests get it only once (#2384).
 	err := db.QueryRow(
-		"SELECT id, user_id, expires_at FROM magic_login_tokens WHERE token=?", sha256Hex(token),
-	).Scan(&id, &userID, &expiresAt)
+		"DELETE FROM magic_login_tokens WHERE token=? RETURNING user_id, expires_at", sha256Hex(token),
+	).Scan(&userID, &expiresAt)
 	if !rowOr404(w, err, "Invalid or expired login link") {
 		return
 	}
 
 	exp, err := parseTokenExpiration(expiresAt)
 	if err != nil || time.Now().After(exp) {
-		db.Exec("DELETE FROM magic_login_tokens WHERE id=?", id)
 		writeError(w, "Login link has expired", http.StatusGone)
 		return
 	}
 
-	// Consume the token immediately to prevent replay.
-	db.Exec("DELETE FROM magic_login_tokens WHERE id=?", id)
-
-	// Reset failed-login counter; magic link proves delivery-channel access
+	// Reset the failed-login counter and its temporary lock; magic link proves delivery-channel access
 	// but must not lift an explicit admin suspension.
-	db.Exec("UPDATE users SET failed_login_count=0, failed_login_since=NULL WHERE id=?", userID)
+	db.Exec("UPDATE users SET failed_login_count=0, failed_login_since=NULL, locked_until=NULL WHERE id=?", userID)
 	credentials.pruneByUserID(userID)
 
 	user, err := getUserByID(userID)

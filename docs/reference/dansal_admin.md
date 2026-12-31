@@ -109,7 +109,7 @@ dansal_admin enable-user  --username STR
 dansal_admin disable-user --username STR
 ```
 
-Enable or disable an account. Disabling revokes all active sessions immediately. Admin accounts cannot be disabled. Enabling also resets the failed-login counter.
+Enable or disable an account. Disabling revokes all active sessions immediately. Admin accounts cannot be disabled. Enabling also resets the failed-login counter and lifts a temporary lock after failed passwords.
 
 ---
 

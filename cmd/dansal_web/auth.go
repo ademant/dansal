@@ -317,7 +317,7 @@ func magicRequestHandler(cfg *Config, tmpls *Templates, client *DansalClient, i1
 		if identifier != "" {
 			authThrottle.record(ip)
 			globalEmailSendRate.record()
-			_ = client.RequestMagicLogin(r.Context(), identifier, channel, cfg.requestBaseURL(r))
+			_ = client.RequestMagicLogin(withVisitorIP(r.Context(), r), identifier, channel, cfg.requestBaseURL(r))
 		}
 		http.Redirect(w, r, "/login?magic_sent="+channel, http.StatusSeeOther)
 	}

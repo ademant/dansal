@@ -50,7 +50,7 @@ cp packaging/{config,web,webmin}.yaml $S/
 sed -i -e 's|^  port: 8000|  port: 18000|' -e 's|^  listen: "127.0.0.1:8000"|  listen: "127.0.0.1:18000"|' \
   -e "s|/var/lib/dansal/calendar.db|$S/calendar.db|" -e "s|/var/lib/dansal/images|$S/images|" \
   -e "s|/var/lib/dansal/dansal.sock|$S/dansal.sock|" -e "s|/var/lib/dansal/backups|$S/backups|" \
-  -e 's|^  base_url: ""|  base_url: "http://localhost:18000"|' $S/config.yaml
+  -e 's|^  base_url: ""|  base_url: "http://localhost:18080"|' $S/config.yaml
 sed -i -e 's|^listen: "127.0.0.1:8080"|listen: "127.0.0.1:18080"|' -e 's|^domain: "events.example.com"|domain: "localhost"|' \
   -e 's|^dansal_url: "http://127.0.0.1:8000"|dansal_url: "http://127.0.0.1:18000"|' -e "s|/var/lib/dansal-web/web.db|$S/web.db|" $S/web.yaml
 printf '%s\n' 'user_rate_limit_global: 2000' 'user_rate_limits:' '  admin_events_create: 600' '  admin_events_edit: 600' '  admin_orgs_create: 600' '  admin_orgs_edit: 600' '  admin_musicians_create: 600' '  admin_musicians_edit: 600' '  admin_instructors_create: 600' '  admin_locations_new: 600' '  admin_locations_edit: 600' >> $S/web.yaml
@@ -67,6 +67,7 @@ export BASE_URL=http://localhost:18080 API_URL=http://localhost:18000 ADMIN_CLI=
 - Known scratch-only failures (also on main, Dec 2026): form-checks #2206 (venue picker empty for the seeded venue) and the org-form #2199 test on mobile. Compare with a `main` build (`git worktree add`, same instance) before blaming the branch.
 - Logs: the services write to the journal, not stderr — web.log/api.log stay empty; check log lines in Go tests (`logtest.Capture`).
 - Use `localhost` not 127.0.0.1 (origin must equal web.yaml `domain`; else bare "Forbidden" on POSTs).
+- API `base_url` = the WEB address (`:18080`): it is the passkey origin; with the API's own port every passkey registration answers 400 (auth-passkey.spec.ts, #2384).
 - Target needs `rate_limit: 1000`, `account_mutation_rate_limit: 600` and `login_rate_limit: 600` in config.yaml, the web form limits in web.yaml (both in e2e/README.md), fake-sendmail mbox for mail specs. A bare "Rate limit exceeded. Please slow down." page = dansal-web's per-user form limiter.
 - Stop by PID (`pgrep -af`, `kill`); NEVER `pkill -f <path>` (matches the tool's own shell → exit 144).
 - `sudo -n` allowed only for `/usr/lib/dansal/dev/dansal_admin` → other binaries need `ADMIN_NO_SUDO=1`.

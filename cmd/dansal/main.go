@@ -28,6 +28,14 @@ import (
 var db *sql.DB
 var rateLimiter *RateLimiter
 var loginRateLimiter *RateLimiter
+
+// passkeyBeginLimiter caps passkey logins begun without an identifier per
+// client IP (#2384). They reveal nothing about accounts, and several people
+// can share an address, so the limit is passkeyBeginFactor times the login one.
+var passkeyBeginLimiter *RateLimiter
+
+const passkeyBeginFactor = 6
+
 var connLimiter *ConnLimiter
 var configFilePath string
 
@@ -3333,9 +3341,54 @@ func migrateDB() {
 		}
 	}
 
+	// v74: login hardening (#2384) — a time-based lock after failed logins and
+	// the provider an external identity was verified by.
+	addLoginHardeningColumns()
+	if !applied(74) {
+		mark(74)
+	}
+
 	// #2189: keep this last — every block above has run by now.
 	if legacyMigrations {
 		convertLegacySchemaMigrations(seenVersions)
+	}
+}
+
+// addLoginHardeningColumns adds the v74 columns where they are missing; it
+// runs on every start, so it is its own safety net (#2384).
+//
+// users.locked_until (epoch) is the lock set by too many failed passwords,
+// apart from disabled, which only an admin sets. user_identities.provider_id
+// names the provider that verified the identity; existing rows get the
+// provider of their issuer, an instance-wide one first, and stay NULL when
+// several org-scoped ones could be meant.
+func addLoginHardeningColumns() {
+	missing := func(table, col string) bool {
+		var n int
+		if err := db.QueryRow("SELECT COUNT(*) FROM pragma_table_info(?) WHERE name=?", table, col).Scan(&n); err != nil {
+			logging.Errorf("v74: check %s.%s: %v", table, col, err)
+			return false
+		}
+		return n == 0
+	}
+	if missing("users", "locked_until") {
+		if _, err := db.Exec("ALTER TABLE users ADD COLUMN locked_until INTEGER"); err != nil {
+			logging.Errorf("v74: users.locked_until: %v", err)
+		}
+	}
+	if missing("user_identities", "provider_id") {
+		if _, err := db.Exec("ALTER TABLE user_identities ADD COLUMN provider_id INTEGER"); err != nil {
+			logging.Errorf("v74: user_identities.provider_id: %v", err)
+			return
+		}
+		if _, err := db.Exec(`UPDATE user_identities SET provider_id = COALESCE(
+			(SELECT MIN(p.id) FROM oidc_providers p
+			 WHERE p.org_id IS NULL AND rtrim(p.issuer_url,'/') = rtrim(user_identities.issuer_url,'/')),
+			(SELECT MIN(p.id) FROM oidc_providers p
+			 WHERE rtrim(p.issuer_url,'/') = rtrim(user_identities.issuer_url,'/')
+			 HAVING COUNT(*) = 1))`); err != nil {
+			logging.Errorf("v74: bind identities to providers: %v", err)
+		}
 	}
 }
 
@@ -4358,7 +4411,8 @@ func createTables() error {
 		totp_pending TEXT,
 		user_metadata TEXT,
 		created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
-		last_active_at INTEGER
+		last_active_at INTEGER,
+		locked_until INTEGER
 	);
 	CREATE TABLE IF NOT EXISTS oidc_providers (
 		id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -4378,6 +4432,7 @@ func createTables() error {
 		issuer_url TEXT NOT NULL,
 		subject    TEXT NOT NULL,
 		linked_at  DATETIME DEFAULT CURRENT_TIMESTAMP,
+		provider_id INTEGER,
 		PRIMARY KEY (issuer_url, subject)
 	);
 	CREATE INDEX IF NOT EXISTS idx_user_identities_user_id ON user_identities(user_id);
@@ -5124,6 +5179,7 @@ func createTables() error {
 	db.Exec("INSERT OR IGNORE INTO schema_migrations(version) VALUES(71)")
 	db.Exec("INSERT OR IGNORE INTO schema_migrations(version) VALUES(72)")
 	db.Exec("INSERT OR IGNORE INTO schema_migrations(version) VALUES(73)")
+	db.Exec("INSERT OR IGNORE INTO schema_migrations(version) VALUES(74)")
 	db.Exec(`CREATE UNIQUE INDEX IF NOT EXISTS idx_users_display_name_unique
 		ON users(display_name COLLATE NOCASE)
 		WHERE display_name IS NOT NULL AND display_name != ''`)
@@ -5160,6 +5216,7 @@ func reloadConfig(path string) {
 	config = newCfg
 	rateLimiter = NewRateLimiter(config.Server.RateLimit, time.Minute)
 	loginRateLimiter = NewRateLimiter(config.Server.LoginRateLimit, time.Minute)
+	passkeyBeginLimiter = NewRateLimiter(config.Server.LoginRateLimit*passkeyBeginFactor, time.Minute)
 	createUpdateLimiter = newAccountLimiter(config.Server.AccountMutationRateLimit, time.Minute)
 	connLimiter = NewConnLimiter(config.Server.MaxConnsPerIP)
 	initSuggestRateLimiters(config.Server.SuggestRateLimit, config.Server.SuggestPreviewRateLimit)
@@ -5270,6 +5327,7 @@ func main() {
 
 	rateLimiter = NewRateLimiter(config.Server.RateLimit, time.Minute)
 	loginRateLimiter = NewRateLimiter(config.Server.LoginRateLimit, time.Minute)
+	passkeyBeginLimiter = NewRateLimiter(config.Server.LoginRateLimit*passkeyBeginFactor, time.Minute)
 	createUpdateLimiter = newAccountLimiter(config.Server.AccountMutationRateLimit, time.Minute)
 	connLimiter = NewConnLimiter(config.Server.MaxConnsPerIP)
 	initSuggestRateLimiters(config.Server.SuggestRateLimit, config.Server.SuggestPreviewRateLimit)

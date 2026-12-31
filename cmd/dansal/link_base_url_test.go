@@ -74,6 +74,7 @@ func fakeSendmail(t *testing.T) func(want string) string {
 // The public magic-login and board-renew endpoints mail their link on the
 // configured base, whatever base_url an outside caller sends (#2300).
 func TestTokenLinksIgnoreExternalBaseURL(t *testing.T) {
+	withLoginLimiters(t, 1000)
 	setupDedupTestDB(t)
 	old := config
 	defer func() { config = old }()

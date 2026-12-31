@@ -146,6 +146,10 @@ jobs:
           sudo sed -i "s/^internal_shared_secret: \"\"$/internal_shared_secret: \"$secret\"/" /etc/dansal/e2e/web.yaml
           sudo grep -q "^  internal_shared_secret: \"$secret\"$" /etc/dansal/e2e/config.yaml
           sudo grep -q "^internal_shared_secret: \"$secret\"$" /etc/dansal/e2e/web.yaml
+          # Passkeys are off without base_url, and only accept its origin: the
+          # address the suite browses (auth-passkey.spec.ts, #2384).
+          sudo sed -i 's|^  base_url: ""$|  base_url: "http://localhost:18080"|' /etc/dansal/e2e/config.yaml
+          sudo grep -q '^  base_url: "http://localhost:18080"$' /etc/dansal/e2e/config.yaml
           # packaging/web.yaml's actual format is `listen: "127.0.0.1:8080"`
           # (quoted, with a host) — the old bare `listen: :8080` pattern
           # never matched it, so this sed silently no-op'ed and dansal_web
@@ -358,6 +362,10 @@ jobs:
           sudo sed -i "s/^internal_shared_secret: \"\"$/internal_shared_secret: \"$secret\"/" /etc/dansal/e2e/web.yaml
           sudo grep -q "^  internal_shared_secret: \"$secret\"$" /etc/dansal/e2e/config.yaml
           sudo grep -q "^internal_shared_secret: \"$secret\"$" /etc/dansal/e2e/web.yaml
+          # Passkeys are off without base_url, and only accept its origin: the
+          # address the suite browses (auth-passkey.spec.ts, #2384).
+          sudo sed -i 's|^  base_url: ""$|  base_url: "http://localhost:18080"|' /etc/dansal/e2e/config.yaml
+          sudo grep -q '^  base_url: "http://localhost:18080"$' /etc/dansal/e2e/config.yaml
           # packaging/web.yaml's actual format is `listen: "127.0.0.1:8080"`
           # (quoted, with a host) — the old bare `listen: :8080` pattern
           # never matched it, so this sed silently no-op'ed and dansal_web

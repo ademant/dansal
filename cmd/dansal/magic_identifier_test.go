@@ -12,6 +12,7 @@ import (
 // Unknown, ambiguous or unverified stays a silent 204 without a link.
 func TestMagicLoginIdentifiers(t *testing.T) {
 	setupDedupTestDB(t)
+	withLoginLimiters(t, 1000)
 	old := config
 	defer func() { config = old }()
 	var cfg Config

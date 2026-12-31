@@ -144,10 +144,11 @@ server:
   # many creates in quick succession; leave it at the default in production.
   account_mutation_rate_limit: 0
 
-  # Failed logins within login_failure_window_secs before the account is locked.
+  # Failed passwords within login_failure_window_secs before password login of
+  # the account is locked.
   login_max_failures: 10
 
-  # Rolling window (seconds) for counting login failures.
+  # Rolling window (seconds) for counting login failures; the lock lasts as long.
   login_failure_window_secs: 600
 
   # --- Timeouts & connection limits ---

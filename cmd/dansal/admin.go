@@ -592,7 +592,7 @@ func adminEnableUser(req adminRequest) adminResponse {
 		return adminResponse{OK: false, Error: "email is required"}
 	}
 	result, err := db.Exec(
-		"UPDATE users SET disabled=0, failed_login_count=0, failed_login_since=NULL WHERE email=?",
+		"UPDATE users SET disabled=0, failed_login_count=0, failed_login_since=NULL, locked_until=NULL WHERE email=?",
 		req.Email,
 	)
 	if err != nil {
@@ -704,13 +704,16 @@ func adminSetRole(req adminRequest) adminResponse {
 	if !validateRole(req.Role) {
 		return adminResponse{OK: false, Error: "invalid role: use admin, user, or publisher"}
 	}
-	result, err := db.Exec("UPDATE users SET role = ? WHERE email = ?", req.Role, req.Email)
+	var userID int
+	err := db.QueryRow("UPDATE users SET role = ? WHERE email = ? RETURNING id", req.Role, req.Email).Scan(&userID)
+	if err == sql.ErrNoRows {
+		return adminResponse{OK: false, Error: "user not found"}
+	}
 	if err != nil {
 		return adminResponse{OK: false, Error: err.Error()}
 	}
-	if n, _ := result.RowsAffected(); n == 0 {
-		return adminResponse{OK: false, Error: "user not found"}
-	}
+	// The cached role would otherwise stay in force for up to credCacheTTL (#2384).
+	credentials.pruneByUserID(userID)
 	return adminResponse{OK: true}
 }
 

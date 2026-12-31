@@ -119,6 +119,19 @@
     return out.buffer;
   }
 
+  // #2384: the API answers every identifier alike, so a failed login gets one
+  // text; only refusals after a valid passkey (by code) have their own.
+  var passkeyErrors = {
+    passkey_uv_required: '{{$.Strings.T "login_passkey_uv_required"}}',
+    account_disabled: '{{$.Strings.T "login_passkey_disabled"}}',
+    too_many_attempts: '{{$.Strings.T "login_error_throttled"}}'
+  };
+  function passkeyError(data) {
+    var e = new Error('passkey login refused');
+    e.shown = passkeyErrors[data.error_code];
+    return e;
+  }
+
   async function doPasskeyLogin(email) {
     var msgEl = document.getElementById('passkey-msg');
     msgEl.hidden = true;
@@ -128,7 +141,7 @@
         body: JSON.stringify({email: email})
       });
       var beginData = await beginResp.json();
-      if(!beginResp.ok) throw new Error(beginData.error || beginResp.statusText);
+      if(!beginResp.ok) throw passkeyError(beginData);
 
       var opts = beginData.options.publicKey;
       opts.challenge = b64urlDecode(opts.challenge);
@@ -160,12 +173,12 @@
         document.getElementById('wa-totp-code').focus();
         return;
       }
-      if(!finishResp.ok) throw new Error(finishData.error || finishResp.statusText);
+      if(!finishResp.ok) throw passkeyError(finishData);
 
       window.location.href = '/';
     } catch(err) {
       msgEl.hidden = false;
-      msgEl.textContent = err.message || '{{$.Strings.T "login_passkey_error"}}';
+      msgEl.textContent = err.shown || '{{$.Strings.T "login_passkey_no_match"}}';
     }
   }
 

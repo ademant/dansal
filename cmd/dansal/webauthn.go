@@ -1,6 +1,9 @@
 package main
 
 import (
+	"crypto/hmac"
+	"crypto/rand"
+	"crypto/sha256"
 	"database/sql"
 	"encoding/binary"
 	"encoding/json"
@@ -145,6 +148,20 @@ func webauthnUserVerificationOpt() webauthn.LoginOption {
 	return webauthn.WithUserVerification(uv)
 }
 
+// waRegistrationOpts are the options for registering a passkey of an account
+// with this role: an admin's must verify the user (PIN or biometrics), since
+// the login of an admin insists on it (#2384).
+func waRegistrationOpts(role string) []webauthn.RegistrationOption {
+	if role != RoleAdmin {
+		return []webauthn.RegistrationOption{webauthn.WithResidentKeyRequirement(protocol.ResidentKeyRequirementPreferred)}
+	}
+	return []webauthn.RegistrationOption{webauthn.WithAuthenticatorSelection(protocol.AuthenticatorSelection{
+		RequireResidentKey: protocol.ResidentKeyNotRequired(),
+		ResidentKey:        protocol.ResidentKeyRequirementPreferred,
+		UserVerification:   protocol.VerificationRequired,
+	})}
+}
+
 // waUser implements webauthn.User for an existing or pending account.
 type waUser struct {
 	id          []byte
@@ -205,12 +222,13 @@ func saveWASession(sessionID string, data []byte) error {
 	return err
 }
 
-// loadWASession retrieves and immediately deletes a WebAuthn session (one-time use).
+// loadWASession deletes a WebAuthn session and returns it, in one statement so
+// that of parallel finish requests only one gets it (#2384).
 func loadWASession(sessionID string) ([]byte, error) {
 	var data string
 	var expiresAt int64
 	err := db.QueryRow(
-		"SELECT data, expires_at FROM webauthn_sessions WHERE id=?", sessionID,
+		"DELETE FROM webauthn_sessions WHERE id=? RETURNING data, expires_at", sessionID,
 	).Scan(&data, &expiresAt)
 	if err == sql.ErrNoRows {
 		return nil, fmt.Errorf("session not found")
@@ -218,7 +236,6 @@ func loadWASession(sessionID string) ([]byte, error) {
 	if err != nil {
 		return nil, err
 	}
-	db.Exec("DELETE FROM webauthn_sessions WHERE id=?", sessionID)
 	if time.Now().Unix() > expiresAt {
 		return nil, fmt.Errorf("session expired")
 	}
@@ -234,6 +251,19 @@ type waRegSession struct {
 	InviteID    int                  `json:"invite_id"`
 	UserID      int                  `json:"user_id"`    // placeholder user created in begin; 0 = legacy
 	PendingID   int                  `json:"pending_id"` // set for registration-flow passkey binding
+}
+
+// dropInvitePlaceholders ends the unfinished passkey ceremonies of an invite
+// and deletes the placeholder accounts they created.
+func dropInvitePlaceholders(inviteID int) {
+	if _, err := db.Exec(`DELETE FROM users WHERE disabled=1 AND password_hash=''
+		AND id IN (SELECT CAST(json_extract(data,'$.user_id') AS INTEGER) FROM webauthn_sessions
+		           WHERE json_extract(data,'$.invite_id')=?)
+		AND id NOT IN (SELECT user_id FROM webauthn_credentials)`, inviteID); err != nil {
+		logging.Errorf("webauthn: drop placeholders of invite %d: %v", inviteID, err)
+		return
+	}
+	db.Exec("DELETE FROM webauthn_sessions WHERE json_extract(data,'$.invite_id')=?", inviteID)
 }
 
 // POST /api/v1/invites/{token}/webauthn/begin
@@ -265,7 +295,10 @@ func webauthnInviteBegin(w http.ResponseWriter, r *http.Request) {
 
 	// Create a placeholder user upfront so we have a stable numeric ID to use
 	// as the WebAuthn user handle. This enables discoverable (resident-key) login
-	// without any temp-handle workarounds.
+	// without any temp-handle workarounds. It stays disabled until finish has
+	// consumed the invite, and an invite has at most one (#2384): a new begin
+	// replaces the one of an abandoned ceremony.
+	dropInvitePlaceholders(invite.ID)
 	emailVerified := 0
 	if invite.PresetEmail != "" {
 		emailVerified = 1
@@ -279,7 +312,7 @@ func webauthnInviteBegin(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	result, err := db.Exec(
-		"INSERT INTO users (email, display_name, password_hash, role, email_verified) VALUES (?, ?, '', ?, ?)",
+		"INSERT INTO users (email, display_name, password_hash, role, email_verified, disabled) VALUES (?, ?, '', ?, ?, 1)",
 		emailVal, req.DisplayName, invite.Role, emailVerified,
 	)
 	if err != nil {
@@ -300,9 +333,7 @@ func webauthnInviteBegin(w http.ResponseWriter, r *http.Request) {
 		username: username,
 	}
 
-	options, sessionData, err := waFor(r).BeginRegistration(regUser,
-		webauthn.WithResidentKeyRequirement(protocol.ResidentKeyRequirementPreferred),
-	)
+	options, sessionData, err := waFor(r).BeginRegistration(regUser, waRegistrationOpts(invite.Role)...)
 	if err != nil {
 		deleteUserByID(db, userID)
 		writeError(w, "WebAuthn begin failed", http.StatusInternalServerError)
@@ -399,31 +430,8 @@ func webauthnInviteFinish(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	tx, err := db.Begin()
-	if err != nil {
+	if !activateInvitedPasskeyUser(w, invite, stored.UserID, credential) {
 		deleteUserByID(db, stored.UserID)
-		writeError(w, "Internal server error", http.StatusInternalServerError)
-		return
-	}
-	defer tx.Rollback()
-
-	if _, err := tx.Exec(
-		"INSERT INTO webauthn_credentials (user_id, credential_id, public_key, sign_count, aaguid, flags) VALUES (?, ?, ?, ?, ?, ?)",
-		stored.UserID, credential.ID, credential.PublicKey, credential.Authenticator.SignCount, credential.Authenticator.AAGUID, byte(credential.Flags.ProtocolValue()),
-	); err != nil {
-		deleteUserByID(db, stored.UserID)
-		writeError(w, "Could not store credential", http.StatusInternalServerError)
-		return
-	}
-
-	if invite.OrgID.Valid {
-		addOrgMember(tx, invite.OrgID.Int64, stored.UserID)
-	}
-	tx.Exec("UPDATE invite_links SET used_at=? WHERE id=?", time.Now().UTC().Unix(), invite.ID)
-
-	if err := tx.Commit(); err != nil {
-		deleteUserByID(db, stored.UserID)
-		writeError(w, "Internal server error", http.StatusInternalServerError)
 		return
 	}
 
@@ -439,6 +447,41 @@ func webauthnInviteFinish(w http.ResponseWriter, r *http.Request) {
 	})
 }
 
+// activateInvitedPasskeyUser consumes the invite and, in the same transaction,
+// stores the passkey and enables the placeholder account. On failure it has
+// answered the request and changed nothing; the caller drops the placeholder.
+func activateInvitedPasskeyUser(w http.ResponseWriter, invite inviteRecord, userID int, credential *webauthn.Credential) bool {
+	tx, err := db.Begin()
+	if err != nil {
+		writeError(w, "Internal server error", http.StatusInternalServerError)
+		return false
+	}
+	defer tx.Rollback()
+
+	if !consumeInviteOrError(w, tx, invite.ID) {
+		return false
+	}
+	if _, err := tx.Exec(
+		"INSERT INTO webauthn_credentials (user_id, credential_id, public_key, sign_count, aaguid, flags) VALUES (?, ?, ?, ?, ?, ?)",
+		userID, credential.ID, credential.PublicKey, credential.Authenticator.SignCount, credential.Authenticator.AAGUID, byte(credential.Flags.ProtocolValue()),
+	); err != nil {
+		writeError(w, "Could not store credential", http.StatusInternalServerError)
+		return false
+	}
+	if _, err := tx.Exec("UPDATE users SET disabled=0 WHERE id=?", userID); err != nil {
+		writeInternalError(w, err)
+		return false
+	}
+	if invite.OrgID.Valid {
+		addOrgMember(tx, invite.OrgID.Int64, userID)
+	}
+	if err := tx.Commit(); err != nil {
+		writeError(w, "Internal server error", http.StatusInternalServerError)
+		return false
+	}
+	return true
+}
+
 // ── Login ─────────────────────────────────────────────────────────────────────
 
 type waLoginSession struct {
@@ -446,9 +489,80 @@ type waLoginSession struct {
 	UserID  int                  `json:"user_id"`
 }
 
+// waNoSuchUser is the UserID of a login session begun for an identifier that
+// has no passkey; finishing it always fails. 0 is taken by discoverable login.
+const waNoSuchUser = -1
+
+// Codes of the passkey login refusals the login page words itself. Everything
+// else is one generic 401.
+const (
+	waErrUVRequired = "passkey_uv_required"
+	waErrDisabled   = "account_disabled"
+	waErrTooMany    = "too_many_attempts"
+)
+
+// waPlaceholderKey keys the placeholder credential IDs. It is derived from the
+// invite signing key, which the instance keeps across restarts; without one
+// (tests) a random key per process does.
+func waPlaceholderKey() []byte {
+	if inviteSigningKey != nil {
+		if raw, err := inviteSigningKey.Bytes(); err == nil {
+			mac := hmac.New(sha256.New, raw)
+			mac.Write([]byte("dansal webauthn placeholder v1"))
+			return mac.Sum(nil)
+		}
+	}
+	return waRandomPlaceholderKey()
+}
+
+var waRandomPlaceholderKey = sync.OnceValue(func() []byte {
+	k := make([]byte, 32)
+	rand.Read(k)
+	return k
+})
+
+// waIDLengths are credential ID lengths of common authenticators (synced
+// passkeys 16 and 20, platform authenticators 32, security keys 48 and 64).
+var waIDLengths = [...]int{16, 16, 20, 20, 32, 32, 48, 64}
+
+// placeholderWAUser stands in for an identifier without a passkey (#2384):
+// one credential ID nobody owns, always the same for the same identifier, so
+// the login options look like those of an existing account.
+func placeholderWAUser(identifier string) *waUser {
+	norm := strings.ToLower(strings.TrimSpace(identifier))
+	sum := func(label string) []byte {
+		mac := hmac.New(sha256.New, waPlaceholderKey())
+		mac.Write([]byte(label + "\x00" + norm))
+		return mac.Sum(nil)
+	}
+	id := append(sum("id1"), sum("id2")...)
+	return &waUser{
+		id:          sum("user")[:8],
+		username:    norm,
+		credentials: []webauthn.Credential{{ID: id[:waIDLengths[int(sum("len")[0])%len(waIDLengths)]]}},
+	}
+}
+
+// waLoginUser returns whom to begin a passkey login for: the account with
+// this identifier, resolved like password login (#1013), or a placeholder
+// with waNoSuchUser when there is none, it has no passkey, or the name is
+// ambiguous. A disabled account gets its real options; it is refused only
+// after a valid assertion, which proves who is asking.
+func waLoginUser(identifier string) (*waUser, int, error) {
+	authUser, err := resolveLoginUser(identifier, false)
+	if err == nil {
+		if user := loadWebAuthnUser(authUser.ID, authUser.Email); len(user.credentials) > 0 {
+			return user, authUser.ID, nil
+		}
+	} else if err != sql.ErrNoRows && err != errAmbiguousIdentifier {
+		return nil, 0, err
+	}
+	return placeholderWAUser(identifier), waNoSuchUser, nil
+}
+
 // POST /api/v1/auth/webauthn/login/begin
 // Body: {"email":"…"} — email optional; omitting triggers discoverable (resident-key) login
-// Returns: {"session_id":"…","options":{…}}
+// Returns: {"session_id":"…","options":{…}}, the same for every identifier (#2384)
 func webauthnLoginBegin(w http.ResponseWriter, r *http.Request) {
 	if wauthn == nil {
 		writeError(w, "WebAuthn not configured", http.StatusServiceUnavailable)
@@ -459,51 +573,35 @@ func webauthnLoginBegin(w http.ResponseWriter, r *http.Request) {
 	}
 	json.NewDecoder(r.Body).Decode(&req)
 
+	limiter := loginRateLimiter
+	if req.Email == "" {
+		limiter = passkeyBeginLimiter
+	}
+	if clientIP := getClientIP(r); !limiter.Allow(clientIP) {
+		logging.Warnf("auth failed from %s: passkey login rate limit exceeded", clientIP)
+		writeErrorCode(w, waErrTooMany, "Too many login attempts", http.StatusTooManyRequests)
+		return
+	}
+
 	var options *protocol.CredentialAssertion
 	var sessionData *webauthn.SessionData
-	var userID int
+	var userID int // stays 0 for the discoverable path
+	var err error
 
 	uvOpt := webauthnUserVerificationOpt()
 	if req.Email == "" {
 		// Discoverable login: browser presents resident-key credentials, no identifier needed.
-		var err error
 		options, sessionData, err = waFor(r).BeginDiscoverableLogin(uvOpt)
-		if err != nil {
-			writeError(w, "WebAuthn begin failed", http.StatusInternalServerError)
-			return
-		}
-		// userID stays 0 as sentinel for the discoverable path in finish.
 	} else {
-		// Same identifier-resolution algorithm as password login (#1013):
-		// exact email match, falling back to a case-insensitive display_name
-		// match only when exactly one account has it.
-		authUser, err := resolveLoginUser(req.Email, false)
-		switch {
-		case err == sql.ErrNoRows:
-			writeError(w, "No passkeys found for this user", http.StatusNotFound)
-			return
-		case err == errAmbiguousIdentifier:
-			writeError(w, "Multiple accounts share that username; please use your email address", http.StatusConflict)
-			return
-		case err != nil:
-			writeError(w, "No passkeys found for this user", http.StatusNotFound)
-			return
+		var user *waUser
+		if user, userID, err = waLoginUser(req.Email); err == nil {
+			options, sessionData, err = waFor(r).BeginLogin(user, uvOpt)
 		}
-		if authUser.Disabled != 0 {
-			writeError(w, "This account has been disabled. Please contact the administrator.", http.StatusForbidden)
-			return
-		}
-		userID = authUser.ID
-		user := loadWebAuthnUser(userID, authUser.Email)
-		if len(user.credentials) == 0 {
-			writeError(w, "No passkeys registered for this user", http.StatusBadRequest)
-			return
-		}
-		options, sessionData, err = waFor(r).BeginLogin(user, uvOpt)
-		if err != nil {
-			writeError(w, "WebAuthn begin failed", http.StatusInternalServerError)
-			return
-		}
+	}
+	if err != nil {
+		logging.Errorf("webauthn: login begin: %v", err)
+		writeError(w, "WebAuthn begin failed", http.StatusInternalServerError)
+		return
 	}
 
 	blob, _ := json.Marshal(waLoginSession{Session: *sessionData, UserID: userID})
@@ -524,12 +622,26 @@ func webauthnLoginBegin(w http.ResponseWriter, r *http.Request) {
 	})
 }
 
+// waAccount is the account a passkey login is for.
+type waAccount struct {
+	ID       int
+	Email    string
+	Role     string
+	Disabled bool
+}
+
 // POST /api/v1/auth/webauthn/login/finish?session_id=…
 // Body: PublicKeyCredential JSON from navigator.credentials.get()
 // Returns: {"token":"…","expires_at":"…","user_id":…,"email":"…","role":"…"}
 func webauthnLoginFinish(w http.ResponseWriter, r *http.Request) {
 	if wauthn == nil {
 		writeError(w, "WebAuthn not configured", http.StatusServiceUnavailable)
+		return
+	}
+	clientIP := getClientIP(r)
+	if !loginRateLimiter.Allow(clientIP) {
+		logging.Warnf("auth failed from %s: passkey login rate limit exceeded", clientIP)
+		writeErrorCode(w, waErrTooMany, "Too many login attempts", http.StatusTooManyRequests)
 		return
 	}
 	sessionID := r.URL.Query().Get("session_id")
@@ -549,101 +661,100 @@ func webauthnLoginFinish(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	// Discoverable path: UserID==0 means no email was given at begin time.
-	// Look up the user by credential ID after the browser presents its resident key.
-	if stored.UserID == 0 {
-		var discUserID int
-		var discEmail, discRole string
-		discHandler := func(rawID, _ []byte) (webauthn.User, error) {
-			if err := db.QueryRow(
-				`SELECT c.user_id, COALESCE(u.email,''), u.role
-				 FROM webauthn_credentials c
-				 JOIN users u ON u.id=c.user_id
-				 WHERE c.credential_id=? AND u.disabled=0`,
-				rawID,
-			).Scan(&discUserID, &discEmail, &discRole); err != nil {
-				return nil, fmt.Errorf("credential not found")
-			}
-			return loadWebAuthnUser(discUserID, discEmail), nil
-		}
-		_, credential, err := waFor(r).FinishPasskeyLogin(discHandler, stored.Session, r)
-		if err != nil {
-			logging.Warnf("webauthn: discoverable login failed: %v", err)
-			writeError(w, "WebAuthn verification failed", http.StatusUnauthorized)
-			return
-		}
-		db.Exec(
-			"UPDATE webauthn_credentials SET sign_count=?, flags=? WHERE user_id=? AND credential_id=?",
-			credential.Authenticator.SignCount, byte(credential.Flags.ProtocolValue()), discUserID, credential.ID,
-		)
-		discTOTPSecret := getUserTOTPSecret(discUserID)
-		if discTOTPSecret != "" {
-			issueWATOTPPending(w, discUserID, discEmail, discRole)
-			return
-		}
-		issueSessionResponse(w, r, http.StatusOK, discUserID, discEmail, discRole, loginMethodPasskey, func() {
-			writeError(w, "Could not create session", http.StatusInternalServerError)
-		})
-		return
-	}
-
-	// Non-discoverable path: email was specified at begin time.
-	var userEmail, role string
-	var finishDisabled int
-	if err := db.QueryRow(
-		"SELECT COALESCE(email,''), role, COALESCE(disabled,0) FROM users WHERE id=?", stored.UserID,
-	).Scan(&userEmail, &role, &finishDisabled); err != nil {
-		writeError(w, "User not found", http.StatusNotFound)
-		return
-	}
-	if finishDisabled != 0 {
-		writeError(w, "This account has been disabled. Please contact the administrator.", http.StatusForbidden)
-		return
-	}
-
-	user := loadWebAuthnUser(stored.UserID, userEmail)
-
-	parsedResponse, err := protocol.ParseCredentialRequestResponse(r)
+	acct, credential, uv, err := verifyPasskeyAssertion(r, stored)
 	if err != nil {
+		logging.Warnf("auth failed from %s: passkey login: %v", clientIP, err)
 		writeError(w, "WebAuthn verification failed", http.StatusUnauthorized)
 		return
 	}
 
-	// Migrate flags=0 credentials (registered before the flags column existed).
-	for i := range user.credentials {
-		if user.credentials[i].Flags.ProtocolValue() == 0 {
-			user.credentials[i].Flags = webauthn.NewCredentialFlags(parsedResponse.Response.AuthenticatorData.Flags)
-		}
-	}
-
-	// Adopt whatever user handle the authenticator echoes back so the library's
-	// identity check passes. Credential ownership and signature still enforce security.
-	loginSession := stored.Session
-	if uh := parsedResponse.Response.UserHandle; len(uh) > 0 {
-		user.id = uh
-		loginSession.UserID = uh
-	}
-
-	credential, err := waFor(r).ValidateLogin(user, loginSession, parsedResponse)
-	if err != nil {
-		logging.Warnf("webauthn: login validation failed for user %d: %v", stored.UserID, err)
+	// From here on the caller has proved to hold the account's passkey.
+	if credential.Authenticator.CloneWarning {
+		var rowID int
+		db.QueryRow("SELECT id FROM webauthn_credentials WHERE user_id=? AND credential_id=?", acct.ID, credential.ID).Scan(&rowID)
+		logging.Warnf("auth failed from %s: signature counter of passkey %d of user %d did not increase, it may have been copied", clientIP, rowID, acct.ID)
 		writeError(w, "WebAuthn verification failed", http.StatusUnauthorized)
+		return
+	}
+	if acct.Disabled {
+		logging.Warnf("auth failed from %s: user %d is disabled", clientIP, acct.ID)
+		writeErrorCode(w, waErrDisabled, "This account is disabled or not approved yet. Please contact the administrator.", http.StatusForbidden)
+		return
+	}
+	// An admin has no password as a second factor, so a key alone must not do,
+	// whatever webauthn_user_verification says. Not asked for in the login
+	// options, which would tell admins apart.
+	if acct.Role == RoleAdmin && !uv {
+		logging.Warnf("auth failed from %s: passkey of admin user %d used without user verification", clientIP, acct.ID)
+		writeErrorCode(w, waErrUVRequired, "Admin accounts need a passkey with PIN or biometrics", http.StatusForbidden)
 		return
 	}
 
 	db.Exec(
 		"UPDATE webauthn_credentials SET sign_count=?, flags=? WHERE user_id=? AND credential_id=?",
-		credential.Authenticator.SignCount, byte(credential.Flags.ProtocolValue()), stored.UserID, credential.ID,
+		credential.Authenticator.SignCount, byte(credential.Flags.ProtocolValue()), acct.ID, credential.ID,
 	)
 
-	totpSecret := getUserTOTPSecret(stored.UserID)
-	if totpSecret != "" {
-		issueWATOTPPending(w, stored.UserID, userEmail, role)
+	if getUserTOTPSecret(acct.ID) != "" {
+		issueWATOTPPending(w, acct.ID, acct.Email, acct.Role)
 		return
 	}
-	issueSessionResponse(w, r, http.StatusOK, stored.UserID, userEmail, role, loginMethodPasskey, func() {
+	issueSessionResponse(w, r, http.StatusOK, acct.ID, acct.Email, acct.Role, loginMethodPasskey, func() {
 		writeError(w, "Could not create session", http.StatusInternalServerError)
 	})
+}
+
+// verifyPasskeyAssertion checks the assertion in r's body against the login
+// session, for both kinds of login. uv says whether this assertion verified
+// the user; the stored credential's flag does not (it may be from an earlier
+// one). Every error means the same generic refusal.
+func verifyPasskeyAssertion(r *http.Request, stored waLoginSession) (acct waAccount, credential *webauthn.Credential, uv bool, err error) {
+	parsed, err := protocol.ParseCredentialRequestResponse(r)
+	if err != nil {
+		return acct, nil, false, fmt.Errorf("unreadable assertion: %w", err)
+	}
+	if stored.UserID == waNoSuchUser {
+		return acct, nil, false, fmt.Errorf("no account with a passkey for this identifier")
+	}
+	const acctCols = "SELECT u.id, COALESCE(u.email,''), u.role, COALESCE(u.disabled,0) FROM users u "
+	load := func(q string, arg any) (*waUser, error) {
+		if err := db.QueryRow(acctCols+q, arg).Scan(&acct.ID, &acct.Email, &acct.Role, &acct.Disabled); err != nil {
+			return nil, fmt.Errorf("account not found")
+		}
+		user := loadWebAuthnUser(acct.ID, acct.Email)
+		// Migrate flags=0 credentials (registered before the flags column existed).
+		for i := range user.credentials {
+			if user.credentials[i].Flags.ProtocolValue() == 0 {
+				user.credentials[i].Flags = webauthn.NewCredentialFlags(parsed.Response.AuthenticatorData.Flags)
+			}
+		}
+		return user, nil
+	}
+
+	if stored.UserID == 0 {
+		// Discoverable path: no email was given at begin time, the passkey
+		// itself names the account.
+		_, credential, err = waFor(r).ValidatePasskeyLogin(func(rawID, _ []byte) (webauthn.User, error) {
+			return load("JOIN webauthn_credentials c ON c.user_id=u.id WHERE c.credential_id=?", rawID)
+		}, stored.Session, parsed)
+	} else {
+		var user *waUser
+		if user, err = load("WHERE u.id=?", stored.UserID); err != nil {
+			return acct, nil, false, err
+		}
+		// Adopt whatever user handle the authenticator echoes back so the library's
+		// identity check passes. Credential ownership and signature still enforce security.
+		session := stored.Session
+		if uh := parsed.Response.UserHandle; len(uh) > 0 {
+			user.id = uh
+			session.UserID = uh
+		}
+		credential, err = waFor(r).ValidateLogin(user, session, parsed)
+	}
+	if err != nil {
+		return acct, nil, false, fmt.Errorf("user %d: %w", acct.ID, err)
+	}
+	return acct, credential, parsed.Response.AuthenticatorData.Flags.UserVerified(), nil
 }
 
 // POST /api/v1/auth/webauthn/totp-challenge — validates a pending WebAuthn TOTP token
@@ -717,16 +828,14 @@ func webauthnUserRegisterBegin(w http.ResponseWriter, r *http.Request) {
 		writeError(w, "WebAuthn not configured", http.StatusServiceUnavailable)
 		return
 	}
-	callerID, _ := callerFromRequest(r)
+	callerID, callerRole := callerFromRequest(r)
 	userEmail, err := getUserEmail(callerID)
 	if err != nil {
 		writeError(w, "User not found", http.StatusNotFound)
 		return
 	}
 	user := loadWebAuthnUser(callerID, userEmail)
-	options, sessionData, err := waFor(r).BeginRegistration(user,
-		webauthn.WithResidentKeyRequirement(protocol.ResidentKeyRequirementPreferred),
-	)
+	options, sessionData, err := waFor(r).BeginRegistration(user, waRegistrationOpts(callerRole)...)
 	if err != nil {
 		writeError(w, "WebAuthn begin failed", http.StatusInternalServerError)
 		return
@@ -810,6 +919,7 @@ func webauthnUserCredentialDelete(w http.ResponseWriter, r *http.Request) {
 		writeError(w, "Not found", http.StatusNotFound)
 		return
 	}
+	endOtherSessions(r, callerID)
 	w.WriteHeader(http.StatusNoContent)
 }
 

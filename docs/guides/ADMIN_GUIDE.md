@@ -118,8 +118,8 @@ Key settings (all others have sensible defaults):
 | `server.suggest_preview_rate_limit` | Anonymous suggestion previews (event and feed) per client IP per 10 minutes (default 5). Raise it on a dev/test instance whose e2e suite previews many suggestions |
 | `server.register_rate_limit` | Self-registrations per client IP per 10 minutes (default 3). Raise it on a dev/test instance whose e2e suite registers several accounts per run |
 | `server.allow_admin_delete` | Enables `dansal_admin delete` (#1792). Off by default; the prod guard. Set it only on dev and test instances |
-| `server.login_max_failures` | Failed logins before account lock (default 10) |
-| `server.login_failure_window_secs` | Rolling window for failure counting (default 600) |
+| `server.login_max_failures` | Failed passwords before password login of the account is locked for one window (default 10) |
+| `server.login_failure_window_secs` | Rolling window for failure counting, and how long the lock lasts (default 600) |
 | `server.admin_allowed_ips` | IPs allowed to reach `/api/v1/admin/*` (default loopback) |
 | `server.allowed_origins` | CORS origins allowed to call the API (default: all) |
 | `server.metrics_port` | Prometheus `/metrics` port (default 9090; 0 to disable) |
@@ -566,7 +566,8 @@ sqlite3 /var/lib/dansal/prod/calendar.db "PRAGMA integrity_check;"
 ### Login Problems
 
 - **"Account disabled"**: Re-enable with `dansal_admin enable-user --email E`.
-- **Account locked after failed attempts**: Wait for the `login_failure_window_secs` window to expire, or revoke sessions with `dansal_admin revoke-session`.
+- **Account locked after failed attempts**: only password login is locked, for `login_failure_window_secs`. The user can sign in with a login link, which also lifts the lock, or you run `dansal_admin enable-user`. An account an admin disabled is never re-enabled automatically. Before #2384 the lock disabled the account for good; such accounts stay disabled until `enable-user`.
+- **Admin cannot sign in with a passkey** ("needs PIN or biometrics"): admin accounts need a passkey that verifies the user. Sign in with a login link and register one that has a PIN or biometrics.
 - **Passkey errors**: Verify `server.base_url` matches the actual origin (WebAuthn is origin-bound). On a second domain, `https://<domain>/.well-known/webauthn` must list it and be served as JSON without a redirect.
 
 ### Feed Import Issues

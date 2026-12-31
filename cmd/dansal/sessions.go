@@ -3,6 +3,7 @@ package main
 import (
 	"encoding/json"
 	"fmt"
+	"github.com/ademant/dansal/internal/logging"
 	"net/http"
 	"strconv"
 )
@@ -118,29 +119,47 @@ func revokeOtherSessions(w http.ResponseWriter, r *http.Request) {
 		writeError(w, "only a signed-in session can sign out the others", http.StatusBadRequest)
 		return
 	}
-	rows, err := db.Query("SELECT id, token FROM tokens WHERE user_id=? AND id!=?", userID, currentSessionID)
+	n, err := revokeSessionsExcept(userID, currentSessionID)
 	if err != nil {
 		writeInternalError(w, err)
 		return
 	}
-	type tok struct {
-		id    int
-		token string
+	json.NewEncoder(w).Encode(map[string]int{"revoked": n})
+}
+
+// revokeSessionsExcept ends every session of userID but keepID (0 = all) at
+// once, cached credentials included, and returns how many there were.
+func revokeSessionsExcept(userID, keepID int) (int, error) {
+	rows, err := db.Query("DELETE FROM tokens WHERE user_id=? AND id!=? RETURNING id", userID, keepID)
+	if err != nil {
+		return 0, err
 	}
-	var others []tok
+	var ids []int
 	for rows.Next() {
-		var t tok
-		if err := rows.Scan(&t.id, &t.token); err == nil {
-			others = append(others, t)
+		var id int
+		if err := rows.Scan(&id); err == nil {
+			ids = append(ids, id)
 		}
 	}
+	err = rows.Err()
 	rows.Close()
-	for _, t := range others {
-		db.Exec("DELETE FROM tokens WHERE id=?", t.id)
-		credentials.invalidateByTokenID(t.id)
-		lastSeenMu.Lock()
-		delete(lastSeenCache, t.token)
-		lastSeenMu.Unlock()
+	for _, id := range ids {
+		credentials.invalidateByTokenID(id)
 	}
-	json.NewEncoder(w).Encode(map[string]int{"revoked": len(others)})
+	return len(ids), err
+}
+
+// endOtherSessions signs the caller out everywhere else after a login method
+// was changed or removed (#2384): whoever used the old one must not stay
+// signed in. A failure is logged, the change itself is already done.
+func endOtherSessions(r *http.Request, userID int) {
+	current, _ := strconv.Atoi(r.Header.Get("X-Session-ID"))
+	n, err := revokeSessionsExcept(userID, current)
+	if err != nil {
+		logging.Errorf("sessions: could not end the other sessions of user %d: %v", userID, err)
+		return
+	}
+	if n > 0 {
+		logging.Infof("sessions: ended %d other session(s) of user %d after a login method change", n, userID)
+	}
 }

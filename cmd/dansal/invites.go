@@ -96,6 +96,24 @@ func loadValidInviteOrError(w http.ResponseWriter, token string) (inviteRecord, 
 	return inviteRecord{}, false
 }
 
+// consumeInviteOrError marks the invite used inside tx. loadValidInvite ran
+// before the transaction, so of parallel redemptions only the one whose UPDATE
+// finds the invite still unused goes on (#2384); the others get invite_used and
+// must return, which rolls back. Call it before any other statement that reads
+// in tx, so the transaction starts as a writer.
+func consumeInviteOrError(w http.ResponseWriter, tx *sql.Tx, inviteID int) bool {
+	res, err := tx.Exec("UPDATE invite_links SET used_at=? WHERE id=? AND used_at IS NULL", time.Now().UTC().Unix(), inviteID)
+	if err != nil {
+		writeInternalError(w, err)
+		return false
+	}
+	if n, _ := res.RowsAffected(); n == 0 {
+		writeErrorCode(w, "invite_used", "Invite link already used", http.StatusGone)
+		return false
+	}
+	return true
+}
+
 // roleRank returns a numeric rank for role comparison (higher = more privileged).
 func roleRank(role string) int {
 	switch role {
@@ -488,6 +506,9 @@ func useInvite(w http.ResponseWriter, r *http.Request) {
 		writeInternalError(w, err)
 		return
 	}
+	if !consumeInviteOrError(w, tx, invite.ID) {
+		return
+	}
 	result, err := tx.Exec(
 		"INSERT INTO users (email, display_name, password_hash, role, telegram, matrix, email_verified) VALUES (?, ?, ?, ?, ?, ?, ?)",
 		emailVal, req.DisplayName, passwordHash, invite.Role, req.Telegram, req.Matrix, emailVerified,
@@ -501,8 +522,6 @@ func useInvite(w http.ResponseWriter, r *http.Request) {
 	if invite.OrgID.Valid {
 		addOrgMember(tx, invite.OrgID.Int64, userID)
 	}
-
-	tx.Exec("UPDATE invite_links SET used_at=? WHERE id=?", time.Now().UTC().Unix(), invite.ID)
 
 	commitStart := time.Now()
 	if err := tx.Commit(); err != nil {
@@ -595,6 +614,9 @@ func redeemPublisherInvite(w http.ResponseWriter, r *http.Request) {
 	}
 	defer tx.Rollback()
 
+	if !consumeInviteOrError(w, tx, invite.ID) {
+		return
+	}
 	result, err := tx.Exec(
 		"INSERT INTO users (role, display_name, password_hash, user_metadata) VALUES (?, ?, '', ?)",
 		RolePublisher, req.Name, metadataVal,
@@ -639,8 +661,6 @@ func redeemPublisherInvite(w http.ResponseWriter, r *http.Request) {
 		writeError(w, "failed to create signing secret", http.StatusInternalServerError)
 		return
 	}
-
-	tx.Exec("UPDATE invite_links SET used_at=? WHERE id=?", time.Now().UTC().Unix(), invite.ID)
 
 	if err := tx.Commit(); err != nil {
 		writeError(w, "db error", http.StatusInternalServerError)
@@ -706,6 +726,9 @@ func redeemPublisherReconnectInvite(w http.ResponseWriter, invite inviteRecord, 
 	}
 	defer tx.Rollback()
 
+	if !consumeInviteOrError(w, tx, invite.ID) {
+		return
+	}
 	var name, role string
 	if err := tx.QueryRow("SELECT COALESCE(display_name,''), role FROM users WHERE id=?", userID).Scan(&name, &role); err != nil {
 		writeError(w, "publisher account no longer exists", http.StatusGone)
@@ -742,8 +765,6 @@ func redeemPublisherReconnectInvite(w http.ResponseWriter, invite inviteRecord, 
 		writeError(w, "failed to create signing secret", http.StatusInternalServerError)
 		return
 	}
-
-	tx.Exec("UPDATE invite_links SET used_at=? WHERE id=?", time.Now().UTC().Unix(), invite.ID)
 
 	if err := tx.Commit(); err != nil {
 		writeError(w, "db error", http.StatusInternalServerError)

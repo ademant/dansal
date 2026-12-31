@@ -275,6 +275,8 @@ func main() {
 		cmdMTLSRevoke(rest)
 	case "mtls-list":
 		cmdMTLSList(rest)
+	case "mtls-crl-renew":
+		cmdMTLSCRLRenew(rest)
 	case "mtls-ca-cert":
 		cmdMTLSCACert(rest)
 	case "purge-actor":
@@ -380,6 +382,7 @@ mTLS PKI:
                [--password STR]                       PKCS12 import password (default: none)
   mtls-revoke  --email STR                           Revoke a certificate and update CRL
   mtls-list                                          List issued certificates and their status
+  mtls-crl-renew [--due DAYS]                        Re-sign the CRL (new expiry, revocations kept)
   mtls-ca-cert                                       Print the CA certificate (PEM)
 
 Roles: admin, user, publisher
@@ -834,6 +837,8 @@ Flags:
 
 Revoke a user's certificate and regenerate the CRL (crl.pem).
 The certificate file is kept on disk for audit purposes.
+nginx reads the CRL only on reload: dansal-crl-reload@<instance>.path reloads
+it when the file changes, otherwise run: sudo systemctl reload nginx
 
 Flags:
   --email  Email address whose certificate to revoke (required)`,
@@ -841,6 +846,15 @@ Flags:
 	"mtls-list": `Usage: dansal_admin mtls-list
 
 List all issued certificates with their status (valid / REVOKED / expired).`,
+
+	"mtls-crl-renew": `Usage: dansal_admin mtls-crl-renew [--due DAYS]
+
+Re-sign the CRL (crl.pem) with a new expiry (nextUpdate, 1 year), keeping every
+revocation. nginx refuses every client certificate once the CRL has expired.
+dansal-crl@<instance>.timer runs this weekly with --due 60.
+
+Flags:
+  --due  Only renew when the CRL expires within DAYS days (default 0 = always)`,
 
 	"mtls-ca-cert": `Usage: dansal_admin mtls-ca-cert
 

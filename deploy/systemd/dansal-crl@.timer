@@ -1,0 +1,10 @@
+[Unit]
+Description=Renew the Dansal webmin CRL when due, weekly (%i)
+
+[Timer]
+OnCalendar=weekly
+RandomizedDelaySec=1h
+Persistent=true
+
+[Install]
+WantedBy=timers.target

@@ -78,6 +78,7 @@ type DashboardData struct {
 	DansalError     string
 	Services        []ServiceStatus
 	Disk            *DiskInfo
+	CRL             *CRLStatus
 	Events          []DashboardEvent
 	PastCount       int
 	CollectedAt     string
@@ -146,6 +147,7 @@ func monitoredUnits(instance string) []string {
 		"dansal-vacuum" + sfx + ".timer",
 		"dansal-prune-images" + sfx + ".timer",
 		"dansal-mailcheck" + sfx + ".timer",
+		"dansal-crl" + sfx + ".timer",
 	}
 }
 
@@ -224,5 +226,6 @@ func collectDashboard(ctx context.Context, cfg *Config) DashboardData {
 	}
 
 	d.Disk = getDiskInfo("/var/lib/dansal")
+	d.CRL = readCRLStatus(cfg.crlPath(), time.Now())
 	return d
 }

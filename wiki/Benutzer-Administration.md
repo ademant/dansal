@@ -198,7 +198,16 @@ dansal_admin --config /etc/dansal/prod/config.yaml \
   mtls-issue --email admin@example.com --days 1095
 dansal_admin mtls-list
 dansal_admin mtls-revoke --email user@example.com
+dansal_admin mtls-crl-renew
 ```
+
+Ein Zertifikat öffnet Webmin nur für einen **aktiven Admin**, dessen E-Mail im
+CN steht; ein deaktivierter Benutzer kommt sofort nicht mehr hinein. Gesperrte
+Zertifikate stehen in der Sperrliste (`crl.pem`), die nginx beim Reload liest —
+`dansal-crl-reload@<instanz>.path` lädt nginx bei jeder Änderung neu. Die
+Sperrliste gilt ein Jahr; `dansal-crl@<instanz>.timer` erneuert sie rechtzeitig.
+Ist sie abgelaufen, lehnt nginx **jedes** Zertifikat ab. Details:
+ADMIN_GUIDE.md, „mTLS Certificates for Webmin“.
 
 ### SMTP-Konfiguration
 

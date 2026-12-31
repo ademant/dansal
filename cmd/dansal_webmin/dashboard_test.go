@@ -46,7 +46,7 @@ func TestMonitoredUnits(t *testing.T) {
 	}
 
 	inst := monitoredUnits("dev")
-	if len(inst) != 9 || inst[0] != "dansal@dev" {
+	if len(inst) != 10 || inst[0] != "dansal@dev" || inst[9] != "dansal-crl@dev.timer" {
 		t.Fatalf("instance units = %v, want dansal@dev first", inst)
 	}
 	for _, u := range inst {

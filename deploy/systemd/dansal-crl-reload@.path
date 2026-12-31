@@ -1,0 +1,12 @@
+[Unit]
+Description=Reload nginx when the Dansal webmin CRL changes (%i)
+# nginx reads ssl_crl only on start/reload: without this a revoked
+# certificate keeps working until the next reload (#2385). Fires on
+# mtls-revoke, mtls-crl-renew and the dansal-crl@%i timer alike.
+
+[Path]
+PathChanged=/var/lib/dansal/%i/pki/crl.pem
+Unit=dansal-crl-reload@%i.service
+
+[Install]
+WantedBy=multi-user.target

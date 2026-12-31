@@ -29,6 +29,7 @@ type Config struct {
 	WebURL                string `yaml:"web_url"`      // internal URL of dansal-web (for relay redeliver)
 	BotStatsDBPath        string `yaml:"bot_stats_db"` // path to bot-stats.db; defaults to /var/lib/dansal/bot-stats.db
 	CertOnly              bool   `yaml:"cert_only"`    // when true, disable password login entirely — mTLS client cert required (#994)
+	CRLPath               string `yaml:"crl_path"`     // #2385: CRL nginx checks client certs against; default /var/lib/dansal/<instance>/pki/crl.pem
 	GeoNamesURL           string `yaml:"geonames_url"` // #1429: GeoNames dump directory for the city type-ahead's place import; file:// for offline installs
 	ReadHeaderTimeoutSecs int    `yaml:"read_header_timeout_secs"`
 	ReadTimeoutSecs       int    `yaml:"read_timeout_secs"`

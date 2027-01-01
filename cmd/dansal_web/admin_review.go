@@ -70,6 +70,12 @@ type ReviewItem struct {
 	Past     bool // start date already over
 	NoVenue  bool
 	Rejected bool
+	// #2383: the dates of one suggestion are listed together. Grouped marks
+	// every item of such a block, GroupHead the first, which carries the
+	// ids for "publish all".
+	Grouped   bool
+	GroupHead bool
+	GroupIDs  []int
 }
 
 // AdminReviewData feeds admin_review.html.
@@ -186,7 +192,45 @@ func reviewEventItems(ctx context.Context, client *DansalClient, token, queue st
 		}
 		out = append(out, it)
 	}
-	return out, nil
+	return groupReviewItems(out), nil
+}
+
+// groupReviewItems moves the events of one suggestion with several dates
+// (#2383) next to each other, at the place of the group's first event in
+// the list; a group with one event left in the queue is a plain item.
+func groupReviewItems(items []ReviewItem) []ReviewItem {
+	members := map[int][]int{} // group id -> indexes in items
+	for i, it := range items {
+		if g := it.Event.SuggestionGroupID; g != nil {
+			members[*g] = append(members[*g], i)
+		}
+	}
+	out := make([]ReviewItem, 0, len(items))
+	placed := map[int]bool{}
+	for _, it := range items {
+		g := it.Event.SuggestionGroupID
+		if g == nil || len(members[*g]) < 2 {
+			out = append(out, it)
+			continue
+		}
+		if placed[*g] {
+			continue
+		}
+		placed[*g] = true
+		ids := make([]int, 0, len(members[*g]))
+		for _, k := range members[*g] {
+			ids = append(ids, items[k].Event.ID)
+		}
+		for n, k := range members[*g] {
+			m := items[k]
+			m.Grouped = true
+			if n == 0 {
+				m.GroupHead, m.GroupIDs = true, ids
+			}
+			out = append(out, m)
+		}
+	}
+	return out
 }
 
 // reviewReturn is where an admin action redirects: back to the inbox queue

@@ -77,6 +77,8 @@ type SuggestLinkData struct {
 
 type SuggestDoneData struct {
 	NeedsReview bool
+	// Dates (#2383): the number of dates sent together, 0 for one.
+	Dates int
 
 	// ImageUploadError (#1285): set when the suggestion itself went through
 	// fine but the attached image could not be uploaded — the submission is
@@ -339,8 +341,14 @@ func suggestSubmitHandler(cfg *Config, tmpls *Templates, client *DansalClient, i
 		// to guardFormSubmit, below) so every rejection path -- including
 		// this one -- has r.Form available for suggestError's prefill.
 		// Calling ParseForm again inside guardFormSubmit is a harmless no-op
-		// once it has already succeeded once.
-		if err := r.ParseForm(); err != nil {
+		// once it has already succeeded once. A logged-in visitor's form is
+		// multipart (the image, #1050), which ParseForm leaves unread: the
+		// token was missing and the send dropped (found with #2383).
+		parse := r.ParseForm
+		if strings.HasPrefix(r.Header.Get("Content-Type"), "multipart/form-data") {
+			parse = func() error { return parseMultipartWithLimit(w, r, maxEventImageMultipartSize) }
+		}
+		if err := parse(); err != nil {
 			logFormReject(r, "PARSE_ERROR", ip, err)
 			http.Error(w, "bad request", http.StatusBadRequest)
 			return
@@ -424,6 +432,10 @@ func suggestSubmitHandler(cfg *Config, tmpls *Templates, client *DansalClient, i
 			Instructors:   instructors,
 			Timetable:     timetableFromForm(r),
 		}
+		// #2383: further dates make one send of several dates.
+		if extra := extraDatesFromForm(r); len(extra) > 0 {
+			req.Dates = append([]SuggestDateReq{{StartTime: req.StartTime, EndTime: req.EndTime}}, extra...)
+		}
 
 		publicThrottle.record(key)
 		setPendingSubmission(ip, r.UserAgent(), pendingScope, stdFormMaxAge(cfg))
@@ -437,6 +449,17 @@ func suggestSubmitHandler(cfg *Config, tmpls *Templates, client *DansalClient, i
 			// the generic failure message (the tests and visitors both need it).
 			msgKey := "suggest_error_submit"
 			var ae *apiHTTPError
+			var vd *SuggestVenueDatesError
+			if errors.As(err, &vd) {
+				// #2383: a send of several dates over the venue's limit.
+				suggestError(w, r, cfg, tmpls, client, i18n, i18n.Strings(i18n.detectLang(r)).TF("suggest_error_venue_dates", vd.VenueRemaining))
+				return
+			}
+			if errors.As(err, &ae) && ae.StatusCode == http.StatusBadRequest && strings.HasPrefix(ae.Field, "dates[") {
+				// #2383: the API names the refused date.
+				suggestError(w, r, cfg, tmpls, client, i18n, i18n.Strings(i18n.detectLang(r)).TF("suggest_error_date_n", refusedDateLabel(r, cfg, i18n, req.Dates, ae.Field)))
+				return
+			}
 			if errors.As(err, &ae) && ae.StatusCode == http.StatusTooManyRequests {
 				// #2382: the per-address venue cap and the per-venue cap
 				// say what to do instead.
@@ -467,7 +490,11 @@ func suggestSubmitHandler(cfg *Config, tmpls *Templates, client *DansalClient, i
 					// so it kept the token back; say the image is missing.
 					flash = imageUploadErrorFlash("image", errors.New("no manage token"))
 				} else if data, rerr := io.ReadAll(file); rerr == nil {
-					if uerr := client.UploadSuggestManageImage(r.Context(), token, data, header.Filename); uerr != nil {
+					upload := client.UploadSuggestManageImage
+					if len(result.Tokens) > 1 {
+						upload = client.UploadSuggestGroupImage // #2383: once for every date
+					}
+					if uerr := upload(r.Context(), token, data, header.Filename); uerr != nil {
 						logging.Errorf("suggest: upload image: %v", uerr)
 						flash = imageUploadErrorFlash("image", uerr)
 					}
@@ -485,6 +512,13 @@ func suggestSubmitHandler(cfg *Config, tmpls *Templates, client *DansalClient, i
 			if result.VenueRemaining != nil {
 				doneURL += fmt.Sprintf("&vleft=%d", *result.VenueRemaining) // #2381
 			}
+		}
+		if result.Count > 1 { // #2383: "12 dates sent"
+			sep := "?"
+			if strings.Contains(doneURL, "?") {
+				sep = "&"
+			}
+			doneURL += fmt.Sprintf("%sn=%d", sep, result.Count)
 		}
 
 		if flash.ImageUploadError != "" {
@@ -513,6 +547,9 @@ func suggestDoneHandler(cfg *Config, tmpls *Templates, i18n *I18n) http.HandlerF
 		if vleft, err := strconv.Atoi(r.URL.Query().Get("vleft")); err == nil && data.HasLeftInfo {
 			data.HasVenueInfo = true
 			data.VenueLeft = vleft
+		}
+		if n, err := strconv.Atoi(r.URL.Query().Get("n")); err == nil && n > 1 {
+			data.Dates = n
 		}
 		renderTemplate(w, tmpls.suggestDone, tmplData(r, cfg, i18n, title, data))
 	}
@@ -550,6 +587,8 @@ type wizPrefill struct {
 	// since neither edits someone else's own submitter identity.
 	Email         string `json:"email,omitempty"`
 	SuggesterName string `json:"suggester_name,omitempty"`
+	// ExtraDates (#2383): the further dates of a rejected send.
+	ExtraDates []SuggestDateReq `json:"extra_dates,omitempty"`
 }
 
 // danceIDsFromForm parses the wizard's dance_ids[] checkboxes.
@@ -674,7 +713,39 @@ func wizPrefillFromForm(r *http.Request) wizPrefill {
 		Timetable:     timetableFromForm(r),
 		Email:         r.FormValue("email"),
 		SuggesterName: strings.TrimSpace(r.FormValue("suggester_name")),
+		ExtraDates:    extraDatesFromForm(r),
 	}
+}
+
+// extraDatesFromForm reads the wizard's further dates (#2383): the rows'
+// extra_start/extra_end pairs, empty rows skipped.
+func extraDatesFromForm(r *http.Request) []SuggestDateReq {
+	starts, ends := r.Form["extra_start"], r.Form["extra_end"]
+	var out []SuggestDateReq
+	for i, s := range starts {
+		s = strings.TrimSpace(s)
+		if s == "" {
+			continue
+		}
+		d := SuggestDateReq{StartTime: s}
+		if i < len(ends) {
+			d.EndTime = strings.TrimSpace(ends[i])
+		}
+		out = append(out, d)
+	}
+	return out
+}
+
+// refusedDateLabel is the date the API refused (field "dates[i].start_time"),
+// in the site's date format; the index if it can't be read.
+func refusedDateLabel(r *http.Request, cfg *Config, i18n *I18n, dates []SuggestDateReq, field string) string {
+	idx := strings.TrimSuffix(strings.TrimPrefix(field, "dates["), "].start_time")
+	i, err := strconv.Atoi(idx)
+	if err != nil || i < 0 || i >= len(dates) {
+		return idx
+	}
+	formatDate := tmplFuncsTime["formatDate"].(func(...string) string)
+	return formatDate(i18n.detectLang(r), siteCfg.DateFormat(), dates[i].StartTime)
 }
 
 func suggestManagePageHandler(cfg *Config, tmpls *Templates, client *DansalClient, i18n *I18n) http.HandlerFunc {

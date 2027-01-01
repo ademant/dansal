@@ -2487,7 +2487,10 @@ paths:
         clone_of (#2381) names the expired manage token of a published event this suggestion repeats;
         the email may then be empty when that link went to the suggester by email, the event ended at
         most suggest_clone_months (default 12) ago, and no other clone of it arrived in the last 24 h.
-        The clone is unpublished and reviewed like any suggestion.'
+        The clone is unpublished and reviewed like any suggestion. dates (#2383) sends several dates of
+        one event at once; it counts once for suggest_rate_limit, every date counts for the per-venue
+        limit, and a send over it is refused whole (429 suggest_venue_full with venue_remaining, the
+        dates still allowed). One mail lists every date with its manage link.'
       tags:
       - events
       security: []
@@ -2645,12 +2648,20 @@ paths:
       operationId: postSuggestManageImage
       summary: Accepts a multipart upload with field name "image" and stores it for the event
       description: Public, token-gated. Accepts a multipart upload with field name "image" and stores
-        it for the event.
+        it for the event. With group=1 (#2383) the other unpublished events of the same suggestion with
+        several dates get the same image.
       tags:
       - events
       security: []
       parameters:
       - $ref: '#/components/parameters/path_token'
+      - description: 1 = also give the image to the other unpublished dates of the same send (#2383).
+        in: query
+        name: group
+        schema:
+          enum:
+          - '1'
+          type: string
       requestBody:
         content:
           multipart/form-data:
@@ -13762,6 +13773,14 @@ components:
         clone_of:
           description: Expired manage token of the published event this suggestion repeats (#2381).
           type: string
+        dates:
+          description: 'Several dates of the same event in one send (#2383), used instead of start_time
+            and end_time: one event per date, stored in one transaction and grouped by suggestion_group_id.
+            At most 52; each date must not be in the past and at least 3 h from the others. A refusal names
+            the date in field (dates[i].start_time); nothing of the send is stored.'
+          items:
+            $ref: '#/components/schemas/SuggestDate'
+          type: array
         contact_email:
           type: string
         contact_name:
@@ -13911,6 +13930,17 @@ components:
         url:
           type: string
       type: object
+    SuggestDate:
+      description: One date of a suggestion with several dates (#2383).
+      properties:
+        end_time:
+          description: Empty = one hour after the start.
+          type: string
+        start_time:
+          type: string
+      required:
+      - start_time
+      type: object
     SuggestExpired:
       description: 410 body of an expired manage link (#2381).
       properties:
@@ -13940,9 +13970,18 @@ components:
           type:
           - integer
           - 'null'
+        count:
+          description: Events stored, one per date (#2383).
+          type: integer
         token:
-          description: Manage token of the suggestion; only for authenticated callers.
+          description: Manage token of the suggestion (the first date's); only for authenticated callers.
           type: string
+        tokens:
+          description: Every date's manage token in date order, when the send had several dates (#2383);
+            only for authenticated callers.
+          items:
+            type: string
+          type: array
         venue_limit:
           description: Open suggestions one address may have at one venue (max_open_suggestions_per_venue).
           type:

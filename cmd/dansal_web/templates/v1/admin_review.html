@@ -28,6 +28,10 @@
 .rv-photo{max-width:160px;max-height:120px;border-radius:10px;object-fit:cover}
 .rv-bulk{position:sticky;top:.5rem;z-index:5;display:flex;flex-wrap:wrap;align-items:center;gap:.5rem;padding:.6rem .9rem;margin:0 0 .75rem;border-radius:16px;background:var(--heading);color:var(--on-heading)}
 .rv-bulk label{color:inherit;display:inline-flex;align-items:center;gap:.4rem}
+.rv-group{display:flex;flex-wrap:wrap;align-items:center;gap:.5rem 1rem;padding:.6rem 1.1rem;margin-top:.5rem;border-radius:16px 16px 4px 4px;background:var(--tag-bg);border:1px solid var(--border-mid)}
+.rv-group-title{font-weight:700}
+.rv-group-publish{margin:0 0 0 auto}
+.rv-grouped{margin-left:1.25rem;border-left:4px solid var(--link)}
 .rv-empty{padding:2rem 1rem;text-align:center;background:var(--bg-card);border:1px dashed var(--border-mid);border-radius:16px}
 .rv-empty strong{display:block;font-size:1.1rem;margin-bottom:.25rem}
 .rv-toggle{font-size:.92rem}
@@ -57,7 +61,12 @@
 </form>{{end}}
 <ul class="rv-list">
 {{range .Items}}{{$e := .Event}}
-<li class="rv-item{{if not $bulk}} no-cb{{end}}">
+{{if .GroupHead}}<li class="rv-group" data-group="{{derefInt $e.SuggestionGroupID}}">
+  <span class="rv-group-title">{{$S.TF "rv_group_n" (len .GroupIDs)}}</span>
+  {{if $e.VenueUnchecked}}<span class="rv-k warn">{{$S.T "rv_group_venue_once"}}</span>{{end}}
+  {{if not (eq $q "duplicates" "edits" "no_location" "unverified")}}<form method="post" action="/admin/events/bulk-publish" class="rv-group-publish"><input type="hidden" name="return" value="{{$ret}}">{{range .GroupIDs}}<input type="hidden" name="event_ids" value="{{.}}">{{end}}<button type="submit" class="btn-primary">{{$S.T "rv_publish_group"}}</button></form>{{end}}
+</li>{{end}}
+<li class="rv-item{{if not $bulk}} no-cb{{end}}{{if .Grouped}} rv-grouped{{end}}">
   {{if $bulk}}<input type="checkbox" name="event_ids" value="{{$e.ID}}" form="rv-bulk-form" class="rv-cb" aria-label="{{$S.T "rv_select"}}: {{$e.Title}}">{{end}}
   <div>
     <div class="rv-title"><a href="/admin/events/{{$e.ID}}/edit">{{$e.Title}}</a></div>

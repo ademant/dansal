@@ -2483,7 +2483,11 @@ paths:
         24) at each (#2382). Suggestions in the same building (a room counts as its building) or the same
         geohash cell share a venue; suggestions without a venue share one. Further dates at a venue that
         already has an open suggestion are always within the venue cap. Over a cap: 429 with error_code
-        suggest_too_many_venues or suggest_venue_full, and nothing is stored (not the venue either).'
+        suggest_too_many_venues or suggest_venue_full, and nothing is stored (not the venue either).
+        clone_of (#2381) names the expired manage token of a published event this suggestion repeats;
+        the email may then be empty when that link went to the suggester by email, the event ended at
+        most suggest_clone_months (default 12) ago, and no other clone of it arrived in the last 24 h.
+        The clone is unpublished and reviewed like any suggestion.'
       tags:
       - events
       security: []
@@ -2580,8 +2584,11 @@ paths:
     get:
       operationId: getSuggestManageEvent
       summary: Returns the event's current data for the wizard's pre-fill mechanism (#928)
-      description: Public, token-gated. Returns the event's current data for the wizard's pre-fill mechanism
-        (#928).
+      description: 'Public, token-gated. Returns the event''s current data for the wizard''s pre-fill mechanism
+        (#928). An expired link of a published event answers 410 with the event''s public fields for
+        suggesting it again on a new date (#2381; never its dates, suggester or contact) and whether such
+        a clone may leave the email empty. Unknown tokens, and expired links of unpublished events, answer
+        404.'
       tags:
       - events
       security: []
@@ -2594,6 +2601,14 @@ paths:
               schema:
                 $ref: '#/components/schemas/Event'
           description: OK
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '410':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SuggestExpired'
+          description: The link expired; the clone fields of the published event
     patch:
       operationId: patchSuggestManageEvent
       summary: 'Before publish: free direct edit of the still-pending suggestion'
@@ -13744,6 +13759,9 @@ components:
       type: object
     SuggestRequest:
       properties:
+        clone_of:
+          description: Expired manage token of the published event this suggestion repeats (#2381).
+          type: string
         contact_email:
           type: string
         contact_name:
@@ -13849,6 +13867,63 @@ components:
       - title
       - start_time
       - reasons
+      type: object
+    SuggestClone:
+      description: The public fields of an event whose manage link expired (#2381).
+      properties:
+        dance_ids:
+          items:
+            type: integer
+          type: array
+        description:
+          type: string
+        instructors:
+          items:
+            type: string
+          type: array
+        location:
+          properties:
+            address:
+              type: string
+            country:
+              type: string
+            latitude:
+              type: number
+            location:
+              type: string
+            longitude:
+              type: number
+            town:
+              type: string
+            zipcode:
+              type: string
+          type: object
+        musicians:
+          items:
+            type: string
+          type: array
+        tags:
+          items:
+            type: string
+          type: array
+        title:
+          type: string
+        url:
+          type: string
+      type: object
+    SuggestExpired:
+      description: 410 body of an expired manage link (#2381).
+      properties:
+        clone:
+          $ref: '#/components/schemas/SuggestClone'
+        email_optional:
+          description: A clone sent now may leave the email empty.
+          type: boolean
+        error:
+          type: string
+        error_code:
+          const: token_expired
+          type: string
       type: object
     SuggestResponse:
       description: SuggestResponse is the POST /api/v1/events/suggest response. The counts (#1468/#2382)

@@ -1,7 +1,7 @@
 /**
  * #2380: a public form never waits with an empty token -- a page rendered
- * without tokens fetches them right after load, and the expired-manage-link
- * page (a normal suggestion form) comes with valid ones.
+ * without tokens fetches them right after load, and the wizard reached from
+ * a dead manage link comes with valid ones.
  */
 import { test, expect } from "../../helpers/fixtures";
 import type { Page } from "@playwright/test";
@@ -31,8 +31,14 @@ test("tokens missing at load are fetched at once (#2380)", async ({ page }) => {
   await expect.poll(() => geoToken(page), { timeout: 5000 }).not.toBe("");
 });
 
-test("an expired manage link shows a form with tokens (#2380)", async ({ page }) => {
-  await page.goto("/events/suggest/manage/e2e-no-such-token");
+test("an unknown manage link offers a new suggestion with tokens (#2380, #2381)", async ({ page }) => {
+  // #2381: no empty wizard on a dead link any more -- a page saying so, whose
+  // button opens the wizard with valid tokens.
+  const res = await page.goto("/events/suggest/manage/e2e-no-such-token");
+  expect(res?.status()).toBe(404);
+  await expect(page.locator("#wiz-form")).toHaveCount(0);
+  await page.locator('main a[href="/events/suggest"]').first().click();
+  await page.waitForURL(/\/events\/suggest$/);
   await expect(page.locator(TOKEN)).not.toHaveValue("");
   expect(await geoToken(page)).not.toBe("");
 });

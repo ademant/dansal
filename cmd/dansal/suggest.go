@@ -51,6 +51,9 @@ type SuggestRequest struct {
 	NoLiveMusic        bool                    `json:"no_live_music,omitempty"`
 	Instructors        []string                `json:"instructors,omitempty"`
 	Timetable          []TimetableEntryRequest `json:"timetable,omitempty"`
+	// CloneOf (#2381): the manage token of the published event this
+	// suggestion repeats on a new date (expired-link page).
+	CloneOf string `json:"clone_of,omitempty"`
 }
 
 // SuggestResponse is the POST /api/v1/events/suggest response. Remaining/
@@ -237,7 +240,10 @@ func suggestHandler(w http.ResponseWriter, r *http.Request) {
 	}
 
 	smtpConfigured := smtpEnabled()
-	if smtpConfigured && req.Email == "" {
+	// #2381: a clone from an expired link may skip the email.
+	cloneOfID, cloneOK := suggestCloneSource(db, req.CloneOf)
+	skipEmail := cloneOK && cloneSkipsEmail(db, cloneOfID, time.Now())
+	if smtpConfigured && req.Email == "" && !skipEmail {
 		writeError(w, "email is required", http.StatusBadRequest)
 		return
 	}
@@ -375,6 +381,10 @@ func suggestHandler(w http.ResponseWriter, r *http.Request) {
 	if locID != 0 {
 		locIDArg = locID
 	}
+	var cloneOfArg any
+	if cloneOK {
+		cloneOfArg = cloneOfID
+	}
 
 	var eventID int64
 	var shortCode string
@@ -391,13 +401,13 @@ func suggestHandler(w http.ResponseWriter, r *http.Request) {
 			  has_ball, has_workshop, has_festival, is_cancelled, no_live_music, workshop_difficulty,
 			  is_published, url, food, drink, pricing, contact_name, contact_email,
 			  suggester_email, suggester_name, suggestion_token, suggestion_token_expires_at, email_verified, short_code,
-			  suggested_location_id, suggestion_token_via)
-			 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, ?, ?, ?, jsonb(?), ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+			  suggested_location_id, suggestion_token_via, clone_of_id)
+			 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, ?, ?, ?, jsonb(?), ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
 			req.Title, req.Description, startTime, endTime, locIDArg,
 			req.HasBall, req.HasWorkshop, req.HasFestival, req.IsCancelled, boolToInt(req.NoLiveMusic), req.WorkshopDifficulty,
 			urlVal(req.URL), req.Food, req.Drink, pricingArg, req.ContactName, req.ContactEmail,
 			req.Email, req.SuggesterName, tokenArg, tokenExpiryArg, emailVerified, shortCode,
-			suggestedLocArg, tokenVia,
+			suggestedLocArg, tokenVia, cloneOfArg,
 		)
 		if insertErr == nil {
 			eventID, _ = res.LastInsertId()

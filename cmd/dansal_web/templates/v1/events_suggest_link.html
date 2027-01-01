@@ -1,0 +1,33 @@
+{{template "base" .}}
+{{/* #2381: a manage link that no longer opens the wizard. Expired (the
+     event is over): suggest it again on a new date, or a new event.
+     Unknown: suggest an event. Never the empty wizard. */}}
+{{define "content"}}
+{{with .Data}}
+<div class="suggest-link-wrap">
+  <div class="suggest-link-box">
+    {{if .Expired}}
+    <h2>{{$.Strings.T "suggest_link_expired_title"}}</h2>
+    <p>{{$.Strings.TF "suggest_link_expired_body" .EventTitle}}</p>
+    <div class="suggest-link-actions">
+      <a class="btn-primary suggest-link-btn" href="{{.CloneURL}}">{{$.Strings.T "suggest_link_clone_btn"}}</a>
+      <a class="btn-secondary suggest-link-btn" href="/events/suggest">{{$.Strings.T "suggest_link_new_btn"}}</a>
+    </div>
+    {{else}}
+    <h2>{{$.Strings.T "suggest_link_invalid_title"}}</h2>
+    <p>{{$.Strings.T "suggest_link_invalid_body"}}</p>
+    <div class="suggest-link-actions">
+      <a class="btn-primary suggest-link-btn" href="/events/suggest">{{$.Strings.T "suggest_link_suggest_btn"}}</a>
+    </div>
+    {{end}}
+  </div>
+</div>
+{{end}}
+<style nonce="{{$.Nonce}}">
+.suggest-link-wrap{max-width:520px;margin:4rem auto;text-align:center}
+.suggest-link-box{border:1px solid var(--border);border-radius:8px;padding:2rem 1.5rem}
+.suggest-link-box h2{margin:0 0 .75rem}
+.suggest-link-actions{display:flex;flex-wrap:wrap;justify-content:center;gap:.75rem;margin-top:1.25rem}
+.suggest-link-btn{display:inline-block;padding:.6rem 1.2rem;border-radius:6px;text-decoration:none;font-weight:600}
+</style>
+{{end}}

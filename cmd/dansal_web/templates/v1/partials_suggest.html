@@ -36,6 +36,11 @@ window.sgJSErrors = [];
   {{if .HasLeftInfo}}
   <p class="suggest-hint suggest-hint-left">{{if gt .Left 0}}{{$.Strings.TF "suggest_done_left_hint" .Left}}{{else}}{{$.Strings.TF "suggest_done_cap_hint" .Cap}}{{end}}</p>
   {{end}}
+  {{/* #2381: the clone of an expired link's event, and the "same event on
+       another date" from the done page, start with everything but the date. */}}
+  {{if .CloneToken}}<p class="suggest-hint hint-review" id="sg-clone-hint">{{$.Strings.T "suggest_clone_hint"}}</p>
+  {{else if and .IsNextSuggestion (not .NextBlank)}}<p class="suggest-hint hint-review" id="sg-next-hint" hidden>{{$.Strings.T "suggest_next_same_hint"}}</p>{{end}}
+  {{if .IsNextSuggestion}}<p class="suggest-hint hint-review" id="sg-next-image-hint" hidden>{{$.Strings.T "suggest_next_image_hint"}}</p>{{end}}
 
   <!-- Phone step bar (#1616): icon tabs at the bottom, with an "edited" dot
        and the word in the accessible name. Shown on phones only (base.html). -->
@@ -81,7 +86,7 @@ window.sgJSErrors = [];
   {{end}}
   {{end}}
 
-  {{if and (not $.Data.ManageToken) (not $.Data.IsImportMode) (not $.Data.Error) (not $.Data.IsNextSuggestion)}}
+  {{if and (not $.Data.ManageToken) (not $.Data.IsImportMode) (not $.Data.Error) (not $.Data.IsNextSuggestion) (not $.Data.CloneToken)}}
   <style nonce="{{$.Nonce}}">.suggest-draft-banner{border:2px solid #1a6eb5;border-radius:8px;padding:.6rem .9rem;margin:0 0 1rem;background:var(--bg-hover)}.suggest-draft-banner p{margin:.25rem 0}</style>
   <div id="suggest-draft-banner" class="suggest-draft-banner" role="status" hidden>
     <p><strong id="suggest-draft-found" data-msg="{{$.Strings.T "suggest_draft_found"}}"></strong>
@@ -102,9 +107,23 @@ window.sgJSErrors = [];
       <button type="button" class="btn-primary" id="sg-people-dialog-ok">{{$.Strings.T "admin_apply"}}</button>
     </div>
   </dialog>
+  {{if $.Data.ManageToken}}
+  <!-- #2381: the manage link moved the event silently when its date was
+       edited; now the visitor chooses. -->
+  <dialog id="sg-date-dialog" class="people-dialog" aria-labelledby="sg-date-dialog-title">
+    <h2 id="sg-date-dialog-title">{{$.Strings.T "suggest_date_change_title"}}</h2>
+    <p>{{$.Strings.T "suggest_date_change_body"}}</p>
+    <div class="people-dialog-actions sg-date-dialog-actions">
+      <button type="button" class="btn-primary" id="sg-date-move">{{$.Strings.T "suggest_date_change_move"}}</button>
+      <button type="button" class="btn-secondary" id="sg-date-new">{{$.Strings.T "suggest_date_change_new"}}</button>
+      <button type="button" class="btn-secondary" id="sg-date-cancel">{{$.Strings.T "suggest_date_change_cancel"}}</button>
+    </div>
+  </dialog>
+  {{end}}
   <div id="tab-manual" class="tab-panel">
   <form method="post" action="{{if .ManageToken}}/events/suggest/manage/{{.ManageToken}}{{else}}/events/suggest/submit{{end}}" id="wiz-form" data-form-name="suggest"{{if $.Data.ManageEventID}} data-form-ref="{{$.Data.ManageEventID}}"{{end}}{{if or $.Data.ManageToken $.Data.CanUploadImageNow}} enctype="multipart/form-data"{{end}} data-own-checks>
     {{if not .ManageToken}}<input type="hidden" name="_form_token" value="{{$.Data.FormToken}}">{{end}}
+    {{if .CloneToken}}<input type="hidden" name="clone_of" value="{{.CloneToken}}">{{if .CloneEmailOptional}}<input type="hidden" name="clone_email_optional" value="1">{{end}}{{end}}
 
     <!-- Step 1: What? -->
     <div class="wiz-step" data-step="1">
@@ -427,9 +446,16 @@ window.sgJSErrors = [];
       {{if not .ManageToken}}
         {{if $.Data.HintSMTP}}
         <div class="form-row">
+          {{if $.Data.CloneEmailOptional}}
+          <label for="sg-email">{{$.Strings.T "suggest_email_label"}} {{template "sg-help" (dict "id" "email" "S" $.Strings)}}
+            <input type="email" id="sg-email" name="email">
+          </label>
+          <p class="hint">{{$.Strings.T "suggest_clone_email_hint"}}</p>
+          {{else}}
           <label for="sg-email">{{$.Strings.T "suggest_email_label"}} * {{template "sg-help" (dict "id" "email" "S" $.Strings)}}
             <input type="email" id="sg-email" name="email" required>
           </label>
+          {{end}}
         </div>
         {{end}}
         {{if $.Data.CanUploadImageNow}}
@@ -600,6 +626,7 @@ window.sgJSErrors = [];
 .musician-chip.is-similar{background:var(--badge-warn-bg)}
 .musician-chip.is-new{background:var(--bg-subtle)}
 .musician-chip.is-unchecked{background:var(--badge-danger-bg);border-style:dashed}
+.sg-date-dialog-actions{display:flex;flex-direction:column;gap:.5rem;align-items:stretch}
 .people-dialog{margin:auto;max-width:32rem;width:calc(100% - 2rem);border:1px solid var(--border-mid,#ccc);border-radius:8px;padding:1rem 1.2rem;background:var(--bg,#fff);color:var(--fg,#222)}
 .people-dialog::backdrop{background:rgba(0,0,0,.4)}
 .people-dialog h2{font-size:1.1rem;margin:0 0 .5rem}
@@ -1697,44 +1724,185 @@ document.addEventListener('DOMContentLoaded', function(){
   applyWizardData({{.Data.PrefillJSON}});
 });
 {{end}}
-// ── "Suggest another event" prefill (#1468) ────────────────────────────────
-// The done page's button links here with ?next=1. The snapshot itself was
-// written to sessionStorage right before the PREVIOUS submission (below) --
-// not server state, nothing sensitive in the URL (unlike the manage token),
-// gone once the tab closes. Title/dates/description/tags/dances/musicians/
-// instructors/timetable deliberately start empty -- only the submitter's
-// own identity and the venue carry over.
+// ── Form snapshot (#1649, #2381) ───────────────────────────────────────────
+// sgCapture reads every wizard field (checkboxes/radios as the checked
+// values per name, other fields as an ordered list per name so repeated
+// rows come back in order, plus the sg-* fields by id); sgRestore writes it
+// back and lets the wizard's listeners recompute. The draft autosave, the
+// done page's "same event on another date" and the manage link's "suggest
+// it as a new event" all use it, so the carried-over fields are one list.
+var SG_SNAP_SKIP = {_form_token: 1, geo_token: 1, dansal_phone2: 1, clone_of: 1, clone_email_optional: 1};
+var SG_DATE_IDS = ['sg-date-text', 'sg-date-from', 'sg-date-to', 'sg-start-time', 'sg-end-time', 'sg-start', 'sg-end'];
+function sgCapture(form) {
+  var checks = {}, values = {}, ids = {}, imageChosen = false, step = '';
+  var shown = form.querySelector('.wiz-step:not([hidden])');
+  if (shown) step = shown.getAttribute('data-step') || '';
+  Array.prototype.forEach.call(form.elements, function(el){
+    if (el.type === 'file') { if (el.files && el.files.length) imageChosen = true; return; }
+    if (!el.name || SG_SNAP_SKIP[el.name] || el.type === 'button' || el.type === 'submit') return;
+    if (el.type === 'checkbox' || el.type === 'radio') {
+      if (!checks[el.name]) checks[el.name] = [];
+      if (el.checked) checks[el.name].push(el.value);
+      return;
+    }
+    (values[el.name] = values[el.name] || []).push(el.value);
+  });
+  Array.prototype.forEach.call(form.querySelectorAll('input[id^="sg-"], select[id^="sg-"], textarea[id^="sg-"]'), function(el){
+    if (el.type !== 'file' && el.type !== 'checkbox' && el.type !== 'radio') ids[el.id] = el.value;
+  });
+  return {v: 1, saved_at: Date.now(), step: step, checks: checks, values: values, ids: ids, image_chosen: imageChosen};
+}
+function sgRestore(form, d) {
+  // Rebuild the repeated rows first, so every saved value has a row to land in.
+  var pl = Math.max((d.values.pl_label || []).length, (d.values.pl_amount || []).length);
+  var pbody = document.getElementById('sg-pricing-body');
+  if (pl && pbody) {
+    pbody.innerHTML = '';
+    for (var i = 0; i < pl; i++) sgAppendPricingRow(pbody);
+    sgAppendPricingRow(pbody);
+  }
+  var tt = Math.max((d.values.tt_start || []).length, (d.values.tt_end || []).length,
+                    (d.values.tt_title || []).length, (d.values.tt_room || []).length);
+  var ttBody = document.getElementById('sg-tt-body');
+  if (tt && ttBody) {
+    ttBody.innerHTML = '';
+    for (var j = 0; j < tt; j++) sgAppendTTRow(ttBody);
+    sgAppendTTRow(ttBody);
+  }
+  var touched = [];
+  Object.keys(d.values).forEach(function(name){
+    Array.prototype.forEach.call(form.querySelectorAll('[name="' + name + '"]'), function(el, k){
+      if (el.type === 'file' || k >= d.values[name].length) return;
+      el.value = d.values[name][k];
+      touched.push(el);
+    });
+  });
+  Object.keys(d.checks).forEach(function(name){
+    Array.prototype.forEach.call(form.querySelectorAll('[name="' + name + '"]'), function(el){
+      el.checked = d.checks[name].indexOf(el.value) !== -1;
+      touched.push(el);
+    });
+  });
+  Object.keys(d.ids).forEach(function(id){
+    var el = document.getElementById(id);
+    if (el) { el.value = d.ids[id]; touched.push(el); }
+  });
+  // Let the wizard's own listeners recompute what depends on these fields
+  // (dates, musician chips, the venue, the pricing and timetable tables).
+  touched.forEach(function(el){
+    el.dispatchEvent(new Event('input', {bubbles: true}));
+    el.dispatchEvent(new Event('change', {bubbles: true}));
+  });
+  // The venue picker keeps its mode (none/known/new) in its own state: set
+  // it from the restored venue, as the other prefills do (#1414).
+  var loc = document.getElementById('sg-location');
+  if (loc && loc.value.trim() && window.sgVenuePrefill) {
+    var tw = document.getElementById('sg-town');
+    window.sgVenuePrefill({location: loc.value.trim(), town: tw ? tw.value.trim() : ''});
+  }
+}
+// sgWithoutDates drops the date and time from a snapshot (#2381).
+function sgWithoutDates(form, d) {
+  SG_DATE_IDS.forEach(function(id){
+    delete d.ids[id];
+    var el = document.getElementById(id);
+    if (el && el.name) delete d.values[el.name];
+  });
+  d.step = '';
+  return d;
+}
+// sgOnlySender keeps the sender's own email and name (#2381: "blank").
+function sgOnlySender(d) {
+  var keep = {email: 1, suggester_name: 1}, keepIds = {'sg-email': 1, 'sg-suggester-name': 1};
+  var out = {v: 1, step: '', checks: {}, values: {}, ids: {}, image_chosen: false};
+  Object.keys(d.values || {}).forEach(function(n){ if (keep[n]) out.values[n] = d.values[n]; });
+  Object.keys(d.ids || {}).forEach(function(id){ if (keepIds[id]) out.ids[id] = d.ids[id]; });
+  return out;
+}
+// sgFocusDate opens the date step: the one thing a clone still needs.
+function sgFocusDate() {
+  if (window.suggestWizGoTo) window.suggestWizGoTo(2);
+  var t = document.getElementById('sg-date-text');
+  if (t) { try { t.focus({preventScroll: true}); } catch (e) { t.focus(); } }
+}
+// ── "Suggest another event" (#1468, #2381) ────────────────────────────────
+// The done page's buttons link here with ?next=1 (the same event on another
+// date: everything but the date) or ?next=blank (only the sender). The
+// snapshot was written to sessionStorage right before the PREVIOUS
+// submission (below) -- not server state, nothing in the URL, gone once the
+// tab closes. An image is never carried over; the wizard says so.
 {{if .Data.IsNextSuggestion}}
 document.addEventListener('DOMContentLoaded', function(){
+  var form = document.getElementById('wiz-form');
   try {
-    var raw = sessionStorage.getItem('dansal_suggest_prefill');
-    if (raw) applyWizardData(JSON.parse(raw));
+    var d = JSON.parse(sessionStorage.getItem('dansal_suggest_prefill') || 'null');
+    if (!d || !form) return;
+    if (d.v !== 1) { applyWizardData(d); return; } // a snapshot from before #2381
+    var imageChosen = !!d.image_chosen;
+    {{if .Data.NextBlank}}
+    sgRestore(form, sgOnlySender(d));
+    {{else}}
+    sgRestore(form, sgWithoutDates(form, d));
+    var nh = document.getElementById('sg-next-hint'); if (nh) nh.hidden = false;
+    if (imageChosen) { var ih = document.getElementById('sg-next-image-hint'); if (ih) ih.hidden = false; }
+    sgFocusDate();
+    {{end}}
   } catch (e) {}
 });
 {{end}}
-// ── Snapshot for "suggest another event" (#1468) ───────────────────────────
+// ── Clone of an expired link's event (#2381) ───────────────────────────────
+{{if and .Data.CloneToken (not .Data.Error)}}
+document.addEventListener('DOMContentLoaded', function(){
+  applyWizardData({{.Data.PrefillJSON}});
+  sgFocusDate();
+});
+{{end}}
+// ── Snapshot for the next suggestion (#1468, #2381) ────────────────────────
 // Stored right before every submit (not just a successful one -- harmless
 // either way, and simpler than only doing it on the one path that redirects
-// to the done page) so a visitor who suggests several events in a row never
-// has to retype their own email/name/contact/venue.
+// to the done page).
 (function(){
   var form = document.getElementById('wiz-form');
   if (!form) return;
   form.addEventListener('submit', function(){
-    try {
-      function fv(name) { var el = form.querySelector('[name="' + name + '"]'); return el ? el.value : ''; }
-      function gv(id) { var el = document.getElementById(id); return el ? el.value : ''; }
-      sessionStorage.setItem('dansal_suggest_prefill', JSON.stringify({
-        email: fv('email'), suggester_name: fv('suggester_name'),
-        contact_name: fv('contact_name'), contact_email: fv('contact_email'),
-        url: fv('url'),
-        location: gv('sg-location'), town: gv('sg-town'), country: gv('sg-country'),
-        address: gv('sg-address'), zipcode: gv('sg-zipcode'),
-        lat: gv('sg-lat'), lon: gv('sg-lon')
-      }));
-    } catch (e) {}
+    try { sessionStorage.setItem('dansal_suggest_prefill', JSON.stringify(sgCapture(form))); } catch (e) {}
   });
 })();
+{{if .Data.ManageToken}}
+// ── Date change on the manage link (#2381) ─────────────────────────────────
+// Editing the date used to move the event silently. When the date or time
+// differs from the loaded one, the visitor chooses: move this event, or
+// suggest it as a new event (the old date stays; the new wizard starts with
+// everything but the date).
+(function(){
+  var form = document.getElementById('wiz-form'), dlg = document.getElementById('sg-date-dialog');
+  if (!form || !dlg) return;
+  var IDS = ['sg-date-from', 'sg-date-to', 'sg-start-time', 'sg-end-time'];
+  var orig = null, confirmed = false;
+  function vals(){ return IDS.map(function(id){ var el = document.getElementById(id); return el ? el.value : ''; }).join('|'); }
+  // After the manage prefill (registered above) has filled the fields.
+  document.addEventListener('DOMContentLoaded', function(){ setTimeout(function(){ orig = vals(); }, 0); });
+  // Capture phase on the document: runs before the form's own listeners.
+  document.addEventListener('submit', function(e){
+    if (e.target !== form || confirmed || orig === null || vals() === orig) return;
+    e.preventDefault();
+    e.stopPropagation();
+    dlg.showModal();
+  }, true);
+  document.getElementById('sg-date-move').addEventListener('click', function(){
+    confirmed = true;
+    dlg.close();
+    var btn = form.querySelector('button[type="submit"]');
+    if (form.requestSubmit) form.requestSubmit(btn); else dansalSubmit(form);
+  });
+  document.getElementById('sg-date-new').addEventListener('click', function(){
+    try { sessionStorage.setItem('dansal_suggest_prefill', JSON.stringify(sgCapture(form))); } catch (e) {}
+    _formSubmitting = true; // leaving on purpose: the fields travel along
+    location.href = '/events/suggest?next=1';
+  });
+  document.getElementById('sg-date-cancel').addEventListener('click', function(){ dlg.close(); });
+})();
+{{end}}
 // ── Draft autosave (#1649) ─────────────────────────────────────────────────
 // The wizard is saved to localStorage as the visitor types, so a visit to
 // /login or /register (which leaves this page) does not lose it. Restoring is
@@ -1746,7 +1914,6 @@ document.addEventListener('DOMContentLoaded', function(){
   if (!banner || !form) return;
   var KEY = 'dansal_suggest_draft';
   var MAX_AGE = 7 * 24 * 3600 * 1000;
-  var SKIP = {_form_token: 1, geo_token: 1, dansal_phone2: 1};
   var timer = null;
 
   function store(v) {
@@ -1763,28 +1930,7 @@ document.addEventListener('DOMContentLoaded', function(){
       return d;
     } catch (e) { return null; }
   }
-  // capture reads the form. Checkboxes and radios are kept by name as the
-  // checked values; every other field as an ordered list per name, so repeated
-  // rows (timetable, prices) come back in order. Files are never stored.
-  function capture() {
-    var checks = {}, values = {}, ids = {}, imageChosen = false, step = '';
-    var shown = form.querySelector('.wiz-step:not([hidden])');
-    if (shown) step = shown.getAttribute('data-step') || '';
-    Array.prototype.forEach.call(form.elements, function(el){
-      if (el.type === 'file') { if (el.files && el.files.length) imageChosen = true; return; }
-      if (!el.name || SKIP[el.name] || el.type === 'button' || el.type === 'submit') return;
-      if (el.type === 'checkbox' || el.type === 'radio') {
-        if (!checks[el.name]) checks[el.name] = [];
-        if (el.checked) checks[el.name].push(el.value);
-        return;
-      }
-      (values[el.name] = values[el.name] || []).push(el.value);
-    });
-    Array.prototype.forEach.call(form.querySelectorAll('input[id^="sg-"], select[id^="sg-"], textarea[id^="sg-"]'), function(el){
-      if (el.type !== 'file' && el.type !== 'checkbox' && el.type !== 'radio') ids[el.id] = el.value;
-    });
-    return {v: 1, saved_at: Date.now(), step: step, checks: checks, values: values, ids: ids, image_chosen: imageChosen};
-  }
+  function capture() { return sgCapture(form); }
   function save() {
     try { store(capture()); } catch (e) {}
   }
@@ -1793,46 +1939,7 @@ document.addEventListener('DOMContentLoaded', function(){
     timer = setTimeout(save, 1000);
   }
   function restore(d) {
-    // Rebuild the repeated rows first, so every saved value has a row to land in.
-    var pl = Math.max((d.values.pl_label || []).length, (d.values.pl_amount || []).length);
-    var pbody = document.getElementById('sg-pricing-body');
-    if (pl && pbody) {
-      pbody.innerHTML = '';
-      for (var i = 0; i < pl; i++) sgAppendPricingRow(pbody);
-      sgAppendPricingRow(pbody);
-    }
-    var tt = Math.max((d.values.tt_start || []).length, (d.values.tt_end || []).length,
-                      (d.values.tt_title || []).length, (d.values.tt_room || []).length);
-    var ttBody = document.getElementById('sg-tt-body');
-    if (tt && ttBody) {
-      ttBody.innerHTML = '';
-      for (var j = 0; j < tt; j++) sgAppendTTRow(ttBody);
-      sgAppendTTRow(ttBody);
-    }
-    var touched = [];
-    Object.keys(d.values).forEach(function(name){
-      Array.prototype.forEach.call(form.querySelectorAll('[name="' + name + '"]'), function(el, k){
-        if (el.type === 'file' || k >= d.values[name].length) return;
-        el.value = d.values[name][k];
-        touched.push(el);
-      });
-    });
-    Object.keys(d.checks).forEach(function(name){
-      Array.prototype.forEach.call(form.querySelectorAll('[name="' + name + '"]'), function(el){
-        el.checked = d.checks[name].indexOf(el.value) !== -1;
-        touched.push(el);
-      });
-    });
-    Object.keys(d.ids).forEach(function(id){
-      var el = document.getElementById(id);
-      if (el) { el.value = d.ids[id]; touched.push(el); }
-    });
-    // Let the wizard's own listeners recompute what depends on these fields
-    // (dates, musician chips, the venue, the pricing and timetable tables).
-    touched.forEach(function(el){
-      el.dispatchEvent(new Event('input', {bubbles: true}));
-      el.dispatchEvent(new Event('change', {bubbles: true}));
-    });
+    sgRestore(form, d);
     if (d.step && window.suggestWizGoTo) window.suggestWizGoTo(parseInt(d.step, 10));
     schedule();
   }

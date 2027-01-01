@@ -1,0 +1,22 @@
+{{template "base" .}}
+{{/* v2 frame of the manage-link page (#2381), see v1/events_suggest_link.html. */}}
+{{define "content"}}{{with .Data}}
+<div class="v2-wrap v2-state-wrap">
+<section class="v2-card v2-state" aria-labelledby="v2-state-h">
+  {{if .Expired}}
+  <h1 class="v2-state-title" id="v2-state-h">{{$.Strings.T "suggest_link_expired_title"}}</h1>
+  <p>{{$.Strings.TF "suggest_link_expired_body" .EventTitle}}</p>
+  <div class="v2-state-actions">
+    <a class="v2-btn v2-btn-primary" href="{{.CloneURL}}">{{$.Strings.T "suggest_link_clone_btn"}}</a>
+    <a class="v2-btn v2-btn-outline" href="/events/suggest">{{$.Strings.T "suggest_link_new_btn"}}</a>
+  </div>
+  {{else}}
+  <h1 class="v2-state-title" id="v2-state-h">{{$.Strings.T "suggest_link_invalid_title"}}</h1>
+  <p>{{$.Strings.T "suggest_link_invalid_body"}}</p>
+  <div class="v2-state-actions">
+    <a class="v2-btn v2-btn-primary" href="/events/suggest">{{$.Strings.T "suggest_link_suggest_btn"}}</a>
+  </div>
+  {{end}}
+</section>
+</div>
+{{end}}{{end}}

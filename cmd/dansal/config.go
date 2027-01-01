@@ -101,13 +101,17 @@ type ServerConfig struct {
 	// MaxOpenSuggestionsPerVenue (#2382): open event suggestions of one
 	// address at one venue. The address's venues are capped by
 	// max_open_tokens_per_address.
-	MaxOpenSuggestionsPerVenue int      `yaml:"max_open_suggestions_per_venue"`
-	HeartbeatIntervalMins      int      `yaml:"heartbeat_interval_mins"`
-	SessionIdleTimeoutMins     int      `yaml:"session_idle_timeout_mins"` // 0 = disabled
-	SessionMaxConcurrent       int      `yaml:"session_max_concurrent"`    // 0 = unlimited
-	AllowedOrigins             []string `yaml:"allowed_origins"`
-	MetricsPort                int      `yaml:"metrics_port"`
-	MetricsAllowedIPs          []string `yaml:"metrics_allowed_ips"`
+	MaxOpenSuggestionsPerVenue int `yaml:"max_open_suggestions_per_venue"`
+	// SuggestCloneMonths (#2381): an event that ended at most this many
+	// months ago can be suggested again from its expired manage link
+	// without an email. Default 12.
+	SuggestCloneMonths     int      `yaml:"suggest_clone_months"`
+	HeartbeatIntervalMins  int      `yaml:"heartbeat_interval_mins"`
+	SessionIdleTimeoutMins int      `yaml:"session_idle_timeout_mins"` // 0 = disabled
+	SessionMaxConcurrent   int      `yaml:"session_max_concurrent"`    // 0 = unlimited
+	AllowedOrigins         []string `yaml:"allowed_origins"`
+	MetricsPort            int      `yaml:"metrics_port"`
+	MetricsAllowedIPs      []string `yaml:"metrics_allowed_ips"`
 
 	// InternalSharedSecret, when set, exempts loopback requests that send a
 	// matching X-Dansal-Internal header from RateLimitMiddleware and
@@ -506,6 +510,9 @@ func applyDefaults(cfg *Config) {
 	}
 	if cfg.Server.MaxOpenSuggestionsPerVenue == 0 {
 		cfg.Server.MaxOpenSuggestionsPerVenue = 24
+	}
+	if cfg.Server.SuggestCloneMonths == 0 {
+		cfg.Server.SuggestCloneMonths = 12
 	}
 	if cfg.Server.HeartbeatIntervalMins == 0 {
 		cfg.Server.HeartbeatIntervalMins = 5

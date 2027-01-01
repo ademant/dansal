@@ -135,6 +135,12 @@ server:
   # max_open_tokens_per_address: 5
   # max_open_suggestions_per_venue: 24
 
+  # An event whose manage link expired can be suggested again on a new date
+  # from that link (#2381). Without an email only when the link went to the
+  # suggester by email, the event ended at most this many months ago and no
+  # other clone of it came in during the last day.
+  # suggest_clone_months: 12
+
   # --- Rate limiting ---
 
   # General requests per minute per IP before 429 responses.

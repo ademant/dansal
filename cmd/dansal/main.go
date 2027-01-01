@@ -3340,6 +3340,21 @@ func migrateDB() {
 		mark(74)
 	}
 
+	// v75: the published event a suggestion was cloned from (#2381), for
+	// the one-clone-per-day rule and the reviewers.
+	if !applied(75) {
+		db.Exec("ALTER TABLE events ADD COLUMN clone_of_id INTEGER")
+		mark(75)
+	}
+	{ // safety net: createTables may have pre-marked 75 on an old DB
+		var n int
+		db.QueryRow("SELECT COUNT(*) FROM pragma_table_info('events') WHERE name='clone_of_id'").Scan(&n)
+		if n == 0 {
+			db.Exec("ALTER TABLE events ADD COLUMN clone_of_id INTEGER")
+		}
+		db.Exec("CREATE INDEX IF NOT EXISTS idx_events_clone_of ON events(clone_of_id) WHERE clone_of_id IS NOT NULL")
+	}
+
 	// #2189: keep this last — every block above has run by now.
 	if legacyMigrations {
 		convertLegacySchemaMigrations(seenVersions)
@@ -4289,6 +4304,7 @@ func createTables() error {
 		email_verified INTEGER DEFAULT 0,
 		suggestion_token_expires_at INTEGER,
 		suggestion_token_via TEXT NOT NULL DEFAULT '', -- 'email', 'api' or '' (#2379)
+		clone_of_id INTEGER, -- published event this suggestion was cloned from (#2381)
 		pending_edit_json TEXT,
 		pending_edit_submitted_at INTEGER,
 		changed_at INTEGER,
@@ -4983,6 +4999,7 @@ func createTables() error {
 	db.Exec("INSERT OR IGNORE INTO schema_migrations(version) VALUES(72)")
 	db.Exec("INSERT OR IGNORE INTO schema_migrations(version) VALUES(73)")
 	db.Exec("INSERT OR IGNORE INTO schema_migrations(version) VALUES(74)")
+	db.Exec("INSERT OR IGNORE INTO schema_migrations(version) VALUES(75)")
 	db.Exec(`CREATE UNIQUE INDEX IF NOT EXISTS idx_users_display_name_unique
 		ON users(display_name COLLATE NOCASE)
 		WHERE display_name IS NOT NULL AND display_name != ''`)

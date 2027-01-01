@@ -12,8 +12,11 @@
   {{if .ImageUploadError}}<p class="v2-msg v2-msg-error" role="alert">{{$.Strings.T .ImageUploadError}}</p>{{end}}
   {{if .HasLeftInfo}}<p class="v2-note">{{if gt .Left 0}}{{$.Strings.TF "suggest_done_left_hint" .Left}}{{else}}{{$.Strings.TF "suggest_done_cap_hint" .Cap}}{{end}}</p>{{end}}
   <div class="v2-state-actions">
-    {{if and .HasLeftInfo (le .Left 0)}}<span class="v2-btn v2-btn-soft" aria-disabled="true">{{$.Strings.T "suggest_done_another"}}</span>
-    {{else}}<a class="v2-btn v2-btn-primary" href="/events/suggest?next=1{{if .HasLeftInfo}}&left={{.Left}}&cap={{.Cap}}{{end}}">{{$.Strings.T "suggest_done_another"}}</a>{{end}}
+    {{/* #2381: same event on another date (default) and a blank one. */}}
+    {{if .SameDisabled}}<span class="v2-btn v2-btn-soft" aria-disabled="true">{{$.Strings.T "suggest_done_same"}}</span>
+    {{else}}<a class="v2-btn v2-btn-primary" id="suggest-done-same" href="/events/suggest?next=1{{if .HasLeftInfo}}&left={{.Left}}&cap={{.Cap}}{{end}}">{{$.Strings.T "suggest_done_same"}}</a>{{end}}
+    {{if .BlankDisabled}}<span class="v2-btn v2-btn-soft" aria-disabled="true">{{$.Strings.T "suggest_done_blank"}}</span>
+    {{else}}<a class="v2-btn v2-btn-outline" id="suggest-done-blank" href="/events/suggest?next=blank{{if .HasLeftInfo}}&left={{.Left}}&cap={{.Cap}}{{end}}">{{$.Strings.T "suggest_done_blank"}}</a>{{end}}
     <a class="v2-btn v2-btn-outline" href="/">{{$.Strings.T "suggest_done_back"}}</a>
   </div>
 </section>

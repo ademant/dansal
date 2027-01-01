@@ -4469,6 +4469,9 @@ type SuggestEventReq struct {
 	NoLiveMusic        bool                `json:"no_live_music,omitempty"`
 	Instructors        []string            `json:"instructors,omitempty"`
 	Timetable          []TimetableEntryReq `json:"timetable,omitempty"`
+	// CloneOf (#2381): the expired manage token of the event this
+	// suggestion repeats on a new date.
+	CloneOf string `json:"clone_of,omitempty"`
 }
 
 // SuggestEventPreview calls POST /api/v1/events/suggest-preview with a multipart body.
@@ -4647,6 +4650,37 @@ func (c *DansalClient) VerifySuggestion(ctx context.Context, token string) error
 
 // GetSuggestManageEvent fetches a suggestion's current data via its standing
 // manage token (#928), for pre-filling the wizard on the manage page.
+// SuggestClone is the public part of an event whose manage link expired
+// (#2381): what the clone wizard starts from. Mirrors cmd/dansal.
+type SuggestClone struct {
+	Title       string   `json:"title"`
+	Description string   `json:"description"`
+	URL         string   `json:"url"`
+	Tags        []string `json:"tags"`
+	DanceIDs    []int    `json:"dance_ids"`
+	Location    *struct {
+		Location  string   `json:"location"`
+		Address   string   `json:"address"`
+		Zipcode   string   `json:"zipcode"`
+		Town      string   `json:"town"`
+		Country   string   `json:"country"`
+		Latitude  *float64 `json:"latitude"`
+		Longitude *float64 `json:"longitude"`
+	} `json:"location"`
+	Musicians   []string `json:"musicians"`
+	Instructors []string `json:"instructors"`
+}
+
+// SuggestExpiredError is GetSuggestManageEvent's error for an expired link
+// of a published event (API 410, #2381); errors.Is(err, errExpired) holds.
+type SuggestExpiredError struct {
+	Clone         SuggestClone `json:"clone"`
+	EmailOptional bool         `json:"email_optional"`
+}
+
+func (e *SuggestExpiredError) Error() string        { return "suggestion link expired" }
+func (e *SuggestExpiredError) Is(target error) bool { return target == errExpired }
+
 func (c *DansalClient) GetSuggestManageEvent(ctx context.Context, token string) (Event, error) {
 	var ev Event
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, c.BaseURL+"/api/v1/events/suggest/manage/"+token, nil)
@@ -4658,6 +4692,13 @@ func (c *DansalClient) GetSuggestManageEvent(ctx context.Context, token string) 
 		return ev, err
 	}
 	defer resp.Body.Close()
+	if resp.StatusCode == http.StatusGone {
+		var exp SuggestExpiredError
+		if json.NewDecoder(resp.Body).Decode(&exp) != nil {
+			return ev, errExpired
+		}
+		return ev, &exp
+	}
 	if resp.StatusCode != http.StatusOK {
 		return ev, apiErr(resp)
 	}

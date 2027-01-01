@@ -1100,6 +1100,7 @@ type Templates struct {
 	suggestEvent              *template.Template
 	suggestDone               *template.Template
 	suggestVerified           *template.Template
+	suggestLink               *template.Template
 	suggestFetch              *template.Template
 	suggestFetchDone          *template.Template
 	invite                    *template.Template
@@ -1228,6 +1229,7 @@ func loadTemplates() *Templates {
 		suggestEvent:              load("events_suggest"),
 		suggestDone:               load("events_suggest_done"),
 		suggestVerified:           load("events_suggest_verified"),
+		suggestLink:               load("events_suggest_link"),
 		suggestFetch:              load("fetchurl_suggest"),
 		suggestFetchDone:          load("fetchurl_suggest_done"),
 		invite:                    load("invite"),

@@ -46,6 +46,9 @@ func TestPublicFormPagesHaveTokens(t *testing.T) {
 			w.Write([]byte(`{"error":"refused"}`))
 		case strings.HasSuffix(p, "/bad"):
 			w.WriteHeader(http.StatusNotFound)
+		case strings.HasSuffix(p, "/events/suggest/manage/old"): // #2381
+			w.WriteHeader(http.StatusGone)
+			w.Write([]byte(`{"error":"token expired","error_code":"token_expired","clone":{"title":"Old Ball"},"email_optional":true}`))
 		case strings.HasSuffix(p, "/events/suggest/manage/good"):
 			w.Write([]byte(`{"id":7,"title":"Managed Ball","start_time":"2030-05-01T20:00:00Z"}`))
 		case strings.HasPrefix(p, "/api/v1/contact-posts/"):
@@ -73,6 +76,7 @@ func TestPublicFormPagesHaveTokens(t *testing.T) {
 		h       http.HandlerFunc
 		method  string
 		token   string // {token} path value
+		query   string // appended to the request URL
 		geo     bool   // page has the address search
 		noForm  bool   // no _form_token input expected
 		wantTxt string
@@ -85,7 +89,7 @@ func TestPublicFormPagesHaveTokens(t *testing.T) {
 			r.ParseForm()
 			suggestError(w, r, cfg, tm, client, tr, "err")
 		}, method: "POST", geo: true, wantTxt: "Changed Ball"},
-		{name: "manage: expired link", h: suggestManagePageHandler(cfg, tm, client, tr), token: "bad", geo: true},
+		{name: "manage: clone of an expired link", h: suggestManagePageHandler(cfg, tm, client, tr), token: "old", query: "&clone=1", geo: true, wantTxt: "Old Ball"},
 		{name: "manage", h: suggestManagePageHandler(cfg, tm, client, tr), token: "good", geo: true, noForm: true, wantTxt: "Managed Ball"},
 		{name: "manage: save refused", h: suggestManageSubmitHandler(cfg, tm, client, tr), method: "POST", token: "good", geo: true, noForm: true, wantTxt: "Changed Ball", multipart: true},
 		{name: "feed suggest", h: fetchSuggestPageHandler(cfg, tm, client, tr)},
@@ -107,7 +111,7 @@ func TestPublicFormPagesHaveTokens(t *testing.T) {
 				if method == "" {
 					method = http.MethodGet
 				}
-				r := httptest.NewRequest(method, "/x?lang=en", strings.NewReader(form.Encode()))
+				r := httptest.NewRequest(method, "/x?lang=en"+c.query, strings.NewReader(form.Encode()))
 				r.Header.Set("Content-Type", "application/x-www-form-urlencoded")
 				if c.multipart {
 					var buf bytes.Buffer

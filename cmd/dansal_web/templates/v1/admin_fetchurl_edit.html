@@ -19,6 +19,7 @@
   <input type="hidden" name="url" value="{{.Source.URL}}">
   <input type="hidden" name="type" value="{{if or (eq .Source.Type "json") (eq .Source.Type "folkdance-json") (eq .Source.Type "gancio-json")}}json{{else}}{{.Source.Type}}{{end}}">
   {{if .Source.OrganizationID}}<input type="hidden" name="organization_id" value="{{derefInt .Source.OrganizationID}}">{{end}}
+  {{if .Source.SitemapPath}}<input type="hidden" name="sitemap_path" value="{{.Source.SitemapPath}}">{{end}}
 </form>
 
 {{with .Source}}{{if .RobotsRule}}{{if not .RobotsAckAt}}
@@ -51,6 +52,7 @@
     <option value="kufer"{{if eq .Source.Type "kufer"}} selected{{end}}>Kufer (VHS)</option>
     <option value="jcal"{{if eq .Source.Type "jcal"}} selected{{end}}>jCal</option>
     <option value="jsonld"{{if eq .Source.Type "jsonld"}} selected{{end}}>{{$.Strings.T "fetch_type_jsonld"}}</option>
+    <option value="sitemap-ical"{{if eq .Source.Type "sitemap-ical"}} selected{{end}}>{{$.Strings.T "fetch_type_sitemap_ical"}}</option>
   </select>
   {{end}}
 
@@ -65,6 +67,12 @@
       <option value="GET" {{if ne .KuferSearchMethod "POST"}}selected{{end}}>GET</option>
       <option value="POST" {{if eq .KuferSearchMethod "POST"}}selected{{end}}>POST</option>
     </select>
+  </div>
+
+  <div id="sitemap-fields" data-disable-hidden{{if ne .Source.Type "sitemap-ical"}} hidden{{end}}>
+    <label for="sitemap_path">{{$.Strings.T "fetch_sitemap_path"}}</label>
+    <input type="text" id="sitemap_path" name="sitemap_path" value="{{.Source.SitemapPath}}" placeholder="/Veranstaltung/" required pattern="/[^?#\s]*" aria-describedby="sitemap-path-hint">
+    <p class="field-hint" id="sitemap-path-hint">{{$.Strings.T "fetch_sitemap_path_hint"}}</p>
   </div>
 
   <label for="tags">{{$.Strings.T "fetch_tags"}}</label>

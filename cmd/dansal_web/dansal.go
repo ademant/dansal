@@ -1103,6 +1103,8 @@ type FetchSource struct {
 	PublishMode string `json:"publish_mode,omitempty"`
 	// MissingAction (#2028): "flag" or "cancel".
 	MissingAction string `json:"missing_action,omitempty"`
+	// SitemapPath (#2391), type sitemap-ical: event page path prefix.
+	SitemapPath string `json:"sitemap_path,omitempty"`
 }
 
 // KuferConfig mirrors cmd/dansal's type of the same name — the JSON shape
@@ -2216,6 +2218,7 @@ func (c *DansalClient) DeleteOrganization(ctx context.Context, id int, token str
 type FetchSourceOptions struct {
 	PublishMode   string // #2026
 	MissingAction string // #2028
+	SitemapPath   string // #2391
 }
 
 func (c *DansalClient) CreateFetchSource(ctx context.Context, rawURL, typ string, tags []string, orgID *int, templateID *int, templateMode, templateData string, kuferConfig string, opts FetchSourceOptions, robotsAck bool, robotsReason, token string) (int, error) {
@@ -2229,6 +2232,9 @@ func (c *DansalClient) CreateFetchSource(ctx context.Context, rawURL, typ string
 	}
 	if opts.MissingAction != "" {
 		payload["missing_action"] = opts.MissingAction
+	}
+	if opts.SitemapPath != "" {
+		payload["sitemap_path"] = opts.SitemapPath
 	}
 	if robotsAck {
 		payload["robots_ack"] = true
@@ -2287,6 +2293,8 @@ type FetchSourceUpdate struct {
 	PublishMode  string // #2026; "" keeps the setting
 	// MissingAction (#2028); "" keeps the setting.
 	MissingAction string
+	// SitemapPath (#2391): sent for type sitemap-ical only.
+	SitemapPath string
 }
 
 func (c *DansalClient) UpdateFetchSource(ctx context.Context, id int, u FetchSourceUpdate, token string) error {
@@ -2309,6 +2317,9 @@ func (c *DansalClient) UpdateFetchSource(ctx context.Context, id int, u FetchSou
 	}
 	if u.MissingAction != "" {
 		payload["missing_action"] = u.MissingAction
+	}
+	if u.Type == "sitemap-ical" {
+		payload["sitemap_path"] = u.SitemapPath
 	}
 	body, _ := json.Marshal(payload)
 	return c.do(ctx, http.MethodPatch, fmt.Sprintf("/api/v1/feeds/%d", id), token, body, nil)

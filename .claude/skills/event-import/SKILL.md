@@ -36,7 +36,8 @@ PREVIEW vs INSERT INVARIANTS
 - Preview never writes: location lookup is plain SELECT; insert path uses `ensureLocation` (may create).
 - Preview "updated" also when feed coords differ >0.0001° from stored (`previewLocationUpdated`).
 
-FEED TYPES: `ical json folkdance-json gancio-json rss kufer jcal jsonld`.
+FEED TYPES: `ical json folkdance-json gancio-json rss kufer jcal jsonld activitypub sitemap-ical`.
+- sitemap-ical (#2391, `fetchurl_sitemap.go`): sitemap (+index, 1 level) → pages under `sitemap_path`, same host → `icalPageExtractors` (EventPrime: `data-event_id`, `?event=ID&download=ical`, `#ep_single_event_event_type` label) → `parseICalBody` + `importICalEntries`. Label = feed tag via category_aliases; unmapped/missing → `addRunNote`. In-memory `sitemapCache` by page+lastmod; cached pages still delivered. Page failure/cap → `ImportCounts.Incomplete` → missing check skipped. Preview crawls in `previewEventsHandler` (not `parseBodyToRequests`). Tests: fake site in `fetchurl_sitemap_test.go`.
 - New type MUST be added to `validFetchType` + `importFromSource` switch + `parseBodyToRequests` switch (#1377). parseBodyToRequests has no rss/kufer case: default = iCal parse (ok for kufer pages, wrong for real RSS).
 - jcal: converted with `jcalToICalText` then the iCal path (`importICalBody`); needs `Accept: application/calendar+json` from `fetchTypeHeaders` (static per-type map — never store credentials there).
 - golang-ical v0.4.0 (#2123): calendar-level properties after VTIMEZONE (REFRESH-INTERVAL, X-PUBLISHED-TTL, X-MS-OLK-*) parse natively (the #1926 strip is gone, `TestGolangICalAcceptsCalendarLevelProps` guards it). Text lists (CATEGORIES/RESOURCES) arrive still escaped → `parseICalCategories` unescapes first, then splits on EVERY comma: older dansal feeds escape the separators (`bal-folk\,festival`). Library upgrade → parse a real feed with main and the branch and diff the entries.

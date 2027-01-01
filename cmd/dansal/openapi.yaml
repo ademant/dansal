@@ -12465,6 +12465,9 @@ components:
           description: 'RobotsRule is the robots.txt rule that disallows this URL right now. Not stored:
             set only on the single-source GET (see getFetchSource).'
           type: string
+        sitemap_path:
+          description: '#2391, type sitemap-ical: path prefix of the event pages in the sitemap, e.g. /Veranstaltung/.'
+          type: string
         tags:
           items:
             type: string
@@ -12528,6 +12531,9 @@ components:
           type:
           - integer
           - 'null'
+        sitemap_path:
+          description: '#2391, type sitemap-ical: path prefix of the event pages in the sitemap; omitted leaves it as it is. Required (non-empty, starting with /) once the type is sitemap-ical.'
+          type: string
         tags:
           items:
             type: string
@@ -12556,6 +12562,7 @@ components:
           - jcal
           - jsonld
           - activitypub
+          - sitemap-ical
           type: string
       type: object
     FetchURLRequest:
@@ -12602,6 +12609,9 @@ components:
           type: boolean
         robots_ack_reason:
           type: string
+        sitemap_path:
+          description: '#2391: required for type sitemap-ical: path prefix of the event pages in the sitemap (the source URL), e.g. /Veranstaltung/.'
+          type: string
         tags:
           items:
             type: string
@@ -12628,6 +12638,7 @@ components:
           - jcal
           - jsonld
           - activitypub
+          - sitemap-ical
           type: string
         url:
           type: string

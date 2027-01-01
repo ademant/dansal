@@ -97,13 +97,15 @@ Unter **Feeds → Hinzufügen** (`/admin/fetchurls/new`) richtest du einen dauer
 
 **Einrichtung:**
 1. **URL** der Quelle eingeben (lässt sich nach dem Anlegen nicht mehr ändern)
-2. **Typ** wählen: standardmäßig **Automatisch erkennen**, oder gezielt `iCal`, `RSS / Atom`, `JSON (auto-detect)`, `Kufer (VHS)`, `jCal` oder `Event-Seite (JSON-LD)`. Bei „Automatisch erkennen“ werden gängige Varianten wie Gancio- oder Folkdance-JSON ebenfalls erkannt
+2. **Typ** wählen: standardmäßig **Automatisch erkennen**, oder gezielt `iCal`, `RSS / Atom`, `JSON (auto-detect)`, `Kufer (VHS)`, `jCal`, `Event-Seite (JSON-LD)` oder `Sitemap + iCal je Veranstaltung`. Bei „Automatisch erkennen“ werden gängige Varianten wie Gancio- oder Folkdance-JSON ebenfalls erkannt
 3. **Organisation** auswählen, der importierte Veranstaltungen zugeordnet werden (als Nicht-Administrator nur eigene Organisationen)
 4. **Tags** eingeben, die automatisch auf alle aus diesem Feed importierten Veranstaltungen angewendet werden
 5. Optional eine **Vorlage** auswählen und den **Vorlage-Modus** festlegen:
    - **Feed dominiert (Vorlage füllt Lücken)**: Vorlage füllt nur fehlende Angaben auf
    - **Vorlage dominiert (überschreibt Feed)**: Vorlage überschreibt z. B. den Zeitplan aus dem Feed
 6. Speichern
+
+**Sitemap + iCal je Veranstaltung:** für Websites ohne Kalender-Feed, die nur auf jeder Veranstaltungsseite eine iCal-Datei anbieten (WordPress-Plugin EventPrime). Als URL die Sitemap der Website eintragen (`…/sitemap.xml`) und bei **Pfad der Veranstaltungsseiten** den Anfang der Seitenadressen, z. B. `/Veranstaltung/`. Die Veranstaltungsart, die auf der Seite steht (z. B. „Balfolk Workshop“), wird zur Kategorie: unter **Kategorie-Zuordnungen** einem Tag zuordnen. Fehlt eine Zuordnung, steht das im Ergebnis des letzten Abrufs.
 
 Beim späteren **Bearbeiten** einer Quelle kommen weitere Angaben hinzu: **Tanzstile** per Checkbox, **Quellenangabe**, **Lizenz**, **Nutzungsbedingungen-Link** und ein **Opt-out**. Mit **Testen** lässt sich der Feed außerdem vorab testweise einlesen.
 

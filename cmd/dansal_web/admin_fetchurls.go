@@ -122,6 +122,7 @@ type AdminFetchurlNewData struct {
 	KuferKeywords         string
 	KuferSearchURL        string
 	KuferSearchMethod     string
+	SitemapPath           string // #2391
 }
 
 // kuferConfigFromForm builds the JSON stored in fetch_sources.kufer_config
@@ -265,7 +266,7 @@ func adminFetchurlNewPostHandler(cfg *Config, tmpls *Templates, db *sql.DB, clie
 			}
 		}
 		if err == nil {
-			_, err = client.CreateFetchSource(r.Context(), rawURL, typ, tags, orgID, templateID, templateMode, fetchTemplateData(db, templateID), kuferConfig, FetchSourceOptions{PublishMode: r.FormValue("publish_mode"), MissingAction: r.FormValue("missing_action")}, robotsAck, robotsAckReasonAdmin, token)
+			_, err = client.CreateFetchSource(r.Context(), rawURL, typ, tags, orgID, templateID, templateMode, fetchTemplateData(db, templateID), kuferConfig, FetchSourceOptions{PublishMode: r.FormValue("publish_mode"), MissingAction: r.FormValue("missing_action"), SitemapPath: strings.TrimSpace(r.FormValue("sitemap_path"))}, robotsAck, robotsAckReasonAdmin, token)
 		}
 		if err == nil && typ == "activitypub" {
 			invalidateAPSources()
@@ -313,6 +314,7 @@ func adminFetchurlNewPostHandler(cfg *Config, tmpls *Templates, db *sql.DB, clie
 				KuferKeywords:     r.FormValue("kufer_keywords"),
 				KuferSearchURL:    r.FormValue("kufer_search_url"),
 				KuferSearchMethod: r.FormValue("kufer_search_method"),
+				SitemapPath:       r.FormValue("sitemap_path"),
 			}))
 			return
 		}
@@ -450,6 +452,7 @@ func adminFetchurlSaveHandler(cfg *Config, tmpls *Templates, db *sql.DB, client 
 			OptOut:        r.FormValue("opt_out") != "",
 			PublishMode:   r.FormValue("publish_mode"),
 			MissingAction: r.FormValue("missing_action"),
+			SitemapPath:   strings.TrimSpace(r.FormValue("sitemap_path")),
 		}
 		before, _ := client.GetFetchSource(r.Context(), id, token)
 		if before.Type == "activitypub" && su.Role != "admin" {

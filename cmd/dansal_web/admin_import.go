@@ -10,6 +10,7 @@ import (
 	"net/http"
 	"net/url"
 	"strconv"
+	"strings"
 	"time"
 )
 
@@ -117,6 +118,9 @@ func adminImportEventsHandler(cfg *Config, tmpls *Templates, db *sql.DB, client 
 		var size int64
 		if feedURL != "" {
 			mw.WriteField("url", feedURL)
+			if p := strings.TrimSpace(r.FormValue("sitemap_path")); p != "" {
+				mw.WriteField("sitemap_path", p) // #2391
+			}
 		} else {
 			file, hdr, err := r.FormFile("file")
 			if err != nil {

@@ -27,6 +27,7 @@
       <option value="kufer" {{if eq .Type "kufer"}}selected{{end}}>Kufer (VHS)</option>
       <option value="jcal" {{if eq .Type "jcal"}}selected{{end}}>jCal</option>
       <option value="jsonld" {{if eq .Type "jsonld"}}selected{{end}}>{{$.Strings.T "fetch_type_jsonld"}}</option>
+      <option value="sitemap-ical" {{if eq .Type "sitemap-ical"}}selected{{end}}>{{$.Strings.T "fetch_type_sitemap_ical"}}</option>
       {{if eq .User.Role "admin"}}<option value="activitypub" {{if eq .Type "activitypub"}}selected{{end}}>{{$.Strings.T "fetch_type_activitypub"}}</option>{{end}}
     </select>
   </div>
@@ -41,6 +42,11 @@
       <option value="GET" {{if ne .KuferSearchMethod "POST"}}selected{{end}}>GET</option>
       <option value="POST" {{if eq .KuferSearchMethod "POST"}}selected{{end}}>POST</option>
     </select>
+  </div>
+  <div class="form-row" id="sitemap-fields" data-disable-hidden{{if ne .Type "sitemap-ical"}} hidden{{end}}>
+    <label for="sitemap_path">{{$.Strings.T "fetch_sitemap_path"}}</label>
+    <input type="text" id="sitemap_path" name="sitemap_path" value="{{.SitemapPath}}" placeholder="/Veranstaltung/" required pattern="/[^?#\s]*" aria-describedby="sitemap-path-hint">
+    <p class="field-hint" id="sitemap-path-hint">{{$.Strings.T "fetch_sitemap_path_hint"}}</p>
   </div>
   <div class="form-row">
     <label for="organization_id">{{$.Strings.T "fetch_org"}}</label>

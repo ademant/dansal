@@ -71,6 +71,22 @@ func previewEventsHandler(w http.ResponseWriter, r *http.Request) {
 		if feedType == "ical" {
 			src.Type = detectFetchType(feedURL)
 		}
+		// #2391: a sitemap-ical preview crawls the event pages (read-only).
+		if src.Type == fetchTypeSitemapICal {
+			src.SitemapPath = strings.TrimSpace(r.FormValue("sitemap_path"))
+			rep := &icalParseReport{}
+			reqs, err := previewSitemapICal(r.Context(), src, rep)
+			if err != nil {
+				writeError(w, err.Error(), http.StatusUnprocessableEntity)
+				return
+			}
+			for i := range reqs {
+				reqs[i].Tags = resolveFeedTags(reqs[i].Tags)
+				reqs[i].DuplicateStatus, reqs[i].DuplicateHintID = previewDuplicate(reqs[i])
+			}
+			json.NewEncoder(w).Encode(reqs)
+			return
+		}
 		resp, err := safeClient.Get(feedURL)
 		if err != nil {
 			writeError(w, "fetch failed: "+err.Error(), http.StatusBadGateway)
@@ -270,6 +286,9 @@ func parseBodyToRequests(body []byte, src FetchSource, rep *icalParseReport) ([]
 		return parseICalToRequests(cal, zones, src, rep), nil
 	case "jsonld":
 		return parseJSONLDBody(body, src, rep)
+	case fetchTypeSitemapICal:
+		// #2391: a sitemap is no event list; only the crawl reads it.
+		return nil, fmt.Errorf("a sitemap-ical source is read by crawling its event pages, not from one body")
 	default:
 		cal, zones, err := parseICalendar(bytes.NewReader(icalBodyForParse(body)))
 		if err != nil {

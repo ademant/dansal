@@ -27,6 +27,9 @@ func cityFeedAPI(t *testing.T) (*DansalClient, map[string]int) {
 			byTown[town] = append(byTown[town], Event{
 				ID: id, Title: fmt.Sprintf("%s %d", venue, i), IsPublished: true,
 				StartTime: start.Add(time.Duration(i) * time.Hour).Format(time.RFC3339),
+				// A fixed changed_at: without one the feed's ETag falls
+				// back to now, and two requests a second apart differ.
+				ChangedAt: "2026-12-01T10:00:00Z",
 			})
 		}
 	}

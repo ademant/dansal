@@ -13,11 +13,20 @@
     {{if .HasLeftInfo}}
       <p class="suggest-done-left-hint">{{if gt .Left 0}}{{$.Strings.TF "suggest_done_left_hint" .Left}}{{else}}{{$.Strings.TF "suggest_done_cap_hint" .Cap}}{{end}}</p>
     {{end}}
+    {{/* #2381: a series of balls is the usual case, so "the same event on
+         another date" (everything but the date carried over, browser-side)
+         is the default; it stays enabled while the venue has room. The
+         blank one keeps only the sender. */}}
     <div class="suggest-done-actions">
-      {{if and .HasLeftInfo (le .Left 0)}}
-        <span class="suggest-done-btn suggest-done-btn-disabled" aria-disabled="true">{{$.Strings.T "suggest_done_another"}}</span>
+      {{if .SameDisabled}}
+        <span class="suggest-done-btn suggest-done-btn-disabled" aria-disabled="true">{{$.Strings.T "suggest_done_same"}}</span>
       {{else}}
-        <a href="/events/suggest?next=1{{if .HasLeftInfo}}&left={{.Left}}&cap={{.Cap}}{{end}}" class="suggest-done-btn">{{$.Strings.T "suggest_done_another"}}</a>
+        <a href="/events/suggest?next=1{{if .HasLeftInfo}}&left={{.Left}}&cap={{.Cap}}{{end}}" class="suggest-done-btn" id="suggest-done-same">{{$.Strings.T "suggest_done_same"}}</a>
+      {{end}}
+      {{if .BlankDisabled}}
+        <span class="suggest-done-btn suggest-done-btn-2 suggest-done-btn-disabled" aria-disabled="true">{{$.Strings.T "suggest_done_blank"}}</span>
+      {{else}}
+        <a href="/events/suggest?next=blank{{if .HasLeftInfo}}&left={{.Left}}&cap={{.Cap}}{{end}}" class="suggest-done-btn suggest-done-btn-2" id="suggest-done-blank">{{$.Strings.T "suggest_done_blank"}}</a>
       {{end}}
       <a href="/" class="suggest-done-back-link">{{$.Strings.T "suggest_done_back"}}</a>
     </div>
@@ -38,6 +47,7 @@
 .suggest-done-btn{display:inline-block;background:#155724;color:#fff;padding:.6rem 1.4rem;border-radius:6px;font-weight:600;text-decoration:none}
 .suggest-done-review .suggest-done-btn{background:#856404}
 .suggest-done-btn:hover{opacity:.9}
+.suggest-done-btn.suggest-done-btn-2{background:transparent;color:inherit;border:2px solid currentColor}
 .suggest-done-btn-disabled{background:#999!important;color:#eee!important;cursor:not-allowed;opacity:.7}
 .suggest-done-back-link{color:inherit;font-weight:600}
 </style>

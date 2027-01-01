@@ -32,7 +32,7 @@ import { test, expect } from "@playwright/test";
 import { clearMailbox, waitForManageToken } from "../../helpers/mailbox";
 import { skipWithoutMailbox } from "../../helpers/mailguard";
 import { getTokenFromCookie } from "../../helpers/seed";
-import { wizNext } from "../../helpers/nav";
+import { wizGo, wizNext } from "../../helpers/nav";
 
 const WEB_BASE = process.env.BASE_URL ?? "http://localhost:8080";
 const API_BASE = process.env.API_URL ?? "http://localhost:8000";
@@ -525,51 +525,32 @@ test("suggest-wizard: full lifecycle (A→C→B→D→approve)", async ({
 
 /**
  * Suggest-an-event wizard — several events in a row from ONE email address
- * (#1468: "suggest another event" button, tab-local prefill, remaining-count
- * hint).
+ * (#1468, #2381: the done page's two buttons).
  *
- * On top of #1467's event-scoped double-submit lock, the done page's
- * "suggest another event" button links to /events/suggest?next=1, which
- * restores only the tab-local (sessionStorage) identity prefill — suggester
- * name/email, contact, URL, venue. Title, dates, description, tags, people
- * and timetable deliberately start empty so the next event is entered fresh.
- * This scenario files a second, different event with the same visitor and
- * address, and asserts the per-address remaining count decremented and both
- * suggestions are queued for review under that one address.
+ * "Suggest the same event on another date" (the default) links to
+ * /events/suggest?next=1 and restores everything but the date and time from
+ * the tab-local (sessionStorage) snapshot taken on the previous submit, then
+ * opens the date step. "Suggest another event (blank)" links to
+ * ?next=blank and keeps only the sender's email and name. A further date at
+ * the same venue stays in that venue's bucket (#2382), so the venue count
+ * does not tick down.
  *
- * ⚠ Rate-limit budget: POST /api/v1/events/suggest is capped at
- * NewRateLimiter(3, 10*time.Minute) keyed on the CLIENT IP ALONE
- * (cmd/dansal/suggest.go) — not ip+user-agent like the web tier's
- * publicThrottle, so the per-run unique UA this suite otherwise uses to dodge
- * throttles does NOT help here. dansal_web does not forward the visitor IP to
- * the API for this call (only Login/UseMagicLogin set X-Forwarded-For), so
- * every suggestion the suite submits through the web form is charged to the
- * same loopback bucket. This test spends 2 and suggest-wizard's lifecycle
- * spends 1: the whole 10-minute budget for one project. Running both projects
- * back-to-back, or re-running with a recent earlier run still inside the
- * window, will start getting HTTP 429. The web tier now shows that as the
- * rate-limit message (#1780), so the failure says why. The budget is
- * server.suggest_rate_limit (default 3): a dev/test instance that runs this
- * suite often should raise it there rather than wait out the window. Restart
- * the API clears the in-memory limiter too; or run one project while iterating.
+ * ⚠ Rate-limit budget: POST /api/v1/events/suggest is capped per client IP
+ * (server.suggest_rate_limit, default 3 per 10 min); this test spends 2 and
+ * the lifecycle test 1 (see #1804). Raise the limit on an instance that runs
+ * the suite often.
  */
-test("suggest-wizard: several events in a row with one email address (#1468)", async ({
+test("suggest-wizard: same event on another date, then a blank one (#1468, #2381)", async ({
   page,
   browser,
 }) => {
   skipWithoutMailbox(); // #1423
   const checkResp = await page.request.fetch(`${WEB_BASE}/events/suggest`);
   if (checkResp.status() === 404) {
-    test.skip(
-      true,
-      "suggest not configured (set smtp_sendmail in web.yaml to run this test)"
-    );
+    test.skip(true, "suggest not configured (set smtp_sendmail in web.yaml to run this test)");
     return;
   }
 
-  // uniqueTitle() is Date.now()-based, so two calls in the same millisecond
-  // would collide — suffix each so the two events are always distinct (and
-  // therefore never dedup against each other).
   const title1 = `${uniqueTitle()} A`;
   const title2 = `${uniqueTitle()} B`;
   const SUBMITTER_EMAIL = `e2e-suggest-multi-${Date.now()}@example.com`;
@@ -580,68 +561,43 @@ test("suggest-wizard: several events in a row with one email address (#1468)", a
     userAgent: `Mozilla/5.0 (E2E suggest-multi test ${Date.now()})`,
   });
   const anonPage = await anonCtx.newPage();
+  const params = async (sel: string) =>
+    new URLSearchParams(((await anonPage.locator(sel).getAttribute("href")) ?? "").split("?")[1] ?? "");
   try {
     // ── First event ────────────────────────────────────────────────────
     await submitSuggestWizard(anonPage, title1, SUBMITTER_EMAIL);
+    await expect(anonPage.locator("#suggest-done-same"), "default button: same event").toBeVisible();
+    await expect(anonPage.locator("#suggest-done-blank"), "second button: blank").toBeVisible();
+    const first = await params("#suggest-done-same");
+    const cap = Number(first.get("cap"));
+    expect(cap, "the per-address venue cap must be reported").toBeGreaterThan(0);
+    expect(Number(first.get("left")), "one venue used").toBe(cap - 1);
 
-    // The done page offers "suggest another event" and — because this
-    // instance applies the per-address cap (SMTP configured + an address was
-    // given) — a sized remaining hint. Read cap/left from the button's own
-    // link instead of hardcoding the config default.
-    const anotherBtn = anonPage.locator(
-      'a.suggest-done-btn[href^="/events/suggest?next=1"]'
-    );
-    await expect(
-      anotherBtn,
-      "done page must offer to suggest another event"
-    ).toBeVisible();
-    const firstParams = new URLSearchParams(
-      ((await anotherBtn.getAttribute("href")) ?? "").split("?")[1] ?? ""
-    );
-    const cap = Number(firstParams.get("cap"));
-    const left1 = Number(firstParams.get("left"));
-    expect(cap, "the per-address cap must be reported on the done page").toBeGreaterThan(0);
-    expect(
-      left1,
-      "after the first of two suggestions, cap-1 must remain"
-    ).toBe(cap - 1);
-
-    await anotherBtn.click();
+    // ── Same event on another date: everything but the date ────────────
+    await anonPage.locator("#suggest-done-same").click();
     await anonPage.waitForURL(/\/events\/suggest\?next=1/);
+    await expect(anonPage.locator("#wiz-title")).toHaveValue(title1);
+    await expect(anonPage.locator('input[name="email"]')).toHaveValue(SUBMITTER_EMAIL);
+    await expect(anonPage.locator("#sg-date-from")).toHaveValue("");
+    await expect(anonPage.locator(".wiz-step:not([hidden])").first(), "the date step opens first").toHaveAttribute("data-step", "2");
+    await expect(anonPage.locator("#sg-next-hint")).toBeVisible();
+    expect(await anonPage.evaluate(() => !!(window as any).sgVenueReady?.()), "the venue is carried over").toBe(true);
 
-    // ── Tab-local prefill: identity carried over, the event reset ───────
-    // The email is restored from sessionStorage; title/date stay empty so the
-    // visitor is not accidentally resubmitting the previous event.
-    await expect(
-      anonPage.locator('input[name="email"]'),
-      "the suggester address must be prefilled from the previous submit"
-    ).toHaveValue(SUBMITTER_EMAIL);
-    await expect(anonPage.locator("#wiz-title")).toHaveValue("");
-    // The same remaining hint the done page showed rides through ?next=1.
-    await expect(anonPage.locator(".suggest-hint-left")).toBeVisible();
-
-    // ── Second event — same address, different title and date ───────────
     const date2 = new Date();
     date2.setDate(date2.getDate() + 31);
-    await submitWizardOnCurrentPage(
-      anonPage,
-      title2,
-      SUBMITTER_EMAIL,
-      date2.toISOString().slice(0, 10)
-    );
-
-    // The remaining count ticked down by exactly one.
-    const secondBtn = anonPage.locator(
-      'a.suggest-done-btn[href^="/events/suggest?next=1"]'
-    );
-    await expect(secondBtn).toBeVisible();
-    const secondParams = new URLSearchParams(
-      ((await secondBtn.getAttribute("href")) ?? "").split("?")[1] ?? ""
-    );
+    await wizGo(anonPage, 1);
+    await submitWizardOnCurrentPage(anonPage, title2, SUBMITTER_EMAIL, date2.toISOString().slice(0, 10));
     expect(
-      Number(secondParams.get("left")),
-      "the second of two suggestions must leave cap-2 remaining"
-    ).toBe(cap - 2);
+      Number((await params("#suggest-done-same")).get("left")),
+      "a further date at the same venue uses no further venue place (#2382)"
+    ).toBe(cap - 1);
+
+    // ── Blank: only the sender stays ───────────────────────────────────
+    await anonPage.locator("#suggest-done-blank").click();
+    await anonPage.waitForURL(/\/events\/suggest\?next=blank/);
+    await expect(anonPage.locator('input[name="email"]')).toHaveValue(SUBMITTER_EMAIL);
+    await expect(anonPage.locator("#wiz-title")).toHaveValue("");
+    await expect(anonPage.locator("#sg-location")).toHaveValue("");
 
     // ── Both suggestions wait for review under the one address ──────────
     const listResp = await page.request.fetch(
@@ -650,20 +606,91 @@ test("suggest-wizard: several events in a row with one email address (#1468)", a
     );
     const unpublished = await listResp.json();
     for (const title of [title1, title2]) {
-      const found = Array.isArray(unpublished)
-        ? unpublished.find((e: any) => e.title === title)
-        : undefined;
+      const found = Array.isArray(unpublished) ? unpublished.find((e: any) => e.title === title) : undefined;
       expect(found, `suggestion "${title}" must be waiting for review`).toBeTruthy();
-      expect(
-        found.suggester_email,
-        "both suggestions must be attributed to the one address"
-      ).toBe(SUBMITTER_EMAIL);
+      expect(found.suggester_email).toBe(SUBMITTER_EMAIL);
     }
   } finally {
-    // Delete first: on a timeout the anon context may already be gone, and a
-    // throwing close() in a finally block would skip the cleanup after it.
     await deleteSuggestionsByTitle(page, adminToken, title1);
     await deleteSuggestionsByTitle(page, adminToken, title2);
+    await anonCtx.close().catch(() => {});
+  }
+});
+
+/**
+ * #2381: changing the date on a manage link asks first — move this event,
+ * or suggest it as a new one (the wizard then starts with everything but the
+ * date). Costs 1 from the suggest rate-limit budget.
+ */
+test("suggest-wizard: date change on the manage link asks move or new (#2381)", async ({
+  page,
+  browser,
+}) => {
+  skipWithoutMailbox();
+  const checkResp = await page.request.fetch(`${WEB_BASE}/events/suggest`);
+  if (checkResp.status() === 404) {
+    test.skip(true, "suggest not configured (set smtp_sendmail in web.yaml to run this test)");
+    return;
+  }
+  const title = `${uniqueTitle()} D`;
+  const email = `e2e-suggest-date-${Date.now()}@example.com`;
+  const adminToken = await getTokenFromCookie(page);
+  const anonCtx = await browser.newContext({
+    storageState: { cookies: [], origins: [] },
+    userAgent: `Mozilla/5.0 (E2E suggest-date test ${Date.now()})`,
+  });
+  const anonPage = await anonCtx.newPage();
+  const newDate = new Date();
+  newDate.setDate(newDate.getDate() + 40);
+  const newDateStr = newDate.toISOString().slice(0, 10);
+  const openAndChangeDate = async (token: string) => {
+    await anonPage.goto(`${WEB_BASE}/events/suggest/manage/${token}`);
+    await anonPage.waitForFunction(
+      () => (document.getElementById("wiz-title") as HTMLInputElement | null)?.value !== ""
+    );
+    await anonPage.waitForTimeout(100); // the loaded date is recorded after the prefill
+    await anonPage.evaluate((d) => {
+      (document.getElementById("sg-date-from") as HTMLInputElement).value = d;
+      (document.getElementById("sg-date-to") as HTMLInputElement).value = d;
+    }, newDateStr);
+    await wizGo(anonPage, 6);
+    await anonPage.locator('.wiz-step[data-step="6"] button[type="submit"]').click();
+    await expect(anonPage.locator("#sg-date-dialog"), "the date change asks first").toBeVisible();
+  };
+  try {
+    clearMailbox();
+    await submitSuggestWizard(anonPage, title, email);
+    const token = await waitForManageToken();
+
+    // Back: nothing sent, the dialog closes.
+    await openAndChangeDate(token);
+    await anonPage.locator("#sg-date-cancel").click();
+    await expect(anonPage.locator("#sg-date-dialog")).toBeHidden();
+    expect(anonPage.url()).toContain(`/events/suggest/manage/${token}`);
+
+    // New event: the wizard starts with everything but the date.
+    await anonPage.locator('.wiz-step[data-step="6"] button[type="submit"]').click();
+    await expect(anonPage.locator("#sg-date-dialog")).toBeVisible();
+    await anonPage.locator("#sg-date-new").click();
+    await anonPage.waitForURL(/\/events\/suggest\?next=1/);
+    await expect(anonPage.locator("#wiz-title")).toHaveValue(title);
+    await expect(anonPage.locator("#sg-date-from")).toHaveValue("");
+
+    // Move: the event itself gets the new date.
+    await openAndChangeDate(token);
+    await anonPage.locator("#sg-date-move").click();
+    await anonPage.waitForURL(/\/events\/suggest\/done/);
+    await expect
+      .poll(async () => {
+        const r = await page.request.fetch(`${API_BASE}/api/v1/events?is_published=false&include_past=true&limit=1000`, {
+          headers: { Authorization: `Bearer ${adminToken}` },
+        });
+        const ev = ((await r.json()) as any[]).find((e) => e.title === title);
+        return ev ? String(ev.start_time).slice(0, 10) : "";
+      }, { message: "the moved event has the new date" })
+      .toBe(newDateStr);
+  } finally {
+    await deleteSuggestionsByTitle(page, adminToken, title);
     await anonCtx.close().catch(() => {});
   }
 });

@@ -8,6 +8,7 @@ import (
 	"html/template"
 	"io"
 	"net/http"
+	"net/url"
 	"slices"
 	"strconv"
 	"strings"
@@ -51,9 +52,27 @@ type SuggestPageData struct {
 	// restore script (events_suggest.html); HasLeftInfo/Left/Cap show the
 	// same remaining-count hint the done page showed, when it applied.
 	IsNextSuggestion bool
-	HasLeftInfo      bool
-	Left             int
-	Cap              int
+	// NextBlank (#2381): ?next=blank — only the sender's email and name
+	// carry over; otherwise ?next=1 carries everything but the date.
+	NextBlank   bool
+	HasLeftInfo bool
+	Left        int
+	Cap         int
+	// CloneToken/CloneEmailOptional (#2381): the wizard was opened from an
+	// expired manage link to suggest that event again on a new date. The
+	// token goes back to the API as clone_of, which decides whether the
+	// email may stay empty; CloneEmailOptional only drops the form's
+	// required marker.
+	CloneToken         string
+	CloneEmailOptional bool
+}
+
+// SuggestLinkData is the page of a manage link that no longer opens the
+// wizard (#2381): Expired (the event is over; offer a clone) or unknown.
+type SuggestLinkData struct {
+	Expired    bool
+	EventTitle string
+	CloneURL   string
 }
 
 type SuggestDoneData struct {
@@ -73,7 +92,26 @@ type SuggestDoneData struct {
 	HasLeftInfo bool
 	Left        int
 	Cap         int
+	// HasVenueInfo/VenueLeft (#2381/#2382): further open suggestions at the
+	// same venue. The "same event" button stays enabled while the venue
+	// has room, even with no venue places left.
+	HasVenueInfo bool
+	VenueLeft    int
 }
+
+// SameDisabled reports whether the "same event on another date" button is
+// greyed out: no room at the venue, or (without venue info) no places.
+func (d SuggestDoneData) SameDisabled() bool {
+	if d.HasVenueInfo {
+		return d.VenueLeft <= 0
+	}
+	return d.HasLeftInfo && d.Left <= 0
+}
+
+// BlankDisabled reports whether the "another event (blank)" button is
+// greyed out: no venue places left.
+func (d SuggestDoneData) BlankDisabled() bool { return d.HasLeftInfo && d.Left <= 0 }
+
 type SuggestVerifiedData struct {
 	Error string
 }
@@ -133,8 +171,9 @@ func suggestPageHandler(cfg *Config, tmpls *Templates, client *DansalClient, i18
 		// The actual form-field prefill comes from sessionStorage client-side
 		// (events_suggest.html), not from here — nothing else server-side
 		// needs to change for ?next=1 itself.
-		if r.URL.Query().Get("next") == "1" {
+		if next := r.URL.Query().Get("next"); next == "1" || next == "blank" {
 			data.IsNextSuggestion = true
+			data.NextBlank = next == "blank"
 			if left, err := strconv.Atoi(r.URL.Query().Get("left")); err == nil {
 				if cap, err2 := strconv.Atoi(r.URL.Query().Get("cap")); err2 == nil {
 					data.HasLeftInfo = true
@@ -256,6 +295,10 @@ func trimmedNonEmpty(vals []string) []string {
 func suggestError(w http.ResponseWriter, r *http.Request, cfg *Config, tmpls *Templates, client *DansalClient, i18n *I18n, errMsg string) {
 	data := newSuggestPage(r, cfg, client)
 	data.Error = errMsg
+	// #2381: a rejected clone stays a clone. The API decides about the
+	// email again; the marker only follows the last answer.
+	data.CloneToken = r.FormValue("clone_of")
+	data.CloneEmailOptional = data.CloneToken != "" && r.FormValue("clone_email_optional") == "1"
 	renderSuggestInput(w, r, cfg, tmpls, i18n, data)
 }
 
@@ -372,6 +415,7 @@ func suggestSubmitHandler(cfg *Config, tmpls *Templates, client *DansalClient, i
 			Email:         r.FormValue("email"),
 			SuggesterName: strings.TrimSpace(r.FormValue("suggester_name")),
 			Phone2:        r.FormValue("dansal_phone2"),
+			CloneOf:       r.FormValue("clone_of"),
 			Pricing:       pricingFromForm(r),
 			ContactName:   strings.TrimSpace(r.FormValue("contact_name")),
 			ContactEmail:  strings.TrimSpace(r.FormValue("contact_email")),
@@ -438,6 +482,9 @@ func suggestSubmitHandler(cfg *Config, tmpls *Templates, client *DansalClient, i
 		doneURL := "/events/suggest/done"
 		if result.Remaining != nil && result.Limit != nil {
 			doneURL += fmt.Sprintf("?left=%d&cap=%d", *result.Remaining, *result.Limit)
+			if result.VenueRemaining != nil {
+				doneURL += fmt.Sprintf("&vleft=%d", *result.VenueRemaining) // #2381
+			}
 		}
 
 		if flash.ImageUploadError != "" {
@@ -462,6 +509,10 @@ func suggestDoneHandler(cfg *Config, tmpls *Templates, i18n *I18n) http.HandlerF
 				data.Left = left
 				data.Cap = cap
 			}
+		}
+		if vleft, err := strconv.Atoi(r.URL.Query().Get("vleft")); err == nil && data.HasLeftInfo {
+			data.HasVenueInfo = true
+			data.VenueLeft = vleft
 		}
 		renderTemplate(w, tmpls.suggestDone, tmplData(r, cfg, i18n, title, data))
 	}
@@ -635,10 +686,27 @@ func suggestManagePageHandler(cfg *Config, tmpls *Templates, client *DansalClien
 		token := r.PathValue("token")
 		ev, err := client.GetSuggestManageEvent(r.Context(), token)
 		if err != nil {
-			title := i18n.T(r, "suggest_event_title")
-			data := newSuggestPage(r, cfg, client)
-			data.Error = i18n.T(r, "suggest_error_token")
-			renderTemplate(w, tmpls.suggestEvent, tmplData(r, cfg, i18n, title, data))
+			// #2381: never the empty wizard. An expired link of a published
+			// event offers to suggest it again; anything else is invalid.
+			var exp *SuggestExpiredError
+			if errors.As(err, &exp) {
+				if r.URL.Query().Get("clone") == "1" {
+					renderSuggestClone(w, r, cfg, tmpls, client, i18n, token, exp)
+					return
+				}
+				w.Header().Set("Content-Type", "text/html; charset=utf-8")
+				w.WriteHeader(http.StatusGone)
+				renderTemplate(w, tmpls.suggestLink, tmplData(r, cfg, i18n, i18n.T(r, "suggest_link_expired_title"), SuggestLinkData{
+					Expired: true, EventTitle: exp.Clone.Title, CloneURL: "/events/suggest/manage/" + url.PathEscape(token) + "?clone=1",
+				}))
+				return
+			}
+			if !errors.Is(err, errNotFound) && !errors.Is(err, errExpired) {
+				logging.Errorf("suggest manage page: %v", err)
+			}
+			w.Header().Set("Content-Type", "text/html; charset=utf-8")
+			w.WriteHeader(http.StatusNotFound)
+			renderTemplate(w, tmpls.suggestLink, tmplData(r, cfg, i18n, i18n.T(r, "suggest_link_invalid_title"), SuggestLinkData{}))
 			return
 		}
 
@@ -711,6 +779,39 @@ func suggestManagePageHandler(cfg *Config, tmpls *Templates, client *DansalClien
 		data.ExistingImageURL = ev.ImageURL
 		renderTemplate(w, tmpls.suggestEvent, tmplData(r, cfg, i18n, title, data))
 	}
+}
+
+// renderSuggestClone opens the wizard pre-filled with an expired link's
+// event, date and time empty, sender empty (#2381).
+func renderSuggestClone(w http.ResponseWriter, r *http.Request, cfg *Config, tmpls *Templates, client *DansalClient, i18n *I18n, token string, exp *SuggestExpiredError) {
+	c := exp.Clone
+	data := newSuggestPage(r, cfg, client)
+	data.CloneToken = token
+	data.CloneEmailOptional = exp.EmailOptional
+	pf := wizPrefill{Title: c.Title, Description: c.Description, URL: c.URL, Tags: c.Tags,
+		DanceIDs: c.DanceIDs, Musicians: c.Musicians, Instructors: c.Instructors}
+	if l := c.Location; l != nil {
+		pf.Location, pf.Town, pf.Country, pf.Address, pf.Zipcode = l.Location, l.Town, l.Country, l.Address, l.Zipcode
+		if l.Latitude != nil && l.Longitude != nil {
+			pf.Lat = strconv.FormatFloat(*l.Latitude, 'f', -1, 64)
+			pf.Lon = strconv.FormatFloat(*l.Longitude, 'f', -1, 64)
+		}
+	}
+	b, err := json.Marshal(pf)
+	if err != nil {
+		b = []byte("{}")
+	}
+	data.PrefillJSON = template.JS(b)
+	data.PrefillTags = map[string]bool{}
+	for _, t := range pf.Tags {
+		data.PrefillTags[t] = true
+	}
+	data.PrefillDanceIDs = map[int]bool{}
+	for _, id := range pf.DanceIDs {
+		data.PrefillDanceIDs[id] = true
+	}
+	w.Header().Set("Cache-Control", "no-store")
+	renderTemplate(w, tmpls.suggestEvent, tmplData(r, cfg, i18n, i18n.T(r, "suggest_event_title"), data))
 }
 
 func suggestManageSubmitHandler(cfg *Config, tmpls *Templates, client *DansalClient, i18n *I18n) http.HandlerFunc {

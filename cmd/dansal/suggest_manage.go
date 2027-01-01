@@ -31,6 +31,10 @@ func suggestManageLookup(token string) (eventID int, err error) {
 func getSuggestManageEvent(w http.ResponseWriter, r *http.Request) {
 	token := r.PathValue("token")
 	eventID, err := suggestManageLookup(token)
+	if errors.Is(err, sql.ErrNoRows) {
+		writeSuggestExpired(w, token) // #2381: 410 with clone fields, or 404
+		return
+	}
 	if !rowOr404(w, err, "token not found or expired") {
 		return
 	}

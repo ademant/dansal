@@ -12403,6 +12403,9 @@ components:
           items:
             type: integer
           type: array
+        fetch_interval_hours:
+          description: '#2395: the scheduled fetch takes the source at most every this many hours (default 1); a manual run ignores it.'
+          type: integer
         id:
           type: integer
         imported_once:
@@ -12500,6 +12503,11 @@ components:
           items:
             type: integer
           type: array
+        fetch_interval_hours:
+          description: '#2395: 1–168 hours between scheduled fetches; omitted leaves it as it is.'
+          maximum: 168
+          minimum: 1
+          type: integer
         kufer_config:
           type: string
         licence:
@@ -12571,6 +12579,11 @@ components:
           items:
             type: string
           type: array
+        fetch_interval_hours:
+          description: '#2395: 1–168 hours between scheduled fetches (default 1).'
+          maximum: 168
+          minimum: 1
+          type: integer
         kufer_config:
           type: string
         max_future_days:

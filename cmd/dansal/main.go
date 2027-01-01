@@ -3399,6 +3399,27 @@ func migrateDB() {
 	// After the column exists, so the rebuild copies it.
 	migrateFetchSourcesSitemapICalType()
 
+	// v79 (#2395): per-source fetch interval and the HTTP validators for
+	// conditional requests. After the v78 rebuild, which doesn't know them.
+	v79Cols := [][2]string{
+		{"fetch_interval_hours", "INTEGER NOT NULL DEFAULT 1"},
+		{"http_etag", "TEXT NOT NULL DEFAULT ''"},
+		{"http_last_modified", "TEXT NOT NULL DEFAULT ''"},
+	}
+	if !applied(79) {
+		for _, c := range v79Cols {
+			db.Exec("ALTER TABLE fetch_sources ADD COLUMN " + c[0] + " " + c[1])
+		}
+		mark(79)
+	}
+	for _, c := range v79Cols { // safety net
+		var n int
+		db.QueryRow("SELECT COUNT(*) FROM pragma_table_info('fetch_sources') WHERE name=?", c[0]).Scan(&n)
+		if n == 0 {
+			db.Exec("ALTER TABLE fetch_sources ADD COLUMN " + c[0] + " " + c[1])
+		}
+	}
+
 	// #2189: keep this last — every block above has run by now.
 	if legacyMigrations {
 		convertLegacySchemaMigrations(seenVersions)
@@ -4601,7 +4622,10 @@ func createTables() error {
 		publish_mode TEXT NOT NULL DEFAULT 'auto',
 		missing_action TEXT NOT NULL DEFAULT 'flag',
 		last_event_count INTEGER NOT NULL DEFAULT 0,
-		sitemap_path TEXT NOT NULL DEFAULT ''
+		sitemap_path TEXT NOT NULL DEFAULT '',
+		fetch_interval_hours INTEGER NOT NULL DEFAULT 1,
+		http_etag TEXT NOT NULL DEFAULT '',
+		http_last_modified TEXT NOT NULL DEFAULT ''
 	);
 	CREATE TABLE IF NOT EXISTS location_organizations (
 		location_id INTEGER NOT NULL,
@@ -5107,6 +5131,7 @@ func createTables() error {
 	db.Exec("INSERT OR IGNORE INTO schema_migrations(version) VALUES(76)")
 	db.Exec("INSERT OR IGNORE INTO schema_migrations(version) VALUES(77)")
 	db.Exec("INSERT OR IGNORE INTO schema_migrations(version) VALUES(78)")
+	db.Exec("INSERT OR IGNORE INTO schema_migrations(version) VALUES(79)")
 	db.Exec(`CREATE UNIQUE INDEX IF NOT EXISTS idx_users_display_name_unique
 		ON users(display_name COLLATE NOCASE)
 		WHERE display_name IS NOT NULL AND display_name != ''`)

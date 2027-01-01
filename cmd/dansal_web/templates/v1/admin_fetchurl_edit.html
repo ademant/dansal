@@ -75,6 +75,12 @@
     <p class="field-hint" id="sitemap-path-hint">{{$.Strings.T "fetch_sitemap_path_hint"}}</p>
   </div>
 
+  {{if ne .Source.Type "activitypub"}}
+  <label for="fetch_interval_hours">{{$.Strings.T "fetch_interval"}}</label>
+  <input type="number" id="fetch_interval_hours" name="fetch_interval_hours" min="1" max="168" step="1" value="{{if .Source.FetchIntervalHours}}{{.Source.FetchIntervalHours}}{{else}}1{{end}}" aria-describedby="fetch-interval-hint">
+  <p class="field-hint" id="fetch-interval-hint">{{$.Strings.T "fetch_interval_hint"}}</p>
+  {{end}}
+
   <label for="tags">{{$.Strings.T "fetch_tags"}}</label>
   <input id="tags" type="text" name="tags" value="{{range .Source.Tags}}{{.}} {{end}}">
 

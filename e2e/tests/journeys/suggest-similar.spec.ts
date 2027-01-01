@@ -7,7 +7,7 @@ import { test, expect } from "../../helpers/fixtures";
 import { apiGet, apiPost, getTokenFromCookie, seedLocation, seedOrg } from "../../helpers/seed";
 import { recordCreated } from "../../helpers/cleanup";
 import { randomFutureDate, isoDate, EVENT_DATE_MIN_DAYS, EVENT_DATE_MAX_DAYS } from "../../fixtures/data";
-import { wizGo } from "../../helpers/nav";
+import { isPhone, wizGo } from "../../helpers/nav";
 
 test("wizard shows a possibly already listed event and keeps Send enabled (#2365)", async ({ page, browser }) => {
   await page.goto("/admin/events");
@@ -41,7 +41,16 @@ test("wizard shows a possibly already listed event and keeps Send enabled (#2365
     (document.getElementById("sg-date-to") as HTMLInputElement).value = day;
   }, d);
   await wizGo(anon, 2);
-  await anon.locator("#sg-start-time").fill("20:00");
+  // #2409: phones hide the time input behind the +/- control (default 18:00).
+  const startTime = anon.locator("#sg-start-time");
+  if (isPhone(anon)) {
+    const hourUp = anon.locator('#sg-start-time-swipe [data-part="h"] [data-dir="1"]');
+    await hourUp.click();
+    await hourUp.click();
+  } else {
+    await startTime.fill("20:00");
+  }
+  await expect(startTime).toHaveValue("20:00");
   await wizGo(anon, 3);
   const hint = anon.locator("#sg-similar");
   await expect(hint).toBeHidden();

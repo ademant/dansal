@@ -88,6 +88,11 @@
     <p class="field-hint">{{$.Strings.T "fetch_missing_action_hint"}}</p>
   </div>
   <div class="form-row">
+    <label for="fetch_interval_hours">{{$.Strings.T "fetch_interval"}}</label>
+    <input type="number" id="fetch_interval_hours" name="fetch_interval_hours" min="1" max="168" step="1" value="{{if .FetchIntervalHours}}{{.FetchIntervalHours}}{{else}}1{{end}}" aria-describedby="fetch-interval-hint">
+    <p class="field-hint" id="fetch-interval-hint">{{$.Strings.T "fetch_interval_hint"}}</p>
+  </div>
+  <div class="form-row">
     <label for="tags">{{$.Strings.T "fetch_tags"}}</label>
     <input type="text" id="tags" name="tags" placeholder="folk, balfolk">
   </div>

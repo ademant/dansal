@@ -1326,6 +1326,8 @@ POST   /api/v1/feeds/suggestions/{id}/reject
 
 Authentication required except where marked public. Fetch sources are iCal/JSON/RSS feeds imported automatically by the `dansal-fetch` timer.
 
+**`fetch_interval_hours` (#2395):** 1–168 (default 1); the scheduled fetch takes the source at most that often, `POST /api/v1/feeds/{id}/fetch` ignores it. Out of range → `400` with `field: "fetch_interval_hours"`.
+
 **Type `sitemap-ical` (#2391).** `url` is a sitemap, `sitemap_path` (required for this type, an absolute path prefix such as `/Veranstaltung/`; `400` with `field: "sitemap_path"` otherwise) selects the event pages, each of which carries an iCal export (EventPrime). `POST /api/v1/events/preview` accepts the same `sitemap_path` form field for this type and crawls the pages without writing.
 
 **Running a fetch is a background job (#1709).** `POST /api/v1/feeds/{id}/fetch` starts the import on the server and answers `202 Accepted` at once with the job, and a `Location` header pointing at `GET /api/v1/feeds/{id}/fetch/{job}`:

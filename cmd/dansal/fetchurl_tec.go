@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
+	"net/http"
 	"net/url"
 	"regexp"
 	"strings"
@@ -183,6 +184,27 @@ func parseTECJSONToRequests(body []byte, src FetchSource) ([]EventCreateRequest,
 	return reqs, nil
 }
 
+// tecEndOfPages: TEC answers a page past the last one with 404
+// "event-archive-page-not-found" (empty result on page > 1).
+func tecEndOfPages(status int, body []byte) bool {
+	var e struct {
+		Code string `json:"code"`
+	}
+	json.Unmarshal(stripBOM(body), &e)
+	return status == http.StatusNotFound && e.Code == "event-archive-page-not-found"
+}
+
+// tecErrorCode is the WordPress REST error code, for the message.
+func tecErrorCode(body []byte) string {
+	var e struct {
+		Code string `json:"code"`
+	}
+	if json.Unmarshal(stripBOM(body), &e) == nil && e.Code != "" {
+		return " (" + e.Code + ")"
+	}
+	return ""
+}
+
 func importFromTECJSON(ctx context.Context, src FetchSource) ([]Event, ImportCounts, error) {
 	var allTECEvents []tecEvent
 	for page := 1; ; page++ {
@@ -204,6 +226,15 @@ func importFromTECJSON(ctx context.Context, src FetchSource) ([]Event, ImportCou
 		resp.Body.Close()
 		if readErr != nil {
 			return nil, ImportCounts{}, fmt.Errorf("read page %d: %w", page, readErr)
+		}
+		// #2395: an HTTP error is an error, not an empty list (a 404
+		// rest_no_route used to import as 0 events, run after run). The one
+		// exception is TEC's own "no events on this page" past page 1.
+		if resp.StatusCode < 200 || resp.StatusCode >= 300 {
+			if page > 1 && tecEndOfPages(resp.StatusCode, body) {
+				break
+			}
+			return nil, ImportCounts{}, fmt.Errorf("page %d: remote returned %d%s", page, resp.StatusCode, tecErrorCode(body))
 		}
 		decErr := json.Unmarshal(stripBOM(body), &payload)
 		if decErr != nil {

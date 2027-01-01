@@ -5,6 +5,7 @@ import (
 	"context"
 	"database/sql"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"github.com/ademant/dansal/internal/logging"
 	"io"
@@ -48,6 +49,8 @@ type FetchURLRequest struct {
 	MissingAction string `json:"missing_action,omitempty" enum:"flag,cancel"`
 	// SitemapPath (#2391): required for type sitemap-ical.
 	SitemapPath string `json:"sitemap_path,omitempty"`
+	// FetchIntervalHours (#2395): 1–168, default 1.
+	FetchIntervalHours *int `json:"fetch_interval_hours,omitempty"`
 }
 
 // FetchSourcePatchRequest is the body accepted by PATCH /api/v1/fetchurl/{id}.
@@ -74,6 +77,8 @@ type FetchSourcePatchRequest struct {
 	MissingAction string `json:"missing_action,omitempty" enum:"flag,cancel"`
 	// SitemapPath (#2391): nil leaves it as it is.
 	SitemapPath *string `json:"sitemap_path,omitempty"`
+	// FetchIntervalHours (#2395): nil leaves it as it is.
+	FetchIntervalHours *int `json:"fetch_interval_hours,omitempty"`
 }
 
 type FetchSource struct {
@@ -137,6 +142,9 @@ type FetchSource struct {
 	// SitemapPath (#2391), type sitemap-ical: the path prefix of the event
 	// pages in the sitemap (e.g. /Veranstaltung/).
 	SitemapPath string `json:"sitemap_path,omitempty"`
+	// FetchIntervalHours (#2395): the scheduled fetch (fetch-all) takes the
+	// source at most this often; "run now" ignores it. Default 1.
+	FetchIntervalHours int `json:"fetch_interval_hours"`
 	// RobotsRule is the robots.txt rule that disallows this URL right now.
 	// Not stored: set only on the single-source GET (see getFetchSource).
 	RobotsRule string `json:"robots_rule,omitempty"`
@@ -157,7 +165,7 @@ type KuferConfig struct {
 }
 
 // fetchSourceCols is the SELECT column list for fetch_sources rows.
-const fetchSourceCols = "id, url, type, tags, COALESCE((SELECT GROUP_CONCAT(dance_id) FROM fetch_source_dances WHERE fetch_source_id = id),''), organization_id, last_fetched_at, last_result, created_at, template_id, template_mode, COALESCE(template_data,''), COALESCE(kufer_config,''), COALESCE(category_filter,''), imported_once, licence, attribution, terms_url, opt_out, robots_ack_at, robots_ack_by, robots_ack_reason, robots_ack_rule, max_past_days, max_future_days, publish_mode, missing_action, sitemap_path, COALESCE((SELECT o.name FROM organizations o WHERE o.id = organization_id), '')"
+const fetchSourceCols = "id, url, type, tags, COALESCE((SELECT GROUP_CONCAT(dance_id) FROM fetch_source_dances WHERE fetch_source_id = id),''), organization_id, last_fetched_at, last_result, created_at, template_id, template_mode, COALESCE(template_data,''), COALESCE(kufer_config,''), COALESCE(category_filter,''), imported_once, licence, attribution, terms_url, opt_out, robots_ack_at, robots_ack_by, robots_ack_reason, robots_ack_rule, max_past_days, max_future_days, publish_mode, missing_action, sitemap_path, fetch_interval_hours, COALESCE((SELECT o.name FROM organizations o WHERE o.id = organization_id), '')"
 
 // templateImportData mirrors the JSON stored in event_templates.data.
 // Timetable uses the same TimetableEntryRequest as the direct API and event
@@ -230,6 +238,7 @@ func fetchTypeHeaders(fetchType string) map[string]string {
 // headers (typically from fetchTypeHeaders) are set on every attempt; nil is fine.
 func getWithRetry(ctx context.Context, client *http.Client, rawURL string, headers map[string]string) (*http.Response, error) {
 	delays := []time.Duration{time.Second, 2 * time.Second, 4 * time.Second, 8 * time.Second}
+	retriedTransient := false
 	for attempt := 0; ; attempt++ {
 		req, err := http.NewRequestWithContext(ctx, http.MethodGet, rawURL, nil)
 		if err != nil {
@@ -239,6 +248,26 @@ func getWithRetry(ctx context.Context, client *http.Client, rawURL string, heade
 			req.Header.Set(k, v)
 		}
 		resp, err := client.Do(req)
+		// #2395: one retry for a timeout, a refused/reset connection or a
+		// 502/503/504, after a short pause; never for other 4xx/5xx.
+		if !retriedTransient && ctx.Err() == nil && (transientFetchError(err) || (err == nil && transientStatus(resp.StatusCode))) {
+			retriedTransient = true
+			what := "error"
+			if err != nil {
+				what = err.Error()
+			} else {
+				what = resp.Status
+				resp.Body.Close()
+			}
+			logging.Infof("fetch: %s from %s, retrying once in %s", what, rawURL, transientRetryPause)
+			select {
+			case <-time.After(transientRetryPause):
+			case <-ctx.Done():
+				return nil, ctx.Err()
+			}
+			attempt--
+			continue
+		}
 		if err != nil {
 			return nil, err
 		}
@@ -704,7 +733,7 @@ func scanFetchSource(s scanner) (FetchSource, error) {
 	var orgID, templateID sql.NullInt64
 	var templateMode sql.NullString
 	var orgName string
-	if err := s.Scan(&src.ID, &src.URL, &src.Type, &tagsJSON, &danceIDsCSV, &orgID, &lastFetched, &lastResult, &src.CreatedAt, &templateID, &templateMode, &src.TemplateData, &src.KuferConfig, &categoryFilterJSON, &src.ImportedOnce, &src.Licence, &src.Attribution, &src.TermsURL, &src.OptOut, &src.RobotsAckAt, &src.RobotsAckBy, &src.RobotsAckReason, &src.RobotsAckRule, &src.MaxPastDays, &src.MaxFutureDays, &src.PublishMode, &src.MissingAction, &src.SitemapPath, &orgName); err != nil {
+	if err := s.Scan(&src.ID, &src.URL, &src.Type, &tagsJSON, &danceIDsCSV, &orgID, &lastFetched, &lastResult, &src.CreatedAt, &templateID, &templateMode, &src.TemplateData, &src.KuferConfig, &categoryFilterJSON, &src.ImportedOnce, &src.Licence, &src.Attribution, &src.TermsURL, &src.OptOut, &src.RobotsAckAt, &src.RobotsAckBy, &src.RobotsAckReason, &src.RobotsAckRule, &src.MaxPastDays, &src.MaxFutureDays, &src.PublishMode, &src.MissingAction, &src.SitemapPath, &src.FetchIntervalHours, &orgName); err != nil {
 		return FetchSource{}, err
 	}
 	src.AttributionDefault = defaultSourceAttribution(src.URL, orgName) // #2151
@@ -937,6 +966,13 @@ func patchFetchSource(w http.ResponseWriter, r *http.Request) {
 	if req.SitemapPath != nil {
 		src.SitemapPath = strings.TrimSpace(*req.SitemapPath)
 	}
+	if req.FetchIntervalHours != nil {
+		if !validFetchInterval(*req.FetchIntervalHours) {
+			writeFieldError(w, "fetch_interval_hours", "invalid", errFetchInterval, http.StatusBadRequest)
+			return
+		}
+		src.FetchIntervalHours = *req.FetchIntervalHours
+	}
 	if src.Type == fetchTypeSitemapICal && !validSitemapPath(src.SitemapPath) {
 		writeFieldError(w, "sitemap_path", "required", errSitemapPathRequired, http.StatusBadRequest)
 		return
@@ -980,8 +1016,8 @@ func patchFetchSource(w http.ResponseWriter, r *http.Request) {
 		kuferVal = src.KuferConfig
 	}
 	if _, err := db.Exec(
-		"UPDATE fetch_sources SET type = ?, tags = ?, organization_id = ?, template_id = ?, template_mode = ?, template_data = ?, kufer_config = ?, category_filter = ?, licence = ?, attribution = ?, terms_url = ?, opt_out = ?, sitemap_path = ?, updated_at = strftime('%s','now'), updated_by = ? WHERE id = ?",
-		src.Type, string(tagsJSON), orgVal, tplVal, src.TemplateMode, tplDataVal, kuferVal, string(categoryFilterJSON), src.Licence, src.Attribution, src.TermsURL, src.OptOut, src.SitemapPath, resolveDisplayName(callerID), src.ID,
+		"UPDATE fetch_sources SET type = ?, tags = ?, organization_id = ?, template_id = ?, template_mode = ?, template_data = ?, kufer_config = ?, category_filter = ?, licence = ?, attribution = ?, terms_url = ?, opt_out = ?, sitemap_path = ?, fetch_interval_hours = ?, updated_at = strftime('%s','now'), updated_by = ? WHERE id = ?",
+		src.Type, string(tagsJSON), orgVal, tplVal, src.TemplateMode, tplDataVal, kuferVal, string(categoryFilterJSON), src.Licence, src.Attribution, src.TermsURL, src.OptOut, src.SitemapPath, src.FetchIntervalHours, resolveDisplayName(callerID), src.ID,
 	); err != nil {
 		writeInternalError(w, err)
 		return
@@ -1046,6 +1082,9 @@ func recordFetchResult(src FetchSource, events int, fetchErr error) {
 	}
 	importWriteMu.Lock()
 	result := fmt.Sprintf("%d", events)
+	if _, ok := notModifiedRuns.LoadAndDelete(src.ID); ok { // #2395
+		result = "not modified (HTTP 304)"
+	}
 	if note, ok := missingNotes.LoadAndDelete(src.ID); ok { // #2028, #2391
 		result += "; " + note.(string)
 	}
@@ -1066,9 +1105,19 @@ func notifyAdminsFetchFailure(src FetchSource, failures int, fetchErr error) {
 // importFromSource dispatches to the correct importer based on src.Type.
 func importFromSource(ctx context.Context, src FetchSource) ([]Event, ImportCounts, error) {
 	events, counts, err := importFromSourceDispatch(ctx, src)
+	// #2395: 304 = a successful run with nothing to do. No events were
+	// delivered, which doesn't mean they are gone: no missing check.
+	if errors.Is(err, errNotModified) {
+		notModifiedRuns.Store(src.ID, true)
+		db.Exec("UPDATE fetch_sources SET last_fetched_at = ? WHERE id = ?", time.Now().UTC().Unix(), src.ID)
+		return nil, ImportCounts{}, nil
+	}
 	noteReviewRun(src, counts)
 	if err == nil {
+		commitFeedValidators(src.ID)
 		reconcileMissing(src, events, counts) // #2028
+	} else {
+		dropFeedValidators(src.ID)
 	}
 	return events, counts, err
 }
@@ -1337,21 +1386,42 @@ func logFailedImportEntry(src FetchSource, req EventCreateRequest, err error) {
 const maxFeedBodySize = 64 << 20
 
 // fetchFeedBody fetches src.URL and returns the body bytes, handling the
-// shared status-code check and the overall size cap.
+// shared status-code check and the overall size cap. A stored source (ID > 0)
+// asks conditionally (#2395): 304 returns errNotModified; new validators are
+// kept pending until the run succeeds (commitFeedValidators).
 func fetchFeedBody(ctx context.Context, src FetchSource) ([]byte, error) {
-	resp, err := getWithRetry(ctx, safeClient, src.URL, fetchTypeHeaders(src.Type))
-	if err != nil {
-		return nil, fmt.Errorf("fetch: %w", err)
+	headers := fetchTypeHeaders(src.Type)
+	if src.ID > 0 {
+		headers = withConditionalHeaders(headers, src.ID)
 	}
-	defer resp.Body.Close()
-	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
-		return nil, fmt.Errorf("remote returned %d", resp.StatusCode)
+	for attempt := 0; ; attempt++ {
+		resp, err := getWithRetry(ctx, safeClient, src.URL, headers)
+		if err != nil {
+			return nil, fmt.Errorf("fetch: %w", err)
+		}
+		if resp.StatusCode == http.StatusNotModified && src.ID > 0 {
+			resp.Body.Close()
+			return nil, errNotModified
+		}
+		if resp.StatusCode < 200 || resp.StatusCode >= 300 {
+			resp.Body.Close()
+			return nil, fmt.Errorf("remote returned %d", resp.StatusCode)
+		}
+		body, err := io.ReadAll(io.LimitReader(resp.Body, maxFeedBodySize))
+		resp.Body.Close()
+		if err != nil {
+			// A body cut off mid-transfer: one more try (#2395).
+			if attempt == 0 && ctx.Err() == nil && transientFetchError(err) {
+				logging.Infof("fetch: body of %s cut off (%v), retrying once", src.URL, err)
+				continue
+			}
+			return nil, fmt.Errorf("read body: %w", err)
+		}
+		if src.ID > 0 {
+			noteFeedValidators(src.ID, resp.Header.Get("ETag"), resp.Header.Get("Last-Modified"))
+		}
+		return body, nil
 	}
-	body, err := io.ReadAll(io.LimitReader(resp.Body, maxFeedBodySize))
-	if err != nil {
-		return nil, fmt.Errorf("read body: %w", err)
-	}
-	return body, nil
 }
 
 // importEntries runs the shared import skeleton for a batch of pre-built
@@ -1965,6 +2035,10 @@ func fetchURL(w http.ResponseWriter, r *http.Request) {
 		writeError(w, "Unsupported type; use 'ical', 'rss', or 'folkdance-json'", http.StatusBadRequest)
 		return
 	}
+	if req.FetchIntervalHours != nil && !validFetchInterval(*req.FetchIntervalHours) {
+		writeFieldError(w, "fetch_interval_hours", "invalid", errFetchInterval, http.StatusBadRequest)
+		return
+	}
 	// #2391: a sitemap-ical source needs the path of its event pages.
 	req.SitemapPath = strings.TrimSpace(req.SitemapPath)
 	if req.Type == fetchTypeSitemapICal && !validSitemapPath(req.SitemapPath) {
@@ -2040,6 +2114,9 @@ func fetchURL(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	db.Exec("UPDATE fetch_sources SET publish_mode = ?, missing_action = ?, sitemap_path = ? WHERE id = ?", req.PublishMode, req.MissingAction, req.SitemapPath, sourceID)
+	if req.FetchIntervalHours != nil {
+		db.Exec("UPDATE fetch_sources SET fetch_interval_hours = ? WHERE id = ?", *req.FetchIntervalHours, sourceID)
+	}
 
 	src := FetchSource{ID: int(sourceID), URL: req.URL, Type: req.Type, Tags: req.Tags, OrganizationID: req.OrganizationID, TemplateID: req.TemplateID, TemplateMode: req.TemplateMode, TemplateData: req.TemplateData, KuferConfig: req.KuferConfig, CategoryFilter: req.CategoryFilter, PublishMode: req.PublishMode, MissingAction: req.MissingAction, SitemapPath: req.SitemapPath}
 	if robotsRule != "" {

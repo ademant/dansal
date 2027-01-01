@@ -1105,6 +1105,8 @@ type FetchSource struct {
 	MissingAction string `json:"missing_action,omitempty"`
 	// SitemapPath (#2391), type sitemap-ical: event page path prefix.
 	SitemapPath string `json:"sitemap_path,omitempty"`
+	// FetchIntervalHours (#2395): hours between scheduled fetches.
+	FetchIntervalHours int `json:"fetch_interval_hours,omitempty"`
 }
 
 // KuferConfig mirrors cmd/dansal's type of the same name — the JSON shape
@@ -2219,6 +2221,8 @@ type FetchSourceOptions struct {
 	PublishMode   string // #2026
 	MissingAction string // #2028
 	SitemapPath   string // #2391
+	// FetchIntervalHours (#2395); 0 = default.
+	FetchIntervalHours int
 }
 
 func (c *DansalClient) CreateFetchSource(ctx context.Context, rawURL, typ string, tags []string, orgID *int, templateID *int, templateMode, templateData string, kuferConfig string, opts FetchSourceOptions, robotsAck bool, robotsReason, token string) (int, error) {
@@ -2235,6 +2239,9 @@ func (c *DansalClient) CreateFetchSource(ctx context.Context, rawURL, typ string
 	}
 	if opts.SitemapPath != "" {
 		payload["sitemap_path"] = opts.SitemapPath
+	}
+	if opts.FetchIntervalHours > 0 {
+		payload["fetch_interval_hours"] = opts.FetchIntervalHours
 	}
 	if robotsAck {
 		payload["robots_ack"] = true
@@ -2295,6 +2302,8 @@ type FetchSourceUpdate struct {
 	MissingAction string
 	// SitemapPath (#2391): sent for type sitemap-ical only.
 	SitemapPath string
+	// FetchIntervalHours (#2395); 0 keeps the setting.
+	FetchIntervalHours int
 }
 
 func (c *DansalClient) UpdateFetchSource(ctx context.Context, id int, u FetchSourceUpdate, token string) error {
@@ -2320,6 +2329,9 @@ func (c *DansalClient) UpdateFetchSource(ctx context.Context, id int, u FetchSou
 	}
 	if u.Type == "sitemap-ical" {
 		payload["sitemap_path"] = u.SitemapPath
+	}
+	if u.FetchIntervalHours > 0 {
+		payload["fetch_interval_hours"] = u.FetchIntervalHours
 	}
 	body, _ := json.Marshal(payload)
 	return c.do(ctx, http.MethodPatch, fmt.Sprintf("/api/v1/feeds/%d", id), token, body, nil)

@@ -123,6 +123,7 @@ type AdminFetchurlNewData struct {
 	KuferSearchURL        string
 	KuferSearchMethod     string
 	SitemapPath           string // #2391
+	FetchIntervalHours    int    // #2395
 }
 
 // kuferConfigFromForm builds the JSON stored in fetch_sources.kufer_config
@@ -266,7 +267,7 @@ func adminFetchurlNewPostHandler(cfg *Config, tmpls *Templates, db *sql.DB, clie
 			}
 		}
 		if err == nil {
-			_, err = client.CreateFetchSource(r.Context(), rawURL, typ, tags, orgID, templateID, templateMode, fetchTemplateData(db, templateID), kuferConfig, FetchSourceOptions{PublishMode: r.FormValue("publish_mode"), MissingAction: r.FormValue("missing_action"), SitemapPath: strings.TrimSpace(r.FormValue("sitemap_path"))}, robotsAck, robotsAckReasonAdmin, token)
+			_, err = client.CreateFetchSource(r.Context(), rawURL, typ, tags, orgID, templateID, templateMode, fetchTemplateData(db, templateID), kuferConfig, FetchSourceOptions{PublishMode: r.FormValue("publish_mode"), MissingAction: r.FormValue("missing_action"), SitemapPath: strings.TrimSpace(r.FormValue("sitemap_path")), FetchIntervalHours: formInt(r, "fetch_interval_hours")}, robotsAck, robotsAckReasonAdmin, token)
 		}
 		if err == nil && typ == "activitypub" {
 			invalidateAPSources()
@@ -300,21 +301,22 @@ func adminFetchurlNewPostHandler(cfg *Config, tmpls *Templates, db *sql.DB, clie
 				errorKey = ""
 			}
 			renderTemplate(w, tmpls.adminFetchurlNew, tmplData(r, cfg, i18n, title, AdminFetchurlNewData{
-				Orgs:              orgs,
-				Templates:         templates,
-				ErrorKey:          errorKey,
-				RobotsNotice:      robotsNotice,
-				URL:               rawURL,
-				Type:              typ,
-				OrgID:             orgIDInt,
-				TemplateID:        tplIDInt,
-				TemplateMode:      templateMode,
-				FromImport:        createdAfter != "",
-				CreatedAfter:      createdAfter,
-				KuferKeywords:     r.FormValue("kufer_keywords"),
-				KuferSearchURL:    r.FormValue("kufer_search_url"),
-				KuferSearchMethod: r.FormValue("kufer_search_method"),
-				SitemapPath:       r.FormValue("sitemap_path"),
+				Orgs:               orgs,
+				Templates:          templates,
+				ErrorKey:           errorKey,
+				RobotsNotice:       robotsNotice,
+				URL:                rawURL,
+				Type:               typ,
+				OrgID:              orgIDInt,
+				TemplateID:         tplIDInt,
+				TemplateMode:       templateMode,
+				FromImport:         createdAfter != "",
+				CreatedAfter:       createdAfter,
+				KuferKeywords:      r.FormValue("kufer_keywords"),
+				KuferSearchURL:     r.FormValue("kufer_search_url"),
+				KuferSearchMethod:  r.FormValue("kufer_search_method"),
+				SitemapPath:        r.FormValue("sitemap_path"),
+				FetchIntervalHours: formInt(r, "fetch_interval_hours"),
 			}))
 			return
 		}
@@ -453,6 +455,8 @@ func adminFetchurlSaveHandler(cfg *Config, tmpls *Templates, db *sql.DB, client 
 			PublishMode:   r.FormValue("publish_mode"),
 			MissingAction: r.FormValue("missing_action"),
 			SitemapPath:   strings.TrimSpace(r.FormValue("sitemap_path")),
+			// #2395
+			FetchIntervalHours: formInt(r, "fetch_interval_hours"),
 		}
 		before, _ := client.GetFetchSource(r.Context(), id, token)
 		if before.Type == "activitypub" && su.Role != "admin" {
@@ -801,4 +805,13 @@ func adminFetchurlRobotsAckHandler(cfg *Config, client *DansalClient) http.Handl
 		}
 		http.Redirect(w, r, fmt.Sprintf("/admin/fetchurls/%d/edit", id), http.StatusSeeOther)
 	}
+}
+
+// formInt reads a whole number from the form; 0 when empty or invalid.
+func formInt(r *http.Request, key string) int {
+	n, err := strconv.Atoi(strings.TrimSpace(r.FormValue(key)))
+	if err != nil {
+		return 0
+	}
+	return n
 }

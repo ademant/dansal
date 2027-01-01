@@ -336,6 +336,19 @@ func dispatchAdminCmdInner(req adminRequest) adminResponse {
 }
 
 func adminFetchAll() adminResponse {
+	// #2395: last_fetched_at as epoch for the interval check.
+	lastFetched := map[int]int64{}
+	if lr, err := db.Query("SELECT id, COALESCE(last_fetched_at, 0) FROM fetch_sources"); err == nil {
+		for lr.Next() {
+			var id int
+			var at int64
+			if lr.Scan(&id, &at) == nil {
+				lastFetched[id] = at
+			}
+		}
+		lr.Close()
+	}
+	now := time.Now().Unix()
 	rows, err := db.Query("SELECT " + fetchSourceCols + " FROM fetch_sources ORDER BY id")
 	if err != nil {
 		return adminResponse{OK: false, Error: err.Error()}
@@ -345,6 +358,12 @@ func adminFetchAll() adminResponse {
 	for rows.Next() {
 		src, err := scanFetchSource(rows)
 		if err != nil {
+			continue
+		}
+		// #2395: a source with a longer interval waits its turn; "run now"
+		// and bulk fetches don't go through here.
+		if !fetchIntervalDue(src.FetchIntervalHours, lastFetched[src.ID], now) {
+			logging.Debugf("fetch-all: source_id=%d not due (every %d h)", src.ID, src.FetchIntervalHours)
 			continue
 		}
 		// A one-shot source (jsonld: a single event page, not a
@@ -371,11 +390,13 @@ func adminFetchAll() adminResponse {
 
 	// robots.txt (#1545): a feed robots.txt disallows is never polled
 	// automatically, even when an acknowledgement is on record — the
-	// acknowledgement only allows manual fetches. Logged once per run.
+	// acknowledgement only allows manual fetches. Logged as a warning when
+	// that changes, at debug level otherwise (#2395).
 	kept := sources[:0]
 	for _, src := range sources {
-		if robotsDisallowRule(context.Background(), src.URL) != "" {
-			logging.Warnf("fetch-all: source_id=%d skipped: robots.txt disallows it (manual fetch only)", src.ID)
+		disallowed := robotsDisallowRule(context.Background(), src.URL) != ""
+		noteRobotsSkip(src.ID, disallowed)
+		if disallowed {
 			continue
 		}
 		kept = append(kept, src)
@@ -395,23 +416,38 @@ func adminFetchAll() adminResponse {
 	// periodic refresh take roughly N times longer than it needs to (#1249).
 	// Indexed writes into a pre-sized slice need no mutex — each goroutine
 	// owns a distinct index.
+	// #2395: sources on one host run one after another (two large feeds of
+	// one site fetched at the same moment caused most of the timeouts);
+	// different hosts still run in parallel.
 	results := make([]sourceResult, len(sources))
+	byHost := map[string][]int{}
+	var hosts []string
+	for i, src := range sources {
+		h := hostOf(src.URL)
+		if _, ok := byHost[h]; !ok {
+			hosts = append(hosts, h)
+		}
+		byHost[h] = append(byHost[h], i)
+	}
 	var wg sync.WaitGroup
 	ctx := context.Background()
-	for i, src := range sources {
+	for _, h := range hosts {
 		wg.Go(func() {
-			events, _, fetchErr := importFromSource(ctx, src)
-			r := sourceResult{ID: src.ID, URL: src.URL}
-			if fetchErr != nil {
-				r.Error = fetchErr.Error()
-				recordFetchResult(src, 0, fetchErr)
-				logging.Errorf("fetch-all: source_id=%d url=%q type=%s result=error err=%v", src.ID, src.URL, src.Type, fetchErr)
-			} else {
-				r.Events = len(events)
-				recordFetchResult(src, len(events), nil)
-				logging.Infof("fetch-all: source_id=%d url=%q type=%s result=ok events=%d", src.ID, src.URL, src.Type, len(events))
+			for _, i := range byHost[h] {
+				src := sources[i]
+				events, _, fetchErr := importFromSource(ctx, src)
+				r := sourceResult{ID: src.ID, URL: src.URL}
+				if fetchErr != nil {
+					r.Error = fetchErr.Error()
+					recordFetchResult(src, 0, fetchErr)
+					logging.Errorf("fetch-all: source_id=%d url=%q type=%s result=error err=%v", src.ID, src.URL, src.Type, fetchErr)
+				} else {
+					r.Events = len(events)
+					recordFetchResult(src, len(events), nil)
+					logging.Infof("fetch-all: source_id=%d url=%q type=%s result=ok events=%d", src.ID, src.URL, src.Type, len(events))
+				}
+				results[i] = r
 			}
-			results[i] = r
 		})
 	}
 	wg.Wait()

@@ -314,8 +314,11 @@ test.describe("Index page: discovery mechanics", () => {
     // refresh the map.
     // #1751: the row after the selected week, not the second row. The
     // selected week is not always row 0 of the mini-calendar.
+    // #2409: it can also be the last row (28 Dec – 3 Jan); then the row
+    // before it.
     const nextRow = page.locator("#week-mini-cal tr.mc-sel + tr.mc-week");
-    await nextRow.click();
+    const prevRow = page.locator("#week-mini-cal tr.mc-week:has(+ tr.mc-sel)");
+    await ((await nextRow.count()) > 0 ? nextRow : prevRow).click();
     await expect(weekLabel).not.toHaveText(initialLabel ?? "");
   });
 

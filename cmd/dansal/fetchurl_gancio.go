@@ -176,7 +176,7 @@ func gancioEventsToRequests(events []gancioEvent, src FetchSource) []EventCreate
 // EventCreateRequests without touching the database. Used by the preview endpoint.
 func parseGancioJSONToRequests(body []byte, src FetchSource) ([]EventCreateRequest, error) {
 	var events []gancioEvent
-	if err := json.Unmarshal(body, &events); err != nil {
+	if err := json.Unmarshal(stripBOM(body), &events); err != nil {
 		return nil, fmt.Errorf("parse gancio JSON: %w", err)
 	}
 	return gancioEventsToRequests(events, src), nil

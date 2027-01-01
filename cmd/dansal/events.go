@@ -440,9 +440,18 @@ func validParking(s string) bool { return validParkingValues[s] }
 // webhook subscribers — for callers that emit a more specific event type
 // themselves (e.g. cancel).
 func stampEvent(eventID, callerID int) {
+	by := changedBySystem
+	if callerID > 0 {
+		by = resolveDisplayName(callerID)
+	}
 	db.Exec("UPDATE events SET changed_at=?, changed_by=? WHERE id=?",
-		time.Now().UTC().Unix(), resolveDisplayName(callerID), eventID)
+		time.Now().UTC().Unix(), by, eventID)
 }
+
+// changedBySystem is changed_by for an automatic change with no person
+// behind it (callerID 0, e.g. a fediverse photo). It does not count as a
+// manual edit for the import (#2394, personEditedSQL).
+const changedBySystem = "system"
 
 // touchEvent stamps changed_at/changed_by on an event after a sub-resource
 // mutation and notifies webhook subscribers (#1370, event.update). It is the
@@ -1570,6 +1579,14 @@ func insertEventCore(q querier, in EventInput) (int, string, string, error) {
 	if err != nil {
 		return 0, "", "", err
 	}
+	// #2389: the feed re-uses a past event's ID for a new date — that row
+	// gives the UID up, before this event takes it.
+	if existing.ReusedUIDOf > 0 {
+		if err := releaseReusedUID(q, existing.ReusedUIDOf); err != nil {
+			return 0, "", "", err
+		}
+		logging.Infof("import: feed %d reuses the ID of past event %d for a new date; stored as a new event", fetchSourceID, existing.ReusedUIDOf)
+	}
 	// #1637: a manual create is not a re-send of the event it URL-matches
 	// (tier 2 is meant for feed re-imports). Refuse it so the admin decides;
 	// with ConfirmNew insert a new event and flag both rows for review.
@@ -1585,7 +1602,6 @@ func insertEventCore(q querier, in EventInput) (int, string, string, error) {
 	existingID := existing.ID
 	existingShortCode := existing.ShortCode
 	existingSourceLastModified := existing.SourceLastModified
-	existingChangedAt := existing.ChangedAt
 	existingStartTime := existing.StartTime
 	existingIsPublished := existing.IsPublished
 	existingIsCancelled := existing.IsCancelled
@@ -1653,16 +1669,27 @@ func insertEventCore(q querier, in EventInput) (int, string, string, error) {
 			previousStartTimeArg = existingStartTime
 		}
 
-		// Protect manual edits from being overwritten by imports (source != "").
-		if source != "" && existingChangedAt > 0 {
-			if sourceLastModified == 0 || sourceLastModified <= existingChangedAt {
-				// Source has no timestamp or is not newer than the manual edit — skip.
+		// A feed re-import (source != ""): decideFeedUpdate says whether to
+		// write (#2394). Protects a person's edits; the import's own writes
+		// are no manual edit.
+		if source != "" {
+			ff := feedFieldsOf(in)
+			switch decideFeedUpdate(q, existing, sourceLastModified, ff) {
+			case feedSkip:
+				return existingID, existingShortCode, outcomeUnchanged, nil
+			case feedStoreHash:
+				if _, err := q.Exec("UPDATE events SET source_hash = ? WHERE id = ?", ff.hash(), existingID); err != nil {
+					return 0, "", "", err
+				}
+				return existingID, existingShortCode, outcomeUnchanged, nil
+			case feedKeepEdit:
+				logging.Infof("import: event %d was edited by hand; the feed's change is not applied (source %d)", existingID, fetchSourceID)
 				return existingID, existingShortCode, outcomeUnchanged, nil
 			}
-			// Source is newer than the manual edit — do a merge update: only
-			// overwrite fields where the source provides non-empty content, and
-			// preserve user-set fields (has_ball/workshop/festival, is_published,
-			// booking_url) that iCal/RSS sources never populate.
+			// Merge update: only overwrite fields where the source provides
+			// non-empty content, and preserve user-set fields
+			// (has_ball/workshop/festival, is_published, booking_url) that
+			// iCal/RSS sources never populate.
 			var fsArg any
 			if fetchSourceID > 0 {
 				fsArg = fetchSourceID
@@ -1683,6 +1710,7 @@ func insertEventCore(q querier, in EventInput) (int, string, string, error) {
 				previous_start_time=COALESCE(?,previous_start_time),
 				attendance_mode=CASE WHEN ?!='' THEN ? ELSE attendance_mode END,
 				online_url=CASE WHEN ?!='' THEN ? ELSE online_url END,
+				source_hash=?,
 				email_verified=1
 				WHERE id=?`,
 				uidArg,
@@ -1700,6 +1728,7 @@ func insertEventCore(q querier, in EventInput) (int, string, string, error) {
 				previousStartTimeArg,
 				attendanceMode, attendanceMode,
 				onlineURL, onlineURL,
+				ff.hash(),
 				existingID,
 			)
 			if err != nil {
@@ -1710,17 +1739,7 @@ func insertEventCore(q querier, in EventInput) (int, string, string, error) {
 		}
 
 		var err error
-		if source != "" {
-			var fsArg any
-			if fetchSourceID > 0 {
-				fsArg = fetchSourceID
-			}
-			_, err = q.Exec(
-				"UPDATE events SET uid=COALESCE(uid,?), title=?, description=?, start_time=?, end_time=?, location_id=COALESCE(?,location_id), has_ball=?, has_workshop=?, has_festival=?, is_cancelled=?, workshop_difficulty=?, url=?, source_last_modified=?, pricing=jsonb(?), changed_at=?, changed_by=?, fetch_source_id=COALESCE(?,fetch_source_id), organization_id=COALESCE(organization_id,?), previous_start_time=COALESCE(?,previous_start_time), attendance_mode=CASE WHEN ?!='' THEN ? ELSE attendance_mode END, online_url=CASE WHEN ?!='' THEN ? ELSE online_url END, email_verified=1 WHERE id=?",
-				uidArg, title, description, startTime, endTime, locIDArg, hasBall, hasWorkshop, hasFestival, isCancelled, workshopDifficulty, urlVal(url), slmArg, pricingArg,
-				time.Now().UTC().Unix(), "fetch", fsArg, orgIDArg, previousStartTimeArg, attendanceMode, attendanceMode, onlineURL, onlineURL, existingID,
-			)
-		} else {
+		{
 			_, err = q.Exec(
 				"UPDATE events SET title=?, description=?, start_time=?, end_time=?, location_id=COALESCE(?,location_id), has_ball=?, has_workshop=?, has_festival=?, is_cancelled=?, workshop_difficulty=?, is_published=CASE WHEN ? THEN is_published ELSE ? END, url=?, source_last_modified=?, pricing=jsonb(?), organization_id=COALESCE(organization_id,?), previous_start_time=COALESCE(?,previous_start_time), attendance_mode=CASE WHEN ?!='' THEN ? ELSE attendance_mode END, online_url=CASE WHEN ?!='' THEN ? ELSE online_url END, email_verified=1 WHERE id=?",
 				title, description, startTime, endTime, locIDArg, hasBall, hasWorkshop, hasFestival, isCancelled, workshopDifficulty, fetchSourceID > 0, isPublished, urlVal(url), slmArg, pricingArg, orgIDArg, previousStartTimeArg, attendanceMode, attendanceMode, onlineURL, onlineURL, existingID,
@@ -1781,6 +1800,9 @@ func insertEventCore(q querier, in EventInput) (int, string, string, error) {
 		return 0, "", "", err
 	}
 	id, _ := result.LastInsertId()
+	if source != "" {
+		q.Exec("UPDATE events SET source_hash = ? WHERE id = ?", feedFieldsOf(in).hash(), id)
+	}
 	syncEventLocationGeohash(q, int(id))
 	if locationID != 0 {
 		insertJunctionRow(q, "event_locations", "event_id", "location_id", int(id), locationID)

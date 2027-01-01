@@ -18,12 +18,14 @@ TIERS (first match wins; constant `threeHours`; details also in CLAUDE.md)
 - Dedup runs on EVERY create incl. admin form/API — affects tests/fixtures.
 
 UPDATE PATHS (`insertEventCore`, matched row)
-- Skip (unchanged): same `ical_sequence` + no newer LAST-MODIFIED, or `source_last_modified` ≤ stored.
-- Merge path: `source!=""` && `changed_at>0` && slm > changed_at → overwrite only non-empty feed fields; else skip (protects manual edits).
-- Normal path (`source` set / unset): full UPDATE. Every path writes `title` (#1840 — normal path didn't). New written column → add to ALL three UPDATEs + INSERT.
-- Insert sets `changed_at=now` → a test re-import hits the merge path; to test the normal path, `UPDATE events SET changed_at=0` first.
+- Skip (unchanged): same `ical_sequence` + no newer LAST-MODIFIED.
+- Feed (`source!=""`): `decideFeedUpdate` (feed_update.go, shared with preview) → skip / store hash / keep person edit (logged) / merge update. Merge = only non-empty feed fields overwrite; is_published, tags-by-hand untouched; sets `source_hash`. Import never stamps changed_at (#2394).
+- Person-edited = `personEditedSQL` (changed_by not fetch/system/0 or changed_by_id set). Tests: edit via `UPDATE … changed_by='Anna'` (no FK user needed).
+- No-source path (admin upload without Source): full UPDATE. Every path writes `title` (#1840). New written column → merge UPDATE + no-source UPDATE + INSERT, and into `feedFields`/`feedDiffers` if the feed delivers it.
+- Reused UID (#2389): past event + future start >3h away + feed → `ExistingEvent.ReusedUIDOf`, UID released before insert.
 - `is_cancelled` is overwritten from the feed on update → a manual cancel is lost on the next newer feed revision (known, unfixed).
-- Fixing data after a missed field: stored `source_last_modified` already equals the feed's → re-run skips; clear it on those rows first.
+- Fixing data after a missed field: stored `source_last_modified`/`source_hash` already match → re-run skips; clear them on those rows first.
+- JSON feeds: decode through `stripBOM` (#2389).
 
 TITLE-ONLY CANCELLATION (#1841, `title_cancel.go`)
 - `titleCancellationSignal(title)` → none/cancelled/postponed; single keyword list `titleCancelKeywords` (12 langs). Whole word at start/end of title or of a part split by `titleSegmentSeparators` / " - " (hyphenated words stay intact).

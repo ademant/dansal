@@ -1,6 +1,9 @@
 package main
 
-import "database/sql"
+import (
+	"database/sql"
+	"time"
+)
 
 // DuplicateTier identifies which tier of the dedup hierarchy matched an
 // existing event (or that none did). See findExistingEvent.
@@ -41,14 +44,52 @@ type ExistingEvent struct {
 	IsCancelled        bool
 	SourceLastModified int64
 	ChangedAt          int64
+	EndTime            int64
+	// PersonEdited (#2394): the last change was made by a person, not by
+	// the import or another automatic writer (personEditedSQL).
+	PersonEdited bool
+	// SourceHash (#2394): what the feed delivered last time (sourceHash).
+	SourceHash string
+	// ReusedUIDOf (#2389): a past event that holds this feed UID, which
+	// the feed now uses for a new date. Set on any result, TierNone
+	// included; the inserting caller releases the UID from that row.
+	ReusedUIDOf int
 }
 
-const existingEventCols = "id, COALESCE(short_code,''), title, start_time, is_published, is_cancelled, COALESCE(source_last_modified,0), COALESCE(changed_at,0)"
+// personEditedSQL is 1 when an event's last change was made by a person
+// (#2394). The import stamps "fetch", automatic writers "system" ("0" on
+// rows from before #2394); a person's edit carries their name, "admin",
+// "anonymous" (the suggester), "series-token", and usually changed_by_id.
+const personEditedSQL = `(CASE WHEN changed_by_id IS NULL AND COALESCE(changed_by,'') IN ('', 'fetch', 'system', '0') THEN 0 ELSE 1 END)`
+
+const existingEventCols = "id, COALESCE(short_code,''), title, start_time, is_published, is_cancelled, COALESCE(source_last_modified,0), COALESCE(changed_at,0), COALESCE(end_time,0), " + personEditedSQL + ", COALESCE(source_hash,'')"
+
+// existingEventDest lists the scan targets of existingEventCols.
+func existingEventDest(e *ExistingEvent) []any {
+	return []any{&e.ID, &e.ShortCode, &e.Title, &e.StartTime, &e.IsPublished, &e.IsCancelled, &e.SourceLastModified, &e.ChangedAt, &e.EndTime, &e.PersonEdited, &e.SourceHash}
+}
 
 func scanExistingEvent(row *sql.Row) (ExistingEvent, error) {
 	var e ExistingEvent
-	err := row.Scan(&e.ID, &e.ShortCode, &e.Title, &e.StartTime, &e.IsPublished, &e.IsCancelled, &e.SourceLastModified, &e.ChangedAt)
+	err := row.Scan(existingEventDest(&e)...)
 	return e, err
+}
+
+// reusedUID reports whether a UID match is a feed re-using the ID of a past
+// event for a new date (#2389): the stored event is over, the new start is
+// in the future and more than 3 h from the stored one. An upcoming event
+// that moves stays a reschedule.
+func reusedUID(stored ExistingEvent, newStart int64, fetchSourceID int, now int64) bool {
+	const threeHours = int64(3 * 60 * 60)
+	end := stored.EndTime
+	if end < stored.StartTime {
+		end = stored.StartTime
+	}
+	gap := newStart - stored.StartTime
+	if gap < 0 {
+		gap = -gap
+	}
+	return fetchSourceID > 0 && end < now && newStart > now && gap > threeHours
 }
 
 // findExistingEvent runs the 5-tier dedup hierarchy (documented in
@@ -75,22 +116,34 @@ func scanExistingEvent(row *sql.Row) (ExistingEvent, error) {
 // UID tier (which needs no time comparison) is attempted. insertEvent always
 // has an already-parsed startTime and passes a non-nil pointer.
 func findExistingEvent(q querier, title, url string, startTime *int64, locationID int64, uid string, fetchSourceID int) (ExistingEvent, DuplicateTier, error) {
+	e, tier, reused, err := findExistingEventTiers(q, title, url, startTime, locationID, uid, fetchSourceID)
+	e.ReusedUIDOf = reused
+	return e, tier, err
+}
+
+func findExistingEventTiers(q querier, title, url string, startTime *int64, locationID int64, uid string, fetchSourceID int) (ExistingEvent, DuplicateTier, int, error) {
 	const threeHours = int64(3 * 60 * 60)
 
+	// #2389: a feed that re-dates an old post keeps its ID. A UID match on
+	// a past event for a future date is not that event: the time-bound
+	// tiers below decide, and the caller releases the UID.
+	reused := 0
 	if uid != "" {
 		e, err := scanExistingEvent(q.QueryRow(
 			"SELECT "+existingEventCols+" FROM events WHERE uid = ?", uid,
 		))
 		if err == nil {
-			return e, TierUID, nil
-		}
-		if err != sql.ErrNoRows {
-			return ExistingEvent{}, TierNone, err
+			if startTime == nil || !reusedUID(e, *startTime, fetchSourceID, time.Now().Unix()) {
+				return e, TierUID, 0, nil
+			}
+			reused = e.ID
+		} else if err != sql.ErrNoRows {
+			return ExistingEvent{}, TierNone, 0, err
 		}
 	}
 
 	if startTime == nil {
-		return ExistingEvent{}, TierNone, nil
+		return ExistingEvent{}, TierNone, reused, nil
 	}
 	st := *startTime
 
@@ -103,10 +156,10 @@ func findExistingEvent(q querier, title, url string, startTime *int64, locationI
 			"SELECT "+existingEventCols+" FROM events WHERE url = ? AND ABS(start_time - ?) < ?", url, st, threeHours,
 		))
 		if err == nil {
-			return e, TierURL, nil
+			return e, TierURL, reused, nil
 		}
 		if err != sql.ErrNoRows {
-			return ExistingEvent{}, TierNone, err
+			return ExistingEvent{}, TierNone, reused, err
 		}
 	}
 
@@ -120,18 +173,18 @@ func findExistingEvent(q querier, title, url string, startTime *int64, locationI
 			"SELECT "+existingEventCols+", COALESCE(fetch_source_id,0) FROM events WHERE location_id = ? AND ABS(start_time - ?) < ?"+
 				" ORDER BY (COALESCE(fetch_source_id,0) = ?) DESC, ABS(start_time - ?) LIMIT 1",
 			locationID, st, threeHours, fetchSourceID, st,
-		).Scan(&e.ID, &e.ShortCode, &e.Title, &e.StartTime, &e.IsPublished, &e.IsCancelled, &e.SourceLastModified, &e.ChangedAt, &candSource)
+		).Scan(append(existingEventDest(&e), &candSource)...)
 		if err == nil {
 			sameSource := fetchSourceID > 0 && candSource == fetchSourceID
 			otherFeedSameEvent := fetchSourceID > 0 && candSource != fetchSourceID &&
 				(title == e.Title || titlesFuzzyOverlap(title, e.Title))
 			if sameSource || otherFeedSameEvent {
-				return e, TierLocation, nil
+				return e, TierLocation, reused, nil
 			}
-			return e, TierLocationReview, nil
+			return e, TierLocationReview, reused, nil
 		}
 		if err != sql.ErrNoRows {
-			return ExistingEvent{}, TierNone, err
+			return ExistingEvent{}, TierNone, reused, err
 		}
 	}
 
@@ -143,10 +196,10 @@ func findExistingEvent(q querier, title, url string, startTime *int64, locationI
 			"SELECT "+existingEventCols+" FROM events WHERE title = ? AND ABS(start_time - ?) < ?", title, st, threeHours,
 		))
 		if err == nil {
-			return e, TierTitle, nil
+			return e, TierTitle, reused, nil
 		}
 		if err != sql.ErrNoRows {
-			return ExistingEvent{}, TierNone, err
+			return ExistingEvent{}, TierNone, reused, err
 		}
 	}
 
@@ -164,11 +217,11 @@ func findExistingEvent(q querier, title, url string, startTime *int64, locationI
 				var candID int
 				var candTitle string
 				if rows.Scan(&candID, &candTitle) == nil && titlesFuzzyOverlap(title, candTitle) {
-					return ExistingEvent{ID: candID, Title: candTitle}, TierFuzzyReview, nil
+					return ExistingEvent{ID: candID, Title: candTitle}, TierFuzzyReview, reused, nil
 				}
 			}
 		}
 	}
 
-	return ExistingEvent{}, TierNone, nil
+	return ExistingEvent{}, TierNone, reused, nil
 }

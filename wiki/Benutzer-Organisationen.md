@@ -111,6 +111,8 @@ Beim späteren **Bearbeiten** einer Quelle kommen weitere Angaben hinzu: **Tanzs
 - Es gibt **keine pro Feed einstellbare Abruffrequenz** – alle eingerichteten Feeds werden systemweit **stündlich** automatisch neu abgerufen
 - In der Feed-Liste siehst du zu jedem Feed den Zeitpunkt des letzten Abrufs sowie das Ergebnis (Anzahl importierter Termine oder eine Fehlermeldung)
 - Über den **„Abrufen“**-Button lässt sich ein Abruf auch sofort manuell anstoßen, ohne auf den nächsten automatischen Lauf zu warten
+- **Änderungen im Feed** werden bei jedem Abruf übernommen (neue Uhrzeit, neuer Titel, Absage …). Leere Felder im Feed löschen nichts, und eine Veranstaltung, die jemand **von Hand bearbeitet** hat, behält diese Bearbeitung – außer der Feed meldet danach eine neuere Änderung mit Datum
+- Verwendet ein Feed die Kennung einer **vergangenen** Veranstaltung für einen neuen Termin, wird der neue Termin als eigene Veranstaltung angelegt; die vergangene bleibt unverändert
 - **Wichtig**: Über diesen automatischen Weg importierte Veranstaltungen werden **sofort veröffentlicht** – es gibt hier keinen Freigabe-Schritt wie beim manuellen Import. Feeds sollten daher nur eingerichtet werden, wenn ihr Inhalt vertrauenswürdig ist
 
 **Von Besuchern vorgeschlagene Feeds:** Ein Besucher kann ganz ohne Konto einen neuen Feed für eure Organisation vorschlagen (`/feeds/suggest`, siehe Besucher-Empfehlen). Solche Vorschläge erscheinen unter **Feeds → N ausstehende Feed-Vorschläge** (`/admin/fetchurl-suggestions`) und können von jedem aktiven Mitglied der betroffenen Organisation genehmigt oder abgelehnt werden – nicht nur von Administratoren. Bei Genehmigung wird die Quelle wie eine selbst angelegte behandelt und sofort erstmalig abgerufen.

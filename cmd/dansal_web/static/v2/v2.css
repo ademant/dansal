@@ -74,6 +74,7 @@ html.v2{-webkit-text-size-adjust:100%}
 .v2-header{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:16px;padding:20px 0}
 .v2-brand{display:flex;align-items:center;gap:12px;color:#fff!important;text-decoration:none;font-family:var(--v2-serif);font-size:26px;font-weight:700;line-height:1}
 .v2-brand-tld{color:var(--v2-amber)}
+.v2-logo{flex:none;width:48px;height:48px;object-fit:contain}
 .v2-nav{display:flex;flex-wrap:wrap;gap:4px}
 .v2-nav a{display:inline-flex;align-items:center;min-height:44px;padding:0 14px;color:#fff;text-decoration:none;font-weight:500;font-size:15px}
 .v2-nav a:hover{color:var(--v2-amber)}
@@ -96,9 +97,9 @@ html.v2{-webkit-text-size-adjust:100%}
 .v2-menu-nav form{margin:0}
 @media (min-width:761px){.v2-menu .v2-menu-nav:first-child{display:none}.v2-menu .v2-menu-nav+.v2-menu-nav{border-top:0;padding-top:0}}
 @media (max-width:760px){
-  .v2-header{padding:14px 0}
+  .v2-header{padding:14px 0;column-gap:12px}
   .v2-brand{font-size:22px}
-  .v2-logo{width:30px;height:30px}
+  .v2-logo{width:40px;height:40px}
   .v2-nav{display:none}
   .v2-pill-text{display:none}
   .v2-tools .v2-pill{padding:0;width:44px;justify-content:center}

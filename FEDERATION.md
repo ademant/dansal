@@ -221,13 +221,22 @@ The discovery document and both NodeInfo documents are sent with
 | `Delete` (`Tombstone`) | an event is deleted or unpublished | its organization | same |
 | `Move` | an event moves to another organization | the old organization | `object` the event, `target` the new organization; to the old followers. The new organization then sends a `Create` |
 | `Move` | an organization's actor is renamed | the old actor | to its followers |
-| `Announce` | an event is published | the relay | `to` Public, `cc` the relay's followers |
-| `Create` | an event is published | the organization | to the followers of each of the event's tags |
+| `Announce` | an event is published and starts within the notice period | the relay | `to` Public, `cc` the relay's followers |
+| `Create` | an event is published and starts within the notice period | the organization | to the followers of each of the event's tags |
 | `Accept` / `Reject` | a `Follow` arrives | the followed actor (tags: the relay) | the follower |
 | `Follow` / `Undo` | an admin follows an account as an event source | an organization | the followed account |
 
 Events are federated when they are published; nothing is sent for events
 published before an actor was followed (no backfill to new followers).
+
+**Timing.** An organization's followers get the `Create` when the event is
+published, whatever its start date. The relay `Announce` and the tag
+followers' `Create` wait until the event starts within the instance's notice
+period (default 60 days, `ap_announce_days`). Each audience (an
+organization's followers, the relay's, the tag followers) gets at most 3 new
+events per delivery poll (default every 5 minutes), earliest start first.
+Events that have already started, and cancelled events not yet sent, are
+not announced.
 
 **Changes, cancellations and deletions.** Every 5 minutes dansal compares
 each delivered, not-yet-over event with what it last sent (a hash of the
@@ -523,6 +532,7 @@ Admins can block servers; a blocked server's requests are refused with
 - Outgoing requests: 30 s overall, 10 s for TLS and for the response headers.
 - Outgoing requests are never made to private, loopback or link-local addresses.
 - No backfill on follow (see above); the outbox is paged (100 per page).
+- At most 3 new events per audience per delivery poll (see Timing above).
 
 ## Contact
 

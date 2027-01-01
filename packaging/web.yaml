@@ -55,6 +55,11 @@ db_path: /var/lib/dansal-web/web.db
 # published events and pushes them to follower inboxes.
 poll_secs: 300
 
+# #2387: the relay boost and tag followers get an event this many days
+# before it starts; an organization's own followers get it when it is
+# published. At most 3 new events per audience per poll. 0 = no limit.
+# ap_announce_days: 60
+
 # --- Content ---
 
 # Optional: path to a YAML file containing per-language contact info and

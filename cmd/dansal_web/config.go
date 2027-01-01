@@ -178,6 +178,10 @@ type Config struct {
 	ExternalOverlaySources  []ExternalOverlaySource `yaml:"external_overlay_sources"`
 	ExternalOverlayAPIKey   string                  `yaml:"external_overlay_api_key"`   // dansal API key (admin-scoped, see POST /api/v1/apikeys) sent as the Bearer token
 	ExternalOverlayPollMins int                     `yaml:"external_overlay_poll_mins"` // default 30
+	// ExternalCalendars (#2392): calendars abroad, listed (not imported)
+	// on the home page per country; fetched daily with the overlay's API
+	// key. Empty = no section.
+	ExternalCalendars []ExternalCalendar `yaml:"external_calendars"`
 
 	// EnableSyndication (#1409) gates the multi-platform syndication admin UI
 	// (org-level platform config, per-event "syndicate to X" buttons) and its

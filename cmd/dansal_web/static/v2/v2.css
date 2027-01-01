@@ -930,3 +930,18 @@ html.dark .v2-suggest .btn-primary{color:#10162B}
 .publish-blocked-flash{margin:.75rem auto;max-width:72rem;padding:.6rem 1rem;border:1px solid var(--v2-danger);border-radius:6px;font-size:.9rem}
 .publish-blocked-flash ul{margin:.25rem 0 .25rem 1.2rem}
 .publish-blocked-flash a{font-weight:600}
+
+/* #2392: calendars abroad (shared partial "abroad-calendars") */
+.abroad{margin:32px 0 8px}
+.abroad-h{font-size:22px;margin:0 0 6px}
+.abroad-note{margin:0 0 12px;font-size:15px;color:var(--v2-muted)}
+.abroad-country{background:var(--v2-surface);border:1px solid var(--v2-line);border-radius:var(--v2-radius);margin:8px 0}
+.abroad-country>summary{cursor:pointer;padding:12px 16px;font-weight:600}
+.abroad-n{font-weight:400;color:var(--v2-muted);font-size:14px}
+.abroad-cal{padding:0 16px 12px}
+.abroad-src{font-size:16px;margin:8px 0 4px}
+.abroad-list{list-style:none;margin:0;padding:0}
+.abroad-list li{padding:3px 0;font-size:15px}
+.abroad-list time,.abroad-place{color:var(--v2-muted)}
+.abroad-list time{margin-right:6px}
+.abroad-all{margin:6px 0 0;font-size:14px}

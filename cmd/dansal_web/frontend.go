@@ -364,6 +364,9 @@ type IndexData struct {
 	// Collections (#2043): show_on_home collections with upcoming events,
 	// in their sort order.
 	Collections []Collection
+	// Abroad (#2392): calendars abroad per country, not imported; nil = no
+	// section.
+	Abroad []AbroadCountry
 }
 
 type EventData struct {
@@ -1458,7 +1461,7 @@ func indexHandler(cfg *Config, tmpls *Templates, db *sql.DB, client *DansalClien
 			}
 		}
 		homeIntro := HomeIntroHTML(siteCfg.HomeIntro(i18n.detectLang(r)), effectiveSiteName(cfg))
-		td.Data = IndexData{Events: events, TotalEvents: client.EventsTotal(), OrgMap: orgMap, TagMap: tagMap, FederatedEvents: fedEvents, Dances: dances, HolidayDates: holidayDates, ExternalOverlayJSON: template.JS(currentExternalOverlayJSON()), HomeIntro: homeIntro, Collections: collections}
+		td.Data = IndexData{Events: events, TotalEvents: client.EventsTotal(), OrgMap: orgMap, TagMap: tagMap, FederatedEvents: fedEvents, Dances: dances, HolidayDates: holidayDates, ExternalOverlayJSON: template.JS(currentExternalOverlayJSON()), HomeIntro: homeIntro, Collections: collections, Abroad: abroadCountries(cfg, i18n.detectLang(r), time.Now())}
 		renderTemplate(w, tmpls.page(r, "index"), td)
 	}
 }

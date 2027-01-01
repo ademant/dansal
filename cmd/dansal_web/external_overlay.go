@@ -24,6 +24,9 @@ import (
 var (
 	externalOverlayMu   sync.RWMutex
 	externalOverlayJSON = []byte("[]")
+	// overlayCache keeps each source's last good pins for externalKeepFor
+	// (#2392), so a failed fetch no longer drops that source's pins.
+	overlayCache sourceCache[geoEvent]
 )
 
 // currentExternalOverlayJSON returns the last-refreshed external overlay
@@ -57,19 +60,19 @@ func startExternalOverlay(cfg *Config, client *DansalClient) {
 }
 
 // refreshExternalOverlay fetches every configured source and replaces the
-// cache with the combined result. A source that fails to fetch is logged
-// and skipped for this cycle rather than blanking the whole cache — the
-// previous cycle's pins for the other sources stay in place until it
-// succeeds again.
+// cache with the combined result. A source that fails to fetch is logged and
+// keeps its last good pins for up to externalKeepFor (#2392); the other
+// sources are unaffected.
 func refreshExternalOverlay(cfg *Config, client *DansalClient) {
+	now := time.Now()
 	var pins []geoEvent
 	for _, src := range cfg.ExternalOverlaySources {
 		fetched, err := fetchExternalOverlaySource(cfg, client, src)
 		if err != nil {
 			logging.Errorf("external overlay: fetch %s: %v", src.Name, err)
-			continue
 		}
-		pins = append(pins, fetched...)
+		overlayCache.update(src.URL, fetched, err, now)
+		pins = append(pins, overlayCache.get(src.URL, now)...)
 	}
 	// Assign synthetic negative IDs, unique across all sources combined —
 	// preview responses carry no dansal event ID (nothing was created) and
@@ -99,23 +102,9 @@ func refreshExternalOverlay(cfg *Config, client *DansalClient) {
 // else is useful to click through to, since there's no dansal event page
 // for an external pin).
 func fetchExternalOverlaySource(cfg *Config, client *DansalClient, src ExternalOverlaySource) ([]geoEvent, error) {
-	var buf bytes.Buffer
-	mw := multipart.NewWriter(&buf)
-	if err := mw.WriteField("url", src.URL); err != nil {
-		return nil, err
-	}
-	if src.Type != "" {
-		if err := mw.WriteField("type", src.Type); err != nil {
-			return nil, err
-		}
-	}
-	if err := mw.Close(); err != nil {
-		return nil, err
-	}
-
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	defer cancel()
-	events, err := client.PreviewEvents(ctx, &buf, mw.FormDataContentType(), cfg.ExternalOverlayAPIKey)
+	events, err := previewExternalFeed(ctx, cfg, client, src.URL, src.Type)
 	if err != nil {
 		return nil, err
 	}
@@ -140,6 +129,26 @@ func fetchExternalOverlaySource(cfg *Config, client *DansalClient, src ExternalO
 		})
 	}
 	return pins, nil
+}
+
+// previewExternalFeed reads an outside feed through the API's preview
+// endpoint (parser + duplicate check, nothing stored), with the overlay's
+// API key. Shared by the map overlay and the calendars abroad (#2392).
+func previewExternalFeed(ctx context.Context, cfg *Config, client *DansalClient, feedURL, typ string) ([]PreviewEvent, error) {
+	var buf bytes.Buffer
+	mw := multipart.NewWriter(&buf)
+	if err := mw.WriteField("url", feedURL); err != nil {
+		return nil, err
+	}
+	if typ != "" {
+		if err := mw.WriteField("type", typ); err != nil {
+			return nil, err
+		}
+	}
+	if err := mw.Close(); err != nil {
+		return nil, err
+	}
+	return client.PreviewEvents(ctx, &buf, mw.FormDataContentType(), cfg.ExternalOverlayAPIKey)
 }
 
 // isHTTPURL reports whether raw is an absolute http(s) URL with a host —

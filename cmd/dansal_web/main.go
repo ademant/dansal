@@ -721,6 +721,7 @@ func main() {
 	}()
 	go startDelivery(cfg, db, client, relayActor)
 	go startExternalOverlay(cfg, client)
+	go startExternalCalendars(cfg, client) // #2392
 	startFlashSweeper()
 	startDataRetentionSweep(cfg, db)
 	startTileCacheSweeper(cfg) // #2047

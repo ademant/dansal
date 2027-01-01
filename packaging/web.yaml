@@ -192,6 +192,25 @@ noindex: false
 #     type: "json"
 # external_overlay_api_key: ""
 # external_overlay_poll_mins: 30
+#
+# --- Calendars abroad (#2392) ---
+#
+# Listed, never imported, on the home page under "Dancing in other
+# countries", collapsed per country: the next 5 dates of each calendar plus
+# an "All dates" link. Read daily through the same preview endpoint and API
+# key as the overlay (only events dansal doesn't have). include/exclude are
+# title keywords (case-insensitive); site_url is also the link of events
+# without their own URL.
+#
+# external_calendars:
+#   - name: "AMTA"
+#     country: "FR"
+#     lang: "fr"
+#     feed_url: "https://example.org/agenda.ics"
+#     type: "ical"
+#     site_url: "https://example.org/agenda"
+#     include: ["bal"]
+#     exclude: ["conférence", "stage"]
 
 # --- External syndication (#1409) ---
 #

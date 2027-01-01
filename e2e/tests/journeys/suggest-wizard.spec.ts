@@ -694,3 +694,116 @@ test("suggest-wizard: date change on the manage link asks move or new (#2381)", 
     await anonCtx.close().catch(() => {});
   }
 });
+
+/**
+ * #2383: several dates in one suggestion. The visitor adds dates in the
+ * date step (and removes one), sends once; the admin sees one block on the
+ * review page. "Publish all" first stops at the new venue's check (#2366),
+ * one answer clears it for every date, and the second press publishes all.
+ * Costs 1 from the suggest rate-limit budget.
+ */
+test("suggest-wizard: several dates in one send, published as a group (#2383)", async ({
+  page,
+  browser,
+}) => {
+  skipWithoutMailbox();
+  const checkResp = await page.request.fetch(`${WEB_BASE}/events/suggest`);
+  if (checkResp.status() === 404) {
+    test.skip(true, "suggest not configured (set smtp_sendmail in web.yaml to run this test)");
+    return;
+  }
+  const title = `${uniqueTitle()} Season`;
+  const email = `e2e-suggest-dates-${Date.now()}@example.com`;
+  const adminToken = await getTokenFromCookie(page);
+  const day = (n: number) => {
+    const d = new Date();
+    d.setDate(d.getDate() + n);
+    return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+  };
+  const anonCtx = await browser.newContext({
+    storageState: { cookies: [], origins: [] },
+    userAgent: `Mozilla/5.0 (E2E suggest-dates ${Date.now()})`,
+  });
+  const anon = await anonCtx.newPage();
+  const mine = async () => {
+    const r = await page.request.fetch(`${API_BASE}/api/v1/events?include_past=true&limit=1000&is_published=false`, {
+      headers: { Authorization: `Bearer ${adminToken}` },
+    });
+    const all = await r.json();
+    return (Array.isArray(all) ? all : []).filter((e: any) => e.title === title);
+  };
+  try {
+    await anon.goto(`${WEB_BASE}/events/suggest`);
+    await anon.fill("#wiz-title", title);
+    await anon.evaluate((d) => {
+      (document.getElementById("sg-date-from") as HTMLInputElement).value = d;
+      (document.getElementById("sg-date-to") as HTMLInputElement).value = d;
+    }, day(30));
+    await wizNext(anon);
+
+    // Add two dates (a week apart by default), remove the first of them,
+    // add one again, and give the last its own start time.
+    const rows = anon.locator("#sg-more-list .sg-more-row");
+    await anon.locator("#sg-more-add").click();
+    await anon.locator("#sg-more-add").click();
+    await expect(rows).toHaveCount(2);
+    await expect(rows.nth(0).locator(".sg-more-date")).toHaveValue(day(37));
+    await expect(rows.nth(1).locator(".sg-more-date")).toHaveValue(day(44));
+    await expect(rows.nth(0).locator(".sg-more-start"), "the time comes from the first date").toHaveValue(
+      await anon.locator("#sg-start-time").inputValue()
+    );
+    await rows.nth(0).locator(".sg-more-del").click();
+    await expect(rows).toHaveCount(1);
+    await expect(rows.nth(0).locator(".sg-more-date")).toHaveValue(day(44));
+    await anon.locator("#sg-more-add").click();
+    await expect(rows).toHaveCount(2);
+    await expect(rows.nth(1).locator(".sg-more-date")).toHaveValue(day(51));
+    await rows.nth(1).locator(".sg-more-start").fill("20:30");
+
+    await wizNext(anon);
+    await anon.locator("#sg-venue-new-btn").click();
+    await anon.locator("#sg-location").fill(`E2E season hall ${Date.now()}`);
+    await anon.locator("#sg-town").fill("Karlsruhe");
+    for (let i = 0; i < 3; i++) await wizNext(anon);
+    await anon.locator('input[name="email"]').fill(email);
+    await anon.waitForTimeout(1100);
+    await anon.locator('.wiz-step[data-step="6"] button[type="submit"]').click();
+    await anon.waitForURL(/\/events\/suggest\/done/, { timeout: 15000 });
+    await expect(anon.locator("#suggest-done-dates"), "the done page counts the dates").toContainText("3");
+
+    // Three events, one group, in the chosen dates.
+    let events: any[] = [];
+    await expect.poll(async () => (events = await mine()).length).toBe(3);
+    const groups = new Set(events.map((e) => e.suggestion_group_id));
+    expect(groups.size, "one group").toBe(1);
+    const gid = [...groups][0];
+    expect(gid, "the group is named after an event").toBeTruthy();
+    const starts = events.map((e) => e.start_time.slice(0, 10)).sort();
+    expect(starts).toEqual([day(30), day(44), day(51)]);
+    const late = events.find((e) => e.start_time.slice(0, 10) === day(51));
+    expect(late.start_time.slice(11, 16), "the last date's own start time").toBe("20:30");
+
+    // Review page: one block; "publish all" stops at the new venue (#2366).
+    await page.goto(`${WEB_BASE}/admin/review?q=suggestions`);
+    const head = page.locator(`.rv-group[data-group="${gid}"]`);
+    await expect(head).toBeVisible();
+    await expect(page.locator(`li.rv-grouped:has(a:text-is("${title}"))`)).toHaveCount(3);
+    await head.locator('button[type="submit"]').click();
+    await expect(page.locator(".publish-blocked-flash li"), "every date waits for the venue check").toHaveCount(3);
+    expect((await mine()).length, "nothing published while the venue is unchecked").toBe(3);
+
+    // One answer to the venue check clears it for every date.
+    const keep = await page.request.fetch(`${API_BASE}/api/v1/events/${events[0].id}/venue-check`, {
+      method: "POST",
+      headers: { Authorization: `Bearer ${adminToken}`, "Content-Type": "application/json" },
+      data: { keep: true },
+    });
+    expect(keep.ok(), `venue check: ${keep.status()}`).toBe(true);
+    await page.goto(`${WEB_BASE}/admin/review?q=suggestions`);
+    await page.locator(`.rv-group[data-group="${gid}"] button[type="submit"]`).click();
+    await expect.poll(async () => (await mine()).length, { message: "all three dates published" }).toBe(0);
+  } finally {
+    await deleteSuggestionsByTitle(page, adminToken, title);
+    await anonCtx.close().catch(() => {});
+  }
+});

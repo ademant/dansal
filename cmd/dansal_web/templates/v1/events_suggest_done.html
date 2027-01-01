@@ -6,6 +6,7 @@
     <p class="suggest-done-icon">{{if .NeedsReview}}🔔{{else}}✉{{end}}</p>
     <h2>{{$.Strings.T "suggest_done_title"}}</h2>
     <p>{{if .NeedsReview}}{{$.Strings.T "suggest_manage_done_review_body"}}{{else}}{{$.Strings.T "suggest_done_body"}}{{end}}</p>
+    {{if .Dates}}<p id="suggest-done-dates">{{$.Strings.TF "suggest_done_dates" .Dates}}</p>{{end}}
     {{if .ImageUploadError}}<p class="suggest-done-image-error" role="alert">{{$.Strings.T .ImageUploadError}}</p>{{end}}
     {{/* #1468: the remaining-suggestion hint, when the API told us the
          per-address cap applies to this submission. No hint at all when it

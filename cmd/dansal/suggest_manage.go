@@ -680,5 +680,14 @@ func postSuggestManageImage(w http.ResponseWriter, r *http.Request) {
 		}
 		return
 	}
+	// #2383: ?group=1 (the wizard's first send) gives the other unpublished
+	// dates of the same send the same image, encoded once.
+	if r.URL.Query().Get("group") == "1" {
+		for _, other := range suggestionGroupPeers(db, eventID) {
+			if err := copyEventImage(config.Server.ImagesDir, eventID, other); err != nil {
+				logging.Errorf("suggest manage: copy image %d -> %d: %v", eventID, other, err)
+			}
+		}
+	}
 	w.WriteHeader(http.StatusCreated)
 }

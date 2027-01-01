@@ -650,6 +650,7 @@ type Event struct {
 	NeedsDuplicateReview   bool   `json:"needs_duplicate_review,omitempty"`
 	VenueUnchecked         bool   `json:"venue_unchecked,omitempty"` // #2204, #2221
 	DuplicateOfID          *int   `json:"duplicate_of_id,omitempty"`
+	SuggestionGroupID      *int   `json:"suggestion_group_id,omitempty"` // #2383
 	PreviousStartTime      string `json:"previous_start_time,omitempty"`
 	SuggesterEmail         string `json:"suggester_email,omitempty"`
 	SuggesterName          string `json:"suggester_name,omitempty"`
@@ -3108,6 +3109,12 @@ func (c *DansalClient) UploadSuggestManageImage(ctx context.Context, manageToken
 	return c.uploadAvatar(ctx, fmt.Sprintf("/api/v1/events/suggest/manage/%s/image", manageToken), data, filename, "")
 }
 
+// UploadSuggestGroupImage uploads the image of a send of several dates
+// once; the API gives it to the send's other unpublished dates (#2383).
+func (c *DansalClient) UploadSuggestGroupImage(ctx context.Context, manageToken string, data []byte, filename string) error {
+	return c.uploadAvatar(ctx, fmt.Sprintf("/api/v1/events/suggest/manage/%s/image?group=1", manageToken), data, filename, "")
+}
+
 func (c *DansalClient) UploadEventImage(ctx context.Context, eventID int, data []byte, filename, token string) error {
 	return c.uploadAvatar(ctx, fmt.Sprintf("/api/v1/events/%d/image", eventID), data, filename, token)
 }
@@ -4444,6 +4451,12 @@ func (c *DansalClient) CreateEventBatch(ctx context.Context, events []json.RawMe
 }
 
 // SuggestEventReq is the JSON body for POST /api/v1/events/suggest.
+// SuggestDateReq is one date of a suggestion with several (#2383).
+type SuggestDateReq struct {
+	StartTime string `json:"start_time"`
+	EndTime   string `json:"end_time,omitempty"`
+}
+
 type SuggestEventReq struct {
 	Title              string              `json:"title"`
 	Description        string              `json:"description"`
@@ -4472,6 +4485,9 @@ type SuggestEventReq struct {
 	// CloneOf (#2381): the expired manage token of the event this
 	// suggestion repeats on a new date.
 	CloneOf string `json:"clone_of,omitempty"`
+	// Dates (#2383): every date of a send with several, the first included;
+	// the API then ignores StartTime/EndTime.
+	Dates []SuggestDateReq `json:"dates,omitempty"`
 }
 
 // SuggestEventPreview calls POST /api/v1/events/suggest-preview with a multipart body.
@@ -4496,13 +4512,43 @@ func (c *DansalClient) SuggestEventPreview(ctx context.Context, body io.Reader, 
 	return events, nil
 }
 
+// SuggestVenueDatesError (#2383): a send of several dates was over the
+// venue's limit; VenueRemaining is how many dates it may still have. It
+// wraps the *apiHTTPError, so errors.As finds that too.
+type SuggestVenueDatesError struct {
+	Err            error
+	VenueRemaining int
+}
+
+func (e *SuggestVenueDatesError) Error() string { return e.Err.Error() }
+func (e *SuggestVenueDatesError) Unwrap() error { return e.Err }
+
+// suggestRefusal is apiErr, plus the venue's remaining dates of a refused
+// send of several dates (#2383).
+func suggestRefusal(resp *http.Response) error {
+	body, _ := io.ReadAll(io.LimitReader(resp.Body, 1<<16))
+	resp.Body = io.NopCloser(bytes.NewReader(body))
+	err := apiErr(resp)
+	var extra struct {
+		VenueRemaining *int `json:"venue_remaining"`
+	}
+	if resp.StatusCode == http.StatusTooManyRequests && json.Unmarshal(body, &extra) == nil && extra.VenueRemaining != nil {
+		return &SuggestVenueDatesError{Err: err, VenueRemaining: *extra.VenueRemaining}
+	}
+	return err
+}
+
 // SuggestEventResult is SuggestEvent's decoded response. Remaining/Limit
 // are nil when the API omitted them (#1468: the per-address cap doesn't
 // apply — no email, or SMTP not configured). Since #2382 they count
 // venues; VenueRemaining/VenueLimit are the further open suggestions at
 // this suggestion's venue (for the done page's clone button, #2381).
 type SuggestEventResult struct {
-	Token          string
+	Token string
+	// Tokens (#2383): every date's manage token (authenticated callers, a
+	// send of several dates); Count the events stored.
+	Tokens         []string
+	Count          int
 	Remaining      *int
 	Limit          *int
 	VenueRemaining *int
@@ -4535,21 +4581,23 @@ func (c *DansalClient) SuggestEvent(ctx context.Context, req SuggestEventReq, ba
 	}
 	defer resp.Body.Close()
 	if resp.StatusCode != http.StatusAccepted {
-		return SuggestEventResult{}, apiErr(resp)
+		return SuggestEventResult{}, suggestRefusal(resp)
 	}
 	// The API returns the standing manage token for this suggestion (#1050) so
 	// an authenticated submitter can attach an event image right away, and
 	// (#1468) how many more suggestions this address has left. Older API
 	// versions send an empty body; a decode error is fine then.
 	var out struct {
-		Token          string `json:"token"`
-		Remaining      *int   `json:"remaining,omitempty"`
-		Limit          *int   `json:"limit,omitempty"`
-		VenueRemaining *int   `json:"venue_remaining,omitempty"`
-		VenueLimit     *int   `json:"venue_limit,omitempty"`
+		Token          string   `json:"token"`
+		Tokens         []string `json:"tokens,omitempty"`
+		Count          int      `json:"count"`
+		Remaining      *int     `json:"remaining,omitempty"`
+		Limit          *int     `json:"limit,omitempty"`
+		VenueRemaining *int     `json:"venue_remaining,omitempty"`
+		VenueLimit     *int     `json:"venue_limit,omitempty"`
 	}
 	if err := json.NewDecoder(resp.Body).Decode(&out); err == nil {
-		return SuggestEventResult{Token: out.Token, Remaining: out.Remaining, Limit: out.Limit,
+		return SuggestEventResult{Token: out.Token, Tokens: out.Tokens, Count: out.Count, Remaining: out.Remaining, Limit: out.Limit,
 			VenueRemaining: out.VenueRemaining, VenueLimit: out.VenueLimit}, nil
 	}
 	return SuggestEventResult{}, nil

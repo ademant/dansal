@@ -258,6 +258,25 @@ window.sgJSErrors = [];
         <p id="sg-time-err" class="form-error" style="display:none;margin-top:.25rem"></p>
         <!-- #1417: typed date vs. the date the source (import / website URL) names -->
         <p class="sg-src-date-warn date-warn-note" hidden><span class="sg-src-date-msg"></span> <button type="button" class="btn-secondary sg-src-date-use">{{$.Strings.T "sg_src_date_use"}}</button></p>
+        {{if not $.Data.ManageToken}}
+        <!-- #2383: further dates of the same event, one event each, sent and
+             reviewed together. The manage link edits one date, so not there. -->
+        <div id="sg-more-dates" class="sg-more-dates">
+          <ol id="sg-more-list" class="sg-more-list" aria-label="{{$.Strings.T "suggest_more_dates_label"}}" hidden></ol>
+          <button type="button" id="sg-more-add" class="btn-secondary">{{$.Strings.T "suggest_more_dates_add"}}</button>
+          <p id="sg-more-hint" class="hint sg-more-hint">{{$.Strings.T "suggest_more_dates_hint"}}</p>
+        </div>
+        <template id="sg-more-tpl">
+          <li class="sg-more-row">
+            <label class="sg-more-col">{{$.Strings.T "evt_date"}} <input type="date" class="sg-more-date" required></label>
+            <label class="sg-more-col">{{$.Strings.T "suggest_start_time"}} <input type="time" class="sg-more-start" lang="{{if eq $.TimeFormat "12h"}}en-US{{else}}de{{end}}" required></label>
+            <label class="sg-more-col">{{$.Strings.T "suggest_end_time"}} <input type="time" class="sg-more-end" lang="{{if eq $.TimeFormat "12h"}}en-US{{else}}de{{end}}"></label>
+            <button type="button" class="btn-del sg-more-del" data-label="{{$.Strings.T "suggest_more_dates_remove"}}">&times;</button>
+            <input type="hidden" name="extra_start" class="sg-more-hs">
+            <input type="hidden" name="extra_end" class="sg-more-he">
+          </li>
+        </template>
+        {{end}}
       </div>
       <input type="hidden" id="sg-date-from">
       <input type="hidden" id="sg-date-to">
@@ -535,6 +554,12 @@ window.sgJSErrors = [];
 .form-row label{display:block;font-weight:600;font-size:.9rem;margin-bottom:.3rem}
 .form-row input[type=text],.form-row input[type=email],.form-row input[type=url],.form-row textarea,.form-row input[type=date]{width:100%;padding:.45rem .6rem;border:1px solid var(--border-mid);border-radius:4px;font-size:.95rem;box-sizing:border-box}
 .sg-date-time-row{display:flex;gap:.6rem;align-items:flex-start;flex-wrap:wrap}
+.sg-more-dates{margin-top:.75rem}
+.sg-more-list{list-style:none;margin:0 0 .5rem;padding:0;display:grid;gap:.4rem}
+.sg-more-row{display:flex;flex-wrap:wrap;align-items:flex-end;gap:.4rem .75rem;padding:.4rem .6rem;border:1px solid var(--border);border-radius:8px}
+.sg-more-col{display:flex;flex-direction:column;font-size:.88rem;gap:.15rem}
+.sg-more-del{min-width:44px;min-height:44px}
+.sg-more-hint{margin:.3rem 0 0}
 .sg-similar{margin:.6rem 0;padding:.5rem .8rem;border-left:3px solid #d97706;background:var(--badge-warn-bg);color:var(--badge-warn-fg);border-radius:3px;font-size:.92rem}
 .sg-similar-head{margin:0 0 .25rem;font-weight:600}
 .sg-similar ul{margin:.2rem 0 .3rem 1.1rem;padding:0}
@@ -1318,6 +1343,94 @@ function applyTimeDefaults(dateFrom, dateTo) {
     document.getElementById('sg-end').value   = endH ? fmtDT(new Date(dateTo + 'T' + endH + ':00')) : '';
   });
 })();
+// ── Further dates (#2383) ──────────────────────────────────────────────────
+// "Add another date" adds a row (date, start, end): the times default to the
+// first date's, the date to a week after the last one. Each row becomes its
+// own event; on submit its hidden extra_start/extra_end get the same
+// YYYY-MM-DDTHH:MM form as start_time/end_time, and a row keeps the first
+// date's length in days (a weekend festival stays a weekend).
+(function(){
+  var list = document.getElementById('sg-more-list'), tpl = document.getElementById('sg-more-tpl');
+  var addBtn = document.getElementById('sg-more-add'), form = document.getElementById('wiz-form');
+  if (!list || !tpl || !addBtn || !form) return;
+  var MAX = 51; // with the first date 52, the API's limit
+  function byId(id) { return document.getElementById(id); }
+  function pad2(n) { return (n < 10 ? '0' : '') + n; }
+  function addDays(day, n) {
+    var d = new Date(day + 'T12:00:00');
+    d.setDate(d.getDate() + n);
+    return d.getFullYear() + '-' + pad2(d.getMonth() + 1) + '-' + pad2(d.getDate());
+  }
+  function spanDays() {
+    var f = byId('sg-date-from').value, t = byId('sg-date-to').value || f;
+    if (!f) return 0;
+    return Math.max(0, Math.round((new Date(t + 'T12:00:00') - new Date(f + 'T12:00:00')) / 864e5));
+  }
+  function rows() { return Array.prototype.slice.call(list.querySelectorAll('.sg-more-row')); }
+  function label(li) {
+    var b = li.querySelector('.sg-more-del'), d = li.querySelector('.sg-more-date').value;
+    b.setAttribute('aria-label', b.getAttribute('data-label').replace('%s', d || String(rows().indexOf(li) + 2)));
+  }
+  function refresh() {
+    var rs = rows();
+    list.hidden = rs.length === 0;
+    addBtn.disabled = rs.length >= MAX;
+    rs.forEach(label);
+  }
+  function addRow(day, start, end) {
+    var li = tpl.content.firstElementChild.cloneNode(true);
+    var d = li.querySelector('.sg-more-date');
+    d.min = sgTodayISO();
+    d.value = day || '';
+    li.querySelector('.sg-more-start').value = start || byId('sg-start-time').value || '18:00';
+    li.querySelector('.sg-more-end').value = end != null ? end : byId('sg-end-time').value;
+    list.appendChild(li);
+    return li;
+  }
+  addBtn.addEventListener('click', function() {
+    var rs = rows();
+    var last = rs.length ? rs[rs.length - 1].querySelector('.sg-more-date').value : byId('sg-date-from').value;
+    var li = addRow(last ? addDays(last, 7) : '');
+    refresh();
+    if (typeof _markDirty === 'function') _markDirty();
+    li.querySelector('.sg-more-date').focus();
+  });
+  list.addEventListener('click', function(e) {
+    var b = e.target.closest('.sg-more-del');
+    if (!b) return;
+    var li = b.closest('.sg-more-row'), next = li.nextElementSibling || li.previousElementSibling;
+    li.remove();
+    refresh();
+    if (typeof _markDirty === 'function') _markDirty();
+    (next ? next.querySelector('.sg-more-date') : addBtn).focus();
+  });
+  list.addEventListener('change', function(e) { var li = e.target.closest('.sg-more-row'); if (li) label(li); });
+  window.sgMoreDates = function() {
+    return rows().map(function(li) {
+      return {date: li.querySelector('.sg-more-date').value, start: li.querySelector('.sg-more-start').value, end: li.querySelector('.sg-more-end').value};
+    });
+  };
+  // Rows from a snapshot ({date,start,end}) or a rejected send ({start_time,end_time}).
+  window.sgSetMoreDates = function(items) {
+    rows().forEach(function(li) { li.remove(); });
+    (items || []).forEach(function(it) {
+      if (it.start_time) {
+        var st = it.start_time.split('T'), et = (it.end_time || '').split('T');
+        addRow(st[0], (st[1] || '').slice(0, 5), (et[1] || '').slice(0, 5));
+      } else addRow(it.date, it.start, it.end || '');
+    });
+    refresh();
+  };
+  form.addEventListener('submit', function() {
+    var span = spanDays();
+    rows().forEach(function(li) {
+      var day = li.querySelector('.sg-more-date').value, st = li.querySelector('.sg-more-start').value, et = li.querySelector('.sg-more-end').value;
+      li.querySelector('.sg-more-hs').value = day && st ? day + 'T' + st : '';
+      li.querySelector('.sg-more-he').value = day && et ? addDays(day, span) + 'T' + et : '';
+    });
+  });
+  refresh();
+})();
 // ── Source-date cross-check (#1417) ───────────────────────────────────────
 // The import tab's prefill and the website field's /events/suggest/url-dates
 // lookup give the start date(s) the source itself names. When the wizard's
@@ -1673,6 +1786,8 @@ function applyWizardData(data) {
     setTimeInput('sg-start-time', startH);
     setTimeInput('sg-end-time', endH);
   }
+  // #2383: the further dates of a rejected send.
+  if (data.extra_dates && window.sgSetMoreDates) window.sgSetMoreDates(data.extra_dates);
   if (window.sgSetPeople) {
     window.sgSetPeople('musician', data.musicians);
     window.sgSetPeople('instructor', data.instructors);
@@ -1731,7 +1846,7 @@ document.addEventListener('DOMContentLoaded', function(){
 // back and lets the wizard's listeners recompute. The draft autosave, the
 // done page's "same event on another date" and the manage link's "suggest
 // it as a new event" all use it, so the carried-over fields are one list.
-var SG_SNAP_SKIP = {_form_token: 1, geo_token: 1, dansal_phone2: 1, clone_of: 1, clone_email_optional: 1};
+var SG_SNAP_SKIP = {_form_token: 1, geo_token: 1, dansal_phone2: 1, clone_of: 1, clone_email_optional: 1, extra_start: 1, extra_end: 1};
 var SG_DATE_IDS = ['sg-date-text', 'sg-date-from', 'sg-date-to', 'sg-start-time', 'sg-end-time', 'sg-start', 'sg-end'];
 function sgCapture(form) {
   var checks = {}, values = {}, ids = {}, imageChosen = false, step = '';
@@ -1750,7 +1865,8 @@ function sgCapture(form) {
   Array.prototype.forEach.call(form.querySelectorAll('input[id^="sg-"], select[id^="sg-"], textarea[id^="sg-"]'), function(el){
     if (el.type !== 'file' && el.type !== 'checkbox' && el.type !== 'radio') ids[el.id] = el.value;
   });
-  return {v: 1, saved_at: Date.now(), step: step, checks: checks, values: values, ids: ids, image_chosen: imageChosen};
+  var more = window.sgMoreDates ? window.sgMoreDates() : [];
+  return {v: 1, saved_at: Date.now(), step: step, checks: checks, values: values, ids: ids, image_chosen: imageChosen, more: more};
 }
 function sgRestore(form, d) {
   // Rebuild the repeated rows first, so every saved value has a row to land in.
@@ -1793,6 +1909,8 @@ function sgRestore(form, d) {
     el.dispatchEvent(new Event('input', {bubbles: true}));
     el.dispatchEvent(new Event('change', {bubbles: true}));
   });
+  // #2383: the further dates.
+  if (window.sgSetMoreDates) window.sgSetMoreDates(d.more || []);
   // The venue picker keeps its mode (none/known/new) in its own state: set
   // it from the restored venue, as the other prefills do (#1414).
   var loc = document.getElementById('sg-location');
@@ -1808,6 +1926,7 @@ function sgWithoutDates(form, d) {
     var el = document.getElementById(id);
     if (el && el.name) delete d.values[el.name];
   });
+  d.more = []; // #2383: the further dates go with the date
   d.step = '';
   return d;
 }
@@ -2055,6 +2174,7 @@ document.addEventListener('DOMContentLoaded', function(){
   // soon as the value is valid.
   var MSG = {
     missing: {{$.Strings.T "sg_err_missing" | jsStr}},
+    dateTwice: {{$.Strings.T "suggest_more_dates_twice" | jsStr}},
     url: {{$.Strings.T "sg_err_url" | jsStr}},
     email: {{$.Strings.T "sg_err_email" | jsStr}},
     number: {{$.Strings.T "sg_err_number" | jsStr}},
@@ -2101,6 +2221,20 @@ document.addEventListener('DOMContentLoaded', function(){
       var to = byId('sg-date-to').value || from;
       if (new Date(to + 'T' + et.value + ':00') <= new Date(from + 'T' + st.value + ':00')) add(et, 2, MSG.endBefore);
     }
+    // #2383: each further date: set, not past, not a date given twice.
+    var seenDays = {};
+    if (from) seenDays[from] = 1;
+    Array.prototype.forEach.call(document.querySelectorAll('#sg-more-list .sg-more-row'), function(li){
+      var d = li.querySelector('.sg-more-date'), ds = li.querySelector('.sg-more-start');
+      if (!d.value) add(d, 2, MSG.dateMissing);
+      else if (d.value < sgTodayISO()) add(d, 2, SG_DATE_PAST_MSG);
+      else if (seenDays[d.value]) add(d, 2, MSG.dateTwice);
+      if (d.value) seenDays[d.value] = 1;
+      if (!ds.value) add(ds, 2, MSG.missing);
+      // Same rule as the first date: on a one-day event the end follows the start.
+      var de = li.querySelector('.sg-more-end');
+      if (ds.value && de.value && (byId('sg-date-to').value || from) === from && de.value <= ds.value) add(de, 2, MSG.endBefore);
+    });
     var vm = window.sgVenueMode ? window.sgVenueMode() : 'known';
     if (vm === 'none') add(byId('nominatim-q'), 3, MSG.venue);
     else if (vm === 'new') {
@@ -2528,13 +2662,12 @@ document.addEventListener('DOMContentLoaded', function(){
   if (!box) return;
   var last = '', timer = null, seq = 0;
   function v(id) { var el = document.getElementById(id); return el ? el.value.trim() : ''; }
-  function query() {
-    var from = v('sg-date-from');
+  function query(from, time) {
     var mode = window.sgVenueMode ? window.sgVenueMode() : 'none';
     var name = v('sg-location'), town = v('sg-town');
     if (!from || mode === 'none' || (!name && !town)) return '';
     var p = new URLSearchParams();
-    p.set('start', from + 'T' + (v('sg-start-time') || '18:00'));
+    p.set('start', from + 'T' + (time || '18:00'));
     p.set('title', v('wiz-title'));
     p.set('location', name); p.set('town', town); p.set('address', v('sg-address'));
     if (v('sg-lat') && v('sg-lon')) { p.set('latitude', v('sg-lat')); p.set('longitude', v('sg-lon')); }
@@ -2552,16 +2685,26 @@ document.addEventListener('DOMContentLoaded', function(){
     });
     box.hidden = !(items && items.length);
   }
+  // #2383: every date of the send (the first 12), one list without repeats.
   function check() {
-    var q = query();
-    if (q === last) return;
-    last = q;
-    if (!q) { show([]); return; }
+    var dates = [[v('sg-date-from'), v('sg-start-time')]];
+    if (window.sgMoreDates) window.sgMoreDates().slice(0, 11).forEach(function(d){ dates.push([d.date, d.start]); });
+    var qs = dates.map(function(d){ return query(d[0], d[1]); }).filter(Boolean);
+    var key = qs.join('|');
+    if (key === last) return;
+    last = key;
+    if (!qs.length) { show([]); return; }
     var my = ++seq;
-    fetch('/events/suggest/similar?' + q)
-      .then(function(r){ return r.ok ? r.json() : []; })
-      .then(function(items){ if (my === seq) show(items); })
-      .catch(function(){});
+    Promise.all(qs.map(function(q){
+      return fetch('/events/suggest/similar?' + q)
+        .then(function(r){ return r.ok ? r.json() : []; })
+        .catch(function(){ return []; });
+    })).then(function(all){
+      if (my !== seq) return;
+      var seen = {}, items = [];
+      all.forEach(function(found){ (found || []).forEach(function(it){ if (!seen[it.url]) { seen[it.url] = 1; items.push(it); } }); });
+      show(items);
+    });
   }
   function later() { clearTimeout(timer); timer = setTimeout(check, 700); }
   // The date and the venue are written by scripts (date picker, venue

@@ -7,6 +7,7 @@
   <p class="v2-state-kicker">{{$.Strings.T "v2_state_sent"}}</p>
   <h1 class="v2-state-title" id="v2-state-h">{{$.Strings.T "suggest_done_title"}}</h1>
   <p>{{if .NeedsReview}}{{$.Strings.T "suggest_manage_done_review_body"}}{{else}}{{$.Strings.T "suggest_done_body"}}{{end}}</p>
+    {{if .Dates}}<p id="suggest-done-dates">{{$.Strings.TF "suggest_done_dates" .Dates}}</p>{{end}}
   {{if not .NeedsReview}}<ol class="v2-steps"><li>{{$.Strings.T "v2_state_step_open"}}</li><li>{{$.Strings.T "v2_state_step_click"}}</li><li>{{$.Strings.T "v2_state_step_review"}}</li></ol>
   <p class="v2-note">{{$.Strings.T "v2_state_spam"}}</p>{{end}}
   {{if .ImageUploadError}}<p class="v2-msg v2-msg-error" role="alert">{{$.Strings.T .ImageUploadError}}</p>{{end}}

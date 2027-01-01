@@ -18,17 +18,29 @@ func TestPlanSuggestBuckets(t *testing.T) {
 		open []dupEvent
 		want suggestBuckets
 	}{
-		{"first suggestion", []dupEvent{ev(2, 10, "u0")}, suggestBuckets{Count: 1, NewVenue: true, InBucket: 1}},
-		{"same building (a room counts as its building)", []dupEvent{ev(1, 10, "a"), ev(2, 10, "a")}, suggestBuckets{Count: 1, InBucket: 2}},
-		{"other venue record in the same cell", []dupEvent{ev(1, 10, "a"), ev(2, 11, "a")}, suggestBuckets{Count: 1, InBucket: 2}},
-		{"other venue elsewhere", []dupEvent{ev(1, 10, "a"), ev(2, 11, "b")}, suggestBuckets{Count: 2, NewVenue: true, InBucket: 1}},
-		{"no venue: one shared bucket", []dupEvent{ev(1, 0, ""), ev(3, 10, ""), ev(2, 0, "")}, suggestBuckets{Count: 2, InBucket: 2}},
-		{"venue without coordinates is not in the empty cell", []dupEvent{ev(1, 10, ""), ev(2, 11, "")}, suggestBuckets{Count: 2, NewVenue: true, InBucket: 1}},
-		{"new one bridges two buckets", []dupEvent{ev(1, 10, "a"), ev(3, 11, "b"), ev(2, 10, "b")}, suggestBuckets{Count: 1, InBucket: 3}},
+		{"first suggestion", []dupEvent{ev(2, 10, "u0")}, suggestBuckets{Count: 1, NewVenue: true, InBucket: 1, New: 1}},
+		{"same building (a room counts as its building)", []dupEvent{ev(1, 10, "a"), ev(2, 10, "a")}, suggestBuckets{Count: 1, InBucket: 2, New: 1}},
+		{"other venue record in the same cell", []dupEvent{ev(1, 10, "a"), ev(2, 11, "a")}, suggestBuckets{Count: 1, InBucket: 2, New: 1}},
+		{"other venue elsewhere", []dupEvent{ev(1, 10, "a"), ev(2, 11, "b")}, suggestBuckets{Count: 2, NewVenue: true, InBucket: 1, New: 1}},
+		{"no venue: one shared bucket", []dupEvent{ev(1, 0, ""), ev(3, 10, ""), ev(2, 0, "")}, suggestBuckets{Count: 2, InBucket: 2, New: 1}},
+		{"venue without coordinates is not in the empty cell", []dupEvent{ev(1, 10, ""), ev(2, 11, "")}, suggestBuckets{Count: 2, NewVenue: true, InBucket: 1, New: 1}},
+		// #2383: several dates of one send share the venue.
+		{"three new dates at a new venue", []dupEvent{ev(1, 11, "b"), ev(4, 10, "a"), ev(5, 10, "a"), ev(6, 10, "a")}, suggestBuckets{Count: 2, NewVenue: true, InBucket: 3, New: 3}},
+		{"two new dates beside an open one", []dupEvent{ev(1, 10, "a"), ev(5, 10, "a"), ev(6, 10, "a")}, suggestBuckets{Count: 1, InBucket: 3, New: 2}},
+		{"new one bridges two buckets", []dupEvent{ev(1, 10, "a"), ev(3, 11, "b"), ev(2, 10, "b")}, suggestBuckets{Count: 1, InBucket: 3, New: 1}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			newID := tc.open[len(tc.open)-1].ID // the last one is the new suggestion
-			if got := planSuggestBuckets(tc.open, newID); got != tc.want {
+			// the new suggestions: the last one, or every id above 3
+			newIDs := []int{tc.open[len(tc.open)-1].ID}
+			if tc.want.New > 1 {
+				newIDs = nil
+				for _, e := range tc.open {
+					if e.ID > 3 {
+						newIDs = append(newIDs, e.ID)
+					}
+				}
+			}
+			if got := planSuggestBuckets(tc.open, newIDs...); got != tc.want {
 				t.Errorf("got %+v, want %+v", got, tc.want)
 			}
 		})

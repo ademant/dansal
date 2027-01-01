@@ -54,6 +54,9 @@ type SuggestRequest struct {
 	// CloneOf (#2381): the manage token of the published event this
 	// suggestion repeats on a new date (expired-link page).
 	CloneOf string `json:"clone_of,omitempty"`
+	// Dates (#2383): several dates in one send, one event each; used
+	// instead of start_time/end_time when set.
+	Dates []SuggestDate `json:"dates,omitempty"`
 }
 
 // SuggestResponse is the POST /api/v1/events/suggest response. Remaining/
@@ -63,6 +66,11 @@ type SuggestRequest struct {
 // the manage link by email alone, so holding it proves access to the mailbox.
 type SuggestResponse struct {
 	Token string `json:"token,omitempty"`
+	// Tokens (#2383): every date's manage token, in date order, when the
+	// send had several (authenticated callers only, like Token).
+	Tokens []string `json:"tokens,omitempty"`
+	// Count is the number of events stored (one per date).
+	Count int `json:"count"`
 	// Remaining/Limit count venues (#2382): how many more venues this
 	// address can suggest events for, and the cap.
 	Remaining *int `json:"remaining,omitempty"`
@@ -234,7 +242,7 @@ func suggestHandler(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	if req.Title == "" || req.StartTime == "" {
+	if req.Title == "" || (req.StartTime == "" && len(req.Dates) == 0) {
 		writeError(w, "title and start_time are required", http.StatusBadRequest)
 		return
 	}
@@ -272,26 +280,13 @@ func suggestHandler(w http.ResponseWriter, r *http.Request) {
 	req.Title = decodeHTMLEntities(sanitizeFeedHTML(req.Title))
 	req.Description = decodeHTMLEntities(sanitizeFeedHTML(req.Description))
 
-	startTime, err := parseTimeToUnix(req.StartTime)
-	if err != nil {
-		writeError(w, "invalid start_time: "+err.Error(), http.StatusBadRequest)
-		return
-	}
 	// #1411: a suggested event is, by definition, something that hasn't
-	// happened yet -- unlike admin/publisher writes and feed imports (which
-	// legitimately backfill past events), nobody anonymously suggests an
-	// event that already occurred. Catches e.g. a day/month swap in the
-	// suggest wizard's free-text date field landing months in the past,
-	// which client-side validation alone can't be trusted to prevent.
-	if startTime < startOfTodayUnix() {
-		writeError(w, "start_time must not be in the past", http.StatusBadRequest)
+	// happened yet; #2383: every date of a send is checked, and a refusal
+	// names the date.
+	spans, ferr := parseSuggestSpans(req, startOfTodayUnix())
+	if ferr != nil {
+		writeFieldError(w, ferr.Field, ferr.Code, ferr.Msg, http.StatusBadRequest)
 		return
-	}
-	endTime := startTime + 3600
-	if req.EndTime != "" {
-		if et, err2 := parseTimeToUnix(req.EndTime); err2 == nil {
-			endTime = et
-		}
 	}
 
 	// Derive has_ball/workshop/festival from tags (and vice versa) so both
@@ -314,49 +309,6 @@ func suggestHandler(w http.ResponseWriter, r *http.Request) {
 		tokenVia = suggestionTokenViaEmail
 	}
 
-	tx, err := db.Begin()
-	if err != nil {
-		writeError(w, "db error", http.StatusInternalServerError)
-		return
-	}
-	defer tx.Rollback()
-
-	locID, locCreated, err := ensureLocationCreated(tx, req.Location)
-	if err != nil {
-		writeError(w, "location: "+err.Error(), http.StatusBadRequest)
-		return
-	}
-	// #2204: a venue this suggestion created is flagged for the approval form.
-	var suggestedLocArg any
-	if locCreated {
-		suggestedLocArg = locID
-	}
-
-	// Every suggestion gets a standing manage token (#1050): anonymous
-	// submitters receive it via the edit-link email when SMTP is configured,
-	// while an authenticated submitter uses the token returned in the response
-	// to attach an event image right away through the token-gated image endpoint.
-	suggestionToken, err := generateToken(32)
-	if err != nil {
-		writeError(w, "internal error", http.StatusInternalServerError)
-		return
-	}
-
-	var tokenArg any
-	var tokenExpiryArg any
-	// #1272: email confirmation is no longer a gate on anything — the
-	// honeypot + IP rate limiting have proven sufficient anti-abuse on their
-	// own, so every suggestion is admin-visible immediately regardless of
-	// whether (or whether ever) the submitter opens the email. The token
-	// remains a standing edit-access link (#928), just no longer tied to a
-	// "confirm" step first.
-	emailVerified := true
-	tokenArg = suggestionToken
-	// Token is a standing edit link valid until 3 days after the event ends.
-	// No 30-day cap: events scheduled far in advance keep a valid manage link
-	// throughout their run-up period.
-	tokenExpiryArg = time.Unix(endTime, 0).UTC().Add(3 * 24 * time.Hour).Unix()
-
 	var pricingArg any
 	if req.Pricing != nil {
 		if b, err := json.Marshal(req.Pricing); err == nil {
@@ -370,13 +322,29 @@ func suggestHandler(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	tx, err := db.Begin()
+	if err != nil {
+		writeError(w, "db error", http.StatusInternalServerError)
+		return
+	}
+	defer tx.Rollback()
+
+	locID, locCreated, err := ensureLocationCreated(tx, req.Location)
+	if err != nil {
+		writeError(w, "location: "+err.Error(), http.StatusBadRequest)
+		return
+	}
+	// #2204: a venue this suggestion created is flagged for the approval
+	// form — on every date of the send, so one answer clears them all.
+	var suggestedLocArg any
+	if locCreated {
+		suggestedLocArg = locID
+	}
 	// The location step is optional in the suggest wizard (no `required` on
 	// its city input) — ensureLocation's "no location given" sentinel is 0,
 	// which must be bound as SQL NULL rather than the literal integer 0:
 	// events.location_id is nullable but still FOREIGN KEY REFERENCES
-	// locations(id), and no location row has id=0. insertEvent/updateEvent
-	// (events.go) already follow this locID!=0-means-nil pattern; this path
-	// had drifted from it.
+	// locations(id), and no location row has id=0.
 	var locIDArg any
 	if locID != 0 {
 		locIDArg = locID
@@ -386,66 +354,96 @@ func suggestHandler(w http.ResponseWriter, r *http.Request) {
 		cloneOfArg = cloneOfID
 	}
 
-	var eventID int64
-	var shortCode string
-	var insertErr error
-	for range 5 {
-		shortCode, insertErr = generateShortCode()
-		if insertErr != nil {
-			break
+	// #1272: email confirmation is no longer a gate on anything — every
+	// suggestion is admin-visible immediately. Every date gets its own
+	// standing manage token (#928, #1050, #2383): anonymous submitters
+	// receive them via the edit-link email when SMTP is configured, an
+	// authenticated submitter in the response (to attach the image).
+	const emailVerified = true
+	insertOne := func(sp suggestSpan) (int, string, error) {
+		token, err := generateToken(32)
+		if err != nil {
+			return 0, "", err
 		}
-		var res sql.Result
-		res, insertErr = tx.Exec(
-			`INSERT INTO events
-			 (title, description, start_time, end_time, location_id,
-			  has_ball, has_workshop, has_festival, is_cancelled, no_live_music, workshop_difficulty,
-			  is_published, url, food, drink, pricing, contact_name, contact_email,
-			  suggester_email, suggester_name, suggestion_token, suggestion_token_expires_at, email_verified, short_code,
-			  suggested_location_id, suggestion_token_via, clone_of_id)
-			 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, ?, ?, ?, jsonb(?), ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-			req.Title, req.Description, startTime, endTime, locIDArg,
-			req.HasBall, req.HasWorkshop, req.HasFestival, req.IsCancelled, boolToInt(req.NoLiveMusic), req.WorkshopDifficulty,
-			urlVal(req.URL), req.Food, req.Drink, pricingArg, req.ContactName, req.ContactEmail,
-			req.Email, req.SuggesterName, tokenArg, tokenExpiryArg, emailVerified, shortCode,
-			suggestedLocArg, tokenVia, cloneOfArg,
-		)
-		if insertErr == nil {
-			eventID, _ = res.LastInsertId()
-			break
+		// Valid until 3 days after the event ends; no 30-day cap.
+		expiry := time.Unix(sp.End, 0).UTC().Add(3 * 24 * time.Hour).Unix()
+		var insertErr error
+		for range 5 {
+			var shortCode string
+			shortCode, insertErr = generateShortCode()
+			if insertErr != nil {
+				break
+			}
+			var res sql.Result
+			res, insertErr = tx.Exec(
+				`INSERT INTO events
+				 (title, description, start_time, end_time, location_id,
+				  has_ball, has_workshop, has_festival, is_cancelled, no_live_music, workshop_difficulty,
+				  is_published, url, food, drink, pricing, contact_name, contact_email,
+				  suggester_email, suggester_name, suggestion_token, suggestion_token_expires_at, email_verified, short_code,
+				  suggested_location_id, suggestion_token_via, clone_of_id)
+				 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, ?, ?, ?, jsonb(?), ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+				req.Title, req.Description, sp.Start, sp.End, locIDArg,
+				req.HasBall, req.HasWorkshop, req.HasFestival, req.IsCancelled, boolToInt(req.NoLiveMusic), req.WorkshopDifficulty,
+				urlVal(req.URL), req.Food, req.Drink, pricingArg, req.ContactName, req.ContactEmail,
+				req.Email, req.SuggesterName, token, expiry, emailVerified, shortCode,
+				suggestedLocArg, tokenVia, cloneOfArg,
+			)
+			if insertErr == nil {
+				id, _ := res.LastInsertId()
+				return int(id), token, nil
+			}
+			if !strings.Contains(insertErr.Error(), "short_code") {
+				break
+			}
 		}
-		if !strings.Contains(insertErr.Error(), "short_code") {
-			break
+		return 0, "", insertErr
+	}
+	ids := make([]int, 0, len(spans))
+	tokens := make([]string, 0, len(spans))
+	for _, sp := range spans {
+		id, token, err := insertOne(sp)
+		if err != nil {
+			writeError(w, "db error: "+err.Error(), http.StatusInternalServerError)
+			return
+		}
+		ids = append(ids, id)
+		tokens = append(tokens, token)
+		// #2365: the geohash cell the duplicate check and the venue buckets
+		// compare (it was never set for suggestions).
+		syncEventLocationGeohash(tx, id)
+	}
+	// #2383: the dates of one send form a group (the first event's id).
+	if len(ids) > 1 {
+		if err := setSuggestionGroup(tx, ids); err != nil {
+			writeInternalError(w, err)
+			return
 		}
 	}
-	if insertErr != nil {
-		writeError(w, "db error: "+insertErr.Error(), http.StatusInternalServerError)
-		return
-	}
-	// #2365: the geohash cell the duplicate check and the venue buckets
-	// compare (it was never set for suggestions).
-	syncEventLocationGeohash(tx, int(eventID))
 
 	// #1272/#2382: protects a third party's address from having garbage
 	// suggestions attributed to it: the address's unpublished suggestions
 	// may span max_open_tokens_per_address venues, with at most
-	// max_open_suggestions_per_venue at each. A refusal returns before the
-	// commit, so a venue this suggestion created is rolled back with it.
+	// max_open_suggestions_per_venue at each — every date counts (#2383).
+	// A refusal returns before the commit, so nothing of the send is stored
+	// (a venue it created neither).
 	var buckets suggestBuckets
 	if capApplies {
-		b, err := loadSuggestBuckets(tx, req.Email, int(eventID))
+		b, err := loadSuggestBuckets(tx, req.Email, ids...)
 		if err != nil {
 			writeInternalError(w, err)
 			return
 		}
-		if code, msg := b.refusal(config.Server.MaxOpenTokensPerAddress, config.Server.MaxOpenSuggestionsPerVenue); code != "" {
-			writeErrorCode(w, code, msg, http.StatusTooManyRequests)
+		perVenue := config.Server.MaxOpenSuggestionsPerVenue
+		if code, msg := b.refusal(config.Server.MaxOpenTokensPerAddress, perVenue); code != "" {
+			body := map[string]any{"error": msg, "error_code": code}
+			if code == errCodeSuggestVenueFull && b.New > 1 {
+				body["venue_remaining"] = b.VenueAllowed(perVenue)
+			}
+			writeJSONStatus(w, http.StatusTooManyRequests, body)
 			return
 		}
 		buckets = b
-	}
-	syncEventTags(tx, int(eventID), req.Tags)
-	for _, danceID := range req.DanceIDs {
-		insertJunctionRow(tx, "event_dances", "event_id", "dance_id", eventID, danceID)
 	}
 
 	musicianIDs := make([]int, 0, len(req.Musicians))
@@ -454,65 +452,70 @@ func suggestHandler(w http.ResponseWriter, r *http.Request) {
 			musicianIDs = append(musicianIDs, id)
 		}
 	}
-	if err := batchInsertPairs(tx, "event_musicians", "event_id", "musician_id", int(eventID), musicianIDs); err != nil {
-		writeError(w, "db error: "+err.Error(), http.StatusInternalServerError)
-		return
-	}
-
 	instructorIDs := make([]int, 0, len(req.Instructors))
 	for _, name := range req.Instructors {
 		if id, err := findOrCreateInstructorID(tx, name); err == nil && id > 0 {
 			instructorIDs = append(instructorIDs, id)
 		}
 	}
-	if err := batchInsertPairs(tx, "event_instructors", "event_id", "instructor_id", int(eventID), instructorIDs); err != nil {
-		writeError(w, "db error: "+err.Error(), http.StatusInternalServerError)
-		return
-	}
-
-	for _, ttReq := range req.Timetable {
-		if _, err := insertEntry(tx, int(eventID), ttReq); err != nil {
-			writeError(w, "timetable: "+err.Error(), http.StatusInternalServerError)
+	for i, id := range ids {
+		syncEventTags(tx, id, req.Tags)
+		for _, danceID := range req.DanceIDs {
+			insertJunctionRow(tx, "event_dances", "event_id", "dance_id", int64(id), danceID)
+		}
+		if err := batchInsertPairs(tx, "event_musicians", "event_id", "musician_id", id, musicianIDs); err != nil {
+			writeError(w, "db error: "+err.Error(), http.StatusInternalServerError)
 			return
 		}
+		if err := batchInsertPairs(tx, "event_instructors", "event_id", "instructor_id", id, instructorIDs); err != nil {
+			writeError(w, "db error: "+err.Error(), http.StatusInternalServerError)
+			return
+		}
+		// A timetable day moves with its date (#2383).
+		shift := localDayOffset(spans[0].Start, spans[i].Start)
+		for _, ttReq := range req.Timetable {
+			ttReq.EntryDate = shiftEntryDate(ttReq.EntryDate, shift)
+			if _, err := insertEntry(tx, id, ttReq); err != nil {
+				writeError(w, "timetable: "+err.Error(), http.StatusInternalServerError)
+				return
+			}
+		}
+		// #2365: flag a possibly already listed event — each date on its own.
+		flagSimilarSuggestion(tx, id)
 	}
-	// #2365: flag a possibly already listed event.
-	flagSimilarSuggestion(tx, int(eventID))
 
 	if err := tx.Commit(); err != nil {
 		writeError(w, "db error", http.StatusInternalServerError)
 		return
 	}
 
-	// #1272: one path for everyone now — send the edit-link mail (when SMTP
-	// is configured) and notify admins immediately, rather than delaying the
-	// admin alert until a since-removed confirm step.
+	// #1272: one path for everyone — send the edit-link mail (when SMTP is
+	// configured) and notify admins immediately; one of each per send, with
+	// every date and its link (#2383).
 	if sendManageMail {
 		base := buildBaseURL(r)
-		manageURL := base + "/events/suggest/manage/" + suggestionToken
 		subject := "Your event suggestion"
 		if req.Title != "" {
 			subject = fmt.Sprintf("Your event suggestion: %s", req.Title)
 		}
+		msg := suggestManageMailBody(base, spans, tokens)
 		go func() {
-			msg := fmt.Sprintf(
-				"Thank you for suggesting an event! Your submission has been received and is now waiting for review.\n\n"+
-					"Use this link to review or edit it at any time:\n\n%s\n",
-				manageURL,
-			)
 			if _, err := SendEmail(req.Email, subject, msg, false); err != nil {
 				logging.Errorf("suggest: send manage email: %v", err)
 			}
 		}()
 	}
-	go notifyAdminsSuggestion(req.Title, req.StartTime)
+	go notifyAdminsSuggestion(req.Title, suggestDatesLabel(spans))
 
-	// Return the standing manage token only to an authenticated submitter, who
-	// can attach an event image right away (#1050). Everyone else receives it
-	// via the edit-link email only (#2379).
-	var resp SuggestResponse
+	// Return the standing manage tokens only to an authenticated submitter,
+	// who can attach an event image right away (#1050). Everyone else
+	// receives them via the edit-link email only (#2379).
+	resp := SuggestResponse{Count: len(ids)}
 	if authenticated {
-		resp.Token = suggestionToken
+		resp.Token = tokens[0]
+		if len(tokens) > 1 {
+			resp.Tokens = tokens
+		}
 	}
 	// #1468: "remaining" (and the cap itself, "limit") are only meaningful
 	// when the per-address cap actually applies -- omitted otherwise (no

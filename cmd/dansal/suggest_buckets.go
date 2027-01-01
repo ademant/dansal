@@ -1,5 +1,10 @@
 package main
 
+import (
+	"fmt"
+	"slices"
+)
+
 // #2382: the per-address cap on open suggestions counts venues ("buckets"),
 // not events, so a year of dates at one venue uses one place. A bucket is
 // the suggester address plus a venue; two suggestions share a venue when
@@ -13,12 +18,14 @@ const (
 	errCodeSuggestVenueFull     = "suggest_venue_full"
 )
 
-// suggestBuckets describes an address's open suggestions, the new one
-// included, grouped by venue.
+// suggestBuckets describes an address's open suggestions, the new ones
+// included, grouped by venue. The new ones (several dates of one send,
+// #2383) share a venue, so they are in one bucket.
 type suggestBuckets struct {
 	Count    int  // venues with at least one open suggestion
-	NewVenue bool // the new suggestion is alone in its bucket
-	InBucket int  // open suggestions in the new one's bucket, itself included
+	NewVenue bool // the bucket holds only the new suggestions
+	InBucket int  // open suggestions in the new ones' bucket, themselves included
+	New      int  // new suggestions in that bucket
 }
 
 // sameSuggestVenue reports whether two suggestions fall into one bucket.
@@ -29,8 +36,9 @@ func sameSuggestVenue(a, b dupEvent) bool {
 	return a.TopID == b.TopID || sameGeoCell(a, b)
 }
 
-// planSuggestBuckets groups open (which contains newID) into buckets.
-func planSuggestBuckets(open []dupEvent, newID int) suggestBuckets {
+// planSuggestBuckets groups open (which contains newIDs) into buckets; the
+// bucket reported is the first new one's.
+func planSuggestBuckets(open []dupEvent, newIDs ...int) suggestBuckets {
 	root := make([]int, len(open))
 	for i := range root {
 		root[i] = i
@@ -54,14 +62,20 @@ func planSuggestBuckets(open []dupEvent, newID int) suggestBuckets {
 	newAt := -1
 	for i, e := range open {
 		size[find(i)]++
-		if e.ID == newID {
+		if len(newIDs) > 0 && e.ID == newIDs[0] {
 			newAt = i
 		}
 	}
 	b.Count = len(size)
 	if newAt >= 0 {
-		b.InBucket = size[find(newAt)]
-		b.NewVenue = b.InBucket == 1
+		root := find(newAt)
+		b.InBucket = size[root]
+		for i, e := range open {
+			if find(i) == root && slices.Contains(newIDs, e.ID) {
+				b.New++
+			}
+		}
+		b.NewVenue = b.InBucket == b.New
 	}
 	return b
 }
@@ -73,14 +87,23 @@ func (b suggestBuckets) refusal(maxVenues, perVenue int) (code, msg string) {
 		return errCodeSuggestTooManyVenues, "Too many venues with pending suggestions for this address. Please wait for existing ones to be reviewed first, or suggest further dates at one of these venues."
 	}
 	if perVenue > 0 && b.InBucket > perVenue {
+		if b.New > 1 {
+			return errCodeSuggestVenueFull, fmt.Sprintf("Too many dates for this venue: %d more can be suggested now. Please send fewer dates, or wait for the pending ones to be reviewed.", b.VenueAllowed(perVenue))
+		}
 		return errCodeSuggestVenueFull, "Too many pending suggestions for this venue. Please wait for existing ones to be reviewed first."
 	}
 	return "", ""
 }
 
+// VenueAllowed is how many suggestions the venue took before this send:
+// the number a refused send of several dates may still have (#2383).
+func (b suggestBuckets) VenueAllowed(perVenue int) int {
+	return max(perVenue-(b.InBucket-b.New), 0)
+}
+
 // loadSuggestBuckets groups the address's unpublished suggestions, the
-// just-inserted newID among them (q is the inserting transaction).
-func loadSuggestBuckets(q querier, email string, newID int) (suggestBuckets, error) {
+// just-inserted newIDs among them (q is the inserting transaction).
+func loadSuggestBuckets(q querier, email string, newIDs ...int) (suggestBuckets, error) {
 	rows, err := q.Query(dupEventSelect+` WHERE LOWER(e.suggester_email) = LOWER(?) AND e.is_published = 0`, email)
 	if err != nil {
 		return suggestBuckets{}, err
@@ -97,5 +120,5 @@ func loadSuggestBuckets(q querier, email string, newID int) (suggestBuckets, err
 	if err := rows.Err(); err != nil {
 		return suggestBuckets{}, err
 	}
-	return planSuggestBuckets(open, newID), nil
+	return planSuggestBuckets(open, newIDs...), nil
 }

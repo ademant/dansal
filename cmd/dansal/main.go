@@ -3355,6 +3355,21 @@ func migrateDB() {
 		db.Exec("CREATE INDEX IF NOT EXISTS idx_events_clone_of ON events(clone_of_id) WHERE clone_of_id IS NOT NULL")
 	}
 
+	// v76: the events of one suggestion with several dates (#2383): the id
+	// of the group's first event, on every event of the group.
+	if !applied(76) {
+		db.Exec("ALTER TABLE events ADD COLUMN suggestion_group_id INTEGER")
+		mark(76)
+	}
+	{ // safety net: createTables may have pre-marked 76 on an old DB
+		var n int
+		db.QueryRow("SELECT COUNT(*) FROM pragma_table_info('events') WHERE name='suggestion_group_id'").Scan(&n)
+		if n == 0 {
+			db.Exec("ALTER TABLE events ADD COLUMN suggestion_group_id INTEGER")
+		}
+		db.Exec("CREATE INDEX IF NOT EXISTS idx_events_suggestion_group ON events(suggestion_group_id) WHERE suggestion_group_id IS NOT NULL")
+	}
+
 	// #2189: keep this last — every block above has run by now.
 	if legacyMigrations {
 		convertLegacySchemaMigrations(seenVersions)
@@ -4305,6 +4320,7 @@ func createTables() error {
 		suggestion_token_expires_at INTEGER,
 		suggestion_token_via TEXT NOT NULL DEFAULT '', -- 'email', 'api' or '' (#2379)
 		clone_of_id INTEGER, -- published event this suggestion was cloned from (#2381)
+		suggestion_group_id INTEGER, -- first event of a suggestion with several dates (#2383)
 		pending_edit_json TEXT,
 		pending_edit_submitted_at INTEGER,
 		changed_at INTEGER,
@@ -5000,6 +5016,7 @@ func createTables() error {
 	db.Exec("INSERT OR IGNORE INTO schema_migrations(version) VALUES(73)")
 	db.Exec("INSERT OR IGNORE INTO schema_migrations(version) VALUES(74)")
 	db.Exec("INSERT OR IGNORE INTO schema_migrations(version) VALUES(75)")
+	db.Exec("INSERT OR IGNORE INTO schema_migrations(version) VALUES(76)")
 	db.Exec(`CREATE UNIQUE INDEX IF NOT EXISTS idx_users_display_name_unique
 		ON users(display_name COLLATE NOCASE)
 		WHERE display_name IS NOT NULL AND display_name != ''`)

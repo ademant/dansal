@@ -59,7 +59,7 @@ func TestSuggestDoneButtonAndHints(t *testing.T) {
 		if hasClass(body, "suggest-done-btn-disabled") {
 			t.Errorf("button should be active when left > 0")
 		}
-		if !strings.Contains(body, "suggest 2 more events") {
+		if !strings.Contains(body, "events at 2 more venues") {
 			t.Errorf("missing the remaining-count hint, body: %s", body)
 		}
 	})
@@ -69,7 +69,7 @@ func TestSuggestDoneButtonAndHints(t *testing.T) {
 		if !hasClass(body, "suggest-done-btn-disabled") {
 			t.Errorf("button should be disabled when left == 0, body: %s", body)
 		}
-		if !strings.Contains(body, "5 suggestions waiting for review") {
+		if !strings.Contains(body, "suggestions at 5 venues waiting for review") {
 			t.Errorf("missing the at-cap hint, body: %s", body)
 		}
 	})
@@ -97,7 +97,7 @@ func TestSuggestPageNextPrefillHint(t *testing.T) {
 		t.Fatalf("status = %d, want 200 (body=%s)", rec.Code, rec.Body.String())
 	}
 	body := rec.Body.String()
-	if !strings.Contains(body, "suggest 3 more events") {
+	if !strings.Contains(body, "events at 3 more venues") {
 		t.Errorf("missing the carried-over remaining-count hint, body tail: %s", body[max(0, len(body)-2000):])
 	}
 	if !strings.Contains(body, "dansal_suggest_prefill") {

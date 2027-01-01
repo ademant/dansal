@@ -2477,7 +2477,13 @@ paths:
       summary: Submit an anonymous event suggestion
       description: 'Public. Credentials are optional: an authenticated caller (session token or API key)
         gets the suggestion''s manage token in the response, an anonymous caller never does and receives the
-        manage link by email only (#2379). Invalid or expired credentials are treated as anonymous.'
+        manage link by email only (#2379). Invalid or expired credentials are treated as anonymous.
+        With SMTP configured and an email given, one address''s unpublished suggestions may span at most
+        max_open_tokens_per_address venues (default 5), with at most max_open_suggestions_per_venue (default
+        24) at each (#2382). Suggestions in the same building (a room counts as its building) or the same
+        geohash cell share a venue; suggestions without a venue share one. Further dates at a venue that
+        already has an open suggestion are always within the venue cap. Over a cap: 429 with error_code
+        suggest_too_many_venues or suggest_venue_full, and nothing is stored (not the venue either).'
       tags:
       - events
       security: []
@@ -13845,21 +13851,33 @@ components:
       - reasons
       type: object
     SuggestResponse:
-      description: SuggestResponse is the POST /api/v1/events/suggest response. Remaining/ Limit (#1468)
-        are pointers so they're omitted entirely (rather than sent as 0) when the per-address cap doesn't
-        apply to this submission. Token is only present for authenticated callers (#2379).
+      description: SuggestResponse is the POST /api/v1/events/suggest response. The counts (#1468/#2382)
+        are omitted entirely (rather than sent as 0) when the per-address cap doesn't apply to this submission
+        (no email, or SMTP not configured). Token is only present for authenticated callers (#2379).
       properties:
         limit:
+          description: Venues one address may have open suggestions at (max_open_tokens_per_address).
           type:
           - integer
           - 'null'
         remaining:
+          description: Further venues this address can suggest events at, this suggestion included in the count.
           type:
           - integer
           - 'null'
         token:
           description: Manage token of the suggestion; only for authenticated callers.
           type: string
+        venue_limit:
+          description: Open suggestions one address may have at one venue (max_open_suggestions_per_venue).
+          type:
+          - integer
+          - 'null'
+        venue_remaining:
+          description: Further open suggestions this address can make at this suggestion's venue.
+          type:
+          - integer
+          - 'null'
       type: object
     Tag:
       properties:

@@ -58,6 +58,10 @@ func getDupEventByID(q querier, id int) (dupEvent, error) {
 	return scanDupEvent(q.QueryRow(dupEventSelect+` WHERE e.id = ?`, id))
 }
 
+// sameGeoCell reports whether a and b are held in the same geohash cell
+// (#2365), also used for the suggestion venue buckets (#2382).
+func sameGeoCell(a, b dupEvent) bool { return a.Cell != "" && a.Cell == b.Cell }
+
 // pairCollision reports whether a and b would still be treated as possible
 // duplicates, and why. They must start less than 3h apart and additionally
 // share the venue, the exact title, or (same feed) a fuzzy-overlapping
@@ -76,7 +80,7 @@ func pairCollision(a, b dupEvent) (bool, []string) {
 	reasons := []string{dupReasonTime}
 	if a.LocationID > 0 && a.LocationID == b.LocationID {
 		reasons = append(reasons, dupReasonVenue)
-	} else if a.Cell != "" && a.Cell == b.Cell && (a.TopID == 0 || a.TopID != b.TopID) {
+	} else if sameGeoCell(a, b) && (a.TopID == 0 || a.TopID != b.TopID) {
 		// Another venue record at the same spot. Rooms of one building
 		// share its coordinates but are different places (#1427).
 		reasons = append(reasons, dupReasonNearby)

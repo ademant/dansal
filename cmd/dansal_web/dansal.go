@@ -4495,11 +4495,15 @@ func (c *DansalClient) SuggestEventPreview(ctx context.Context, body io.Reader, 
 
 // SuggestEventResult is SuggestEvent's decoded response. Remaining/Limit
 // are nil when the API omitted them (#1468: the per-address cap doesn't
-// apply — no email, or SMTP not configured).
+// apply — no email, or SMTP not configured). Since #2382 they count
+// venues; VenueRemaining/VenueLimit are the further open suggestions at
+// this suggestion's venue (for the done page's clone button, #2381).
 type SuggestEventResult struct {
-	Token     string
-	Remaining *int
-	Limit     *int
+	Token          string
+	Remaining      *int
+	Limit          *int
+	VenueRemaining *int
+	VenueLimit     *int
 }
 
 // SuggestEvent submits a suggestion. sessionToken is the logged-in submitter's
@@ -4535,12 +4539,15 @@ func (c *DansalClient) SuggestEvent(ctx context.Context, req SuggestEventReq, ba
 	// (#1468) how many more suggestions this address has left. Older API
 	// versions send an empty body; a decode error is fine then.
 	var out struct {
-		Token     string `json:"token"`
-		Remaining *int   `json:"remaining,omitempty"`
-		Limit     *int   `json:"limit,omitempty"`
+		Token          string `json:"token"`
+		Remaining      *int   `json:"remaining,omitempty"`
+		Limit          *int   `json:"limit,omitempty"`
+		VenueRemaining *int   `json:"venue_remaining,omitempty"`
+		VenueLimit     *int   `json:"venue_limit,omitempty"`
 	}
 	if err := json.NewDecoder(resp.Body).Decode(&out); err == nil {
-		return SuggestEventResult{Token: out.Token, Remaining: out.Remaining, Limit: out.Limit}, nil
+		return SuggestEventResult{Token: out.Token, Remaining: out.Remaining, Limit: out.Limit,
+			VenueRemaining: out.VenueRemaining, VenueLimit: out.VenueLimit}, nil
 	}
 	return SuggestEventResult{}, nil
 }

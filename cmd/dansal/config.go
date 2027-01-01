@@ -92,18 +92,22 @@ type ServerConfig struct {
 	// Per-event board rooms (#2136): off by default; rooms are locked (or,
 	// unused, removed) at event end + MatrixRoomLockDays (0 = 30). Lang: one
 	// of the 12 email_i18n.yaml languages; empty = site default.
-	MatrixEventRooms        bool     `yaml:"matrix_event_rooms"`
-	MatrixRoomLockDays      int      `yaml:"matrix_room_lock_days"`
-	MatrixRoomLang          string   `yaml:"matrix_room_lang"`
-	MagicLoginExpirySecs    int      `yaml:"magic_login_expiry_secs"`
-	MagicLoginRateSecs      int      `yaml:"magic_login_rate_secs"`
-	MaxOpenTokensPerAddress int      `yaml:"max_open_tokens_per_address"`
-	HeartbeatIntervalMins   int      `yaml:"heartbeat_interval_mins"`
-	SessionIdleTimeoutMins  int      `yaml:"session_idle_timeout_mins"` // 0 = disabled
-	SessionMaxConcurrent    int      `yaml:"session_max_concurrent"`    // 0 = unlimited
-	AllowedOrigins          []string `yaml:"allowed_origins"`
-	MetricsPort             int      `yaml:"metrics_port"`
-	MetricsAllowedIPs       []string `yaml:"metrics_allowed_ips"`
+	MatrixEventRooms        bool   `yaml:"matrix_event_rooms"`
+	MatrixRoomLockDays      int    `yaml:"matrix_room_lock_days"`
+	MatrixRoomLang          string `yaml:"matrix_room_lang"`
+	MagicLoginExpirySecs    int    `yaml:"magic_login_expiry_secs"`
+	MagicLoginRateSecs      int    `yaml:"magic_login_rate_secs"`
+	MaxOpenTokensPerAddress int    `yaml:"max_open_tokens_per_address"`
+	// MaxOpenSuggestionsPerVenue (#2382): open event suggestions of one
+	// address at one venue. The address's venues are capped by
+	// max_open_tokens_per_address.
+	MaxOpenSuggestionsPerVenue int      `yaml:"max_open_suggestions_per_venue"`
+	HeartbeatIntervalMins      int      `yaml:"heartbeat_interval_mins"`
+	SessionIdleTimeoutMins     int      `yaml:"session_idle_timeout_mins"` // 0 = disabled
+	SessionMaxConcurrent       int      `yaml:"session_max_concurrent"`    // 0 = unlimited
+	AllowedOrigins             []string `yaml:"allowed_origins"`
+	MetricsPort                int      `yaml:"metrics_port"`
+	MetricsAllowedIPs          []string `yaml:"metrics_allowed_ips"`
 
 	// InternalSharedSecret, when set, exempts loopback requests that send a
 	// matching X-Dansal-Internal header from RateLimitMiddleware and
@@ -499,6 +503,9 @@ func applyDefaults(cfg *Config) {
 	}
 	if cfg.Server.MaxOpenTokensPerAddress == 0 {
 		cfg.Server.MaxOpenTokensPerAddress = 5
+	}
+	if cfg.Server.MaxOpenSuggestionsPerVenue == 0 {
+		cfg.Server.MaxOpenSuggestionsPerVenue = 24
 	}
 	if cfg.Server.HeartbeatIntervalMins == 0 {
 		cfg.Server.HeartbeatIntervalMins = 5

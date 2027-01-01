@@ -59,9 +59,15 @@ type SuggestRequest struct {
 // only present for an authenticated caller (#2379): an anonymous submitter gets
 // the manage link by email alone, so holding it proves access to the mailbox.
 type SuggestResponse struct {
-	Token     string `json:"token,omitempty"`
-	Remaining *int   `json:"remaining,omitempty"`
-	Limit     *int   `json:"limit,omitempty"`
+	Token string `json:"token,omitempty"`
+	// Remaining/Limit count venues (#2382): how many more venues this
+	// address can suggest events for, and the cap.
+	Remaining *int `json:"remaining,omitempty"`
+	Limit     *int `json:"limit,omitempty"`
+	// VenueRemaining/VenueLimit: further open suggestions at this
+	// suggestion's venue, and the per-venue cap (#2382).
+	VenueRemaining *int `json:"venue_remaining,omitempty"`
+	VenueLimit     *int `json:"venue_limit,omitempty"`
 }
 
 // How a suggestion's manage token reached the submitter
@@ -235,11 +241,9 @@ func suggestHandler(w http.ResponseWriter, r *http.Request) {
 		writeError(w, "email is required", http.StatusBadRequest)
 		return
 	}
-	// #1468: hoisted out of the if-block below so the final response can
-	// report how many more suggestions this address has left, including
-	// the one this request is about to create.
+	// #1468/#2382: the per-address cap is checked after the insert, once the
+	// venue is known (loadSuggestBuckets below).
 	capApplies := smtpConfigured && req.Email != ""
-	var openBeforeInsert int
 	if capApplies {
 		if !isValidEmail(req.Email) {
 			writeError(w, "invalid email address", http.StatusBadRequest)
@@ -247,20 +251,6 @@ func suggestHandler(w http.ResponseWriter, r *http.Request) {
 		}
 		if looksLikeGmailDotSpam(req.Email) {
 			writeError(w, "invalid email address", http.StatusUnprocessableEntity)
-			return
-		}
-		// #1272: this used to key on email_verified=0 ("how many unconfirmed
-		// suggestions are open"), back when confirming was a real step. Now
-		// that every suggestion is admin-visible immediately, the same
-		// protection this was guarding — someone repeatedly attributing
-		// garbage suggestions to a third party's address — is expressed as
-		// "how many of this address's suggestions are still unpublished".
-		db.QueryRow(
-			"SELECT COUNT(*) FROM events WHERE LOWER(suggester_email)=LOWER(?) AND is_published = 0",
-			req.Email,
-		).Scan(&openBeforeInsert)
-		if openBeforeInsert >= config.Server.MaxOpenTokensPerAddress {
-			writeError(w, "Too many pending suggestions for this address. Please wait for existing ones to be reviewed first.", http.StatusTooManyRequests)
 			return
 		}
 	}
@@ -421,6 +411,28 @@ func suggestHandler(w http.ResponseWriter, r *http.Request) {
 		writeError(w, "db error: "+insertErr.Error(), http.StatusInternalServerError)
 		return
 	}
+	// #2365: the geohash cell the duplicate check and the venue buckets
+	// compare (it was never set for suggestions).
+	syncEventLocationGeohash(tx, int(eventID))
+
+	// #1272/#2382: protects a third party's address from having garbage
+	// suggestions attributed to it: the address's unpublished suggestions
+	// may span max_open_tokens_per_address venues, with at most
+	// max_open_suggestions_per_venue at each. A refusal returns before the
+	// commit, so a venue this suggestion created is rolled back with it.
+	var buckets suggestBuckets
+	if capApplies {
+		b, err := loadSuggestBuckets(tx, req.Email, int(eventID))
+		if err != nil {
+			writeInternalError(w, err)
+			return
+		}
+		if code, msg := b.refusal(config.Server.MaxOpenTokensPerAddress, config.Server.MaxOpenSuggestionsPerVenue); code != "" {
+			writeErrorCode(w, code, msg, http.StatusTooManyRequests)
+			return
+		}
+		buckets = b
+	}
 	syncEventTags(tx, int(eventID), req.Tags)
 	for _, danceID := range req.DanceIDs {
 		insertJunctionRow(tx, "event_dances", "event_id", "dance_id", eventID, danceID)
@@ -454,9 +466,7 @@ func suggestHandler(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
-	// #2365: the geohash cell the duplicate check compares (it was never set
-	// for suggestions), then flag a possibly already listed event.
-	syncEventLocationGeohash(tx, int(eventID))
+	// #2365: flag a possibly already listed event.
 	flagSimilarSuggestion(tx, int(eventID))
 
 	if err := tx.Commit(); err != nil {
@@ -500,9 +510,14 @@ func suggestHandler(w http.ResponseWriter, r *http.Request) {
 	// rather than a nonsensical one.
 	if capApplies {
 		limit := config.Server.MaxOpenTokensPerAddress
-		remaining := limit - (openBeforeInsert + 1)
+		remaining := max(limit-buckets.Count, 0)
 		resp.Remaining = &remaining
 		resp.Limit = &limit
+		if perVenue := config.Server.MaxOpenSuggestionsPerVenue; perVenue > 0 {
+			left := max(perVenue-buckets.InBucket, 0)
+			resp.VenueRemaining = &left
+			resp.VenueLimit = &perVenue
+		}
 	}
 	writeJSONStatus(w, http.StatusAccepted, resp)
 }

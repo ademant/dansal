@@ -210,7 +210,7 @@ func parseFolkdanceJSONToRequests(body []byte, src FetchSource) ([]EventCreateRe
 	var payload struct {
 		Events []folkdanceEvent `json:"events"`
 	}
-	if err := json.Unmarshal(body, &payload); err != nil {
+	if err := json.Unmarshal(stripBOM(body), &payload); err != nil {
 		return nil, fmt.Errorf("parse JSON: %w", err)
 	}
 
@@ -239,7 +239,7 @@ func parseFolkdanceImportEntries(body []byte, src FetchSource) ([]folkdanceImpor
 	var payload struct {
 		Events []folkdanceEvent `json:"events"`
 	}
-	if err := json.Unmarshal(body, &payload); err != nil {
+	if err := json.Unmarshal(stripBOM(body), &payload); err != nil {
 		return nil, fmt.Errorf("parse JSON: %w", err)
 	}
 

@@ -169,6 +169,27 @@ func previewDuplicate(req EventCreateRequest) (string, int) {
 		return "updated", 0
 	}
 
+	// A feed entry: the import's own rule (#2394), read-only.
+	if req.Source != "" && startTime != nil {
+		endStr, desc := req.EndTime, req.Description
+		if len(req.Date) > 0 {
+			endStr = req.Date[0].EndTime
+			if req.Date[0].Description != "" {
+				desc = req.Date[0].Description
+			}
+		}
+		end, _ := parseTimeToUnix(endStr)
+		ff := feedFieldsOf(EventInput{
+			Title: req.Title, Description: desc, StartTime: *startTime, EndTime: end,
+			LocationID: locID, IsCancelled: req.IsCancelled, WorkshopDifficulty: req.WorkshopDifficulty,
+			URL: req.URL, Pricing: req.Pricing, AttendanceMode: req.AttendanceMode, OnlineURL: req.OnlineURL,
+		})
+		if decideFeedUpdate(db, found, req.SourceLastModified, ff) == feedUpdate {
+			return "updated", 0
+		}
+		return "exists", 0
+	}
+
 	// Match found — determine whether event data has changed.
 	if req.SourceLastModified > 0 {
 		if req.SourceLastModified > found.SourceLastModified {

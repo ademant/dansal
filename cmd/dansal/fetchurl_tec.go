@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"io"
 	"net/url"
 	"regexp"
 	"strings"
@@ -34,10 +35,12 @@ type tecEvent struct {
 	GlobalID string `json:"global_id"`
 	Title    string `json:"title"`
 	// Description is HTML; stripped to plain text before storage.
-	Description string        `json:"description"`
-	URL         string        `json:"url"`
-	StartDate   string        `json:"start_date"` // "2026-05-31 19:00:00"
-	EndDate     string        `json:"end_date"`
+	Description string `json:"description"`
+	URL         string `json:"url"`
+	StartDate   string `json:"start_date"` // "2026-05-31 19:00:00"
+	EndDate     string `json:"end_date"`
+	// ModifiedUTC (#2389): last change, UTC, "2026-05-31 19:00:00".
+	ModifiedUTC string        `json:"modified_utc"`
 	Timezone    string        `json:"timezone"`
 	Cost        string        `json:"cost"`
 	Venue       tecVenueField `json:"venue"`
@@ -129,10 +132,16 @@ func tecEventToRequest(te tecEvent, src FetchSource, allowOrgLookup bool) (Event
 		uid = fmt.Sprintf("tec-%d@%s", te.ID, host)
 	}
 
+	var modified int64
+	if t, err := time.Parse("2006-01-02 15:04:05", strings.TrimSpace(te.ModifiedUTC)); err == nil {
+		modified = t.Unix()
+	}
+
 	return EventCreateRequest{
-		UID:           uid,
-		Source:        src.URL,
-		FetchSourceID: src.ID,
+		UID:                uid,
+		Source:             src.URL,
+		FetchSourceID:      src.ID,
+		SourceLastModified: modified,
 		EventWriteRequest: EventWriteRequest{
 			Title:          te.Title,
 			Description:    tecStripHTML(te.Description),
@@ -156,7 +165,7 @@ func tecEventToRequest(te tecEvent, src FetchSource, allowOrgLookup bool) (Event
 // without touching the database. Used by the preview endpoint.
 func parseTECJSONToRequests(body []byte, src FetchSource) ([]EventCreateRequest, error) {
 	var payload tecResponse
-	if err := json.Unmarshal(body, &payload); err != nil {
+	if err := json.Unmarshal(stripBOM(body), &payload); err != nil {
 		return nil, fmt.Errorf("parse TEC JSON: %w", err)
 	}
 	now := time.Now().UTC()
@@ -191,8 +200,12 @@ func importFromTECJSON(ctx context.Context, src FetchSource) ([]Event, ImportCou
 			return nil, ImportCounts{}, fmt.Errorf("fetch page %d: %w", page, err)
 		}
 		var payload tecResponse
-		decErr := json.NewDecoder(resp.Body).Decode(&payload)
+		body, readErr := io.ReadAll(io.LimitReader(resp.Body, maxFeedBodySize))
 		resp.Body.Close()
+		if readErr != nil {
+			return nil, ImportCounts{}, fmt.Errorf("read page %d: %w", page, readErr)
+		}
+		decErr := json.Unmarshal(stripBOM(body), &payload)
 		if decErr != nil {
 			return nil, ImportCounts{}, fmt.Errorf("parse page %d: %w", page, decErr)
 		}

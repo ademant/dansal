@@ -600,6 +600,7 @@ func getSeriesByID(w http.ResponseWriter, r *http.Request) {
 // they are created once at occurrence-creation time and adding them again would
 // duplicate entries on existing events.
 func applySeriesEventsHandler(w http.ResponseWriter, r *http.Request) {
+	applyCaller, _ := callerFromRequest(r)
 	series, ok := checkSeriesAccess(w, r)
 	if !ok {
 		return
@@ -675,6 +676,8 @@ func applySeriesEventsHandler(w http.ResponseWriter, r *http.Request) {
 			writeInternalError(w, err)
 			return
 		}
+		// An admin's change: the import must not undo it (#2394).
+		stampEvent(evID, applyCaller)
 	}
 	w.WriteHeader(http.StatusNoContent)
 }

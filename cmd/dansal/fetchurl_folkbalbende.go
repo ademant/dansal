@@ -203,7 +203,7 @@ func folkbalbendeEventToRequest(fe folkbalbendeEvent, src FetchSource) (EventCre
 // database. Used by the preview endpoint.
 func parseFolkbalbendeJSONToRequests(body []byte, src FetchSource) ([]EventCreateRequest, error) {
 	var events []folkbalbendeEvent
-	if err := json.Unmarshal(body, &events); err != nil {
+	if err := json.Unmarshal(stripBOM(body), &events); err != nil {
 		return nil, fmt.Errorf("parse JSON: %w", err)
 	}
 	var reqs []EventCreateRequest

@@ -52,6 +52,7 @@ html.v2a :focus-visible{outline:3px solid var(--a-amber-dark);outline-offset:2px
 .v2a-skip:focus{left:8px}
 .v2a-band{position:sticky;top:0;z-index:1100;display:flex;align-items:center;gap:12px;min-height:64px;padding:0 24px;background:var(--a-band);color:var(--a-band-text)}
 .v2a-brand{display:flex;align-items:center;gap:10px;color:#fff!important;text-decoration:none;font-family:var(--a-serif);font-weight:700;font-size:20px}
+.v2a-brand .v2-logo{flex:none;width:48px;height:48px;object-fit:contain}
 .v2a-tld{color:var(--a-amber)}
 .v2a-tools{margin-left:auto;display:flex;gap:8px;align-items:center}
 .v2a-pill{display:inline-flex;align-items:center;gap:6px;min-height:44px;padding:0 14px;border-radius:12px;border:1px solid var(--a-band-line);color:var(--a-band-muted)!important;text-decoration:none;font-weight:600;font-size:14px}
@@ -75,6 +76,7 @@ html.v2a main.v2a-main{max-width:1200px;margin:0;padding:0;width:100%;min-width:
 .v2a-linkbtn{background:none;border:0;padding:0;color:var(--a-accent);font:inherit;cursor:pointer;text-decoration:underline}
 @media (max-width:900px){
   .v2a-band{padding:0 12px}
+  .v2a-brand .v2-logo{width:40px;height:40px}
   .v2a-menu-btn{display:inline-flex}
   .v2a-pill-text{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0,0,0,0)}
   .v2a-layout{display:block;padding:16px 16px 40px}

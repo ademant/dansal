@@ -52,7 +52,7 @@ func TestV2FrameHelpPage(t *testing.T) {
 	alt := get("alt.example")
 	for _, want := range []string{
 		`class="v2`, `/static/v2/v2.css`, `/static/v2/v2.js`, `class="v2-header"`,
-		`alt<span class="v2-brand-tld">.example</span>`,
+		`alt<span class="v2-brand-tld">.example</span>`, `<img class="v2-logo" src="/logo.avif" alt=""`,
 		`<link rel="canonical" href="https://main.example/help">`,
 		`class="footer-alt-view"`, `href="https://social.example/"`,
 		`id="v2-dialog"`, `aria-current="page"`, `id="form-check-msgs"`,

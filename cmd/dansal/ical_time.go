@@ -12,20 +12,16 @@ import (
 )
 
 // instanceLoc returns the zone every event time is anchored to — the
-// configured server.timezone (#1394; defaults to Europe/Berlin), loaded into
-// instanceTimezone at startup and re-validated on a config reload (main.go).
+// configured server.timezone (#1394; defaults to Europe/Berlin), see instanceTZ.
 //
 // events.start_time is an INTEGER epoch and epochToLocal renders it through
 // this zone, so an event always displays as its instance-local wall clock.
-// Making the anchoring zone a package-level variable keeps it injectable in
-// tests instead of forcing every helper to dereference a nil instanceTimezone.
-var instanceLoc = func() *time.Location {
-	if instanceTimezone != nil {
-		return instanceTimezone
+// UTC until start-up has read the configuration, so helpers stay usable in a
+// bare test binary.
+func instanceLoc() *time.Location {
+	if loc := instanceTZ.Load(); loc != nil {
+		return loc
 	}
-	// instanceTimezone is populated from config during start-up. Fall back
-	// to UTC so helpers stay safe (and testable) when they run before that
-	// or in a bare test binary.
 	return time.UTC
 }
 

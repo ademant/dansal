@@ -125,7 +125,7 @@ type dbExecer interface {
 // issuing a secret lets a client start signing requests before enforcement
 // is turned on for that key, which an admin/webmin toggle does separately.
 func issueSigningSecretIfEnabled(exec dbExecer, keyID int) (string, error) {
-	if !config.Server.Signing.Enabled {
+	if !conf().Server.Signing.Enabled {
 		return "", nil
 	}
 	secret, err := generateSigningSecret()
@@ -161,7 +161,7 @@ var signingExemptPaths = map[string]bool{
 // deliberately independent of whether any particular caller's key actually
 // requires a signature — that's decided per key in checkRequestSignature.
 func requiresSignatureCheck(r *http.Request) bool {
-	if config == nil || !config.Server.Signing.Enabled {
+	if conf() == nil || !conf().Server.Signing.Enabled {
 		return false
 	}
 	switch r.Method {
@@ -173,10 +173,10 @@ func requiresSignatureCheck(r *http.Request) bool {
 
 // signingMaxSkew returns the configured skew tolerance, defaulting to 300s.
 func signingMaxSkew() time.Duration {
-	if config.Server.Signing.MaxSkewSecs <= 0 {
+	if conf().Server.Signing.MaxSkewSecs <= 0 {
 		return 300 * time.Second
 	}
-	return time.Duration(config.Server.Signing.MaxSkewSecs) * time.Second
+	return time.Duration(conf().Server.Signing.MaxSkewSecs) * time.Second
 }
 
 // checkRequestSignature looks up apiKeyID's signing settings and, only when

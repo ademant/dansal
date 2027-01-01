@@ -84,8 +84,8 @@ func TestExtractVCalendarBody(t *testing.T) {
 }
 
 func TestParseICalBodyToleratesHTMLWrapper(t *testing.T) {
-	if instanceTimezone == nil {
-		instanceTimezone, _ = time.LoadLocation("Europe/Berlin")
+	if instanceTZ.Load() == nil {
+		setInstanceLoc(mustLocation("Europe/Berlin"))
 	}
 	entries, err := parseICalBody([]byte(typo3WrappedICalFixture), FetchSource{Type: "ical", URL: "https://www.hessen-szene.de/"}, nil)
 	if err != nil {

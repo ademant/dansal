@@ -24,17 +24,22 @@ func setupGalleryTest(t *testing.T, max int) (musicianID int, dir string) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	oldDB, oldConfig, oldDir := db, config, galleryImagesDir
+	oldDB, oldConfig, oldDir := db, conf(), galleryImagesDir
 	db = conn
-	config = &Config{}
-	config.Server.MaxBodyBytes = 1 << 20
-	config.Server.ImageXMax = 1024
-	config.Server.ImageYMax = 1024
-	config.Server.ImageFormat = "jpeg"
-	config.Server.GalleryMaxImages = max
+	setConf(&Config{})
+	conf().Server.MaxBodyBytes = 1 << 20
+	conf().Server.ImageXMax = 1024
+	conf().Server.ImageYMax = 1024
+	conf().Server.ImageFormat = "jpeg"
+	conf().Server.GalleryMaxImages = max
 	dir = t.TempDir()
 	galleryImagesDir = dir
-	t.Cleanup(func() { db, config, galleryImagesDir = oldDB, oldConfig, oldDir; conn.Close() })
+	t.Cleanup(func() {
+		db = oldDB
+		setConf(oldConfig)
+		galleryImagesDir = oldDir
+		conn.Close()
+	})
 
 	if err := createTables(); err != nil {
 		t.Fatal(err)

@@ -13,16 +13,16 @@ import (
 )
 
 var (
-	suggestPreviewRateLimiter *RateLimiter
-	suggestRateLimiter        *RateLimiter
+	suggestPreviewRateLimiter liveLimiter
+	suggestRateLimiter        liveLimiter
 )
 
 // initSuggestRateLimiters sets up the anonymous suggestion limiters. limit is
 // server.suggest_rate_limit and previewLimit is server.suggest_preview_rate_limit
 // (both per client IP per 10 minutes).
 func initSuggestRateLimiters(limit, previewLimit int) {
-	suggestPreviewRateLimiter = NewRateLimiter(previewLimit, 10*time.Minute)
-	suggestRateLimiter = NewRateLimiter(limit, 10*time.Minute)
+	suggestPreviewRateLimiter.set(NewRateLimiter(previewLimit, 10*time.Minute))
+	suggestRateLimiter.set(NewRateLimiter(limit, 10*time.Minute))
 }
 
 type SuggestRequest struct {
@@ -434,8 +434,8 @@ func suggestHandler(w http.ResponseWriter, r *http.Request) {
 			writeInternalError(w, err)
 			return
 		}
-		perVenue := config.Server.MaxOpenSuggestionsPerVenue
-		if code, msg := b.refusal(config.Server.MaxOpenTokensPerAddress, perVenue); code != "" {
+		perVenue := conf().Server.MaxOpenSuggestionsPerVenue
+		if code, msg := b.refusal(conf().Server.MaxOpenTokensPerAddress, perVenue); code != "" {
 			body := map[string]any{"error": msg, "error_code": code}
 			if code == errCodeSuggestVenueFull && b.New > 1 {
 				body["venue_remaining"] = b.VenueAllowed(perVenue)
@@ -522,11 +522,11 @@ func suggestHandler(w http.ResponseWriter, r *http.Request) {
 	// email, or SMTP not configured) so the done page shows no hint at all
 	// rather than a nonsensical one.
 	if capApplies {
-		limit := config.Server.MaxOpenTokensPerAddress
+		limit := conf().Server.MaxOpenTokensPerAddress
 		remaining := max(limit-buckets.Count, 0)
 		resp.Remaining = &remaining
 		resp.Limit = &limit
-		if perVenue := config.Server.MaxOpenSuggestionsPerVenue; perVenue > 0 {
+		if perVenue := conf().Server.MaxOpenSuggestionsPerVenue; perVenue > 0 {
 			left := max(perVenue-buckets.InBucket, 0)
 			resp.VenueRemaining = &left
 			resp.VenueLimit = &perVenue
@@ -613,14 +613,14 @@ func notifyAdminsSuggestion(title, startTime string) {
 // for suggested events means before this, so an event later today (even if
 // already started) still counts as current (#1411, #1413).
 func startOfTodayUnix() int64 {
-	now := time.Now().In(instanceTimezone)
-	return time.Date(now.Year(), now.Month(), now.Day(), 0, 0, 0, 0, instanceTimezone).Unix()
+	now := time.Now().In(instanceLoc())
+	return time.Date(now.Year(), now.Month(), now.Day(), 0, 0, 0, 0, instanceLoc()).Unix()
 }
 
 // sameLocalDay reports whether two unix timestamps fall on the same calendar
 // day in the instance timezone.
 func sameLocalDay(a, b int64) bool {
-	ta, tb := time.Unix(a, 0).In(instanceTimezone), time.Unix(b, 0).In(instanceTimezone)
+	ta, tb := time.Unix(a, 0).In(instanceLoc()), time.Unix(b, 0).In(instanceLoc())
 	return ta.Year() == tb.Year() && ta.YearDay() == tb.YearDay()
 }
 

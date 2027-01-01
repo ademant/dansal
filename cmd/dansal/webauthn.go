@@ -56,19 +56,19 @@ func issueWATOTPPending(w http.ResponseWriter, userID int, email, role string) {
 // initWebAuthn initialises the WebAuthn relying party from config.
 // A missing or unparseable BaseURL simply disables the feature.
 func initWebAuthn() {
-	if config == nil || config.Server.BaseURL == "" {
+	if conf() == nil || conf().Server.BaseURL == "" {
 		return
 	}
-	u, err := url.Parse(config.Server.BaseURL)
+	u, err := url.Parse(conf().Server.BaseURL)
 	if err != nil {
 		logging.Errorf("webauthn: cannot parse base_url: %v", err)
 		return
 	}
-	name := config.Server.WebAuthnRPName
+	name := conf().Server.WebAuthnRPName
 	if name == "" {
 		name = "Dansal"
 	}
-	waMainOrigin = strings.TrimRight(config.Server.BaseURL, "/")
+	waMainOrigin = strings.TrimRight(conf().Server.BaseURL, "/")
 	waRelated.Clear()
 	wauthn, err = webauthn.New(&webauthn.Config{
 		RPDisplayName: name,
@@ -137,8 +137,8 @@ func relatedOrigin(base, main string) (string, bool) {
 // webauthn_user_verification setting ("preferred" by default).
 func webauthnUserVerificationOpt() webauthn.LoginOption {
 	uv := protocol.VerificationPreferred
-	if config != nil {
-		switch config.Server.WebAuthnUserVerification {
+	if conf() != nil {
+		switch conf().Server.WebAuthnUserVerification {
 		case "required":
 			uv = protocol.VerificationRequired
 		case "discouraged":
@@ -573,9 +573,9 @@ func webauthnLoginBegin(w http.ResponseWriter, r *http.Request) {
 	}
 	json.NewDecoder(r.Body).Decode(&req)
 
-	limiter := loginRateLimiter
+	limiter := &loginRateLimiter
 	if req.Email == "" {
-		limiter = passkeyBeginLimiter
+		limiter = &passkeyBeginLimiter
 	}
 	if clientIP := getClientIP(r); !limiter.Allow(clientIP) {
 		logging.Warnf("auth failed from %s: passkey login rate limit exceeded", clientIP)

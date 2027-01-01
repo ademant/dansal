@@ -62,7 +62,9 @@ func TestEventGeohashInheritsRoomCoordinates(t *testing.T) {
 	// Backfill: a value stored before the fix (empty for a room event) is repaired.
 	db.Exec("UPDATE locations SET latitude=50.73, longitude=7.10 WHERE id=?", building)
 	db.Exec("UPDATE events SET location_geohash=NULL WHERE id=?", ev)
-	backfillEventLocationGeohash()
+	if err := backfillEventLocationGeohash(db); err != nil {
+		t.Fatal(err)
+	}
 	if got, want := eventGeohash(t, ev), geohashEncode(50.73, 7.10, 7); got != want {
 		t.Errorf("after backfill: geohash = %q, want %q", got, want)
 	}

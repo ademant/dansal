@@ -457,13 +457,13 @@ func createContactPost(w http.ResponseWriter, r *http.Request) {
 			"SELECT COUNT(*) FROM contact_posts WHERE LOWER(email)=LOWER(?) AND email_verified=0 AND expires_at>strftime('%s','now')",
 			req.Email,
 		).Scan(&open)
-		if open >= config.Server.MaxOpenTokensPerAddress {
+		if open >= conf().Server.MaxOpenTokensPerAddress {
 			writeError(w, "Too many pending verifications for this address. Please complete or expire existing ones first.", http.StatusTooManyRequests)
 			return
 		}
 	}
 	useTelegram := req.Telegram != ""
-	if useTelegram && config.Server.TelegramBotName == "" {
+	if useTelegram && conf().Server.TelegramBotName == "" {
 		writeError(w, "telegram not configured on this server", http.StatusBadRequest)
 		return
 	}
@@ -558,7 +558,7 @@ func createContactPost(w http.ResponseWriter, r *http.Request) {
 
 	// In open-posting mode posts are immediately visible; otherwise email/Telegram
 	// verification is required before the post appears.
-	openPosting := config.Server.BoardOpenPosting
+	openPosting := conf().Server.BoardOpenPosting
 	initialVerified := 0
 	if openPosting {
 		initialVerified = 1
@@ -592,7 +592,7 @@ func createContactPost(w http.ResponseWriter, r *http.Request) {
 			})
 		} else {
 			// Telegram bot verifies via /start manage_token.
-			botURL := "https://t.me/" + config.Server.TelegramBotName + "?start=" + manageToken
+			botURL := "https://t.me/" + conf().Server.TelegramBotName + "?start=" + manageToken
 			w.WriteHeader(http.StatusCreated)
 			json.NewEncoder(w).Encode(map[string]any{
 				"id":                  id,
@@ -1026,13 +1026,13 @@ func contactPoster(w http.ResponseWriter, r *http.Request) {
 			"SELECT COUNT(*) FROM contact_requests WHERE LOWER(sender_email)=LOWER(?) AND verify_token IS NOT NULL AND expires_at>strftime('%s','now')",
 			req.Email,
 		).Scan(&open)
-		if open >= config.Server.MaxOpenTokensPerAddress {
+		if open >= conf().Server.MaxOpenTokensPerAddress {
 			writeError(w, "Too many pending verifications for this address. Please complete or expire existing ones first.", http.StatusTooManyRequests)
 			return
 		}
 	}
 	useTelegram := req.Telegram != ""
-	if useTelegram && config.Server.TelegramBotName == "" {
+	if useTelegram && conf().Server.TelegramBotName == "" {
 		writeError(w, "telegram not configured on this server", http.StatusBadRequest)
 		return
 	}
@@ -1056,7 +1056,7 @@ func contactPoster(w http.ResponseWriter, r *http.Request) {
 	base := buildBaseURL(r)
 
 	if useTelegram {
-		botURL := "https://t.me/" + config.Server.TelegramBotName + "?start=" + verifyToken
+		botURL := "https://t.me/" + conf().Server.TelegramBotName + "?start=" + verifyToken
 		w.WriteHeader(http.StatusAccepted)
 		json.NewEncoder(w).Encode(map[string]any{
 			"message":             "Open the Telegram bot to confirm your message.",

@@ -66,7 +66,7 @@ func TestLoginLockIsTemporary(t *testing.T) {
 	uid := insertLoginUser(t, "ann@example.org", "Ann", RoleUser, goodPassword)
 	session := testSession(t, uid)
 	lock := func() {
-		for range config.Server.LoginMaxFailures {
+		for range conf().Server.LoginMaxFailures {
 			passwordLogin(t, "ann@example.org", "wrong")
 		}
 	}
@@ -84,7 +84,7 @@ func TestLoginLockIsTemporary(t *testing.T) {
 	}
 
 	// The window passes.
-	past := time.Now().Add(-time.Duration(config.Server.LoginFailureWindowSecs+1) * time.Second).Unix()
+	past := time.Now().Add(-time.Duration(conf().Server.LoginFailureWindowSecs+1) * time.Second).Unix()
 	db.Exec("UPDATE users SET failed_login_since=?, locked_until=? WHERE id=?", past, time.Now().Unix()-1, uid)
 	if code, _ := passwordLogin(t, "ann@example.org", "wrong"); code != http.StatusUnauthorized {
 		t.Error("wrong password accepted")
@@ -302,7 +302,7 @@ func TestSignatureCheckedWithWarmCache(t *testing.T) {
 	oldKey := signingKey
 	t.Cleanup(func() { signingKey = oldKey })
 	signingKey, _ = hex.DecodeString(strings.Repeat("ab", 32))
-	config.Server.Signing = RequestSigningConfig{Enabled: true, MaxSkewSecs: 300}
+	conf().Server.Signing = RequestSigningConfig{Enabled: true, MaxSkewSecs: 300}
 
 	uid := insertLoginUser(t, "pub@example.org", "Pub", RolePublisher, "")
 	key, _ := generateAPIKey()

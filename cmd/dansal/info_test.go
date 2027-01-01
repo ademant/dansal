@@ -15,10 +15,13 @@ func TestGetInfoReportsTimezone(t *testing.T) {
 	if err != nil {
 		t.Skipf("no tzdata: %v", err)
 	}
-	oldTZ, oldCfg := instanceTimezone, config
-	instanceTimezone = la
-	config = &Config{Server: ServerConfig{DBPath: t.TempDir() + "/none.db", ImagesDir: t.TempDir()}}
-	t.Cleanup(func() { instanceTimezone, config = oldTZ, oldCfg })
+	oldTZ, oldCfg := instanceTZ.Load(), conf()
+	setInstanceLoc(la)
+	setConf(&Config{Server: ServerConfig{DBPath: t.TempDir() + "/none.db", ImagesDir: t.TempDir()}})
+	t.Cleanup(func() {
+		setInstanceLoc(oldTZ)
+		setConf(oldCfg)
+	})
 
 	w := httptest.NewRecorder()
 	getInfo(w, httptest.NewRequest("GET", "/api/v1/info", nil))

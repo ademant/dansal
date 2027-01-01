@@ -56,7 +56,7 @@ func updateEventAvailability(eventID int) {
 
 // bookingVerifyExpiry returns now + VerificationExpiryHours.
 func bookingVerifyExpiry() time.Time {
-	h := config.Server.VerificationExpiryHours
+	h := conf().Server.VerificationExpiryHours
 	if h <= 0 {
 		h = 24
 	}
@@ -72,11 +72,11 @@ const bookingFallbackSpan = 6 * time.Hour
 // window; the zero case cannot reach here because loadConfig replaces it with
 // the default.
 func checkinOpensBefore() time.Duration {
-	return time.Duration(config.Server.CheckinOpensBeforeMinutes) * time.Minute
+	return time.Duration(conf().Server.CheckinOpensBeforeMinutes) * time.Minute
 }
 
 func checkinClosesAfter() time.Duration {
-	return time.Duration(config.Server.CheckinClosesAfterMinutes) * time.Minute
+	return time.Duration(conf().Server.CheckinClosesAfterMinutes) * time.Minute
 }
 
 // checkinExpiryFromTimes is the pure calculation bookingCheckinExpiry runs
@@ -166,8 +166,8 @@ func bookingLongExpiry(eventID int) time.Time {
 	// delete the booking (name/email/message) once it's past — keep both
 	// in sync via config.Server.DataRetentionDays rather than a literal.
 	days := 90
-	if config != nil && config.Server.DataRetentionDays > 0 {
-		days = config.Server.DataRetentionDays
+	if conf() != nil && conf().Server.DataRetentionDays > 0 {
+		days = conf().Server.DataRetentionDays
 	}
 	retention := time.Duration(days) * 24 * time.Hour
 	var endTimeStr string
@@ -281,7 +281,7 @@ func createBooking(w http.ResponseWriter, r *http.Request) {
 			"SELECT COUNT(*) FROM bookings WHERE LOWER(email)=LOWER(?) AND status='pending' AND expires_at>strftime('%s','now')",
 			req.Email,
 		).Scan(&open)
-		if open >= config.Server.MaxOpenTokensPerAddress {
+		if open >= conf().Server.MaxOpenTokensPerAddress {
 			writeError(w, "Too many pending verifications for this address. Please complete or expire existing ones first.", http.StatusTooManyRequests)
 			return
 		}
@@ -316,8 +316,8 @@ func createBooking(w http.ResponseWriter, r *http.Request) {
 	// The web confirmation page, not the API: a GET there only renders a
 	// button, so a mail scanner's prefetch can't consume the token (#1968).
 	verifyURL := base + "/bookings/verify/" + verifyToken
-	verifyBody := fmt.Sprintf(s.VerifyBody, req.Name, verifyURL, config.Server.VerificationExpiryHours)
-	cfg := config.SMTP
+	verifyBody := fmt.Sprintf(s.VerifyBody, req.Name, verifyURL, conf().Server.VerificationExpiryHours)
+	cfg := conf().SMTP
 	go func() {
 		if _, err := sendEmailWithConfig(cfg, req.Email, s.VerifySubject, verifyBody, false); err != nil {
 			logging.Errorf("bookings: verify email failed for booking %d: %v", id, err)
@@ -392,10 +392,10 @@ func verifyBooking(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	logging.Infof("bookings: verified booking %d for event %d", id, eventID)
-	base := strings.TrimRight(config.Server.BaseURL, "/")
+	base := strings.TrimRight(conf().Server.BaseURL, "/")
 	title := eventTitle(eventID)
 	loc := bookingMailStringsFor(lang)
-	cfg := config.SMTP
+	cfg := conf().SMTP
 	go sendBookingConfirmedEmail(name, email, title, base, qrToken, loc, cfg)
 
 	checkinURL := buildBaseURL(r) + "/checkin/" + qrToken
@@ -450,10 +450,10 @@ func updateBookingStatus(w http.ResponseWriter, r *http.Request) {
 		if err := db.QueryRow(
 			"SELECT name, email, COALESCE(lang,''), COALESCE(qr_token,'') FROM bookings WHERE id=?", bookingID,
 		).Scan(&name, &email, &lang, &qrToken); err == nil && qrToken != "" {
-			base := strings.TrimRight(config.Server.BaseURL, "/")
+			base := strings.TrimRight(conf().Server.BaseURL, "/")
 			title := eventTitle(eventID)
 			loc := bookingMailStringsFor(lang)
-			cfg := config.SMTP
+			cfg := conf().SMTP
 			go sendBookingApprovedEmail(name, email, title, base, qrToken, loc, cfg)
 		}
 	}

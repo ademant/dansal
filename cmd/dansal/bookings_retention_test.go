@@ -23,14 +23,14 @@ func TestBookingLongExpiryUsesConfiguredRetention(t *testing.T) {
 	}
 	eventID, _ := res.LastInsertId()
 
-	config.Server.DataRetentionDays = 30
+	conf().Server.DataRetentionDays = 30
 	got := bookingLongExpiry(int(eventID))
 	want := time.Unix(endTime, 0).UTC().Add(30 * 24 * time.Hour)
 	if !got.Equal(want) {
 		t.Errorf("bookingLongExpiry with DataRetentionDays=30 = %v, want %v", got, want)
 	}
 
-	config.Server.DataRetentionDays = 0 // unset: falls back to 90
+	conf().Server.DataRetentionDays = 0 // unset: falls back to 90
 	got = bookingLongExpiry(int(eventID))
 	want = time.Unix(endTime, 0).UTC().Add(90 * 24 * time.Hour)
 	if !got.Equal(want) {

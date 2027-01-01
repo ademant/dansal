@@ -13,7 +13,7 @@ import (
 func setupDeleteEntityDB(t *testing.T) func() {
 	t.Helper()
 	old := db
-	oldCfg := config
+	oldCfg := conf()
 	conn, err := sql.Open("sqlite3", memDBDSN("_foreign_keys=on"))
 	if err != nil {
 		t.Fatal(err)
@@ -26,11 +26,11 @@ func setupDeleteEntityDB(t *testing.T) func() {
 		t.Fatalf("createTables: %v", err)
 	}
 	migrateDB()
-	config = &Config{Server: ServerConfig{AllowAdminDelete: true}}
+	setConf(&Config{Server: ServerConfig{AllowAdminDelete: true}})
 	return func() {
 		conn.Close()
 		db = old
-		config = oldCfg
+		setConf(oldCfg)
 	}
 }
 
@@ -138,7 +138,7 @@ func TestDeleteSeriesKeepsEvents(t *testing.T) {
 
 func TestDeleteRefusedWhenDisabled(t *testing.T) {
 	defer setupDeleteEntityDB(t)()
-	config.Server.AllowAdminDelete = false
+	conf().Server.AllowAdminDelete = false
 	org := mustExec(t, "INSERT INTO organizations (name) VALUES ('Org A')")
 	resp := adminDeleteEntity(adminRequest{Cmd: "delete-entity", Kind: "organisation", EntityID: int(org), Confirm: true})
 	if resp.OK {

@@ -40,16 +40,18 @@ func writeTestBannerSource(t *testing.T, dir string, id int) {
 // ImagesDir/orgs).
 func setupEventBannerTestDirs(t *testing.T) {
 	t.Helper()
-	oldConfig, oldSeriesDir, oldOrgDir := config, seriesImagesDir, orgImagesDir
+	oldConfig, oldSeriesDir, oldOrgDir := conf(), seriesImagesDir, orgImagesDir
 	oldSeriesCache, oldOrgCache := seriesImgCache, orgImgCache
 	t.Cleanup(func() {
-		config, seriesImagesDir, orgImagesDir = oldConfig, oldSeriesDir, oldOrgDir
+		setConf(oldConfig)
+		seriesImagesDir = oldSeriesDir
+		orgImagesDir = oldOrgDir
 		seriesImgCache, orgImgCache = oldSeriesCache, oldOrgCache
 	})
 	base := t.TempDir()
-	config = &Config{}
-	config.Server.ImagesDir = base
-	config.Server.ImageFormat = "jpeg"
+	setConf(&Config{})
+	conf().Server.ImagesDir = base
+	conf().Server.ImageFormat = "jpeg"
 	seriesImagesDir = filepath.Join(base, "series")
 	orgImagesDir = filepath.Join(base, "orgs")
 	seriesImgCache = &seriesImageCache{mimeType: make(map[int]string)}

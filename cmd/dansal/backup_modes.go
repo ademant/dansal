@@ -58,8 +58,8 @@ func adminModeBackup(req adminRequest) adminResponse {
 // backupDirPath is the configured backup directory, defaulting below
 // /var/lib/dansal as the other backup commands do.
 func backupDirPath() string {
-	if config != nil && config.Server.BackupDir != "" {
-		return config.Server.BackupDir
+	if conf() != nil && conf().Server.BackupDir != "" {
+		return conf().Server.BackupDir
 	}
 	return "/var/lib/dansal/backups"
 }
@@ -72,7 +72,7 @@ func failBackup(format string, args ...any) adminResponse {
 func createModeBackup(o modeBackupOpts) adminResponse {
 	modeName := o.Mode
 	if modeName == "" {
-		modeName = config.Server.BackupMode
+		modeName = conf().Server.BackupMode
 	}
 	kind, err := backuparchive.ParseKind(modeName)
 	if err != nil {
@@ -107,7 +107,7 @@ func createModeBackup(o modeBackupOpts) adminResponse {
 	}
 
 	// Encryption: passphrase (manual) > public key > symmetric key file > none.
-	lines, err := publicRecipientLines(config)
+	lines, err := publicRecipientLines(conf())
 	if err != nil {
 		return failBackup("recipients: %v", err)
 	}
@@ -124,10 +124,10 @@ func createModeBackup(o modeBackupOpts) adminResponse {
 		enc = encPassphrase
 	case len(recips) > 0:
 		enc = encAge
-	case config.Server.BackupEncryptionKeyFile != "":
+	case conf().Server.BackupEncryptionKeyFile != "":
 		enc = encSymmetric
 	}
-	includeCreds := enc == encAge && config.Server.BackupIncludeCredentials
+	includeCreds := enc == encAge && conf().Server.BackupIncludeCredentials
 
 	now := time.Now()
 	stamp := now.Format("20060102-150405")
@@ -190,7 +190,7 @@ func createModeBackup(o modeBackupOpts) adminResponse {
 	}
 
 	// Images: full state for the manifest, and the changed subset to store.
-	state, err := imageState(config.Server.ImagesDir)
+	state, err := imageState(conf().Server.ImagesDir)
 	if err != nil {
 		return failBackup("images: %v", err)
 	}
@@ -199,7 +199,7 @@ func createModeBackup(o modeBackupOpts) adminResponse {
 	for rel, img := range state {
 		current[rel] = img.sum
 		if kind == backuparchive.KindFull || base == nil || base.M.Images[rel] != img.sum {
-			add("images/"+rel, filepath.Join(config.Server.ImagesDir, filepath.FromSlash(rel)))
+			add("images/"+rel, filepath.Join(conf().Server.ImagesDir, filepath.FromSlash(rel)))
 		}
 	}
 	if kind != backuparchive.KindFull {
@@ -248,8 +248,8 @@ func createModeBackup(o modeBackupOpts) adminResponse {
 	if enc == encNone {
 		logging.Warnf("backup: %s written unencrypted; set server.backup_encryption_public_key", name)
 	}
-	if config.Server.BackupKeep > 0 {
-		pruneChains(dir, config.Server.BackupKeep, filepath.Base(final))
+	if conf().Server.BackupKeep > 0 {
+		pruneChains(dir, conf().Server.BackupKeep, filepath.Base(final))
 	}
 
 	info, _ := os.Stat(final)
@@ -291,7 +291,7 @@ func writeModeArchive(path, stage string, enc encMode, o modeBackupOpts, recips 
 		if err := writePlainArchive(plain, m, entries); err != nil {
 			return err
 		}
-		key, err := os.ReadFile(config.Server.BackupEncryptionKeyFile)
+		key, err := os.ReadFile(conf().Server.BackupEncryptionKeyFile)
 		if err != nil {
 			return fmt.Errorf("read backup_encryption_key_file: %w", err)
 		}
@@ -427,8 +427,8 @@ func instanceConfigFiles() []archiveFile {
 	confDir := filepath.Dir(configFilePath)
 	instance := filepath.Base(confDir)
 	keyFile := ""
-	if config != nil {
-		keyFile = config.Server.BackupEncryptionKeyFile
+	if conf() != nil {
+		keyFile = conf().Server.BackupEncryptionKeyFile
 	}
 	for _, n := range []string{"config.yaml", "web.yaml", "webmin.yaml"} {
 		src := filepath.Join(confDir, n)

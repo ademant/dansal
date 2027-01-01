@@ -44,10 +44,10 @@ func TestContactPostsOsmIDMigration(t *testing.T) {
 // plotted on a map.
 func TestCreateContactPostStoresLatLon(t *testing.T) {
 	setupDedupTestDB(t)
-	oldConfig := config
-	config = &Config{}
-	config.Server.MaxOpenTokensPerAddress = 5
-	t.Cleanup(func() { config = oldConfig })
+	oldConfig := conf()
+	setConf(&Config{})
+	conf().Server.MaxOpenTokensPerAddress = 5
+	t.Cleanup(func() { setConf(oldConfig) })
 
 	eventID, _, _, err := insertEvent(db, EventInput{Title: "Test Event", StartTime: 2000000000, EndTime: 2000003600, IsPublished: true})
 	if err != nil {
@@ -99,10 +99,10 @@ func TestCreateContactPostStoresLatLon(t *testing.T) {
 // the existing city-clearing behavior.
 func TestCreateContactPostClearsLatLonForNonGeoTypes(t *testing.T) {
 	setupDedupTestDB(t)
-	oldConfig := config
-	config = &Config{}
-	config.Server.MaxOpenTokensPerAddress = 5
-	t.Cleanup(func() { config = oldConfig })
+	oldConfig := conf()
+	setConf(&Config{})
+	conf().Server.MaxOpenTokensPerAddress = 5
+	t.Cleanup(func() { setConf(oldConfig) })
 
 	eventID, _, _, err := insertEvent(db, EventInput{Title: "Test Event", StartTime: 2000000000, EndTime: 2000003600, IsPublished: true})
 	if err != nil {
@@ -143,10 +143,10 @@ func TestCreateContactPostClearsLatLonForNonGeoTypes(t *testing.T) {
 // supplied by the Nominatim city search (#1041).
 func TestCreateContactPostStoresOsmID(t *testing.T) {
 	setupDedupTestDB(t)
-	oldConfig := config
-	config = &Config{}
-	config.Server.MaxOpenTokensPerAddress = 5
-	t.Cleanup(func() { config = oldConfig })
+	oldConfig := conf()
+	setConf(&Config{})
+	conf().Server.MaxOpenTokensPerAddress = 5
+	t.Cleanup(func() { setConf(oldConfig) })
 
 	eventID, _, _, err := insertEvent(db, EventInput{Title: "Test Event", StartTime: 2000000000, EndTime: 2000003600, IsPublished: true})
 	if err != nil {
@@ -190,10 +190,10 @@ func TestCreateContactPostStoresOsmID(t *testing.T) {
 func postCapTestSetup(t *testing.T) (eventID int, userID int) {
 	t.Helper()
 	setupDedupTestDB(t)
-	oldConfig := config
-	config = &Config{}
-	config.Server.MaxOpenTokensPerAddress = 100
-	t.Cleanup(func() { config = oldConfig })
+	oldConfig := conf()
+	setConf(&Config{})
+	conf().Server.MaxOpenTokensPerAddress = 100
+	t.Cleanup(func() { setConf(oldConfig) })
 
 	var err error
 	eventID, _, _, err = insertEvent(db, EventInput{
@@ -304,10 +304,10 @@ func TestBoardPostCapLostFound(t *testing.T) {
 // Posts are inserted directly (bypassing SMTP) to avoid test-environment panics.
 func TestBoardPostCapEmailIdentity(t *testing.T) {
 	setupDedupTestDB(t)
-	oldConfig := config
-	config = &Config{}
-	config.Server.MaxOpenTokensPerAddress = 100
-	t.Cleanup(func() { config = oldConfig })
+	oldConfig := conf()
+	setConf(&Config{})
+	conf().Server.MaxOpenTokensPerAddress = 100
+	t.Cleanup(func() { setConf(oldConfig) })
 
 	eventID, _, _, err := insertEvent(db, EventInput{
 		Title: "Email Cap Event", StartTime: 2000000000, EndTime: 2000003600, IsPublished: true,

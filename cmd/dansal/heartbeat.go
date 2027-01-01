@@ -34,7 +34,7 @@ var (
 
 func runHeartbeat() {
 	for {
-		interval := time.Duration(config.Server.HeartbeatIntervalMins) * time.Minute
+		interval := time.Duration(conf().Server.HeartbeatIntervalMins) * time.Minute
 		if interval <= 0 {
 			interval = 5 * time.Minute
 		}
@@ -71,7 +71,7 @@ func runHeartbeat() {
 var heartbeatClient = &http.Client{Timeout: 10 * time.Second}
 
 func probeEmail() ChannelStatus {
-	cfg := config.SMTP
+	cfg := conf().SMTP
 	if cfg.Host == "" {
 		return ChannelStatus{Configured: false}
 	}
@@ -89,7 +89,7 @@ func probeEmail() ChannelStatus {
 }
 
 func probeTelegram() ChannelStatus {
-	token := config.Server.TelegramBotToken
+	token := conf().Server.TelegramBotToken
 	if token == "" {
 		return ChannelStatus{Configured: false}
 	}
@@ -110,8 +110,8 @@ func probeTelegram() ChannelStatus {
 }
 
 func probeMatrix() ChannelStatus {
-	homeserver := strings.TrimRight(config.Server.MatrixHomeserver, "/")
-	accessToken := config.Server.MatrixAccessToken
+	homeserver := strings.TrimRight(conf().Server.MatrixHomeserver, "/")
+	accessToken := conf().Server.MatrixAccessToken
 	if homeserver == "" || accessToken == "" {
 		return ChannelStatus{Configured: false}
 	}

@@ -81,21 +81,21 @@ func getWebhookByID(q querier, id any) (PublisherWebhook, error) {
 // ── config accessors ───────────────────────────────────────────────────────
 
 func webhookTimeout() time.Duration {
-	if config.Server.Webhooks.TimeoutSecs > 0 {
-		return time.Duration(config.Server.Webhooks.TimeoutSecs) * time.Second
+	if conf().Server.Webhooks.TimeoutSecs > 0 {
+		return time.Duration(conf().Server.Webhooks.TimeoutSecs) * time.Second
 	}
 	return 10 * time.Second
 }
 
 func webhookMaxURLLength() int {
-	if config.Server.Webhooks.MaxURLLength > 0 {
-		return config.Server.Webhooks.MaxURLLength
+	if conf().Server.Webhooks.MaxURLLength > 0 {
+		return conf().Server.Webhooks.MaxURLLength
 	}
 	return 2048
 }
 
 func webhookBackoff() []time.Duration {
-	secs := config.Server.Webhooks.RetryBackoffSecs
+	secs := conf().Server.Webhooks.RetryBackoffSecs
 	if len(secs) == 0 {
 		secs = []int{30, 300, 1800}
 	}
@@ -107,8 +107,8 @@ func webhookBackoff() []time.Duration {
 }
 
 func webhookDisableAfter() int {
-	if config.Server.Webhooks.DisableAfterFailures > 0 {
-		return config.Server.Webhooks.DisableAfterFailures
+	if conf().Server.Webhooks.DisableAfterFailures > 0 {
+		return conf().Server.Webhooks.DisableAfterFailures
 	}
 	return 4
 }
@@ -309,7 +309,7 @@ type webhookPayload struct {
 // caller's request path never waits on a subscriber. actorID (the user whose
 // action caused this) is included so a client can skip its own echo.
 func dispatchEventWebhooks(eventID int, orgID *int, action string, actorID int) {
-	if config == nil || !config.Server.Webhooks.Enabled || orgID == nil {
+	if conf() == nil || !conf().Server.Webhooks.Enabled || orgID == nil {
 		return
 	}
 	eventType := "event." + action
@@ -361,7 +361,7 @@ func dispatchEventWebhooks(eventID int, orgID *int, action string, actorID int) 
 // dispatchEventWebhooks directly when the org must be captured beforehand
 // (deletes).
 func emitEventWebhook(eventID int, action string, actorID int) {
-	if config == nil || !config.Server.Webhooks.Enabled {
+	if conf() == nil || !conf().Server.Webhooks.Enabled {
 		return
 	}
 	var org sql.NullInt64
@@ -467,7 +467,7 @@ func createPublisherWebhook(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	// Immediate ping so the client can verify signature handling end to end.
-	if config.Server.Webhooks.Enabled {
+	if conf().Server.Webhooks.Enabled {
 		go deliverWebhook(int(id), pingBody())
 	}
 	writeJSONStatus(w, http.StatusCreated, wh)
@@ -602,7 +602,7 @@ func testPublisherWebhook(w http.ResponseWriter, r *http.Request) {
 // import start means it was written this run, and a created_at inside that
 // window distinguishes create from update.
 func emitImportedEventWebhooks(events []Event, since int64) {
-	if config == nil || !config.Server.Webhooks.Enabled {
+	if conf() == nil || !conf().Server.Webhooks.Enabled {
 		return
 	}
 	for _, ev := range events {

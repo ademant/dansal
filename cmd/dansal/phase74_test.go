@@ -11,9 +11,9 @@ import (
 // #1825: a notification with no config (tests, partial startup) must not
 // panic in the async path; with no config there is no SMTP to use.
 func TestNotifyUserWithoutConfigDoesNotPanic(t *testing.T) {
-	oldCfg := config
-	config = nil
-	defer func() { config = oldCfg }()
+	oldCfg := conf()
+	setConf(nil)
+	defer func() { setConf(oldCfg) }()
 	notifyUser("", "", false, "someone@example.test", "subject", "body")
 }
 

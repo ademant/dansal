@@ -13,7 +13,7 @@ import (
 // HTML markup or escaping.
 func TestEventPostTextPlain(t *testing.T) {
 	tgBerlin(t)
-	config = &Config{Server: ServerConfig{BaseURL: "https://cal.example"}}
+	setConf(&Config{Server: ServerConfig{BaseURL: "https://cal.example"}})
 	e := tgEvent{ID: 7, Title: "Bal <b>& Co</b>", Start: at(t, "2026-12-05 20:00"), End: at(t, "2026-12-05 23:00"),
 		Venue: "Kulturhaus (Saal)", Town: "Kassel", Tags: []string{"bal-folk", "fest-noz"}}
 	extra := map[string][]string{"bal-folk": {"Balfolk", "Folkbal"}}
@@ -30,8 +30,11 @@ func TestEventPostTextPlain(t *testing.T) {
 
 func TestGetEventShareText(t *testing.T) {
 	tgBerlin(t)
-	old, oldCfg := db, config
-	t.Cleanup(func() { db, config = old, oldCfg })
+	old, oldCfg := db, conf()
+	t.Cleanup(func() {
+		db = old
+		setConf(oldCfg)
+	})
 	conn, err := sql.Open("sqlite3", memDBDSN(""))
 	if err != nil {
 		t.Fatal(err)
@@ -42,7 +45,7 @@ func TestGetEventShareText(t *testing.T) {
 		t.Fatal(err)
 	}
 	migrateDB()
-	config = &Config{Server: ServerConfig{BaseURL: "https://cal.example"}}
+	setConf(&Config{Server: ServerConfig{BaseURL: "https://cal.example"}})
 	start := at(t, "2026-12-12 20:00")
 	db.Exec(`INSERT INTO locations (id, location, town) VALUES (1, 'Kulturhaus', 'Rennes')`)
 	db.Exec(`INSERT INTO events (id, title, description, start_time, end_time, is_published, location_id) VALUES (1, 'Bal Folk', '', ?, ?, 1, 1)`, start, start+3*3600)

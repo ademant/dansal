@@ -184,7 +184,7 @@ func socialStat(dir string, id int, ai bool) (socialImageFile, bool) {
 // tier of the chain).
 func socialEventImage(e Event) (socialImageFile, bool) {
 	if hasImage(e.ID) {
-		if f, ok := socialStat(config.Server.ImagesDir, e.ID, e.ImageAIGenerated); ok {
+		if f, ok := socialStat(conf().Server.ImagesDir, e.ID, e.ImageAIGenerated); ok {
 			return f, true
 		}
 	}
@@ -953,7 +953,7 @@ func socialLighten(c color.RGBA) color.RGBA {
 
 // socialCacheDir holds the generated files; one per (kind, id, format, lang)
 // survives — writing a new hash removes the older siblings.
-func socialCacheDir() string { return filepath.Join(config.Server.ImagesDir, "social") }
+func socialCacheDir() string { return filepath.Join(conf().Server.ImagesDir, "social") }
 
 // socialCached returns the cache path for prefix+hash, rendering it first
 // when missing.

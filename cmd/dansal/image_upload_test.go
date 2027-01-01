@@ -97,12 +97,12 @@ func TestDecodeImageSafelyClassifiesInput(t *testing.T) {
 // TestSaveImageToDirWebp checks the whole upload step rather than just the
 // decoder: a WebP upload must produce the stored image instead of an error.
 func TestSaveImageToDirWebp(t *testing.T) {
-	oldConfig := config
-	defer func() { config = oldConfig }()
-	config = &Config{}
-	config.Server.ImageXMax = 1024
-	config.Server.ImageYMax = 1024
-	config.Server.ImageFormat = "jpeg" // avoid the slow avif encoder in tests
+	oldConfig := conf()
+	defer func() { setConf(oldConfig) }()
+	setConf(&Config{})
+	conf().Server.ImageXMax = 1024
+	conf().Server.ImageYMax = 1024
+	conf().Server.ImageFormat = "jpeg" // avoid the slow avif encoder in tests
 
 	dir := t.TempDir()
 	if err := saveImageToDir(1, dir, bytes.NewReader(decodeWebPBytes(t)), true); err != nil {
@@ -148,10 +148,10 @@ func multipartUpload(t *testing.T, filename string, data []byte) (io.Reader, str
 // client's mistake and must be reported as 4xx; only genuine server faults
 // may become 500 (#1372).
 func TestImageUploadHandlerStatusCodes(t *testing.T) {
-	oldConfig := config
-	defer func() { config = oldConfig }()
-	config = &Config{}
-	config.Server.MaxBodyBytes = 1 << 20
+	oldConfig := conf()
+	defer func() { setConf(oldConfig) }()
+	setConf(&Config{})
+	conf().Server.MaxBodyBytes = 1 << 20
 
 	cases := []struct {
 		name     string
@@ -198,20 +198,20 @@ func TestImageUploadHandlerStatusCodes(t *testing.T) {
 // handler and a real saveImageToDir, so the x/image/webp registration and the
 // status mapping are covered together.
 func TestImageUploadHandlerWebPUpload(t *testing.T) {
-	oldConfig := config
-	defer func() { config = oldConfig }()
-	config = &Config{}
-	config.Server.ImageXMax = 1024
-	config.Server.ImageYMax = 1024
-	config.Server.ImageFormat = "jpeg"
-	config.Server.ImagesDir = t.TempDir()
-	config.Server.MaxBodyBytes = 1 << 20
+	oldConfig := conf()
+	defer func() { setConf(oldConfig) }()
+	setConf(&Config{})
+	conf().Server.ImageXMax = 1024
+	conf().Server.ImageYMax = 1024
+	conf().Server.ImageFormat = "jpeg"
+	conf().Server.ImagesDir = t.TempDir()
+	conf().Server.MaxBodyBytes = 1 << 20
 
 	handler := imageUploadHandler(imageUploadSpec{
 		pathParam: "id",
 		idLabel:   "test ID",
 		save: func(id int, r io.Reader) error {
-			return saveImageToDir(id, config.Server.ImagesDir, r, true)
+			return saveImageToDir(id, conf().Server.ImagesDir, r, true)
 		},
 		cacheAdd: func(int) {},
 	})
@@ -227,7 +227,7 @@ func TestImageUploadHandlerWebPUpload(t *testing.T) {
 	if rec.Code != http.StatusNoContent {
 		t.Fatalf("webp upload got status %d (%s), want 204", rec.Code, strings.TrimSpace(rec.Body.String()))
 	}
-	if _, err := os.Stat(filepath.Join(config.Server.ImagesDir, "1.jpeg")); err != nil {
+	if _, err := os.Stat(filepath.Join(conf().Server.ImagesDir, "1.jpeg")); err != nil {
 		t.Fatalf("expected stored image: %v", err)
 	}
 }

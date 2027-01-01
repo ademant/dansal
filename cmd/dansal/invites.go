@@ -211,11 +211,11 @@ func createInviteRecord(creatorID int, role, inviteType string, orgID *int) (Inv
 		// Publisher invites mint an API key on redemption, so a leaked link is
 		// higher-stakes than a plain user-signup invite — keep the window short
 		// regardless of invite_type.
-		expiresAt = time.Now().UTC().Add(time.Duration(config.Server.InvitePublisherExpiryMinutes) * time.Minute)
+		expiresAt = time.Now().UTC().Add(time.Duration(conf().Server.InvitePublisherExpiryMinutes) * time.Minute)
 	case inviteType == "qr":
-		expiresAt = time.Now().UTC().Add(time.Duration(config.Server.InviteQRExpiryMinutes) * time.Minute)
+		expiresAt = time.Now().UTC().Add(time.Duration(conf().Server.InviteQRExpiryMinutes) * time.Minute)
 	default:
-		expiresAt = time.Now().UTC().Add(time.Duration(config.Server.InviteExpiryHours) * time.Hour)
+		expiresAt = time.Now().UTC().Add(time.Duration(conf().Server.InviteExpiryHours) * time.Hour)
 	}
 
 	// QR invites use a short opaque token (16 random bytes, base64url-encoded,
@@ -266,7 +266,7 @@ func createInviteRecord(creatorID int, role, inviteType string, orgID *int) (Inv
 // (e.g. wp-dansal) that already knows how to redeem a connect link needs no
 // changes to consume a reconnect link too.
 func createPublisherReconnectInviteRecord(creatorID, targetUserID int, orgID *int) (InviteLink, error) {
-	expiresAt := time.Now().UTC().Add(time.Duration(config.Server.InvitePublisherExpiryMinutes) * time.Minute)
+	expiresAt := time.Now().UTC().Add(time.Duration(conf().Server.InvitePublisherExpiryMinutes) * time.Minute)
 	token, err := signInviteJWT(RolePublisher, orgID, inviteTokenType(RolePublisher), expiresAt)
 	if err != nil {
 		return InviteLink{}, err
@@ -677,7 +677,7 @@ func redeemPublisherInvite(w http.ResponseWriter, r *http.Request) {
 		"org_id":   orgID,
 		"org_name": orgName,
 		"org_slug": actorName,
-		"base_url": strings.TrimRight(config.Server.BaseURL, "/"),
+		"base_url": strings.TrimRight(conf().Server.BaseURL, "/"),
 	}
 	// #1189: surface expires_at (same field name/format as POST
 	// /api/v1/apikeys/renew) so a client can record a real expiry at connect
@@ -783,7 +783,7 @@ func redeemPublisherReconnectInvite(w http.ResponseWriter, invite inviteRecord, 
 		"org_id":   orgID,
 		"org_name": orgName,
 		"org_slug": actorName,
-		"base_url": strings.TrimRight(config.Server.BaseURL, "/"),
+		"base_url": strings.TrimRight(conf().Server.BaseURL, "/"),
 	}
 	if challenge != "" {
 		resp["challenge"] = challenge

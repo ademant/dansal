@@ -105,11 +105,11 @@ type tgTarget struct {
 // telegramTargets lists the enabled chats: the instance group when
 // configured, then every org with its own group.
 func telegramTargets(q querier) []tgTarget {
-	if config.Server.TelegramBotToken == "" {
+	if conf().Server.TelegramBotToken == "" {
 		return nil
 	}
 	var out []tgTarget
-	s := config.Server
+	s := conf().Server
 	if s.TelegramChannelEnabled && s.TelegramChannelChatID != "" {
 		out = append(out, tgTarget{Key: "instance", ChatID: s.TelegramChannelChatID, Lang: s.TelegramChannelLang})
 	}

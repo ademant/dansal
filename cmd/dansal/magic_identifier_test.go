@@ -13,14 +13,14 @@ import (
 func TestMagicLoginIdentifiers(t *testing.T) {
 	setupDedupTestDB(t)
 	withLoginLimiters(t, 1000)
-	old := config
-	defer func() { config = old }()
+	old := conf()
+	defer func() { setConf(old) }()
 	var cfg Config
-	if config != nil {
-		cfg = *config
+	if conf() != nil {
+		cfg = *conf()
 	}
 	cfg.Server.BaseURL = "https://real.example"
-	config = &cfg
+	setConf(&cfg)
 	fakeSendmail(t)
 
 	for _, q := range []string{

@@ -16,9 +16,9 @@ import (
 
 func withWebhookConfig(t *testing.T, cfg WebhooksConfig) {
 	t.Helper()
-	old := config
-	config = &Config{Server: ServerConfig{Webhooks: cfg}}
-	t.Cleanup(func() { config = old })
+	old := conf()
+	setConf(&Config{Server: ServerConfig{Webhooks: cfg}})
+	t.Cleanup(func() { setConf(old) })
 }
 
 func useWebhookClient(t *testing.T, c *http.Client) {

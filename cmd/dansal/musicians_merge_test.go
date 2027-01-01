@@ -15,11 +15,11 @@ func musicianTestDB(t *testing.T) {
 	t.Helper()
 	setupDedupTestDB(t)
 	dir := t.TempDir()
-	oldCfg := config
-	if config == nil {
-		config = &Config{}
+	oldCfg := conf()
+	if conf() == nil {
+		setConf(&Config{})
 	}
-	t.Cleanup(func() { config = oldCfg })
+	t.Cleanup(func() { setConf(oldCfg) })
 	oldAv, oldImg := musicianAvatars, musicianImagesDir
 	musicianAvatars = newAvatarSet(dir+"/av", "/api/v1/musician-avatars/")
 	musicianImagesDir = dir

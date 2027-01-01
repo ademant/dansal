@@ -1317,7 +1317,7 @@ func withEntrySavepoint(tx querier, fn func() error) error {
 // full event request that failed to import (see #923).
 func logFailedImportEntry(src FetchSource, req EventCreateRequest, err error) {
 	logging.Warnf("fetch import: skipping entry from %s (title=%q, uid=%s): %v", src.URL, req.Title, req.UID, err)
-	if config != nil && config.Server.Debug {
+	if conf() != nil && conf().Server.Debug {
 		if b, mErr := json.Marshal(req); mErr == nil {
 			logging.Warnf("fetch import: failed entry detail: %s", b)
 		}

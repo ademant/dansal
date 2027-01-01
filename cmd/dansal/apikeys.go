@@ -284,7 +284,7 @@ func renewAPIKey(w http.ResponseWriter, r *http.Request) {
 	// connection to a timing race — it can still recover by renewing shortly
 	// after the clock ticks over, rather than needing a human to reissue the
 	// key via regenerate-key the instant expiry passes.
-	graceUntil := oldExpiry.Add(time.Duration(config.Server.APIKeyRenewGraceHours) * time.Hour)
+	graceUntil := oldExpiry.Add(time.Duration(conf().Server.APIKeyRenewGraceHours) * time.Hour)
 	if time.Now().After(graceUntil) {
 		writeError(w, "This key has already expired; ask an admin or org member to issue a new one", http.StatusUnauthorized)
 		return
@@ -363,7 +363,7 @@ func rotateSigningSecret(w http.ResponseWriter, r *http.Request) {
 	}
 	presentedKey := parts[1]
 
-	if !config.Server.Signing.Enabled {
+	if !conf().Server.Signing.Enabled {
 		writeError(w, "request signing is not enabled on this server", http.StatusBadRequest)
 		return
 	}

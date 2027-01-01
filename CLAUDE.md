@@ -109,7 +109,10 @@ Do **not** run `go build ./cmd/...` and install manually — always use `make bu
 
 - **DB**: SQLite at `/var/lib/dansal/<instance>/calendar.db`; config at `/etc/dansal/<instance>/config.yaml` (API), `/etc/dansal/<instance>/web.yaml` (web), `/etc/dansal/<instance>/webmin.yaml` (webmin)
 - **Services**: `dansal` (API, port 8000), `dansal-web` (frontend, port 8080 behind nginx), `dansal-webmin` (admin UI)
-- **DB migrations**: append a versioned `if !applied(N) {…; mark(N)}` block plus safety net at the end of `migrateDB()` in `cmd/dansal/main.go`; also update `createTables()` for fresh installs (see the `db-migration` skill)
+- **API config**: read `conf()` (once, if several values must match), change only through `updateConf`; never modify a published `*Config`. Time zone: `instanceLoc()`. Limiters that a reload replaces: `liveLimiter` / `initLimiters` (#2414, `runtime_config.go`)
+- **Names of people** (`changed_by`, `updated_by`, suggester) only with a login: a handler answering anonymous requests passes its result through `hidePeople` (`personal_fields.go`, #2437)
+- **Write routes** need an org check; `TestWriteRoutesKeepForeignData` calls each as a stranger (#2435). Transactions: `inTx`; inside, every read through `tx`
+- **DB migrations**: append a versioned `migrate(N, func(tx) error {…})` block plus safety net at the end of `migrateDB()` in `cmd/dansal/main.go`; also update `createTables()` for fresh installs (see the `db-migration` skill)
 - **Maps**: always use `attachTileLayer(map)` from `static/base.js` — never call `L.tileLayer` directly
 - **Email, Telegram, Matrix**: always send in a goroutine — never block the HTTP handler
 - **New/changed API routes**: add or update the operation in `cmd/dansal/openapi.yaml` (OpenAPI 3.1, hand-maintained, served at `GET /api/v1/openapi.yaml`). Routes are registered in `registerAPIRoutes` (`cmd/dansal/main.go`); `TestOpenAPICoversEveryRoute` fails when spec and registrations differ, and `TestOpenAPIDeprecatedMatchesAliases` when a `deprecatedAlias` route isn't `deprecated: true` (#1970)
@@ -131,13 +134,12 @@ Full checklist: "Design rules" in the `db-migration` skill — read it before an
 `createTables()` is designed for fresh installs — it creates all tables including `schema_migrations` and marks **all** versions applied via `INSERT OR IGNORE`. On existing DBs that lacked `schema_migrations`, this incorrectly skips migrations. After each migration block in `migrateDB()`, add an unconditional structural check that self-heals at zero cost once correct:
 
 ```go
+migrate(N, func(tx *sql.Tx) error { // one transaction; marked only on success, else retried (#2415)
+    return addColumn(tx, "table", "column TYPE DEFAULT value")
+})
 // Safety net: ensure column exists even if migration was pre-marked
-{
-    var n int
-    db.QueryRow("SELECT COUNT(*) FROM pragma_table_info('table') WHERE name='column'").Scan(&n)
-    if n == 0 {
-        db.Exec("ALTER TABLE table ADD COLUMN column TYPE DEFAULT value")
-    }
+if err := addColumn(db, "table", "column TYPE DEFAULT value"); err != nil {
+    logging.Errorf("migration N: %v", err)
 }
 ```
 

@@ -4,10 +4,10 @@ import "testing"
 
 func setPasswordKDF(t *testing.T, kdf string) {
 	t.Helper()
-	prevConfig := config
-	config = &Config{}
-	config.Server.PasswordKDF = kdf
-	t.Cleanup(func() { config = prevConfig })
+	prevConfig := conf()
+	setConf(&Config{})
+	conf().Server.PasswordKDF = kdf
+	t.Cleanup(func() { setConf(prevConfig) })
 }
 
 func TestHashPasswordArgon2idRoundTrip(t *testing.T) {
@@ -57,7 +57,7 @@ func TestCheckPasswordMigratesAcrossKDFs(t *testing.T) {
 
 	// Admin flips the configured KDF to argon2id; the pbkdf2 hash should
 	// still verify, but now be flagged for migration.
-	config.Server.PasswordKDF = "argon2id"
+	conf().Server.PasswordKDF = "argon2id"
 	ok, migrate := checkPassword("s3cret!", stored)
 	if !ok {
 		t.Fatal("expected pbkdf2 hash to still verify after config change")

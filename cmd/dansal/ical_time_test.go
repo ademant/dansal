@@ -217,12 +217,12 @@ END:VCALENDAR`
 }
 
 // withInstanceZone points the instance zone at Europe/Berlin for the test.
-// instanceTimezone is normally populated from config during start-up.
+// instanceTZ is normally populated from config during start-up.
 func withInstanceZone(t *testing.T) {
 	t.Helper()
-	prev := instanceTimezone
-	instanceTimezone = berlin()
-	t.Cleanup(func() { instanceTimezone = prev })
+	prev := instanceTZ.Load()
+	setInstanceLoc(berlin())
+	t.Cleanup(func() { setInstanceLoc(prev) })
 }
 
 // The regression itself: parseICalToRequests (preview) and parseICalBody

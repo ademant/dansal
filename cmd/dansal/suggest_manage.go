@@ -663,7 +663,7 @@ func postSuggestManageImage(w http.ResponseWriter, r *http.Request) {
 	if !rowOr404(w, err, "token not found or expired") {
 		return
 	}
-	if err := r.ParseMultipartForm(config.Server.MaxBodyBytes); err != nil {
+	if err := r.ParseMultipartForm(conf().Server.MaxBodyBytes); err != nil {
 		writeError(w, "failed to parse multipart form", http.StatusBadRequest)
 		return
 	}
@@ -685,7 +685,7 @@ func postSuggestManageImage(w http.ResponseWriter, r *http.Request) {
 	// dates of the same send the same image, encoded once.
 	if r.URL.Query().Get("group") == "1" {
 		for _, other := range suggestionGroupPeers(db, eventID) {
-			if err := copyEventImage(config.Server.ImagesDir, eventID, other); err != nil {
+			if err := copyEventImage(conf().Server.ImagesDir, eventID, other); err != nil {
 				logging.Errorf("suggest manage: copy image %d -> %d: %v", eventID, other, err)
 			}
 		}

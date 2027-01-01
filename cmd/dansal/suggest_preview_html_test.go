@@ -15,10 +15,10 @@ import (
 // JSON-LD Event (pretix & co.) submitted without a type hint used to be
 // parsed as iCal and fail; it must now yield the event and its date.
 func TestSuggestPreviewParsesHTMLEventPage(t *testing.T) {
-	if instanceTimezone == nil {
-		instanceTimezone, _ = time.LoadLocation("Europe/Berlin")
+	if instanceTZ.Load() == nil {
+		setInstanceLoc(mustLocation("Europe/Berlin"))
 	}
-	config = &Config{}
+	setConf(&Config{})
 	initSuggestRateLimiters(3, 5)
 
 	// A date relative to now: the preview skips past events, so a fixed

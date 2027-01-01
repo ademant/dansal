@@ -35,10 +35,10 @@ func seedTokenRows(t *testing.T) {
 
 func withTokenTestConfig(t *testing.T) {
 	t.Helper()
-	old := config
-	t.Cleanup(func() { config = old })
-	config = &Config{}
-	config.Server.BaseURL = "https://dansal.example"
+	old := conf()
+	t.Cleanup(func() { setConf(old) })
+	setConf(&Config{})
+	conf().Server.BaseURL = "https://dansal.example"
 }
 
 // #2432: links sent before the change keep working, the database no longer

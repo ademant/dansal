@@ -10,11 +10,11 @@ import (
 // X-Base-URL header unless the caller is an authenticated internal caller
 // (dansal-web on loopback with the shared secret).
 func TestBuildBaseURL_XBaseURLTrustedOnlyFromInternalCaller(t *testing.T) {
-	old := config
-	defer func() { config = old }()
+	old := conf()
+	defer func() { setConf(old) }()
 
 	t.Run("configured base_url always wins", func(t *testing.T) {
-		config = &Config{Server: ServerConfig{BaseURL: "https://real.example"}}
+		setConf(&Config{Server: ServerConfig{BaseURL: "https://real.example"}})
 		r := httptest.NewRequest(http.MethodPost, "/api/v1/login/magic", nil)
 		r.Header.Set("X-Base-URL", "https://evil.example")
 		r.Host = "evil.example"
@@ -26,7 +26,7 @@ func TestBuildBaseURL_XBaseURLTrustedOnlyFromInternalCaller(t *testing.T) {
 	// #2283: dansal-web sends the visitor's allowlisted domain (main or a
 	// ui_variants domain); it wins over base_url for links in mails.
 	t.Run("internal caller's X-Base-URL wins over base_url", func(t *testing.T) {
-		config = &Config{Server: ServerConfig{BaseURL: "https://real.example", InternalSharedSecret: "s3cr3t"}}
+		setConf(&Config{Server: ServerConfig{BaseURL: "https://real.example", InternalSharedSecret: "s3cr3t"}})
 		r := httptest.NewRequest(http.MethodPost, "/api/v1/register", nil)
 		r.Header.Set("X-Base-URL", "https://alt.example")
 		r.RemoteAddr = "127.0.0.1:5555"
@@ -40,7 +40,7 @@ func TestBuildBaseURL_XBaseURLTrustedOnlyFromInternalCaller(t *testing.T) {
 	})
 
 	t.Run("external caller's X-Base-URL is ignored", func(t *testing.T) {
-		config = &Config{Server: ServerConfig{InternalSharedSecret: "s3cr3t"}}
+		setConf(&Config{Server: ServerConfig{InternalSharedSecret: "s3cr3t"}})
 		r := httptest.NewRequest(http.MethodPost, "/api/v1/login/magic", nil)
 		r.Header.Set("X-Base-URL", "https://evil.example")
 		r.RemoteAddr = "203.0.113.9:4444" // not loopback
@@ -51,7 +51,7 @@ func TestBuildBaseURL_XBaseURLTrustedOnlyFromInternalCaller(t *testing.T) {
 	})
 
 	t.Run("internal caller's X-Base-URL is honored", func(t *testing.T) {
-		config = &Config{Server: ServerConfig{InternalSharedSecret: "s3cr3t"}}
+		setConf(&Config{Server: ServerConfig{InternalSharedSecret: "s3cr3t"}})
 		r := httptest.NewRequest(http.MethodPost, "/api/v1/login/magic", nil)
 		r.Header.Set("X-Base-URL", "https://web.example")
 		r.RemoteAddr = "127.0.0.1:5555"

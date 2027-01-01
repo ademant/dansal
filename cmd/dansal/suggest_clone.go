@@ -75,7 +75,7 @@ func cloneSkipsEmail(q querier, eventID int, now time.Time) bool {
 	if via != suggestionTokenViaEmail {
 		return false
 	}
-	months := config.Server.SuggestCloneMonths
+	months := conf().Server.SuggestCloneMonths
 	if months <= 0 {
 		months = 12
 	}

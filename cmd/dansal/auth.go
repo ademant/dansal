@@ -42,8 +42,8 @@ type LoginResponse struct {
 // it is temporary, leaves running sessions and the other login methods alone,
 // and never touches disabled, which is an admin's suspension.
 func recordFailedLogin(userID int, clientIP string, storedCount int, failedSince string) {
-	maxFailures := config.Server.LoginMaxFailures
-	windowSecs := config.Server.LoginFailureWindowSecs
+	maxFailures := conf().Server.LoginMaxFailures
+	windowSecs := conf().Server.LoginFailureWindowSecs
 
 	now := time.Now().UTC()
 	window := time.Duration(windowSecs) * time.Second
@@ -197,8 +197,8 @@ func createTokenInDB(userID int, userAgent, ip, fingerprint, method string) (str
 	}
 
 	expirationHours := 24
-	if config != nil && config.Server.TokenExpirationHours > 0 {
-		expirationHours = config.Server.TokenExpirationHours
+	if conf() != nil && conf().Server.TokenExpirationHours > 0 {
+		expirationHours = conf().Server.TokenExpirationHours
 	}
 	expiresAt := time.Now().UTC().Add(time.Duration(expirationHours) * time.Hour)
 
@@ -217,8 +217,8 @@ func createTokenInDB(userID int, userAgent, ip, fingerprint, method string) (str
 	// Keep only the N most recent tokens per user; drop older ones.
 	// N is the smaller of 5 and the configured concurrent session limit (when > 0).
 	limit := 5
-	if config != nil && config.Server.SessionMaxConcurrent > 0 && config.Server.SessionMaxConcurrent < limit {
-		limit = config.Server.SessionMaxConcurrent
+	if conf() != nil && conf().Server.SessionMaxConcurrent > 0 && conf().Server.SessionMaxConcurrent < limit {
+		limit = conf().Server.SessionMaxConcurrent
 	}
 	db.Exec(`DELETE FROM tokens WHERE user_id=? AND id NOT IN (
 		SELECT id FROM tokens WHERE user_id=? ORDER BY created_at DESC LIMIT ?
@@ -239,8 +239,8 @@ func createPinnedTokenInDB(userID int, ip string) (string, time.Time, error) {
 	}
 
 	hours := 1
-	if config != nil && config.Server.PublisherTokenExpirationHours > 0 {
-		hours = config.Server.PublisherTokenExpirationHours
+	if conf() != nil && conf().Server.PublisherTokenExpirationHours > 0 {
+		hours = conf().Server.PublisherTokenExpirationHours
 	}
 	expiresAt := time.Now().UTC().Add(time.Duration(hours) * time.Hour)
 

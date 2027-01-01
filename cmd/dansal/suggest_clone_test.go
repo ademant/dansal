@@ -14,8 +14,11 @@ import (
 // #2381: an expired manage link of a published event offers a clone; a
 // clone may skip the email under the conditions in suggest_clone.go.
 func TestSuggestCloneFromExpiredLink(t *testing.T) {
-	old, oldCfg := db, config
-	t.Cleanup(func() { db, config = old, oldCfg })
+	old, oldCfg := db, conf()
+	t.Cleanup(func() {
+		db = old
+		setConf(oldCfg)
+	})
 	conn, err := sql.Open("sqlite3", memDBDSN(""))
 	if err != nil {
 		t.Fatal(err)
@@ -26,12 +29,12 @@ func TestSuggestCloneFromExpiredLink(t *testing.T) {
 		t.Fatal(err)
 	}
 	migrateDB()
-	if instanceTimezone == nil {
-		instanceTimezone, _ = time.LoadLocation("Europe/Berlin")
+	if instanceTZ.Load() == nil {
+		setInstanceLoc(mustLocation("Europe/Berlin"))
 	}
 	initSuggestRateLimiters(1000, 1000)
-	config = &Config{SMTP: SMTPConfig{Host: "smtp.example.test"},
-		Server: ServerConfig{MaxOpenTokensPerAddress: 5, MaxOpenSuggestionsPerVenue: 24, SuggestCloneMonths: 12}}
+	setConf(&Config{SMTP: SMTPConfig{Host: "smtp.example.test"},
+		Server: ServerConfig{MaxOpenTokensPerAddress: 5, MaxOpenSuggestionsPerVenue: 24, SuggestCloneMonths: 12}})
 	fakeSendmail(t)
 
 	mustExec := func(q string, args ...any) int64 {
@@ -84,7 +87,7 @@ func TestSuggestCloneFromExpiredLink(t *testing.T) {
 	}
 	suggest := func(cloneOf, email string) *httptest.ResponseRecorder {
 		body, _ := json.Marshal(SuggestRequest{Title: "Einfach tanzen", Email: email, CloneOf: cloneOf,
-			StartTime: time.Now().In(instanceTimezone).AddDate(0, 0, 17).Format(time.RFC3339),
+			StartTime: time.Now().In(instanceLoc()).AddDate(0, 0, 17).Format(time.RFC3339),
 			Location:  EventLocationRequest{Location: "Tanzhaus", Town: "Köln"}})
 		r := httptest.NewRequest(http.MethodPost, "/api/v1/events/suggest", bytes.NewReader(body))
 		r.RemoteAddr = "203.0.113.7:1"

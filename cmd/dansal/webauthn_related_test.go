@@ -10,9 +10,12 @@ import (
 // #2333: a second domain becomes an extra WebAuthn origin only when
 // dansal-web (internal caller) names it; the RP ID stays the main domain.
 func TestWebAuthnRelatedOrigins(t *testing.T) {
-	old, oldWA := config, wauthn
-	defer func() { config, wauthn = old, oldWA }()
-	config = &Config{Server: ServerConfig{BaseURL: "https://balfolk.jetzt/", InternalSharedSecret: "s3cr3t"}}
+	old, oldWA := conf(), wauthn
+	defer func() {
+		setConf(old)
+		wauthn = oldWA
+	}()
+	setConf(&Config{Server: ServerConfig{BaseURL: "https://balfolk.jetzt/", InternalSharedSecret: "s3cr3t"}})
 	initWebAuthn()
 	if wauthn == nil {
 		t.Fatal("webauthn not initialised")

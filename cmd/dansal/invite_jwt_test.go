@@ -8,11 +8,11 @@ import (
 
 func setupInviteJWTTest(t *testing.T) {
 	t.Helper()
-	prevConfig := config
-	config = &Config{}
-	config.Server.BaseURL = "https://dansal.example.com"
-	config.Server.InviteSigningKeyPath = filepath.Join(t.TempDir(), "invite_signing_key.pem")
-	t.Cleanup(func() { config = prevConfig })
+	prevConfig := conf()
+	setConf(&Config{})
+	conf().Server.BaseURL = "https://dansal.example.com"
+	conf().Server.InviteSigningKeyPath = filepath.Join(t.TempDir(), "invite_signing_key.pem")
+	t.Cleanup(func() { setConf(prevConfig) })
 
 	if err := loadOrGenerateInviteSigningKey(); err != nil {
 		t.Fatalf("loadOrGenerateInviteSigningKey: %v", err)

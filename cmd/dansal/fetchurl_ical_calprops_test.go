@@ -3,7 +3,6 @@ package main
 import (
 	"strings"
 	"testing"
-	"time"
 
 	ics "github.com/arran4/golang-ical"
 )
@@ -44,8 +43,8 @@ func TestGolangICalAcceptsCalendarLevelProps(t *testing.T) {
 }
 
 func TestParseICalBodyAcceptsCalendarLevelProps(t *testing.T) {
-	if instanceTimezone == nil {
-		instanceTimezone, _ = time.LoadLocation("Europe/Berlin")
+	if instanceTZ.Load() == nil {
+		setInstanceLoc(mustLocation("Europe/Berlin"))
 	}
 	entries, err := parseICalBody([]byte(calPropsFixture), FetchSource{Type: "ical", URL: "https://spreefolk.de/"}, nil)
 	if err != nil {

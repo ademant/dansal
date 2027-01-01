@@ -3,7 +3,7 @@ package main
 // server.timezone (#1394): the instance-wide zone every timezone-less event
 // input is parsed in and every stored epoch is rendered in. events.start_time
 // is a timezone-neutral Unix epoch, so this is purely an interpretation/
-// display setting, not a per-row column — see instanceTimezone/instanceLoc
+// display setting, not a per-row column — see instanceLoc
 // (ical_time.go), which every parsing/rendering call site already goes
 // through, and validateInstanceTimezone (config.go), the single place both
 // startup and a SIGHUP reload validate it.
@@ -85,7 +85,7 @@ func contains(s, sub string) bool {
 	return false
 }
 
-// withInstanceTimezone swaps the package-level instanceTimezone for the
+// withInstanceTimezone swaps the instance time zone for the
 // duration of the test, restoring it afterward — the same injection point
 // production startup/reload use.
 func withInstanceTimezone(t *testing.T, name string) {
@@ -94,9 +94,9 @@ func withInstanceTimezone(t *testing.T, name string) {
 	if err != nil {
 		t.Fatalf("time.LoadLocation(%q): %v", name, err)
 	}
-	old := instanceTimezone
-	instanceTimezone = loc
-	t.Cleanup(func() { instanceTimezone = old })
+	old := instanceTZ.Load()
+	setInstanceLoc(loc)
+	t.Cleanup(func() { setInstanceLoc(old) })
 }
 
 // TestParseAndRenderUseConfiguredNonBerlinZone covers the issue's core
@@ -198,19 +198,23 @@ func TestFloatingICalAnchoredInConfiguredZone(t *testing.T) {
 // and no restart mechanism — the whole point of doing the write-and-apply
 // inside the dansal process itself.
 func TestAdminTimezoneGetSet(t *testing.T) {
-	oldConfig, oldPath, oldTZ := config, configFilePath, instanceTimezone
-	t.Cleanup(func() { config, configFilePath, instanceTimezone = oldConfig, oldPath, oldTZ })
+	oldConfig, oldPath, oldTZ := conf(), configFilePath, instanceLoc()
+	t.Cleanup(func() {
+		setConf(oldConfig)
+		configFilePath = oldPath
+		setInstanceLoc(oldTZ)
+	})
 
 	dir := t.TempDir()
 	path := filepath.Join(dir, "config.yaml")
-	config = &Config{}
-	config.Server.Timezone = "Europe/Berlin"
-	data, _ := yaml.Marshal(config)
+	setConf(&Config{})
+	conf().Server.Timezone = "Europe/Berlin"
+	data, _ := yaml.Marshal(conf())
 	if err := os.WriteFile(path, data, 0600); err != nil {
 		t.Fatal(err)
 	}
 	configFilePath = path
-	instanceTimezone, _ = time.LoadLocation("Europe/Berlin")
+	setInstanceLoc(mustLocation("Europe/Berlin"))
 
 	t.Run("get reports the current value", func(t *testing.T) {
 		resp := adminTimezoneGet()
@@ -228,8 +232,8 @@ func TestAdminTimezoneGetSet(t *testing.T) {
 		if !resp.OK {
 			t.Fatalf("adminTimezoneSet: %+v", resp)
 		}
-		if config.Server.Timezone != "America/New_York" {
-			t.Errorf("config.Server.Timezone = %q, want America/New_York", config.Server.Timezone)
+		if conf().Server.Timezone != "America/New_York" {
+			t.Errorf("config.Server.Timezone = %q, want America/New_York", conf().Server.Timezone)
 		}
 		if instanceLoc().String() != "America/New_York" {
 			t.Errorf("instanceLoc() = %v, want the change to apply live with no restart", instanceLoc())
@@ -247,13 +251,13 @@ func TestAdminTimezoneGetSet(t *testing.T) {
 	})
 
 	t.Run("set with an invalid zone changes nothing", func(t *testing.T) {
-		before := config.Server.Timezone
+		before := conf().Server.Timezone
 		resp := adminTimezoneSet(adminRequest{Cmd: "timezone-set", Timezone: "Not/AZone"})
 		if resp.OK {
 			t.Fatal("adminTimezoneSet accepted an invalid IANA zone")
 		}
-		if config.Server.Timezone != before {
-			t.Errorf("config.Server.Timezone changed to %q despite the rejected set", config.Server.Timezone)
+		if conf().Server.Timezone != before {
+			t.Errorf("config.Server.Timezone changed to %q despite the rejected set", conf().Server.Timezone)
 		}
 	})
 

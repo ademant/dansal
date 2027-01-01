@@ -24,10 +24,10 @@ func (e *passwordRuleError) Error() string { return e.Msg }
 // activePasswordPolicy returns the configured rules, or the defaults when no
 // config is loaded.
 func activePasswordPolicy() PasswordConfig {
-	if config == nil {
+	if conf() == nil {
 		return defaultPasswordConfig()
 	}
-	return config.Password
+	return conf().Password
 }
 
 // passwordClasses counts how many of lower case, upper case, digit and symbol

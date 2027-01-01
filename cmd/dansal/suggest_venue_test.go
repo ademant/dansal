@@ -79,10 +79,10 @@ func setupVenueCheckDB(t *testing.T) {
 		t.Fatalf("createTables: %v", err)
 	}
 	migrateDB()
-	if instanceTimezone == nil {
-		instanceTimezone, _ = time.LoadLocation("Europe/Berlin")
+	if instanceTZ.Load() == nil {
+		setInstanceLoc(mustLocation("Europe/Berlin"))
 	}
-	config = &Config{}
+	setConf(&Config{})
 	initSuggestRateLimiters(100, 100)
 }
 
@@ -90,7 +90,7 @@ func suggestWithVenue(t *testing.T, title string, loc EventLocationRequest) int 
 	t.Helper()
 	body, _ := json.Marshal(SuggestRequest{
 		Title:     title,
-		StartTime: time.Now().In(instanceTimezone).Add(48 * time.Hour).Format(time.RFC3339),
+		StartTime: time.Now().In(instanceLoc()).Add(48 * time.Hour).Format(time.RFC3339),
 		Location:  loc,
 	})
 	req := httptest.NewRequest(http.MethodPost, "/api/v1/events/suggest", bytes.NewReader(body))

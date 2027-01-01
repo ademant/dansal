@@ -20,9 +20,9 @@ func setupOrgMergeDB(t *testing.T) {
 	oldDir := orgImagesDir
 	orgImagesDir = dir
 	t.Cleanup(func() { orgImagesDir = oldDir })
-	oldCfg := config
-	config = &Config{}
-	t.Cleanup(func() { config = oldCfg })
+	oldCfg := conf()
+	setConf(&Config{})
+	t.Cleanup(func() { setConf(oldCfg) })
 	db.Exec("INSERT INTO users (id, email, display_name, role) VALUES (1, 'a@example.test', 'A', 'admin')")
 	db.Exec("INSERT INTO users (id, email, display_name, role) VALUES (2, 'b@example.test', 'B', 'user')")
 	db.Exec("INSERT INTO users (id, email, display_name, role) VALUES (3, 'c@example.test', 'C', 'user')")

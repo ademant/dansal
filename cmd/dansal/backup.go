@@ -46,8 +46,8 @@ func resolveBackupPath(outputPath string) string {
 
 	if outputPath == "" {
 		dir := "/var/lib/dansal/backups"
-		if config != nil && config.Server.BackupDir != "" {
-			dir = config.Server.BackupDir
+		if conf() != nil && conf().Server.BackupDir != "" {
+			dir = conf().Server.BackupDir
 		}
 		return filepath.Join(dir, filename)
 	}
@@ -99,7 +99,7 @@ func createBackup(outputPath string, keepCredentials bool) adminResponse {
 
 	// Images — all for full backup, only changed files for incremental.
 	if archiveErr == nil {
-		archiveErr = addDirToTar(tw, config.Server.ImagesDir, "images", time.Time{})
+		archiveErr = addDirToTar(tw, conf().Server.ImagesDir, "images", time.Time{})
 	}
 
 	tw.Close()
@@ -118,8 +118,8 @@ func createBackup(outputPath string, keepCredentials bool) adminResponse {
 	// file over the admin socket and encrypts it itself with a
 	// human-typed password; auto-encrypting it here too would double-
 	// encrypt an archive password-backup then can't decrypt.
-	if !keepCredentials && config.Server.BackupEncryptionKeyFile != "" {
-		encPath, err := encryptBackupInPlace(outputPath, config.Server.BackupEncryptionKeyFile)
+	if !keepCredentials && conf().Server.BackupEncryptionKeyFile != "" {
+		encPath, err := encryptBackupInPlace(outputPath, conf().Server.BackupEncryptionKeyFile)
 		if err != nil {
 			os.Remove(outputPath)
 			return adminResponse{OK: false, Error: "encrypt backup: " + err.Error()}
@@ -159,8 +159,8 @@ func resolveConfigBackupPath(outputPath string) string {
 	filename := fmt.Sprintf("dansal-config-backup-%s.tar.gz", time.Now().Format("20060102-150405"))
 	if outputPath == "" {
 		dir := "/var/lib/dansal/backups"
-		if config != nil && config.Server.BackupDir != "" {
-			dir = config.Server.BackupDir
+		if conf() != nil && conf().Server.BackupDir != "" {
+			dir = conf().Server.BackupDir
 		}
 		return filepath.Join(dir, filename)
 	}
@@ -564,10 +564,10 @@ func checkLegacyArchive(path string) error {
 // openImagesRoot opens the image directory, creating it if needed. Writes
 // through the root can't leave it, not even through a symlink inside it.
 func openImagesRoot() (*os.Root, error) {
-	if err := os.MkdirAll(config.Server.ImagesDir, 0750); err != nil {
+	if err := os.MkdirAll(conf().Server.ImagesDir, 0750); err != nil {
 		return nil, err
 	}
-	return os.OpenRoot(config.Server.ImagesDir)
+	return os.OpenRoot(conf().Server.ImagesDir)
 }
 
 // extractInRoot writes r to the slash-separated name below root.
@@ -650,8 +650,8 @@ type backupFileInfo struct {
 
 func listBackups() ([]backupFileInfo, error) {
 	dir := "/var/lib/dansal/backups"
-	if config != nil && config.Server.BackupDir != "" {
-		dir = config.Server.BackupDir
+	if conf() != nil && conf().Server.BackupDir != "" {
+		dir = conf().Server.BackupDir
 	}
 	entries, err := os.ReadDir(dir)
 	if err != nil {
@@ -740,13 +740,13 @@ func encryptBackupInPlace(plainPath, keyFile string) (string, error) {
 // backup_dir (an explicit --output elsewhere is a caller-managed location,
 // never pruned).
 func pruneBackupsIfConfigured(writtenPath string) {
-	if config == nil || config.Server.BackupKeep <= 0 || config.Server.BackupDir == "" {
+	if conf() == nil || conf().Server.BackupKeep <= 0 || conf().Server.BackupDir == "" {
 		return
 	}
-	if filepath.Clean(filepath.Dir(writtenPath)) != filepath.Clean(config.Server.BackupDir) {
+	if filepath.Clean(filepath.Dir(writtenPath)) != filepath.Clean(conf().Server.BackupDir) {
 		return
 	}
-	pruneBackups(config.Server.BackupDir, config.Server.BackupKeep, filepath.Base(writtenPath))
+	pruneBackups(conf().Server.BackupDir, conf().Server.BackupKeep, filepath.Base(writtenPath))
 }
 
 // pruneBackups deletes old archives in dir, keeping the newest keep files
@@ -792,10 +792,10 @@ func pruneBackups(dir string, keep int, justWritten string) {
 }
 
 func startScheduledBackup() {
-	if config == nil || config.Server.BackupIntervalHours <= 0 {
+	if conf() == nil || conf().Server.BackupIntervalHours <= 0 {
 		return
 	}
-	interval := time.Duration(config.Server.BackupIntervalHours) * time.Hour
+	interval := time.Duration(conf().Server.BackupIntervalHours) * time.Hour
 	go func() {
 		ticker := time.NewTicker(interval)
 		defer ticker.Stop()

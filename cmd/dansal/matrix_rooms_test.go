@@ -13,7 +13,7 @@ import (
 )
 
 func TestPlanMatrixRooms(t *testing.T) {
-	config = &Config{Server: ServerConfig{BaseURL: "https://cal.example"}}
+	setConf(&Config{Server: ServerConfig{BaseURL: "https://cal.example"}})
 	now := int64(2_000_000_000)
 	end := now + 3600
 	post := func(id, ev int) mxPost {
@@ -138,8 +138,8 @@ func TestMatrixRoomsLifecycle(t *testing.T) {
 	fake := &fakeHomeserver{}
 	hs := httptest.NewServer(fake)
 	defer hs.Close()
-	config = &Config{Server: ServerConfig{BaseURL: "https://cal.example", MatrixEventRooms: true,
-		MatrixHomeserver: hs.URL, MatrixAccessToken: "tok", MatrixRoomLang: "en"}}
+	setConf(&Config{Server: ServerConfig{BaseURL: "https://cal.example", MatrixEventRooms: true,
+		MatrixHomeserver: hs.URL, MatrixAccessToken: "tok", MatrixRoomLang: "en"}})
 	mxState.Lock()
 	mxState.botID = ""
 	mxState.Unlock()
@@ -242,7 +242,7 @@ func TestMatrixRoomsLifecycle(t *testing.T) {
 	}
 
 	// Feature off: nothing at all.
-	config.Server.MatrixEventRooms = false
+	conf().Server.MatrixEventRooms = false
 	runMatrixRoomsOnce(now)
 	if calls, _ = fake.reset(); len(calls) != 0 {
 		t.Errorf("feature off made calls: %v", calls)
@@ -256,8 +256,8 @@ func TestEnsureMatrixRoomOnClick(t *testing.T) {
 	fake := &fakeHomeserver{}
 	hs := httptest.NewServer(fake)
 	defer hs.Close()
-	config = &Config{Server: ServerConfig{BaseURL: "https://cal.example", MatrixEventRooms: true,
-		MatrixHomeserver: hs.URL, MatrixAccessToken: "tok", MatrixRoomLang: "en"}}
+	setConf(&Config{Server: ServerConfig{BaseURL: "https://cal.example", MatrixEventRooms: true,
+		MatrixHomeserver: hs.URL, MatrixAccessToken: "tok", MatrixRoomLang: "en"}})
 	mxState.Lock()
 	mxState.botID = ""
 	mxState.Unlock()
@@ -306,7 +306,7 @@ func TestEnsureMatrixRoomOnClick(t *testing.T) {
 			t.Errorf("event %d: ensure err = %v", id, err)
 		}
 	}
-	config.Server.MatrixEventRooms = false
+	conf().Server.MatrixEventRooms = false
 	if _, err := ensureMatrixRoom(evID, now); !errors.Is(err, errMatrixRoomsOff) {
 		t.Errorf("feature off: %v", err)
 	}

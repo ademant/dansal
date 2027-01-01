@@ -3,6 +3,8 @@ package main
 import (
 	"database/sql"
 	"errors"
+	"fmt"
+	"strings"
 
 	sqlite3 "github.com/mattn/go-sqlite3"
 )
@@ -155,4 +157,31 @@ func inTx(fn func(tx *sql.Tx) error) error {
 func isForeignKeyErr(err error) bool {
 	var sqliteErr sqlite3.Error
 	return errors.As(err, &sqliteErr) && sqliteErr.ExtendedCode == sqlite3.ErrConstraintForeignKey
+}
+
+// execAll runs fixed SQL statements in order and stops at the first error.
+func execAll(q querier, stmts ...string) error {
+	for _, stmt := range stmts {
+		if _, err := q.Exec(stmt); err != nil {
+			return fmt.Errorf("%.60s…: %w", strings.Join(strings.Fields(stmt), " "), err)
+		}
+	}
+	return nil
+}
+
+// hasColumn reports whether table exists and has the column.
+func hasColumn(q querier, table, column string) (bool, error) {
+	var n int
+	err := q.QueryRow("SELECT COUNT(*) FROM pragma_table_info(?) WHERE name=?", table, column).Scan(&n)
+	return n > 0, err
+}
+
+// addColumn adds a column unless it is there. ddl is its definition, name
+// first ("note TEXT NOT NULL DEFAULT ”"); names are literals from the code.
+func addColumn(q querier, table, ddl string) error {
+	name, _, _ := strings.Cut(ddl, " ")
+	if has, err := hasColumn(q, table, name); err != nil || has {
+		return err
+	}
+	return execAll(q, "ALTER TABLE "+table+" ADD COLUMN "+ddl)
 }

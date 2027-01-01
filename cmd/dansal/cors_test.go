@@ -10,9 +10,9 @@ import (
 // TestCORSPreflightAllowsPatch covers #1678: the REST API has PATCH routes, so
 // the preflight must advertise PATCH or browsers never send those requests.
 func TestCORSPreflightAllowsPatch(t *testing.T) {
-	oldConfig := config
-	config = &Config{Server: ServerConfig{BaseURL: "https://example.test"}}
-	t.Cleanup(func() { config = oldConfig })
+	oldConfig := conf()
+	setConf(&Config{Server: ServerConfig{BaseURL: "https://example.test"}})
+	t.Cleanup(func() { setConf(oldConfig) })
 
 	req := httptest.NewRequest(http.MethodOptions, "/api/v1/events/1", nil)
 	req.Header.Set("Origin", "https://example.org")

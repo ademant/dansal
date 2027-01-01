@@ -34,7 +34,7 @@ func saveDataOn(r *http.Request) bool {
 
 // imageExtFromConfig returns the configured output file extension and MIME type.
 func imageExtFromConfig() (ext, contentType string) {
-	if config.Server.ImageFormat == "jpeg" {
+	if conf().Server.ImageFormat == "jpeg" {
 		return ".jpeg", "image/jpeg"
 	}
 	return ".avif", "image/avif"
@@ -194,7 +194,7 @@ func saveImageToDir(id int, dir string, r io.Reader, genThumbs bool) error {
 	if err := os.MkdirAll(dir, 0o755); err != nil {
 		return fmt.Errorf("mkdir: %w", err)
 	}
-	fitted := fitImage(orig, config.Server.ImageXMax, config.Server.ImageYMax)
+	fitted := fitImage(orig, conf().Server.ImageXMax, conf().Server.ImageYMax)
 	if err := encodeImageVariant(fitted, dir, id, ""); err != nil {
 		return err
 	}
@@ -277,7 +277,7 @@ func saveAvatarToDir(id int, dir string, r io.Reader) error {
 
 // saveImageFromReader decodes image data from r, resizes, and stores as AVIF for the given event ID.
 func saveImageFromReader(eventID int, r io.Reader) error {
-	if err := saveImageToDir(eventID, config.Server.ImagesDir, r, true); err != nil {
+	if err := saveImageToDir(eventID, conf().Server.ImagesDir, r, true); err != nil {
 		return err
 	}
 	imgCache.add(eventID)
@@ -466,7 +466,7 @@ func getEventImage(w http.ResponseWriter, r *http.Request) {
 	case "wide":
 		thumbSuffix = ".wide"
 	}
-	imgPath, contentType, resolvedID, found := imagePathForIDVariant(config.Server.ImagesDir, eventID, thumbSuffix)
+	imgPath, contentType, resolvedID, found := imagePathForIDVariant(conf().Server.ImagesDir, eventID, thumbSuffix)
 	if !found {
 		writeError(w, "Image not found", http.StatusNotFound)
 		return
@@ -622,7 +622,7 @@ func deleteEventImage(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 
-	imgPath, _, found := imagePathForID(config.Server.ImagesDir, eventID)
+	imgPath, _, found := imagePathForID(conf().Server.ImagesDir, eventID)
 	if !found {
 		writeError(w, "Image not found", http.StatusNotFound)
 		return
@@ -655,11 +655,11 @@ var uploadEventImage = imageUploadHandler(imageUploadSpec{
 		}
 		return true
 	},
-	save:     func(id int, r io.Reader) error { return saveImageToDir(id, config.Server.ImagesDir, r, true) },
+	save:     func(id int, r io.Reader) error { return saveImageToDir(id, conf().Server.ImagesDir, r, true) },
 	cacheAdd: imgCache.add,
 	respond: func(w http.ResponseWriter, id int) {
 		ext, _ := imageExtFromConfig()
-		outPath := filepath.Join(config.Server.ImagesDir, fmt.Sprintf("%d%s", id, ext))
+		outPath := filepath.Join(conf().Server.ImagesDir, fmt.Sprintf("%d%s", id, ext))
 		writeJSONStatus(w, http.StatusCreated, map[string]string{"path": outPath})
 	},
 })

@@ -111,7 +111,7 @@ func readBodyOrError(w http.ResponseWriter, r *http.Request) (body []byte, ok bo
 	if errors.As(err, new(*http.MaxBytesError)) {
 		writeError(w, fmt.Sprintf(
 			"request body exceeds the %d MB limit — reduce the payload size (e.g. split a bulk-create array into multiple smaller requests)",
-			config.Server.MaxBodyBytes>>20,
+			conf().Server.MaxBodyBytes>>20,
 		), http.StatusRequestEntityTooLarge)
 		return nil, false
 	}
@@ -156,7 +156,7 @@ func decodeJSONBody(w http.ResponseWriter, r *http.Request, dst any) bool {
 		if errors.As(err, new(*http.MaxBytesError)) {
 			writeError(w, fmt.Sprintf(
 				"request body exceeds the %d MB limit — reduce the payload size (e.g. split a bulk-create array into multiple smaller requests)",
-				config.Server.MaxBodyBytes>>20,
+				conf().Server.MaxBodyBytes>>20,
 			), http.StatusRequestEntityTooLarge)
 			return false
 		}

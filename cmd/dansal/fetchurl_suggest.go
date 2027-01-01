@@ -26,8 +26,8 @@ func writeFeedSuggestParseError(w http.ResponseWriter, err error) {
 }
 
 var (
-	fetchSuggestPreviewRateLimiter *RateLimiter
-	fetchSuggestRateLimiter        *RateLimiter
+	fetchSuggestPreviewRateLimiter liveLimiter
+	fetchSuggestRateLimiter        liveLimiter
 )
 
 // initFetchSuggestRateLimiters sets up the anonymous feed-suggestion limiters.
@@ -35,8 +35,8 @@ var (
 // server.suggest_preview_rate_limit, both shared with the event-suggest
 // limiters (per client IP per 10 minutes).
 func initFetchSuggestRateLimiters(limit, previewLimit int) {
-	fetchSuggestPreviewRateLimiter = NewRateLimiter(previewLimit, 10*time.Minute)
-	fetchSuggestRateLimiter = NewRateLimiter(limit, 10*time.Minute)
+	fetchSuggestPreviewRateLimiter.set(NewRateLimiter(previewLimit, 10*time.Minute))
+	fetchSuggestRateLimiter.set(NewRateLimiter(limit, 10*time.Minute))
 }
 
 // FetchSuggestLocationMapping is one entry of the submitter's own mapping of a
@@ -192,7 +192,7 @@ func fetchSuggestHandler(w http.ResponseWriter, r *http.Request) {
 		"SELECT COUNT(*) FROM pending_fetch_suggestions WHERE LOWER(email)=LOWER(?) AND status='pending'",
 		req.Email,
 	).Scan(&open)
-	if open >= config.Server.MaxOpenTokensPerAddress {
+	if open >= conf().Server.MaxOpenTokensPerAddress {
 		writeError(w, "Too many pending feed suggestions for this address. Please wait for existing ones to be reviewed first.", http.StatusTooManyRequests)
 		return
 	}

@@ -64,11 +64,11 @@ func getInfo(w http.ResponseWriter, r *http.Request) {
 	db.QueryRow(`SELECT COUNT(*) FROM locations`).Scan(&totalLocations)
 
 	var dbSize int64
-	if fi, err := os.Stat(config.Server.DBPath); err == nil {
+	if fi, err := os.Stat(conf().Server.DBPath); err == nil {
 		dbSize = fi.Size()
 	}
 	var imagesSize int64
-	filepath.WalkDir(config.Server.ImagesDir, func(_ string, d fs.DirEntry, err error) error {
+	filepath.WalkDir(conf().Server.ImagesDir, func(_ string, d fs.DirEntry, err error) error {
 		if err == nil && !d.IsDir() {
 			if fi, err := d.Info(); err == nil {
 				imagesSize += fi.Size()
@@ -93,10 +93,10 @@ func getInfo(w http.ResponseWriter, r *http.Request) {
 		DBSizeBytes:              dbSize,
 		ImagesSizeBytes:          imagesSize,
 		SelfRegistrationEnabled:  selfRegEnabled(),
-		TelegramChannelAvailable: config.Server.TelegramBotToken != "",
-		MatrixAvailable:          config.Server.MatrixHomeserver != "" && config.Server.MatrixAccessToken != "",
+		TelegramChannelAvailable: conf().Server.TelegramBotToken != "",
+		MatrixAvailable:          conf().Server.MatrixHomeserver != "" && conf().Server.MatrixAccessToken != "",
 		PasswordPolicy:           activePasswordPolicy(),
-		Timezone:                 instanceTimezone.String(),
+		Timezone:                 instanceLoc().String(),
 	}
 
 	writeJSON(w, info)

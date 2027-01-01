@@ -13,20 +13,20 @@ import (
 	"time"
 )
 
-var registerRateLimiter *RateLimiter
+var registerRateLimiter liveLimiter
 
 // initRegisterRateLimiter sets the registration limiter: limit is
 // server.register_rate_limit (per client IP per 10 minutes).
 func initRegisterRateLimiter(limit int) {
-	registerRateLimiter = NewRateLimiter(limit, 10*time.Minute)
+	registerRateLimiter.set(NewRateLimiter(limit, 10*time.Minute))
 }
 
 func smtpEnabled() bool {
-	return config.SMTP.Host != "" || config.SMTP.Sendmail != ""
+	return conf().SMTP.Host != "" || conf().SMTP.Sendmail != ""
 }
 
 func selfRegEnabled() bool {
-	return smtpEnabled() || config.Server.TelegramBotToken != ""
+	return smtpEnabled() || conf().Server.TelegramBotToken != ""
 }
 
 type RegisterRequest struct {
@@ -165,7 +165,7 @@ func registerHandler(w http.ResponseWriter, r *http.Request) {
 			writeError(w, "email channel not available", http.StatusBadRequest)
 			return
 		}
-		if channel == "telegram" && config.Server.TelegramBotToken == "" {
+		if channel == "telegram" && conf().Server.TelegramBotToken == "" {
 			writeError(w, "telegram channel not available", http.StatusBadRequest)
 			return
 		}
@@ -190,7 +190,7 @@ func registerHandler(w http.ResponseWriter, r *http.Request) {
 	}
 
 	// Per-address open-token limit: prevent spam floods targeting a single address.
-	limit := config.Server.MaxOpenTokensPerAddress
+	limit := conf().Server.MaxOpenTokensPerAddress
 	if req.Email != "" {
 		var openCount int
 		db.QueryRow(
@@ -307,7 +307,7 @@ func registerHandler(w http.ResponseWriter, r *http.Request) {
 			"pending_id":         strconv.FormatInt(pendingID, 10),
 			"verification_token": verificationToken,
 			"telegram_token":     verificationToken,
-			"bot_name":           config.Server.TelegramBotName,
+			"bot_name":           conf().Server.TelegramBotName,
 		})
 	}
 }
@@ -371,10 +371,10 @@ func registerStatusHandler(w http.ResponseWriter, r *http.Request) {
 }
 
 // POST /api/v1/register/resend/{token} — resend verification message (rate-limited).
-var resendRateLimiter *RateLimiter
+var resendRateLimiter liveLimiter
 
 func initResendRateLimiter() {
-	resendRateLimiter = NewRateLimiter(3, time.Hour)
+	resendRateLimiter.set(NewRateLimiter(3, time.Hour))
 }
 
 func registerResendHandler(w http.ResponseWriter, r *http.Request) {
@@ -783,7 +783,7 @@ func approveRegHandler(w http.ResponseWriter, r *http.Request) {
 		orgID = pr.OrgID.Int64
 	}
 
-	expiresAtTime := time.Now().UTC().Add(time.Duration(config.Server.InviteExpiryHours) * time.Hour)
+	expiresAtTime := time.Now().UTC().Add(time.Duration(conf().Server.InviteExpiryHours) * time.Hour)
 	var orgVal any
 	var orgIDPtr *int
 	if orgID != 0 {
@@ -824,7 +824,7 @@ func approveRegHandler(w http.ResponseWriter, r *http.Request) {
 
 	logging.Infof("register: approved pending registration %d — invite sent to %q (role=%s)", id, pr.Email, role)
 
-	subject, body := emailMessage(pr.Lang, "subject_approved", "approved_invite", setupURL, config.Server.InviteExpiryHours)
+	subject, body := emailMessage(pr.Lang, "subject_approved", "approved_invite", setupURL, conf().Server.InviteExpiryHours)
 	go notifyUser(pr.TelegramChatID, "", false, pr.Email, subject, body)
 
 	writeJSONStatus(w, http.StatusCreated, map[string]any{

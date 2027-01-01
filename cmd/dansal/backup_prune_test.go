@@ -140,12 +140,12 @@ func TestPruneBackupsNeverDeletesJustWritten(t *testing.T) {
 // TestPruneBackupsIfConfiguredSkipsOutsideBackupDir covers the "explicit
 // --output PATH outside backup_dir -> no pruning" guard from #1407.
 func TestPruneBackupsIfConfiguredSkipsOutsideBackupDir(t *testing.T) {
-	old := config
-	defer func() { config = old }()
+	old := conf()
+	defer func() { setConf(old) }()
 
 	backupDir := t.TempDir()
 	elsewhere := t.TempDir()
-	config = &Config{Server: ServerConfig{BackupDir: backupDir, BackupKeep: 1}}
+	setConf(&Config{Server: ServerConfig{BackupDir: backupDir, BackupKeep: 1}})
 
 	for i := 0; i < 3; i++ {
 		touchBackupFile(t, elsewhere, "dansal-backup-"+string(rune('a'+i))+".tar.gz", time.Duration(i)*24*time.Hour)

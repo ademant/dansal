@@ -12,9 +12,9 @@ import (
 
 // #2300: a base_url in a request body only counts from an internal caller.
 func TestLinkBaseURL(t *testing.T) {
-	old := config
-	defer func() { config = old }()
-	config = &Config{Server: ServerConfig{BaseURL: "https://real.example", InternalSharedSecret: "s3cr3t"}}
+	old := conf()
+	defer func() { setConf(old) }()
+	setConf(&Config{Server: ServerConfig{BaseURL: "https://real.example", InternalSharedSecret: "s3cr3t"}})
 	req := func(internal bool) *http.Request {
 		r := httptest.NewRequest(http.MethodPost, "/api/v1/login/magic", nil)
 		r.RemoteAddr = "127.0.0.1:5555"
@@ -56,8 +56,8 @@ func fakeSendmail(t *testing.T) func(want string) string {
 	if err := os.WriteFile(script, []byte("#!/bin/sh\ncat >> '"+out+"'\n"), 0o755); err != nil {
 		t.Fatal(err)
 	}
-	config.SMTP.Sendmail = script
-	config.SMTP.From = "dansal@example.org"
+	conf().SMTP.Sendmail = script
+	conf().SMTP.From = "dansal@example.org"
 	return func(want string) string {
 		for deadline := time.Now().Add(5 * time.Second); time.Now().Before(deadline); time.Sleep(20 * time.Millisecond) {
 			b, _ := os.ReadFile(out)
@@ -76,16 +76,16 @@ func fakeSendmail(t *testing.T) func(want string) string {
 func TestTokenLinksIgnoreExternalBaseURL(t *testing.T) {
 	withLoginLimiters(t, 1000)
 	setupDedupTestDB(t)
-	old := config
-	defer func() { config = old }()
+	old := conf()
+	defer func() { setConf(old) }()
 	var cfg Config
-	if config != nil {
-		cfg = *config
+	if conf() != nil {
+		cfg = *conf()
 	}
 	cfg.Server.MagicLoginRateSecs = 60
 	cfg.Server.BaseURL = "https://real.example"
 	cfg.Server.InternalSharedSecret = "s3cr3t"
-	config = &cfg
+	setConf(&cfg)
 	mail := fakeSendmail(t)
 
 	if _, err := db.Exec(`INSERT INTO users (email, role, email_verified) VALUES ('v@example.org', 'user', 1)`); err != nil {

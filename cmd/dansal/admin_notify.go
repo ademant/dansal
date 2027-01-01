@@ -2,6 +2,7 @@ package main
 
 import (
 	"bytes"
+	"cmp"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -22,7 +23,7 @@ type telegramChannelSettings struct {
 }
 
 func adminTelegramGet() adminResponse {
-	s := config.Server
+	s := conf().Server
 	st := telegramChatStatus(s.TelegramChannelChatID)
 	return adminResponse{OK: true, Data: map[string]any{
 		"bot_token": s.TelegramBotToken,
@@ -35,7 +36,7 @@ func adminTelegramGet() adminResponse {
 
 // telegramGroupHeartbeat reports the instance group poster for heartbeat-get.
 func telegramGroupHeartbeat() ChannelStatus {
-	s := config.Server
+	s := conf().Server
 	cs := ChannelStatus{Configured: s.TelegramChannelEnabled && s.TelegramChannelChatID != ""}
 	if !cs.Configured {
 		return cs
@@ -54,86 +55,88 @@ func validTelegramLang(lang string) bool {
 }
 
 func adminTelegramSet(req adminRequest) adminResponse {
-	oldToken := config.Server.TelegramBotToken
-	if req.TelegramBotToken != "" {
-		config.Server.TelegramBotToken = req.TelegramBotToken
-	}
-	if c := req.TelegramChannel; c != nil {
+	cur := conf().Server
+	token := cmp.Or(req.TelegramBotToken, cur.TelegramBotToken)
+	greet := false
+	c := req.TelegramChannel
+	if c != nil {
 		c.ChatID = strings.TrimSpace(c.ChatID)
 		if !validTelegramLang(c.Lang) {
-			config.Server.TelegramBotToken = oldToken
 			return adminResponse{OK: false, Error: "unknown language " + c.Lang}
 		}
-		s := config.Server
-		changed := c.ChatID != s.TelegramChannelChatID || (c.Enabled && !s.TelegramChannelEnabled)
 		if c.Enabled && c.ChatID == "" {
-			config.Server.TelegramBotToken = oldToken
 			return adminResponse{OK: false, Error: "a chat id is required to enable the Telegram group"}
 		}
-		if c.Enabled && changed {
+		if c.Enabled && (c.ChatID != cur.TelegramChannelChatID || !cur.TelegramChannelEnabled) {
 			// The bot must be able to post there before the setting is saved.
-			if err := verifyTelegramChat(c.ChatID); err != nil {
-				config.Server.TelegramBotToken = oldToken
+			if err := verifyTelegramChat(token, c.ChatID); err != nil {
 				return adminResponse{OK: false, Error: "telegram group: " + err.Error()}
 			}
-			chat, lang := c.ChatID, c.Lang
-			go func() {
-				_ = tgCall("sendMessage", map[string]any{"chat_id": chat, "text": fmt.Sprintf(emailText(lang, "tg_connected"), publicBaseURL())}, nil)
-			}()
+			greet = true
 		}
-		config.Server.TelegramChannelChatID = c.ChatID
-		config.Server.TelegramChannelLang = c.Lang
-		config.Server.TelegramChannelEnabled = c.Enabled
 	}
-	if req.TelegramBotName != "" {
-		config.Server.TelegramBotName = req.TelegramBotName
-	}
-	if configFilePath != "" {
-		if err := saveConfig(configFilePath); err != nil {
-			return adminResponse{OK: false, Error: "config save failed: " + err.Error()}
+	err := updateConf(func(n *Config) error {
+		n.Server.TelegramBotToken = cmp.Or(req.TelegramBotToken, n.Server.TelegramBotToken)
+		n.Server.TelegramBotName = cmp.Or(req.TelegramBotName, n.Server.TelegramBotName)
+		if c != nil {
+			n.Server.TelegramChannelChatID = c.ChatID
+			n.Server.TelegramChannelLang = c.Lang
+			n.Server.TelegramChannelEnabled = c.Enabled
 		}
+		return nil
+	})
+	if err != nil {
+		return configSaveFailed(err)
+	}
+	if greet {
+		chat, text := c.ChatID, fmt.Sprintf(emailText(c.Lang, "tg_connected"), publicBaseURL())
+		go func() {
+			_ = tgCallAs(token, "sendMessage", map[string]any{"chat_id": chat, "text": text}, nil)
+		}()
 	}
 	return adminResponse{OK: true}
 }
 
+func configSaveFailed(err error) adminResponse {
+	return adminResponse{OK: false, Error: "config save failed: " + err.Error()}
+}
+
 func adminMatrixGet() adminResponse {
-	tokenSet := config.Server.MatrixAccessToken != ""
+	tokenSet := conf().Server.MatrixAccessToken != ""
 	return adminResponse{OK: true, Data: map[string]any{
-		"homeserver":     config.Server.MatrixHomeserver,
+		"homeserver":     conf().Server.MatrixHomeserver,
 		"has_token":      tokenSet,
-		"event_rooms":    config.Server.MatrixEventRooms,
+		"event_rooms":    conf().Server.MatrixEventRooms,
 		"room_lock_days": matrixRoomLockDays(),
-		"room_lang":      config.Server.MatrixRoomLang,
+		"room_lang":      conf().Server.MatrixRoomLang,
 	}}
 }
 
 func adminMatrixSet(req adminRequest) adminResponse {
-	if req.MatrixHomeserver != "" {
-		config.Server.MatrixHomeserver = req.MatrixHomeserver
+	if d := req.MatrixRoomLockDays; d != nil && (*d < 1 || *d > 365) {
+		return adminResponse{OK: false, Error: "matrix_room_lock_days must be 1–365"}
 	}
-	if req.MatrixAccessToken != "" {
-		config.Server.MatrixAccessToken = req.MatrixAccessToken
-	}
-	if req.MatrixEventRooms != nil {
-		config.Server.MatrixEventRooms = *req.MatrixEventRooms
-	}
-	if req.MatrixRoomLockDays != nil {
-		if d := *req.MatrixRoomLockDays; d < 1 || d > 365 {
-			return adminResponse{OK: false, Error: "matrix_room_lock_days must be 1–365"}
-		}
-		config.Server.MatrixRoomLockDays = *req.MatrixRoomLockDays
-	}
-	if req.MatrixRoomLang != nil {
-		l := *req.MatrixRoomLang
-		if _, ok := emailTexts[l]; l != "" && !ok {
+	if l := req.MatrixRoomLang; l != nil && *l != "" {
+		if _, ok := emailTexts[*l]; !ok {
 			return adminResponse{OK: false, Error: "unknown matrix_room_lang"}
 		}
-		config.Server.MatrixRoomLang = l
 	}
-	if configFilePath != "" {
-		if err := saveConfig(configFilePath); err != nil {
-			return adminResponse{OK: false, Error: "config save failed: " + err.Error()}
+	err := updateConf(func(n *Config) error {
+		n.Server.MatrixHomeserver = cmp.Or(req.MatrixHomeserver, n.Server.MatrixHomeserver)
+		n.Server.MatrixAccessToken = cmp.Or(req.MatrixAccessToken, n.Server.MatrixAccessToken)
+		if req.MatrixEventRooms != nil {
+			n.Server.MatrixEventRooms = *req.MatrixEventRooms
 		}
+		if req.MatrixRoomLockDays != nil {
+			n.Server.MatrixRoomLockDays = *req.MatrixRoomLockDays
+		}
+		if req.MatrixRoomLang != nil {
+			n.Server.MatrixRoomLang = *req.MatrixRoomLang
+		}
+		return nil
+	})
+	if err != nil {
+		return configSaveFailed(err)
 	}
 	return adminResponse{OK: true}
 }
@@ -174,12 +177,11 @@ func adminMatrixLogin(req adminRequest) adminResponse {
 		}
 		return adminResponse{OK: false, Error: "Matrix login failed: " + msg}
 	}
-	config.Server.MatrixHomeserver = hs
-	config.Server.MatrixAccessToken = result.AccessToken
-	if configFilePath != "" {
-		if err := saveConfig(configFilePath); err != nil {
-			return adminResponse{OK: false, Error: "token obtained but config save failed: " + err.Error()}
-		}
+	if err := updateConf(func(n *Config) error {
+		n.Server.MatrixHomeserver, n.Server.MatrixAccessToken = hs, result.AccessToken
+		return nil
+	}); err != nil {
+		return adminResponse{OK: false, Error: "token obtained but config save failed: " + err.Error()}
 	}
 	return adminResponse{OK: true}
 }
@@ -188,7 +190,7 @@ func adminHeartbeatGet() adminResponse {
 	heartbeatMu.RLock()
 	status := heartbeatResult
 	heartbeatMu.RUnlock()
-	status.IntervalMins = config.Server.HeartbeatIntervalMins
+	status.IntervalMins = conf().Server.HeartbeatIntervalMins
 	status.TelegramGroup = telegramGroupHeartbeat()
 	return adminResponse{OK: true, Data: status}
 }
@@ -197,11 +199,11 @@ func adminHeartbeatSet(req adminRequest) adminResponse {
 	if req.HeartbeatIntervalMins <= 0 {
 		return adminResponse{OK: false, Error: "interval must be > 0"}
 	}
-	config.Server.HeartbeatIntervalMins = req.HeartbeatIntervalMins
-	if configFilePath != "" {
-		if err := saveConfig(configFilePath); err != nil {
-			return adminResponse{OK: false, Error: "config save failed: " + err.Error()}
-		}
+	if err := updateConf(func(n *Config) error {
+		n.Server.HeartbeatIntervalMins = req.HeartbeatIntervalMins
+		return nil
+	}); err != nil {
+		return configSaveFailed(err)
 	}
 	return adminResponse{OK: true}
 }

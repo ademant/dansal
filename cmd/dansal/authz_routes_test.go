@@ -173,21 +173,24 @@ func foreignChanges(before, after map[string]string) []string {
 func newAuthzServer(t *testing.T) (*http.ServeMux, map[string]string) {
 	t.Helper()
 	setupLoginTest(t)
-	oldTZ, oldClient := instanceTimezone, safeClient
-	instanceTimezone = time.UTC
+	oldTZ, oldClient := instanceTZ.Load(), safeClient
+	setInstanceLoc(time.UTC)
 	// No route may depend on the network here: every outbound fetch fails at once.
 	safeClient = &http.Client{Transport: roundTripFunc(func(*http.Request) (*http.Response, error) {
 		return nil, errors.New("no network in this test")
 	})}
-	t.Cleanup(func() { instanceTimezone, safeClient = oldTZ, oldClient })
+	t.Cleanup(func() {
+		setInstanceLoc(oldTZ)
+		safeClient = oldClient
+	})
 	dir := t.TempDir()
-	config.Server.ImagesDir = dir
+	conf().Server.ImagesDir = dir
 	initAvatarCaches(dir)
-	rateLimiter = NewRateLimiter(1e6, time.Minute)
-	loginRateLimiter = NewRateLimiter(1e6, time.Minute)
-	passkeyBeginLimiter = NewRateLimiter(1e6, time.Minute)
-	createUpdateLimiter = newAccountLimiter(1e6, time.Minute)
-	connLimiter = NewConnLimiter(100)
+	rateLimiter.set(NewRateLimiter(1e6, time.Minute))
+	loginRateLimiter.set(NewRateLimiter(1e6, time.Minute))
+	passkeyBeginLimiter.set(NewRateLimiter(1e6, time.Minute))
+	createUpdateLimiter.Store(newAccountLimiter(1e6, time.Minute))
+	connLimiter.Store(NewConnLimiter(100))
 	initSuggestRateLimiters(1e6, 1e6)
 	initFetchSuggestRateLimiters(1e6, 1e6)
 	initRegisterRateLimiter(1e6)

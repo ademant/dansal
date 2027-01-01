@@ -90,13 +90,13 @@ func TestSuggestHandlerSanitizesDescription(t *testing.T) {
 		t.Fatalf("createTables: %v", err)
 	}
 	migrateDB()
-	if instanceTimezone == nil {
-		instanceTimezone, _ = time.LoadLocation("Europe/Berlin")
+	if instanceTZ.Load() == nil {
+		setInstanceLoc(mustLocation("Europe/Berlin"))
 	}
-	config = &Config{}
+	setConf(&Config{})
 	initSuggestRateLimiters(3, 5)
 
-	future := time.Now().In(instanceTimezone).Add(2 * time.Hour).Format(time.RFC3339)
+	future := time.Now().In(instanceLoc()).Add(2 * time.Hour).Format(time.RFC3339)
 	body, _ := json.Marshal(SuggestRequest{
 		Title:       "Test suggestion",
 		Description: `<script>alert(1)</script>A nice <b>bal</b> in the park`,

@@ -163,7 +163,7 @@ func restoreChain(paths []string, wipeCredentials bool, stageDir string) (restor
 	if finalManifest.Images == nil {
 		return result, fmt.Errorf("last archive has no image state; refusing to guess what to delete")
 	}
-	deleted, err := removeImagesNotIn(config.Server.ImagesDir, finalManifest.Images)
+	deleted, err := removeImagesNotIn(conf().Server.ImagesDir, finalManifest.Images)
 	if err != nil {
 		return result, fmt.Errorf("remove images: %w", err)
 	}

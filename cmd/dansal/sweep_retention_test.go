@@ -13,7 +13,7 @@ import (
 // a still-pending booking) untouched.
 func TestSweepRetentionData(t *testing.T) {
 	bookingTestDB(t)
-	config.Server.DataRetentionDays = 30
+	conf().Server.DataRetentionDays = 30
 
 	now := time.Now().Unix()
 	old := now - 31*24*60*60  // past the 30-day retention horizon

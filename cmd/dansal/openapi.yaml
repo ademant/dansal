@@ -1010,7 +1010,8 @@ paths:
         one email listing all their manage URLs
       description: Public. Given an email address, looks up all live verified contact_posts for that email
         and sends one email listing all their manage URLs. Always returns 200 (enumeration resistance
-        — no hint whether posts exist for that address).
+        — no hint whether posts exist for that address). The links are
+        new ones, older manage links of these posts stop working (only hashes are stored).
       tags:
       - contact-posts
       security: []
@@ -11857,6 +11858,7 @@ components:
         changed_at:
           type: string
         changed_by:
+          description: Only in answers to signed-in callers (#2437)
           type: string
         contact_email:
           type: string
@@ -11971,8 +11973,10 @@ components:
           - integer
           - 'null'
         pending_edit_json:
+          description: Only in answers to signed-in callers (#2437)
           type: string
         pending_edit_submitted_at:
+          description: Only in answers to signed-in callers (#2437)
           type: string
         previous_start_time:
           type: string
@@ -12030,8 +12034,10 @@ components:
         start_time:
           type: string
         suggester_email:
+          description: Only in answers to signed-in callers (#2437)
           type: string
         suggester_name:
+          description: Only in answers to signed-in callers (#2437)
           type: string
         tags:
           items:
@@ -12705,6 +12711,7 @@ components:
         updated_at:
           type: integer
         updated_by:
+          description: Only in answers to signed-in callers (#2437)
           type: string
         website:
           type: string
@@ -12863,6 +12870,7 @@ components:
         updated_at:
           type: integer
         updated_by:
+          description: Only in answers to signed-in callers (#2437)
           type: string
         wikidata_id:
           type: string
@@ -13107,6 +13115,7 @@ components:
         updated_at:
           type: integer
         updated_by:
+          description: Only in answers to signed-in callers (#2437)
           type: string
         wikidata_id:
           type: string
@@ -13391,6 +13400,7 @@ components:
         updated_at:
           type: integer
         updated_by:
+          description: Only in answers to signed-in callers (#2437)
           type: string
         website:
           type: string
@@ -14136,6 +14146,7 @@ components:
             does.
           type: string
         updated_by:
+          description: Only in answers to signed-in callers (#2437)
           type: string
         version:
           type: integer

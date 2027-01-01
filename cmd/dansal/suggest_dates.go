@@ -104,7 +104,7 @@ func setSuggestionGroup(q querier, ids []int) error {
 // localDayOffset is the number of calendar days (instance zone) from a to b.
 func localDayOffset(a, b int64) int {
 	day := func(t int64) time.Time {
-		l := time.Unix(t, 0).In(instanceTimezone)
+		l := time.Unix(t, 0).In(instanceLoc())
 		return time.Date(l.Year(), l.Month(), l.Day(), 0, 0, 0, 0, time.UTC)
 	}
 	return int(day(b).Sub(day(a)).Hours() / 24)
@@ -125,7 +125,7 @@ func shiftEntryDate(s string, days int) string {
 
 // suggestDateLabel formats a date for the mail and the admin notice.
 func suggestDateLabel(t int64) string {
-	return time.Unix(t, 0).In(instanceTimezone).Format("Mon 2 Jan 2006, 15:04")
+	return time.Unix(t, 0).In(instanceLoc()).Format("Mon 2 Jan 2006, 15:04")
 }
 
 // suggestDatesLabel is the admin notice's date part: the date, or the count

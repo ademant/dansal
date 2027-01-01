@@ -2,6 +2,7 @@ package main
 
 import (
 	"bufio"
+	"cmp"
 	"context"
 	"database/sql"
 	"encoding/json"
@@ -563,7 +564,7 @@ func adminCreateAdminInvite(req adminRequest) adminResponse {
 	if err != nil {
 		return adminResponse{OK: false, Error: "failed to create invite: " + err.Error()}
 	}
-	base := config.Server.BaseURL
+	base := conf().Server.BaseURL
 	if base == "" {
 		base = fmt.Sprintf("http://localhost%s", getPort())
 	}
@@ -828,7 +829,7 @@ func adminAddMember(req adminRequest) adminResponse {
 }
 
 func adminPruneImages() adminResponse {
-	imagesDir := config.Server.ImagesDir
+	imagesDir := conf().Server.ImagesDir
 	type pruneResult struct {
 		Removed    int   `json:"removed"`
 		FreedBytes int64 `json:"freed_bytes"`
@@ -923,37 +924,25 @@ func adminSMTPGet() adminResponse {
 }
 
 func adminSMTPSet(req adminRequest) adminResponse {
-	if req.SMTPSendmail != "" {
-		// Local MTA mode: store sendmail path, clear SMTP server fields.
-		config.SMTP.Sendmail = req.SMTPSendmail
-		config.SMTP.Host = ""
-		config.SMTP.Port = 0
-		config.SMTP.Username = ""
-		config.SMTP.TLS = ""
-	} else if req.SMTPHost != "" {
-		// Remote SMTP mode: store host, clear sendmail path.
-		config.SMTP.Sendmail = ""
-		config.SMTP.Host = req.SMTPHost
-		if req.SMTPPort != 0 {
-			config.SMTP.Port = req.SMTPPort
+	err := updateConf(func(n *Config) error {
+		if req.SMTPSendmail != "" {
+			// Local MTA mode: store sendmail path, clear SMTP server fields.
+			n.SMTP.Sendmail = req.SMTPSendmail
+			n.SMTP.Host, n.SMTP.Port, n.SMTP.Username, n.SMTP.TLS = "", 0, "", ""
+		} else if req.SMTPHost != "" {
+			// Remote SMTP mode: store host, clear sendmail path.
+			n.SMTP.Sendmail = ""
+			n.SMTP.Host = req.SMTPHost
+			n.SMTP.Port = cmp.Or(req.SMTPPort, n.SMTP.Port)
+			n.SMTP.Username = cmp.Or(req.SMTPUsername, n.SMTP.Username)
+			n.SMTP.TLS = cmp.Or(req.SMTPTLS, n.SMTP.TLS)
+			n.SMTP.TimeoutSecs = cmp.Or(req.SMTPTimeoutSecs, n.SMTP.TimeoutSecs)
 		}
-		if req.SMTPUsername != "" {
-			config.SMTP.Username = req.SMTPUsername
-		}
-		if req.SMTPTLS != "" {
-			config.SMTP.TLS = req.SMTPTLS
-		}
-		if req.SMTPTimeoutSecs != 0 {
-			config.SMTP.TimeoutSecs = req.SMTPTimeoutSecs
-		}
-	}
-	if req.SMTPFrom != "" {
-		config.SMTP.From = req.SMTPFrom
-	}
-	if req.SMTPFromName != "" {
-		config.SMTP.FromName = req.SMTPFromName
-	}
-	if err := saveConfig(configFilePath); err != nil {
+		n.SMTP.From = cmp.Or(req.SMTPFrom, n.SMTP.From)
+		n.SMTP.FromName = cmp.Or(req.SMTPFromName, n.SMTP.FromName)
+		return nil
+	})
+	if err != nil {
 		return adminResponse{OK: false, Error: "save config: " + err.Error()}
 	}
 	return adminResponse{OK: true, Data: smtpPublicConfig()}
@@ -963,14 +952,12 @@ func adminSMTPSetPassword(req adminRequest) adminResponse {
 	if req.Password == "" {
 		return adminResponse{OK: false, Error: "password is required"}
 	}
-	enc, key, err := smtpObscure(req.Password, config.SMTP.PasswordKey)
+	err := updateConf(func(n *Config) (err error) {
+		n.SMTP.Password, n.SMTP.PasswordKey, err = smtpObscure(req.Password, n.SMTP.PasswordKey)
+		return err
+	})
 	if err != nil {
-		return adminResponse{OK: false, Error: "encrypt: " + err.Error()}
-	}
-	config.SMTP.Password = enc
-	config.SMTP.PasswordKey = key
-	if err := saveConfig(configFilePath); err != nil {
-		return adminResponse{OK: false, Error: "save config: " + err.Error()}
+		return adminResponse{OK: false, Error: "save password: " + err.Error()}
 	}
 	return adminResponse{OK: true}
 }
@@ -986,20 +973,20 @@ func adminSMTPTest(req adminRequest) adminResponse {
 }
 
 func smtpPublicConfig() map[string]any {
-	timeout := config.SMTP.TimeoutSecs
+	timeout := conf().SMTP.TimeoutSecs
 	if timeout == 0 {
 		timeout = 30
 	}
 	return map[string]any{
-		"host":         config.SMTP.Host,
-		"port":         config.SMTP.Port,
-		"username":     config.SMTP.Username,
-		"from":         config.SMTP.From,
-		"from_name":    config.SMTP.FromName,
-		"tls":          config.SMTP.TLS,
+		"host":         conf().SMTP.Host,
+		"port":         conf().SMTP.Port,
+		"username":     conf().SMTP.Username,
+		"from":         conf().SMTP.From,
+		"from_name":    conf().SMTP.FromName,
+		"tls":          conf().SMTP.TLS,
 		"timeout_secs": timeout,
-		"password_set": config.SMTP.Password != "",
-		"sendmail":     config.SMTP.Sendmail,
+		"password_set": conf().SMTP.Password != "",
+		"sendmail":     conf().SMTP.Sendmail,
 	}
 }
 

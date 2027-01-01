@@ -12,9 +12,9 @@ import (
 // must not advertise the internal X-User-* headers; the actual response must
 // expose the headers cross-origin JS needs.
 func TestCORS_PreflightAndExposeHeaders(t *testing.T) {
-	old := config
-	config = &Config{Server: ServerConfig{AllowedOrigins: []string{"https://app.example"}}}
-	defer func() { config = old }()
+	old := conf()
+	setConf(&Config{Server: ServerConfig{AllowedOrigins: []string{"https://app.example"}}})
+	defer func() { setConf(old) }()
 
 	next := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {})
 	h := CORSMiddleware(next)

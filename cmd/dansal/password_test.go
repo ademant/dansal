@@ -12,9 +12,9 @@ import (
 // withPasswordPolicy sets the rules for one test and restores the config after.
 func withPasswordPolicy(t *testing.T, p PasswordConfig) {
 	t.Helper()
-	old := config
-	config = &Config{Password: p}
-	t.Cleanup(func() { config = old })
+	old := conf()
+	setConf(&Config{Password: p})
+	t.Cleanup(func() { setConf(old) })
 }
 
 // TestValidatePasswordRules covers #1739: length counts characters, max and

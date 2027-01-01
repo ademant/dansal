@@ -42,7 +42,11 @@ func (e *tgError) gone() bool {
 // tgCall POSTs payload as JSON to Bot API method and decodes "result" into
 // out (may be nil). The bot token comes from config.
 func tgCall(method string, payload, out any) error {
-	token := config.Server.TelegramBotToken
+	return tgCallAs(conf().Server.TelegramBotToken, method, payload, out)
+}
+
+// tgCallAs is tgCall with a token that is not the configured one yet.
+func tgCallAs(token, method string, payload, out any) error {
 	if token == "" {
 		return fmt.Errorf("telegram_bot_token not configured")
 	}
@@ -85,17 +89,16 @@ var botUser struct {
 	id    int64
 }
 
-func telegramBotID() (int64, error) {
+func telegramBotID(tok string) (int64, error) {
 	botUser.Lock()
 	defer botUser.Unlock()
-	tok := config.Server.TelegramBotToken
 	if botUser.id != 0 && botUser.token == tok {
 		return botUser.id, nil
 	}
 	var me struct {
 		ID int64 `json:"id"`
 	}
-	if err := tgCall("getMe", map[string]any{}, &me); err != nil {
+	if err := tgCallAs(tok, "getMe", map[string]any{}, &me); err != nil {
 		return 0, err
 	}
 	botUser.token, botUser.id = tok, me.ID
@@ -107,18 +110,18 @@ func telegramBotID() (int64, error) {
 // to post. Called synchronously when the chat is configured, because the
 // answer decides whether the setting is saved; telegramClient's timeout
 // bounds it.
-func verifyTelegramChat(chatID string) error {
+func verifyTelegramChat(token, chatID string) error {
 	if !tgChatIDRe.MatchString(chatID) {
 		return fmt.Errorf("chat id must be numeric (e.g. -1001234567890) or @channelname")
 	}
-	botID, err := telegramBotID()
+	botID, err := telegramBotID(token)
 	if err != nil {
 		return err
 	}
 	var chat struct {
 		Type string `json:"type"`
 	}
-	if err := tgCall("getChat", map[string]any{"chat_id": chatID}, &chat); err != nil {
+	if err := tgCallAs(token, "getChat", map[string]any{"chat_id": chatID}, &chat); err != nil {
 		return fmt.Errorf("bot cannot see this chat (add the bot to the group first): %w", err)
 	}
 	var m struct {
@@ -126,7 +129,7 @@ func verifyTelegramChat(chatID string) error {
 		CanPostMessages bool   `json:"can_post_messages"`
 		CanSendMessages *bool  `json:"can_send_messages"`
 	}
-	if err := tgCall("getChatMember", map[string]any{"chat_id": chatID, "user_id": botID}, &m); err != nil {
+	if err := tgCallAs(token, "getChatMember", map[string]any{"chat_id": chatID, "user_id": botID}, &m); err != nil {
 		return err
 	}
 	switch {

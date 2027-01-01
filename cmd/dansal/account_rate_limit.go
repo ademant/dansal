@@ -3,6 +3,7 @@ package main
 import (
 	"net/http"
 	"sync"
+	"sync/atomic"
 	"time"
 )
 
@@ -71,7 +72,9 @@ func (l *accountLimiter) RetryAfter(userID int) int {
 // too), the same way rateLimiter/loginRateLimiter are rebuilt from their own
 // config values in main() and reloadConfig() — so a dev/test instance can
 // raise this independently of prod without a code change.
-var createUpdateLimiter = newAccountLimiter(30, time.Minute)
+var createUpdateLimiter atomic.Pointer[accountLimiter]
+
+func init() { createUpdateLimiter.Store(newAccountLimiter(30, time.Minute)) }
 
 // accountMutationLimit rejects create/update requests once the per-account
 // mutation ceiling is reached. Applied on top of auth() for individual-item
@@ -79,8 +82,9 @@ var createUpdateLimiter = newAccountLimiter(30, time.Minute)
 func accountMutationLimit(next http.HandlerFunc) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		callerID, _ := callerFromRequest(r)
-		if callerID > 0 && !createUpdateLimiter.Allow(callerID) {
-			writeRateLimited(w, createUpdateLimiter.RetryAfter(callerID), "Rate limit exceeded for this account. Please slow down.")
+		limiter := createUpdateLimiter.Load()
+		if callerID > 0 && !limiter.Allow(callerID) {
+			writeRateLimited(w, limiter.RetryAfter(callerID), "Rate limit exceeded for this account. Please slow down.")
 			return
 		}
 		next(w, r)

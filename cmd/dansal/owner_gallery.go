@@ -61,10 +61,10 @@ func initGalleryImages(dir string) { galleryImagesDir = dir }
 // galleryMaxImages is the per-owner picture limit (server.gallery_max_images,
 // default 8 — also when no config is loaded, as in some tests).
 func galleryMaxImages() int {
-	if config == nil || config.Server.GalleryMaxImages <= 0 {
+	if conf() == nil || conf().Server.GalleryMaxImages <= 0 {
 		return 8
 	}
-	return config.Server.GalleryMaxImages
+	return conf().Server.GalleryMaxImages
 }
 
 func galleryImageURL(id int) string { return "/api/v1/gallery-images/" + strconv.Itoa(id) }
@@ -166,9 +166,9 @@ func (s galleryOwnerSpec) upload(w http.ResponseWriter, r *http.Request) {
 	// Same reason as imageUploadHandler: the AVIF encode can be slow.
 	_ = http.NewResponseController(w).SetWriteDeadline(time.Now().Add(170 * time.Second))
 
-	if err := r.ParseMultipartForm(config.Server.MaxBodyBytes); err != nil {
+	if err := r.ParseMultipartForm(conf().Server.MaxBodyBytes); err != nil {
 		if _, ok := errors.AsType[*http.MaxBytesError](err); ok {
-			writeError(w, fmt.Sprintf("image too large (max %d MB)", config.Server.MaxBodyBytes>>20), http.StatusRequestEntityTooLarge)
+			writeError(w, fmt.Sprintf("image too large (max %d MB)", conf().Server.MaxBodyBytes>>20), http.StatusRequestEntityTooLarge)
 		} else {
 			writeError(w, "Failed to parse multipart form", http.StatusBadRequest)
 		}

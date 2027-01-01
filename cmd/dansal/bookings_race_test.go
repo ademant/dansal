@@ -42,11 +42,11 @@ func raceTestDB(t *testing.T) {
 	}
 	migrateDB()
 
-	prev := config
-	config = &Config{}
-	config.Server.CheckinOpensBeforeMinutes = 120
-	config.Server.CheckinClosesAfterMinutes = 240
-	t.Cleanup(func() { config = prev })
+	prev := conf()
+	setConf(&Config{})
+	conf().Server.CheckinOpensBeforeMinutes = 120
+	conf().Server.CheckinClosesAfterMinutes = 240
+	t.Cleanup(func() { setConf(prev) })
 }
 
 // TestCheckinBookingConcurrentScansOnlyOneWins reproduces the door-scan race

@@ -21,10 +21,10 @@ import (
 func socialTestServer(t *testing.T) *http.ServeMux {
 	old := orgAvatars
 	t.Cleanup(func() { orgAvatars = old })
-	orgAvatars = newAvatarSet(filepath.Join(config.Server.ImagesDir, "org-avatars"), "/api/v1/org-avatars/")
+	orgAvatars = newAvatarSet(filepath.Join(conf().Server.ImagesDir, "org-avatars"), "/api/v1/org-avatars/")
 	oldInst := instructorAvatars
 	t.Cleanup(func() { instructorAvatars = oldInst })
-	instructorAvatars = newAvatarSet(filepath.Join(config.Server.ImagesDir, "instructor-avatars"), "/api/v1/instructor-avatars/")
+	instructorAvatars = newAvatarSet(filepath.Join(conf().Server.ImagesDir, "instructor-avatars"), "/api/v1/instructor-avatars/")
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /api/v1/events/{id}/social/{file}", getEventSocialImage)
 	mux.HandleFunc("GET /api/v1/organizations/{id}/social/{file}", getOrgSocialImage)
@@ -97,7 +97,7 @@ func TestSocialEventImage(t *testing.T) {
 	unpublished := socialInsertEvent(t, EventInput{Title: "Entwurf", StartTime: start + 3*86400, EndTime: start + 3*86400 + 3600})
 
 	// An own image for "normal"; "long" and "cancelled" use the fallback.
-	writeTestBannerSource(t, config.Server.ImagesDir, normal)
+	writeTestBannerSource(t, conf().Server.ImagesDir, normal)
 	imgCache.add(normal)
 	t.Cleanup(func() { imgCache.remove(normal) })
 

@@ -87,9 +87,9 @@ func startFakeTelegram(t *testing.T) *fakeTelegram {
 
 func tgBerlin(t *testing.T) {
 	t.Helper()
-	old := instanceTimezone
-	instanceTimezone, _ = time.LoadLocation("Europe/Berlin")
-	t.Cleanup(func() { instanceTimezone = old })
+	old := instanceTZ.Load()
+	setInstanceLoc(mustLocation("Europe/Berlin"))
+	t.Cleanup(func() { setInstanceLoc(old) })
 }
 
 func at(t *testing.T, s string) int64 {
@@ -121,7 +121,7 @@ func TestTgWhen(t *testing.T) {
 
 func TestTgEventText(t *testing.T) {
 	tgBerlin(t)
-	config = &Config{Server: ServerConfig{BaseURL: "https://cal.example"}}
+	setConf(&Config{Server: ServerConfig{BaseURL: "https://cal.example"}})
 	e := tgEvent{ID: 7, Title: "Bal <b>& Co</b>", Start: at(t, "2026-12-05 20:00"), End: at(t, "2026-12-05 23:00"),
 		Venue: "Kulturhaus (Saal)", Town: "Kassel", Tags: []string{"bal-folk", "fest-noz"}}
 	extra := map[string][]string{"bal-folk": {"Balfolk", "Folkbal"}}
@@ -145,7 +145,7 @@ func TestTgEventText(t *testing.T) {
 
 func TestPlanTelegram(t *testing.T) {
 	tgBerlin(t)
-	config = &Config{Server: ServerConfig{BaseURL: "https://cal.example"}}
+	setConf(&Config{Server: ServerConfig{BaseURL: "https://cal.example"}})
 	now := at(t, "2026-12-01 12:00")
 	inst := tgTarget{Key: "instance", ChatID: "-1001", Lang: "de"}
 	org := tgTarget{Key: "org:5", ChatID: "-1005", Lang: "en", OrgID: 5}
@@ -230,8 +230,8 @@ func TestTelegramChannelEndToEnd(t *testing.T) {
 	setupDedupTestDB(t)
 	tgBerlin(t)
 	fake := startFakeTelegram(t)
-	config = &Config{Server: ServerConfig{BaseURL: "https://cal.example", TelegramBotToken: "T",
-		TelegramChannelChatID: "-1001", TelegramChannelLang: "de", TelegramChannelEnabled: true}}
+	setConf(&Config{Server: ServerConfig{BaseURL: "https://cal.example", TelegramBotToken: "T",
+		TelegramChannelChatID: "-1001", TelegramChannelLang: "de", TelegramChannelEnabled: true}})
 	now := time.Now()
 	future := now.Add(48 * time.Hour).Unix()
 	mustExec := func(q string, args ...any) {
@@ -289,10 +289,10 @@ func TestTelegramChannelEndToEnd(t *testing.T) {
 	}
 
 	// Disable and re-enable: events published meanwhile are not backfilled.
-	config.Server.TelegramChannelEnabled = false
+	conf().Server.TelegramChannelEnabled = false
 	runTelegramOnce(now)
 	mustExec("INSERT INTO events(id, title, start_time, end_time, is_published) VALUES(4,'While off',?,?,1)", future, future+3600)
-	config.Server.TelegramChannelEnabled = true
+	conf().Server.TelegramChannelEnabled = true
 	runTelegramOnce(now)
 	if n := len(fake.byMethod("sendMessage")); n != 0 {
 		t.Fatalf("re-enable backfilled %d", n)
@@ -305,7 +305,7 @@ func TestTelegramOrgGroup(t *testing.T) {
 	setupDedupTestDB(t)
 	tgBerlin(t)
 	fake := startFakeTelegram(t)
-	config = &Config{Server: ServerConfig{BaseURL: "https://cal.example", TelegramBotToken: "T"}}
+	setConf(&Config{Server: ServerConfig{BaseURL: "https://cal.example", TelegramBotToken: "T"}})
 	now := time.Now()
 	future := now.Add(48 * time.Hour).Unix()
 	db.Exec("INSERT INTO organizations(id, name, telegram_chat_id, telegram_enabled, telegram_lang) VALUES(5,'A','-1005',1,'en'),(6,'B','-1006',1,'')")
@@ -329,8 +329,8 @@ func TestTelegramRateLimitPauses(t *testing.T) {
 	setupDedupTestDB(t)
 	tgBerlin(t)
 	fake := startFakeTelegram(t)
-	config = &Config{Server: ServerConfig{BaseURL: "https://cal.example", TelegramBotToken: "T",
-		TelegramChannelChatID: "-1001", TelegramChannelEnabled: true}}
+	setConf(&Config{Server: ServerConfig{BaseURL: "https://cal.example", TelegramBotToken: "T",
+		TelegramChannelChatID: "-1001", TelegramChannelEnabled: true}})
 	now := time.Now()
 	runTelegramOnce(now)
 	future := now.Add(48 * time.Hour).Unix()
@@ -354,15 +354,15 @@ func TestTelegramRateLimitPauses(t *testing.T) {
 
 func TestVerifyTelegramChat(t *testing.T) {
 	fake := startFakeTelegram(t)
-	config = &Config{Server: ServerConfig{TelegramBotToken: "T"}}
-	if err := verifyTelegramChat("-1001234567890"); err != nil {
+	setConf(&Config{Server: ServerConfig{TelegramBotToken: "T"}})
+	if err := verifyTelegramChat("T", "-1001234567890"); err != nil {
 		t.Errorf("member: %v", err)
 	}
 	fake.member = "left"
-	if err := verifyTelegramChat("-1001234567890"); err == nil {
+	if err := verifyTelegramChat("T", "-1001234567890"); err == nil {
 		t.Error("a bot that left must fail")
 	}
-	if err := verifyTelegramChat("not a chat"); err == nil {
+	if err := verifyTelegramChat("T", "not a chat"); err == nil {
 		t.Error("bad chat id accepted")
 	}
 }
@@ -370,7 +370,7 @@ func TestVerifyTelegramChat(t *testing.T) {
 func TestOrgTelegramEndpoints(t *testing.T) {
 	setupDedupTestDB(t)
 	fake := startFakeTelegram(t)
-	config = &Config{Server: ServerConfig{TelegramBotToken: "T", TelegramBotName: "dansalbot"}}
+	setConf(&Config{Server: ServerConfig{TelegramBotToken: "T", TelegramBotName: "dansalbot"}})
 	db.Exec("INSERT INTO users(id, email, password_hash, role) VALUES(10,'m@x','x','user'),(11,'o@x','x','user')")
 	db.Exec("INSERT INTO organizations(id, name, updated_at) VALUES(5,'Folk e.V.',123)")
 	db.Exec("INSERT INTO organization_members(organization_id, user_id) VALUES(5,10)")
@@ -423,19 +423,19 @@ func TestOrgTelegramEndpoints(t *testing.T) {
 
 func TestAdminTelegramSetChannel(t *testing.T) {
 	fake := startFakeTelegram(t)
-	config = &Config{Server: ServerConfig{TelegramBotToken: "T"}}
+	setConf(&Config{Server: ServerConfig{TelegramBotToken: "T"}})
 	fake.member = "kicked"
 	if r := adminTelegramSet(adminRequest{TelegramChannel: &telegramChannelSettings{ChatID: "-1001234567890", Enabled: true}}); r.OK {
 		t.Fatal("refused chat accepted")
 	}
-	if config.Server.TelegramChannelEnabled {
+	if conf().Server.TelegramChannelEnabled {
 		t.Fatal("setting applied despite refusal")
 	}
 	fake.member = "member"
 	if r := adminTelegramSet(adminRequest{TelegramChannel: &telegramChannelSettings{ChatID: "-1001234567890", Lang: "fr", Enabled: true}}); !r.OK {
 		t.Fatalf("set: %s", r.Error)
 	}
-	s := config.Server
+	s := conf().Server
 	if s.TelegramChannelChatID != "-1001234567890" || s.TelegramChannelLang != "fr" || !s.TelegramChannelEnabled {
 		t.Errorf("config = %+v", s)
 	}

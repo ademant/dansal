@@ -3384,6 +3384,21 @@ func migrateDB() {
 		}
 	}
 
+	// v78 (#2391): fetch source type sitemap-ical and its sitemap_path.
+	if !applied(78) {
+		db.Exec("ALTER TABLE fetch_sources ADD COLUMN sitemap_path TEXT NOT NULL DEFAULT ''")
+		mark(78)
+	}
+	{ // safety net
+		var n int
+		db.QueryRow("SELECT COUNT(*) FROM pragma_table_info('fetch_sources') WHERE name='sitemap_path'").Scan(&n)
+		if n == 0 {
+			db.Exec("ALTER TABLE fetch_sources ADD COLUMN sitemap_path TEXT NOT NULL DEFAULT ''")
+		}
+	}
+	// After the column exists, so the rebuild copies it.
+	migrateFetchSourcesSitemapICalType()
+
 	// #2189: keep this last — every block above has run by now.
 	if legacyMigrations {
 		convertLegacySchemaMigrations(seenVersions)
@@ -3841,6 +3856,63 @@ func migrateFetchSourcesActivityPubType() {
 	}
 	db.Exec("CREATE INDEX IF NOT EXISTS idx_fetch_sources_organization_id ON fetch_sources(organization_id)")
 	logging.Infof("migrateFetchSourcesActivityPubType: added 'activitypub' to fetch_sources.type CHECK constraint")
+}
+
+// fetchSourcesColumnsV78 is fetchSourcesColumns plus v78's sitemap_path.
+const fetchSourcesColumnsV78 = fetchSourcesColumns + `, sitemap_path`
+
+// migrateFetchSourcesSitemapICalType widens fetch_sources.type's CHECK to
+// allow 'sitemap-ical' (#2391). Runs after v78 added sitemap_path.
+func migrateFetchSourcesSitemapICalType() {
+	var schema string
+	db.QueryRow("SELECT sql FROM sqlite_master WHERE type='table' AND name='fetch_sources'").Scan(&schema)
+	if schema == "" || strings.Contains(schema, "'sitemap-ical'") {
+		return
+	}
+	if err := rebuildTable("fetch_sources_chk", []string{
+		`CREATE TABLE fetch_sources_chk (
+			id INTEGER PRIMARY KEY AUTOINCREMENT,
+			url TEXT UNIQUE NOT NULL,
+			type TEXT NOT NULL DEFAULT 'ical' CHECK(type IN ('ical','json','folkdance-json','gancio-json','rss','kufer','jcal','jsonld','activitypub','sitemap-ical')),
+			tags TEXT,
+			organization_id INTEGER REFERENCES organizations(id) ON DELETE SET NULL,
+			last_fetched_at INTEGER,
+			last_result TEXT,
+			created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+			template_id INTEGER,
+			template_mode TEXT NOT NULL DEFAULT '',
+			template_data TEXT,
+			consecutive_failures INTEGER NOT NULL DEFAULT 0,
+			created_by_id INTEGER REFERENCES users(id),
+			updated_at INTEGER,
+			updated_by TEXT DEFAULT '',
+			kufer_config TEXT,
+			category_filter TEXT,
+			imported_once INTEGER NOT NULL DEFAULT 0,
+			licence TEXT NOT NULL DEFAULT '',
+			attribution TEXT NOT NULL DEFAULT '',
+			terms_url TEXT NOT NULL DEFAULT '',
+			opt_out INTEGER NOT NULL DEFAULT 0,
+			robots_ack_at TEXT NOT NULL DEFAULT '',
+			robots_ack_by TEXT NOT NULL DEFAULT '',
+			robots_ack_reason TEXT NOT NULL DEFAULT '',
+			robots_ack_rule TEXT NOT NULL DEFAULT '',
+			max_past_days INTEGER NOT NULL DEFAULT 1,
+			max_future_days INTEGER NOT NULL DEFAULT 365,
+			publish_mode TEXT NOT NULL DEFAULT 'auto',
+			missing_action TEXT NOT NULL DEFAULT 'flag',
+			last_event_count INTEGER NOT NULL DEFAULT 0,
+			sitemap_path TEXT NOT NULL DEFAULT ''
+		)`,
+		`INSERT INTO fetch_sources_chk (` + fetchSourcesColumnsV78 + `) SELECT ` + fetchSourcesColumnsV78 + ` FROM fetch_sources`,
+		`DROP TABLE fetch_sources`,
+		`ALTER TABLE fetch_sources_chk RENAME TO fetch_sources`,
+	}); err != nil {
+		logging.Errorf("migrateFetchSourcesSitemapICalType: %v", err)
+		return
+	}
+	db.Exec("CREATE INDEX IF NOT EXISTS idx_fetch_sources_organization_id ON fetch_sources(organization_id)")
+	logging.Infof("migrateFetchSourcesSitemapICalType: added 'sitemap-ical' to fetch_sources.type CHECK constraint")
 }
 
 // migrateFetchSourcesJsonldType widens fetch_sources.type's CHECK constraint
@@ -4500,7 +4572,7 @@ func createTables() error {
 	CREATE TABLE IF NOT EXISTS fetch_sources (
 		id INTEGER PRIMARY KEY AUTOINCREMENT,
 		url TEXT UNIQUE NOT NULL,
-		type TEXT NOT NULL DEFAULT 'ical' CHECK(type IN ('ical','json','folkdance-json','gancio-json','rss','kufer','jcal','jsonld','activitypub')),
+		type TEXT NOT NULL DEFAULT 'ical' CHECK(type IN ('ical','json','folkdance-json','gancio-json','rss','kufer','jcal','jsonld','activitypub','sitemap-ical')),
 		tags TEXT,
 		organization_id INTEGER REFERENCES organizations(id) ON DELETE SET NULL,
 		last_fetched_at INTEGER,
@@ -4528,7 +4600,8 @@ func createTables() error {
 		max_future_days INTEGER NOT NULL DEFAULT 365,
 		publish_mode TEXT NOT NULL DEFAULT 'auto',
 		missing_action TEXT NOT NULL DEFAULT 'flag',
-		last_event_count INTEGER NOT NULL DEFAULT 0
+		last_event_count INTEGER NOT NULL DEFAULT 0,
+		sitemap_path TEXT NOT NULL DEFAULT ''
 	);
 	CREATE TABLE IF NOT EXISTS location_organizations (
 		location_id INTEGER NOT NULL,
@@ -5033,6 +5106,7 @@ func createTables() error {
 	db.Exec("INSERT OR IGNORE INTO schema_migrations(version) VALUES(75)")
 	db.Exec("INSERT OR IGNORE INTO schema_migrations(version) VALUES(76)")
 	db.Exec("INSERT OR IGNORE INTO schema_migrations(version) VALUES(77)")
+	db.Exec("INSERT OR IGNORE INTO schema_migrations(version) VALUES(78)")
 	db.Exec(`CREATE UNIQUE INDEX IF NOT EXISTS idx_users_display_name_unique
 		ON users(display_name COLLATE NOCASE)
 		WHERE display_name IS NOT NULL AND display_name != ''`)

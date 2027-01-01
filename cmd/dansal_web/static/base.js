@@ -126,6 +126,10 @@ function updateActorPreview(v) {
 // toggleKuferFields: shared by the fetchurl new/edit forms' "type" select.
 function toggleKuferFields(val) {
   document.getElementById('kufer-fields').style.display = val === 'kufer' ? '' : 'none';
+  // #2391: the event page path, required for sitemap-ical only
+  // (data-disable-hidden drops it while hidden).
+  var sm = document.getElementById('sitemap-fields');
+  if (sm) sm.hidden = val !== 'sitemap-ical';
   // #2024: a fediverse account is entered as @name@host, not a URL.
   var u = document.getElementById('url'), hint = document.getElementById('ap-hint');
   if (u && u.dataset.phAp) {

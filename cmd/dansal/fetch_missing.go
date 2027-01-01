@@ -110,6 +110,8 @@ func missingGuard(src FetchSource, delivered int, counts ImportCounts, prevCount
 	switch {
 	case skipScheduledFetch(src):
 		return "activitypub"
+	case counts.Incomplete != "":
+		return "incomplete run: " + counts.Incomplete
 	case delivered == 0:
 		return "the run delivered no events"
 	case counts.Failed > 0:
@@ -120,9 +122,18 @@ func missingGuard(src FetchSource, delivered int, counts ImportCounts, prevCount
 	return ""
 }
 
-// missingNotes carries a skipped reconciliation's reason to
-// recordFetchResult, which appends it to last_result.
+// missingNotes carries a skipped reconciliation's reason, and other notes
+// of a run (#2391), to recordFetchResult, which appends them to last_result.
 var missingNotes sync.Map // source id → string
+
+// addRunNote adds a note for the source's last_result (one run per source
+// at a time, so Load+Store doesn't race in practice).
+func addRunNote(srcID int, note string) {
+	if v, ok := missingNotes.Load(srcID); ok {
+		note = v.(string) + "; " + note
+	}
+	missingNotes.Store(srcID, note)
+}
 
 // notifyMissingEvents is a var so tests can stub it.
 var notifyMissingEvents = func(src FetchSource, cancelled bool, events []missingCandidate) {
@@ -149,7 +160,7 @@ func reconcileMissing(src FetchSource, events []Event, counts ImportCounts) {
 	db.QueryRow("SELECT COALESCE(last_event_count,0) FROM fetch_sources WHERE id = ?", src.ID).Scan(&prev)
 	if reason := missingGuard(src, len(events), counts, prev); reason != "" {
 		if reason != "activitypub" {
-			missingNotes.Store(src.ID, "missing check skipped: "+reason)
+			addRunNote(src.ID, "missing check skipped: "+reason)
 			logging.Infof("missing-check: source_id=%d skipped: %s", src.ID, reason)
 		}
 		// After a drop the new level is accepted for the next run, so a

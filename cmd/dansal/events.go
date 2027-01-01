@@ -1430,6 +1430,9 @@ type ImportCounts struct {
 	// Filtered (#2028): UIDs the source's category filter dropped this run,
 	// so their absence isn't taken for a deletion.
 	Filtered []string
+	// Incomplete (#2391): why the run did not read the whole source (a page
+	// failed, page cap); the missing-event check is skipped.
+	Incomplete string
 }
 
 // Add tallies a single insertEvent outcome.
@@ -1451,6 +1454,9 @@ func (c *ImportCounts) Merge(other ImportCounts) {
 	c.Unchanged += other.Unchanged
 	c.Failed += other.Failed
 	c.Filtered = append(c.Filtered, other.Filtered...)
+	if other.Incomplete != "" {
+		c.Incomplete = strings.TrimPrefix(c.Incomplete+"; "+other.Incomplete, "; ")
+	}
 }
 
 // AllNew reports whether every event in the batch was newly inserted.

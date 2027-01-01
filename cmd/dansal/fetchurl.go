@@ -25,7 +25,7 @@ import (
 
 type FetchURLRequest struct {
 	URL            string   `json:"url"`
-	Type           string   `json:"type" enum:"ical,json,folkdance-json,gancio-json,rss,kufer,jcal,jsonld,activitypub"`
+	Type           string   `json:"type" enum:"ical,json,folkdance-json,gancio-json,rss,kufer,jcal,jsonld,activitypub,sitemap-ical"`
 	Tags           []string `json:"tags"`
 	Organization   string   `json:"organization,omitempty"`    // find-or-create by name
 	OrganizationID *int     `json:"organization_id,omitempty"` // takes precedence over Organization
@@ -46,11 +46,13 @@ type FetchURLRequest struct {
 	PublishMode string `json:"publish_mode,omitempty" enum:"auto,review"`
 	// MissingAction (#2028): "flag" (default) or "cancel".
 	MissingAction string `json:"missing_action,omitempty" enum:"flag,cancel"`
+	// SitemapPath (#2391): required for type sitemap-ical.
+	SitemapPath string `json:"sitemap_path,omitempty"`
 }
 
 // FetchSourcePatchRequest is the body accepted by PATCH /api/v1/fetchurl/{id}.
 type FetchSourcePatchRequest struct {
-	Type           string   `json:"type" enum:"ical,json,folkdance-json,gancio-json,rss,kufer,jcal,jsonld,activitypub"`
+	Type           string   `json:"type" enum:"ical,json,folkdance-json,gancio-json,rss,kufer,jcal,jsonld,activitypub,sitemap-ical"`
 	Tags           []string `json:"tags"`
 	DanceIDs       []int    `json:"dance_ids"`
 	OrganizationID *int     `json:"organization_id"`
@@ -70,6 +72,8 @@ type FetchSourcePatchRequest struct {
 	PublishMode string `json:"publish_mode,omitempty" enum:"auto,review"`
 	// MissingAction (#2028): "" leaves the setting as it is.
 	MissingAction string `json:"missing_action,omitempty" enum:"flag,cancel"`
+	// SitemapPath (#2391): nil leaves it as it is.
+	SitemapPath *string `json:"sitemap_path,omitempty"`
 }
 
 type FetchSource struct {
@@ -130,6 +134,9 @@ type FetchSource struct {
 	// MissingAction (#2028): what happens to an upcoming event missing
 	// from two successful runs in a row: "flag" or "cancel".
 	MissingAction string `json:"missing_action"`
+	// SitemapPath (#2391), type sitemap-ical: the path prefix of the event
+	// pages in the sitemap (e.g. /Veranstaltung/).
+	SitemapPath string `json:"sitemap_path,omitempty"`
 	// RobotsRule is the robots.txt rule that disallows this URL right now.
 	// Not stored: set only on the single-source GET (see getFetchSource).
 	RobotsRule string `json:"robots_rule,omitempty"`
@@ -150,7 +157,7 @@ type KuferConfig struct {
 }
 
 // fetchSourceCols is the SELECT column list for fetch_sources rows.
-const fetchSourceCols = "id, url, type, tags, COALESCE((SELECT GROUP_CONCAT(dance_id) FROM fetch_source_dances WHERE fetch_source_id = id),''), organization_id, last_fetched_at, last_result, created_at, template_id, template_mode, COALESCE(template_data,''), COALESCE(kufer_config,''), COALESCE(category_filter,''), imported_once, licence, attribution, terms_url, opt_out, robots_ack_at, robots_ack_by, robots_ack_reason, robots_ack_rule, max_past_days, max_future_days, publish_mode, missing_action, COALESCE((SELECT o.name FROM organizations o WHERE o.id = organization_id), '')"
+const fetchSourceCols = "id, url, type, tags, COALESCE((SELECT GROUP_CONCAT(dance_id) FROM fetch_source_dances WHERE fetch_source_id = id),''), organization_id, last_fetched_at, last_result, created_at, template_id, template_mode, COALESCE(template_data,''), COALESCE(kufer_config,''), COALESCE(category_filter,''), imported_once, licence, attribution, terms_url, opt_out, robots_ack_at, robots_ack_by, robots_ack_reason, robots_ack_rule, max_past_days, max_future_days, publish_mode, missing_action, sitemap_path, COALESCE((SELECT o.name FROM organizations o WHERE o.id = organization_id), '')"
 
 // templateImportData mirrors the JSON stored in event_templates.data.
 // Timetable uses the same TimetableEntryRequest as the direct API and event
@@ -697,7 +704,7 @@ func scanFetchSource(s scanner) (FetchSource, error) {
 	var orgID, templateID sql.NullInt64
 	var templateMode sql.NullString
 	var orgName string
-	if err := s.Scan(&src.ID, &src.URL, &src.Type, &tagsJSON, &danceIDsCSV, &orgID, &lastFetched, &lastResult, &src.CreatedAt, &templateID, &templateMode, &src.TemplateData, &src.KuferConfig, &categoryFilterJSON, &src.ImportedOnce, &src.Licence, &src.Attribution, &src.TermsURL, &src.OptOut, &src.RobotsAckAt, &src.RobotsAckBy, &src.RobotsAckReason, &src.RobotsAckRule, &src.MaxPastDays, &src.MaxFutureDays, &src.PublishMode, &src.MissingAction, &orgName); err != nil {
+	if err := s.Scan(&src.ID, &src.URL, &src.Type, &tagsJSON, &danceIDsCSV, &orgID, &lastFetched, &lastResult, &src.CreatedAt, &templateID, &templateMode, &src.TemplateData, &src.KuferConfig, &categoryFilterJSON, &src.ImportedOnce, &src.Licence, &src.Attribution, &src.TermsURL, &src.OptOut, &src.RobotsAckAt, &src.RobotsAckBy, &src.RobotsAckReason, &src.RobotsAckRule, &src.MaxPastDays, &src.MaxFutureDays, &src.PublishMode, &src.MissingAction, &src.SitemapPath, &orgName); err != nil {
 		return FetchSource{}, err
 	}
 	src.AttributionDefault = defaultSourceAttribution(src.URL, orgName) // #2151
@@ -927,6 +934,13 @@ func patchFetchSource(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
+	if req.SitemapPath != nil {
+		src.SitemapPath = strings.TrimSpace(*req.SitemapPath)
+	}
+	if src.Type == fetchTypeSitemapICal && !validSitemapPath(src.SitemapPath) {
+		writeFieldError(w, "sitemap_path", "required", errSitemapPathRequired, http.StatusBadRequest)
+		return
+	}
 	if req.Tags != nil {
 		src.Tags = req.Tags
 	}
@@ -966,8 +980,8 @@ func patchFetchSource(w http.ResponseWriter, r *http.Request) {
 		kuferVal = src.KuferConfig
 	}
 	if _, err := db.Exec(
-		"UPDATE fetch_sources SET type = ?, tags = ?, organization_id = ?, template_id = ?, template_mode = ?, template_data = ?, kufer_config = ?, category_filter = ?, licence = ?, attribution = ?, terms_url = ?, opt_out = ?, updated_at = strftime('%s','now'), updated_by = ? WHERE id = ?",
-		src.Type, string(tagsJSON), orgVal, tplVal, src.TemplateMode, tplDataVal, kuferVal, string(categoryFilterJSON), src.Licence, src.Attribution, src.TermsURL, src.OptOut, resolveDisplayName(callerID), src.ID,
+		"UPDATE fetch_sources SET type = ?, tags = ?, organization_id = ?, template_id = ?, template_mode = ?, template_data = ?, kufer_config = ?, category_filter = ?, licence = ?, attribution = ?, terms_url = ?, opt_out = ?, sitemap_path = ?, updated_at = strftime('%s','now'), updated_by = ? WHERE id = ?",
+		src.Type, string(tagsJSON), orgVal, tplVal, src.TemplateMode, tplDataVal, kuferVal, string(categoryFilterJSON), src.Licence, src.Attribution, src.TermsURL, src.OptOut, src.SitemapPath, resolveDisplayName(callerID), src.ID,
 	); err != nil {
 		writeInternalError(w, err)
 		return
@@ -1032,7 +1046,7 @@ func recordFetchResult(src FetchSource, events int, fetchErr error) {
 	}
 	importWriteMu.Lock()
 	result := fmt.Sprintf("%d", events)
-	if note, ok := missingNotes.LoadAndDelete(src.ID); ok { // #2028
+	if note, ok := missingNotes.LoadAndDelete(src.ID); ok { // #2028, #2391
 		result += "; " + note.(string)
 	}
 	db.Exec("UPDATE fetch_sources SET last_result = ?, consecutive_failures = 0 WHERE id = ?",
@@ -1098,6 +1112,8 @@ func importFromSourceDispatch(ctx context.Context, src FetchSource) ([]Event, Im
 		return importFromJcalSource(ctx, src)
 	case "jsonld":
 		return importFromJSONLDSource(ctx, src)
+	case fetchTypeSitemapICal:
+		return importFromSitemapICal(ctx, src)
 	default:
 		return importFromICalSource(ctx, src)
 	}
@@ -1859,7 +1875,15 @@ func importICalBody(ctx context.Context, src FetchSource, body []byte) ([]Event,
 	if err != nil {
 		return nil, ImportCounts{}, err
 	}
-	evs, counts, err := importEntriesAfterCommit(ctx, src, entries,
+	evs, counts, err := importICalEntries(ctx, src, entries)
+	rep.fold(&counts)
+	return evs, counts, err
+}
+
+// importICalEntries imports parsed VEVENTs: organizer org, then the shared
+// import; images after the commit. Also used by sitemap-ical (#2391).
+func importICalEntries(ctx context.Context, src FetchSource, entries []icalImportEntry) ([]Event, ImportCounts, error) {
+	return importEntriesAfterCommit(ctx, src, entries,
 		func(e icalImportEntry) EventCreateRequest { return e.req },
 		func(tx querier, e icalImportEntry, td *templateImportData, counts *ImportCounts, allEvents *[]Event) error {
 			req := e.req
@@ -1880,8 +1904,6 @@ func importICalBody(ctx context.Context, src FetchSource, body []byte) ([]Event,
 				attachImagesFromICalEvent(ctx, ev.ID, e.vevent)
 			}
 		})
-	rep.fold(&counts)
-	return evs, counts, err
 }
 
 // POST /api/v1/fetchurl
@@ -1941,6 +1963,12 @@ func fetchURL(w http.ResponseWriter, r *http.Request) {
 	}
 	if !validFetchType(req.Type) {
 		writeError(w, "Unsupported type; use 'ical', 'rss', or 'folkdance-json'", http.StatusBadRequest)
+		return
+	}
+	// #2391: a sitemap-ical source needs the path of its event pages.
+	req.SitemapPath = strings.TrimSpace(req.SitemapPath)
+	if req.Type == fetchTypeSitemapICal && !validSitemapPath(req.SitemapPath) {
+		writeFieldError(w, "sitemap_path", "required", errSitemapPathRequired, http.StatusBadRequest)
 		return
 	}
 
@@ -2011,9 +2039,9 @@ func fetchURL(w http.ResponseWriter, r *http.Request) {
 		writeInternalError(w, err)
 		return
 	}
-	db.Exec("UPDATE fetch_sources SET publish_mode = ?, missing_action = ? WHERE id = ?", req.PublishMode, req.MissingAction, sourceID)
+	db.Exec("UPDATE fetch_sources SET publish_mode = ?, missing_action = ?, sitemap_path = ? WHERE id = ?", req.PublishMode, req.MissingAction, req.SitemapPath, sourceID)
 
-	src := FetchSource{ID: int(sourceID), URL: req.URL, Type: req.Type, Tags: req.Tags, OrganizationID: req.OrganizationID, TemplateID: req.TemplateID, TemplateMode: req.TemplateMode, TemplateData: req.TemplateData, KuferConfig: req.KuferConfig, CategoryFilter: req.CategoryFilter, PublishMode: req.PublishMode, MissingAction: req.MissingAction}
+	src := FetchSource{ID: int(sourceID), URL: req.URL, Type: req.Type, Tags: req.Tags, OrganizationID: req.OrganizationID, TemplateID: req.TemplateID, TemplateMode: req.TemplateMode, TemplateData: req.TemplateData, KuferConfig: req.KuferConfig, CategoryFilter: req.CategoryFilter, PublishMode: req.PublishMode, MissingAction: req.MissingAction, SitemapPath: req.SitemapPath}
 	if robotsRule != "" {
 		recordRobotsAck(&src, robotsRule, req.RobotsAckReason, resolveDisplayName(callerID))
 	}

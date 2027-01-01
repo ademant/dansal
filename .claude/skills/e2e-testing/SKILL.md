@@ -78,6 +78,8 @@ AUTH
 - Admin: suite logs in once (`global-setup.ts` → `.auth/admin.json` = `AUTH_FILE`); never `loginAs()` for admin.
 - Second user: `const {context,page,token}=await loginViaApi(browser,email,pw)` (helpers/seed.ts). `loginAs()` form login hangs on a 2nd login (unresolved).
 - NEVER build that context yourself with `browser.newContext({baseURL})`: it inherits admin storageState → signed admin `dsw_user` wins → requests silently run as admin (symptom: admin-only endpoint 200 instead of 403).
+- Link tokens (suggestion, board, booking, verification) are hashes in the DB (#2432): take them from the mail or the API answer, never by SELECT.
+- Anonymous API reads have no `updated_by`/`changed_by`/suggester fields (#2437); assert those with a token.
 - API-only reads as a user: `Authorization: Bearer <token>`; `getTokenFromCookie(page)`.
 
 FIXTURES

@@ -25,6 +25,8 @@ SHARED BLOCKS
 - Parallel-array forms: zero rows = clear → parser returns non-nil empty slice.
 
 DansalClient READS/WRITES
+- Cached getters return a copy of the slice (`cachedSlice`, #2422): sorting/filtering it is fine, but don't write through pointers, maps or inner slices of its elements.
+- `updated_by`/`changed_by`/suggester fields are empty without a token (#2437): a page showing them must call the API as the user (`getListAuthed`, token passed to `do`).
 - Cached list getters omit heavy fields (`media`…): pages showing/editing those must use the single getter (`GetOrganizationDetail`; `GetLocation`/`GetMusician` already single). Symptom of wrong one: saved but renders empty.
 - Optional field needing "untouched vs clear": write wrapper with pointer (`orgWrite`/`locationWrite`/`musicianWrite` + `mediaPtr`): nil omitted, ptr-to-empty sends `[]`.
 - Event JSON-array fields: PUT (`EventWriteRequest`) overwrites only if `len>0`; PATCH (`EventMergePatchRequest`, `*[]T`) overwrites when non-nil (incl. `[]`).

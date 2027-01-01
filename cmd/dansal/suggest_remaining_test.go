@@ -48,10 +48,13 @@ func TestSuggestHandlerReportsRemaining(t *testing.T) {
 		t.Helper()
 		ipN++
 		future := time.Now().In(instanceTimezone).Add(2 * time.Hour).Format(time.RFC3339)
+		// #2382: the cap counts venues, so each suggestion gets its own.
+		lat, lon := 40.0+float64(ipN), 10.0
 		body, _ := json.Marshal(SuggestRequest{
 			Title:     title,
 			StartTime: future,
 			Email:     email,
+			Location:  EventLocationRequest{Location: fmt.Sprintf("Venue %d", ipN), Town: "Town", Latitude: &lat, Longitude: &lon},
 		})
 		req := httptest.NewRequest(http.MethodPost, "/api/v1/events/suggest", bytes.NewReader(body))
 		req.Header.Set("Content-Type", "application/json")
@@ -76,11 +79,12 @@ func TestSuggestHandlerReportsRemaining(t *testing.T) {
 		}
 	})
 
-	t.Run("counts down to 0 at the cap, including the one just created", func(t *testing.T) {
+	t.Run("counts venues down to 0 at the cap, including the one just created", func(t *testing.T) {
 		config = &Config{
 			SMTP:   SMTPConfig{Host: "smtp.example.test"},
 			Server: ServerConfig{MaxOpenTokensPerAddress: 3},
 		}
+		fakeSendmail(t)
 		want := []int{2, 1, 0}
 		for i, w := range want {
 			rec := post("Capped event", "organiser@example.test")
@@ -101,7 +105,7 @@ func TestSuggestHandlerReportsRemaining(t *testing.T) {
 				t.Errorf("suggestion %d: limit = %d, want 3", i+1, *resp.Limit)
 			}
 		}
-		// The 4th suggestion from the same address is over the cap.
+		// A 4th venue from the same address is over the cap.
 		rec := post("One too many", "organiser@example.test")
 		if rec.Code != http.StatusTooManyRequests {
 			t.Fatalf("status = %d, want 429; body=%s", rec.Code, rec.Body.String())

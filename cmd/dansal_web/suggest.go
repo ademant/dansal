@@ -394,7 +394,16 @@ func suggestSubmitHandler(cfg *Config, tmpls *Templates, client *DansalClient, i
 			msgKey := "suggest_error_submit"
 			var ae *apiHTTPError
 			if errors.As(err, &ae) && ae.StatusCode == http.StatusTooManyRequests {
-				msgKey = "suggest_error_rate_limit"
+				// #2382: the per-address venue cap and the per-venue cap
+				// say what to do instead.
+				switch ae.ErrorCode {
+				case "suggest_too_many_venues":
+					msgKey = "suggest_error_too_many_venues"
+				case "suggest_venue_full":
+					msgKey = "suggest_error_venue_full"
+				default:
+					msgKey = "suggest_error_rate_limit"
+				}
 			}
 			suggestError(w, r, cfg, tmpls, client, i18n, i18n.T(r, msgKey))
 			return

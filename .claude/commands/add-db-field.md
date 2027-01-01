@@ -3,7 +3,7 @@ description: Add a new column to a dansal API DB table — migration + safety ne
 argument-hint: <table> <column> <type> [DEFAULT value]
 ---
 
-Args `$ARGUMENTS` → table, column, SQL type+default. Follow the `db-migration` skill (Shape A). Checklist:
+Args `$ARGUMENTS` → table, column, SQL type+default. Follow the `db-migration` skill (Design rules + Shape A). Checklist:
 
 1. Next version N: `grep -o 'if !applied([0-9]*)' cmd/dansal/main.go | tail -1` → +1.
 2. `migrateDB()`: append `if !applied(N) { ALTER …; mark(N) }` + unconditional pragma_table_info safety net (index, if any, in the safety net).
@@ -12,4 +12,5 @@ Args `$ARGUMENTS` → table, column, SQL type+default. Follow the `db-migration`
 5. Every SELECT/Scan (column order!), INSERT, UPDATE/PATCH path for that table; PATCH uses pointer fields.
 6. If user-facing: `cmd/dansal_web` client struct (`dansal.go`), admin template + handler (`admin-ui` skill), labels via `add-i18n` skill.
 7. Throwaway :memory: smoke test (createTables + migrateDB twice) → `go build ./... && go vet ./... && go test ./...`, `gofmt -l` touched files.
-8. Commit only if this is an agreed issue (`Closes #N`); build/deploy only when asked.
+8. Field in a list payload or used in WHERE/ORDER BY: check `versionedTables`, index need and `EXPLAIN QUERY PLAN` (Design rules). API field: `openapi.yaml`.
+9. Commit only if this is an agreed issue (`Closes #N`); build/deploy only when asked.

@@ -115,6 +115,17 @@ Do **not** run `go build ./cmd/...` and install manually — always use `make bu
 - **New/changed API routes**: add or update the operation in `cmd/dansal/openapi.yaml` (OpenAPI 3.1, hand-maintained, served at `GET /api/v1/openapi.yaml`). Routes are registered in `registerAPIRoutes` (`cmd/dansal/main.go`); `TestOpenAPICoversEveryRoute` fails when spec and registrations differ, and `TestOpenAPIDeprecatedMatchesAliases` when a `deprecatedAlias` route isn't `deprecated: true` (#1970)
 - **New i18n strings**: add to all 12 language sections in `i18n.yaml` (`br`, `ca`, `cs`, `de`, `en`, `es`, `fr`, `it`, `nl`, `pl`, `pt`, `uk`)
 
+## SQLite rules (tables, indexes, queries)
+
+Full checklist: "Design rules" in the `db-migration` skill — read it before any new table, column, index or SQLite setting, in calendar.db **and** web.db. The essentials:
+
+- New tables: `STRICT`, times as INTEGER unix seconds, foreign keys with an explicit `ON DELETE`, `AUTOINCREMENT` only where IDs are public or stored elsewhere.
+- Bearer tokens are stored as `sha256Hex`, never raw (#2432). Personal data needs the user export/erasure paths; growing tables need a retention rule.
+- A table that feeds a list response goes into `versionedTables` (`list_etag.go`), else clients keep a stale 304 (#2421).
+- Index what WHERE/JOIN/ORDER BY needs; never the leading column of an existing primary key or index.
+- Never join a whole-table `GROUP BY` subquery into `eventListSelect` or other per-row reads; use a correlated subquery or a batch query (#2430). Check hot queries with `EXPLAIN QUERY PLAN` on seeded data.
+- go-sqlite3 ignores unknown DSN parameters without an error: read the pragma back in a test (#2429).
+
 ## DB migration safety-net pattern
 
 `createTables()` is designed for fresh installs — it creates all tables including `schema_migrations` and marks **all** versions applied via `INSERT OR IGNORE`. On existing DBs that lacked `schema_migrations`, this incorrectly skips migrations. After each migration block in `migrateDB()`, add an unconditional structural check that self-heals at zero cost once correct:

@@ -143,7 +143,7 @@ func uploadContactPostImage(w http.ResponseWriter, r *http.Request) {
 	if !rowOr404(w, err, "post not found") {
 		return
 	}
-	if !storedToken.Valid || storedToken.String != token {
+	if !storedToken.Valid || storedToken.String != sha256Hex(token) {
 		writeError(w, "invalid manage token", http.StatusForbidden)
 		return
 	}
@@ -231,7 +231,7 @@ func deleteContactPostImage(w http.ResponseWriter, r *http.Request) {
 		writeError(w, "post not found", http.StatusNotFound)
 		return
 	}
-	if !storedToken.Valid || storedToken.String != token {
+	if !storedToken.Valid || storedToken.String != sha256Hex(token) {
 		writeError(w, "invalid manage token", http.StatusForbidden)
 		return
 	}

@@ -338,8 +338,8 @@ func writeAgeArchive(path string, recips []age.Recipient, m *backuparchive.Manif
 	return f.Close()
 }
 
-// snapshotCalendarDB writes a consistent copy of the live calendar database,
-// stripping password hashes and TOTP secrets unless keepCreds is set.
+// snapshotCalendarDB writes a consistent copy of the live calendar database to
+// dst. With strip it holds no account credentials (see stripCredentials).
 func snapshotCalendarDB(dst string, strip bool) error {
 	if _, err := db.Exec("VACUUM INTO ?", dst); err != nil {
 		return err
@@ -347,13 +347,32 @@ func snapshotCalendarDB(dst string, strip bool) error {
 	if !strip {
 		return nil
 	}
-	snap, err := sql.Open("sqlite3", dst)
+	return stripCredentials(dst)
+}
+
+// stripCredentials removes password hashes, TOTP secrets and pending login
+// flows from a snapshot file. SQLite leaves the old bytes of an UPDATE or
+// DELETE in the file, so a VACUUM has to rebuild it afterwards (#2428). What
+// else a stripped backup contains is listed in docs/guides/ADMIN_GUIDE.md.
+func stripCredentials(path string) error {
+	snap, err := sql.Open("sqlite3", path)
 	if err != nil {
 		return err
 	}
-	defer snap.Close()
-	_, err = snap.Exec("UPDATE users SET password_hash = '', totp_secret = NULL")
-	return err
+	snap.SetMaxOpenConns(1)
+	for _, stmt := range []string{
+		"UPDATE users SET password_hash = '', totp_secret = NULL",
+		"DELETE FROM magic_login_tokens",
+		"DELETE FROM webauthn_sessions",
+		"DELETE FROM oidc_flows",
+		"VACUUM",
+	} {
+		if _, err := snap.Exec(stmt); err != nil {
+			snap.Close()
+			return fmt.Errorf("strip credentials: %w", err)
+		}
+	}
+	return snap.Close()
 }
 
 // snapshotSQLiteFile writes a consistent copy of another SQLite database

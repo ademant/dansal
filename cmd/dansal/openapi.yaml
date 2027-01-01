@@ -1999,12 +1999,10 @@ paths:
           headers:
             ETag:
               $ref: '#/components/headers/ETag'
-            Last-Modified:
-              $ref: '#/components/headers/Last-Modified'
             X-Total-Count:
               $ref: '#/components/headers/X-Total-Count'
         '304':
-          description: Not Modified (If-None-Match / If-Modified-Since matched). Anonymous callers get a whole-table ETag over all published events that ignores the query (none for ?collection=), so a 304 on any page means no published event changed (#2168); authenticated callers get a private ETag over their own filtered result.
+          description: Not Modified (If-None-Match matched). Anonymous callers get an ETag per query that changes with every write to events or the data shown with them (venue, organization, series, tags, board posts, images) and when an event ends (none for ?collection=); authenticated callers get a private ETag over their own filtered result.
         '400':
           $ref: '#/components/responses/BadRequest'
         '401':
@@ -2079,10 +2077,8 @@ paths:
           headers:
             ETag:
               $ref: '#/components/headers/ETag'
-            Last-Modified:
-              $ref: '#/components/headers/Last-Modified'
         '304':
-          description: Not Modified (If-None-Match / If-Modified-Since matched)
+          description: Not Modified (If-None-Match matched)
   /api/v1/events/bulk-assign-org:
     post:
       operationId: bulkAssignEventOrg
@@ -2761,10 +2757,8 @@ paths:
           headers:
             ETag:
               $ref: '#/components/headers/ETag'
-            Last-Modified:
-              $ref: '#/components/headers/Last-Modified'
         '304':
-          description: Not Modified (If-None-Match / If-Modified-Since matched)
+          description: Not Modified (If-None-Match matched)
   /api/v1/events/town/{town}.ics:
     get:
       operationId: getEventsByTownICS
@@ -2785,10 +2779,8 @@ paths:
           headers:
             ETag:
               $ref: '#/components/headers/ETag'
-            Last-Modified:
-              $ref: '#/components/headers/Last-Modified'
         '304':
-          description: Not Modified (If-None-Match / If-Modified-Since matched)
+          description: Not Modified (If-None-Match matched)
   /api/v1/events/{event_id}/image:
     post:
       operationId: postEventsByEventIdImage
@@ -2871,7 +2863,7 @@ paths:
             ETag:
               $ref: '#/components/headers/ETag'
         '304':
-          description: Not Modified (If-None-Match / If-Modified-Since matched)
+          description: Not Modified (If-None-Match matched)
         '401':
           $ref: '#/components/responses/Unauthorized'
         '404':
@@ -3345,9 +3337,8 @@ paths:
     post:
       operationId: enrichEvent
       summary: Adds musicians additively and sets pricing if currently null
-      description: Adds musicians additively and sets pricing if currently null. It is deliberately not
-        transactional — partial success is acceptable here (musicians get linked even if the pricing update
-        fails or is skipped).
+      description: Adds musicians additively and sets pricing if currently null; unknown musician IDs are
+        skipped. Publishers must belong to the event's organization; events without one are admin-only.
       tags:
       - events
       security:
@@ -3376,6 +3367,8 @@ paths:
           $ref: '#/components/responses/Unauthorized'
         '403':
           $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
   /api/v1/events/{id}/instructors:
     get:
       operationId: getEventInstructors
@@ -6267,7 +6260,7 @@ paths:
             ETag:
               $ref: '#/components/headers/ETag'
         '304':
-          description: Not Modified (If-None-Match / If-Modified-Since matched)
+          description: Not Modified (If-None-Match matched)
         '401':
           $ref: '#/components/responses/Unauthorized'
         '404':
@@ -8400,7 +8393,7 @@ paths:
             ETag:
               $ref: '#/components/headers/ETag'
         '304':
-          description: Not Modified (If-None-Match / If-Modified-Since matched)
+          description: Not Modified (If-None-Match matched)
         '401':
           $ref: '#/components/responses/Unauthorized'
     put:
@@ -11155,10 +11148,6 @@ components:
     ETag:
       description: Entity tag of the representation; send it back as If-None-Match (conditional GET) or
         If-Match (conditional PUT/PATCH).
-      schema:
-        type: string
-    Last-Modified:
-      description: Last modification time of the representation.
       schema:
         type: string
     Location:

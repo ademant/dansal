@@ -508,7 +508,7 @@ func createContactPost(w http.ResponseWriter, r *http.Request) {
 			`INSERT INTO contact_posts (event_id, type, city, osm_id, lat, lon, persons, message, nickname, email, telegram_username, manage_token, email_verified, user_id, expires_at)
 			 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1, ?, ?)`,
 			eventID, req.Type, req.City, osmIDArg, latArg, lonArg, req.Persons, req.Message, req.Nickname, req.Email, req.Telegram,
-			manageToken, userIDArg, expiresAt.Unix(),
+			sha256Hex(manageToken), userIDArg, expiresAt.Unix(),
 		)
 		if err != nil {
 			writeError(w, "failed to create post", http.StatusInternalServerError)
@@ -537,7 +537,7 @@ func createContactPost(w http.ResponseWriter, r *http.Request) {
 			`INSERT INTO contact_posts (event_id, type, city, osm_id, lat, lon, persons, message, nickname, email, telegram_username, manage_token, email_verified, board_session_id, expires_at)
 			 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1, ?, ?)`,
 			eventID, req.Type, req.City, osmIDArg, latArg, lonArg, req.Persons, req.Message, req.Nickname, req.Email, req.Telegram,
-			manageToken, bsIDArg, expiresAt.Unix(),
+			sha256Hex(manageToken), bsIDArg, expiresAt.Unix(),
 		)
 		if err != nil {
 			writeError(w, "failed to create post", http.StatusInternalServerError)
@@ -568,7 +568,7 @@ func createContactPost(w http.ResponseWriter, r *http.Request) {
 		`INSERT INTO contact_posts (event_id, type, city, osm_id, lat, lon, persons, message, nickname, email, telegram_username, manage_token, email_verified, expires_at)
 		 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
 		eventID, req.Type, req.City, osmIDArg, latArg, lonArg, req.Persons, req.Message, req.Nickname, req.Email, req.Telegram,
-		manageToken, initialVerified, expiresAt.Unix(),
+		sha256Hex(manageToken), initialVerified, expiresAt.Unix(),
 	)
 	if err != nil {
 		writeError(w, "failed to create post", http.StatusInternalServerError)
@@ -649,7 +649,7 @@ func getContactPostByToken(w http.ResponseWriter, r *http.Request) {
 	err := db.QueryRow(
 		`SELECT id, event_id, type, city, persons, COALESCE(message,''), nickname,
 		        COALESCE(telegram_username,''), email_verified, expires_at
-		 FROM contact_posts WHERE manage_token=?`, token,
+		 FROM contact_posts WHERE manage_token=?`, sha256Hex(token),
 	).Scan(&id, &eventID, &postType, &city, &persons, &message, &nickname, &tgUsername, &emailVerified, &expiresAtStr)
 	if !rowOr404(w, err, "post not found") {
 		return
@@ -703,7 +703,7 @@ func checkContactPostManageToken(w http.ResponseWriter, postID int, token string
 	if !rowOr404(w, err, "post not found") {
 		return false
 	}
-	if storedToken != token {
+	if storedToken != sha256Hex(token) {
 		writeError(w, "invalid token", http.StatusForbidden)
 		return false
 	}
@@ -875,7 +875,7 @@ func deleteContactPostByManageToken(w http.ResponseWriter, r *http.Request) {
 
 	var id int
 	var expiresAtStr string
-	err := db.QueryRow("SELECT id, expires_at FROM contact_posts WHERE manage_token=?", token).
+	err := db.QueryRow("SELECT id, expires_at FROM contact_posts WHERE manage_token=?", sha256Hex(token)).
 		Scan(&id, &expiresAtStr)
 	if !rowOr404(w, err, "invalid manage link") {
 		return
@@ -1046,7 +1046,7 @@ func contactPoster(w http.ResponseWriter, r *http.Request) {
 	_, err = db.Exec(
 		`INSERT INTO contact_requests (post_id, sender_email, sender_telegram, message, verify_token, expires_at)
 		 VALUES (?, ?, ?, ?, ?, ?)`,
-		postID, req.Email, req.Telegram, req.Message, verifyToken, reqExpiry.Unix(),
+		postID, req.Email, req.Telegram, req.Message, sha256Hex(verifyToken), reqExpiry.Unix(),
 	)
 	if err != nil {
 		writeError(w, "failed to create contact request", http.StatusInternalServerError)
@@ -1099,7 +1099,7 @@ func verifyContactRequest(w http.ResponseWriter, r *http.Request) {
 	var senderEmail, senderTelegram, message, expiresAt string
 	err := db.QueryRow(
 		"SELECT id, post_id, sender_email, sender_telegram, message, expires_at FROM contact_requests WHERE verify_token=?",
-		token,
+		sha256Hex(token),
 	).Scan(&reqID, &postID, &senderEmail, &senderTelegram, &message, &expiresAt)
 	if !rowOr404(w, err, "invalid or already used verification link") {
 		return
@@ -1296,15 +1296,17 @@ func resendContactManage(w http.ResponseWriter, r *http.Request) {
 	base := buildBaseURL(r)
 
 	type postRow struct {
+		id         int
+		oldHash    string
+		token      string
 		postType   string
 		nickname   string
 		expiresAt  time.Time
 		eventTitle string
-		manageURL  string
 	}
 
 	rows, err := db.Query(
-		`SELECT cp.manage_token, cp.type, cp.nickname, cp.expires_at, e.title
+		`SELECT cp.id, cp.manage_token, cp.type, cp.nickname, cp.expires_at, e.title
 		   FROM contact_posts cp
 		   JOIN events e ON e.id = cp.event_id
 		  WHERE LOWER(cp.email) = LOWER(?)
@@ -1323,27 +1325,49 @@ func resendContactManage(w http.ResponseWriter, r *http.Request) {
 	var posts []postRow
 	for rows.Next() {
 		var p postRow
-		var token string
 		var expiresEpoch int64
-		if err := rows.Scan(&token, &p.postType, &p.nickname, &expiresEpoch, &p.eventTitle); err != nil {
+		if err := rows.Scan(&p.id, &p.oldHash, &p.postType, &p.nickname, &expiresEpoch, &p.eventTitle); err != nil {
 			continue
 		}
 		p.expiresAt = time.Unix(expiresEpoch, 0).UTC()
-		p.manageURL = base + "/contact-posts/manage/" + token
 		posts = append(posts, p)
 	}
 
+	rows.Close()
+
 	if len(posts) > 0 {
 		go func() {
+			// Only a hash of each link is stored (#2432), so the mail carries new
+			// ones. They replace the old links, unless the mail can't be sent.
+			setToken := func(id int, hash string) error {
+				_, err := db.Exec("UPDATE contact_posts SET manage_token=? WHERE id=?", hash, id)
+				return err
+			}
+			for i := range posts {
+				token, err := generateVerificationToken()
+				if err == nil {
+					err = setToken(posts[i].id, sha256Hex(token))
+				}
+				if err != nil {
+					logging.Errorf("contact_posts: resend-manage new link for post %d: %v", posts[i].id, err)
+					return
+				}
+				posts[i].token = token
+			}
 			var sb strings.Builder
 			sb.WriteString("Hello,\n\nHere are your manage links for your active board posts:\n\n")
 			for _, p := range posts {
 				sb.WriteString(fmt.Sprintf(
 					"Event: %s\nType:  %s\nLink:  %s\nValid until: %s\n\n",
-					p.eventTitle, p.postType, p.manageURL, p.expiresAt.Format("2006-01-02"),
+					p.eventTitle, p.postType, base+"/contact-posts/manage/"+p.token, p.expiresAt.Format("2006-01-02"),
 				))
 			}
 			if _, err := SendEmail(req.Email, "Your board post manage links", sb.String(), false); err != nil {
+				for _, p := range posts {
+					if err := setToken(p.id, p.oldHash); err != nil {
+						logging.Errorf("contact_posts: resend-manage restore link of post %d: %v", p.id, err)
+					}
+				}
 				logging.Errorf("contact_posts: resend-manage email failed email_hash=%s: %v", sha256Hex(req.Email)[:8], err)
 			}
 		}()

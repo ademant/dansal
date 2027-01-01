@@ -13,7 +13,7 @@ import (
 )
 
 // robotsUserAgent is the product token we match against User-agent: lines —
-// just the product name, not the full UA string fetchClient actually sends
+// just the product name, not the full UA string safeClient actually sends
 // ("dansal/1.0 (calendar feed importer; ...)"), matching how the spec says
 // crawlers are meant to be addressed (e.g. "User-agent: Googlebot", not the
 // full UA header). A site wanting to single dansal out writes
@@ -148,7 +148,7 @@ func noteRobotsFetchAttempt(rawURL string) {
 // both http and https could in principle answer differently), though in
 // practice fetch_sources URLs are expected to be https.
 //
-// Uses safeClient, not fetchClient (#1535): the host comes from the same
+// Uses safeClient, not a plain client (#1535): the host comes from the same
 // admin/publisher-supplied fetch_source URL the main feed fetch already
 // guards against SSRF for, so the robots.txt companion request needs the
 // identical private/internal-address block — any publisher can otherwise

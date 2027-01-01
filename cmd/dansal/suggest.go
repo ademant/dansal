@@ -386,7 +386,7 @@ func suggestHandler(w http.ResponseWriter, r *http.Request) {
 				req.Title, req.Description, sp.Start, sp.End, locIDArg,
 				req.HasBall, req.HasWorkshop, req.HasFestival, req.IsCancelled, boolToInt(req.NoLiveMusic), req.WorkshopDifficulty,
 				urlVal(req.URL), req.Food, req.Drink, pricingArg, req.ContactName, req.ContactEmail,
-				req.Email, req.SuggesterName, token, expiry, emailVerified, shortCode,
+				req.Email, req.SuggesterName, sha256Hex(token), expiry, emailVerified, shortCode,
 				suggestedLocArg, tokenVia, cloneOfArg,
 			)
 			if insertErr == nil {
@@ -552,7 +552,7 @@ func suggestVerifyHandler(w http.ResponseWriter, r *http.Request) {
 
 	var eventID int
 	var expiresAtStr string
-	err := db.QueryRow("SELECT id, COALESCE(suggestion_token_expires_at,0) FROM events WHERE suggestion_token = ?", token).Scan(&eventID, &expiresAtStr)
+	err := db.QueryRow("SELECT id, COALESCE(suggestion_token_expires_at,0) FROM events WHERE suggestion_token = ?", sha256Hex(token)).Scan(&eventID, &expiresAtStr)
 	if err == sql.ErrNoRows {
 		writeError(w, "token not found", http.StatusNotFound)
 		return

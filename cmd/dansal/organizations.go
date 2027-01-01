@@ -171,8 +171,13 @@ func ensureOrgByName(name string) *int {
 
 // isOrgMember returns true if userID is a member of orgID.
 func isOrgMember(userID, orgID int) bool {
+	return isOrgMemberQ(db, userID, orgID)
+}
+
+// isOrgMemberQ is isOrgMember through q, for callers inside a transaction.
+func isOrgMemberQ(q querier, userID, orgID int) bool {
 	var n int
-	db.QueryRow(
+	q.QueryRow(
 		"SELECT COUNT(*) FROM organization_members WHERE user_id = ? AND organization_id = ?",
 		userID, orgID,
 	).Scan(&n)
@@ -364,7 +369,7 @@ func getOrganizations(w http.ResponseWriter, r *http.Request) {
 		writeOrgsAtom(w, r, orgs)
 		return
 	}
-	writeJSON(w, orgs)
+	writeJSON(w, hidePeople(w, r, orgs...))
 }
 
 func writeOrgsAtom(w http.ResponseWriter, r *http.Request, orgs []Organization) {
@@ -512,7 +517,7 @@ func getOrganization(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	o.Media = loadOwnerMedia(db, ownerTypeOrganization, o.ID)
-	writeJSON(w, o)
+	writeJSON(w, hidePeople(w, r, o)[0])
 }
 
 // checkActorNameAvailable enforces the actor_name uniqueness/reserved-word

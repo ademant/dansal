@@ -35,7 +35,7 @@ func setupLoginTest(t *testing.T) {
 	oldDB, oldConfig, oldWA, oldOrigin := db, config, wauthn, waMainOrigin
 	t.Cleanup(func() { db, config, wauthn, waMainOrigin = oldDB, oldConfig, oldWA, oldOrigin })
 
-	conn, err := sql.Open("sqlite3", "file:"+filepath.Join(t.TempDir(), "calendar.db")+"?_journal_mode=WAL&_busy_timeout=20000&_foreign_keys=on")
+	conn, err := sql.Open("sqlite3", "file:"+filepath.Join(t.TempDir(), "calendar.db")+"?_journal_mode=WAL&_busy_timeout=20000&_txlock=immediate&_foreign_keys=on")
 	if err != nil {
 		t.Fatal(err)
 	}

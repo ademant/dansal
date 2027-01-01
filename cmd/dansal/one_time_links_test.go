@@ -51,8 +51,8 @@ func TestMagicLoginPOSTConsumesOnce(t *testing.T) {
 func TestChannelVerifyPOSTConsumes(t *testing.T) {
 	phase18DB(t)
 	db.Exec("INSERT INTO users (id, email, display_name, role) VALUES (8, 'v@example.test', 'V', 'user')")
-	if _, err := db.Exec("INSERT INTO verification_tokens (token, user_id, channel, expires_at) VALUES ('vtok', 8, 'email', ?)",
-		time.Now().Add(time.Hour).Unix()); err != nil {
+	if _, err := db.Exec("INSERT INTO verification_tokens (token, user_id, channel, expires_at) VALUES (?, 8, 'email', ?)",
+		sha256Hex("vtok"), time.Now().Add(time.Hour).Unix()); err != nil {
 		t.Fatal(err)
 	}
 

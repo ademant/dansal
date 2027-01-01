@@ -254,16 +254,18 @@ func TestSuggestSeveralDates(t *testing.T) {
 		t.Fatalf("image season: %d %s", rec.Code, rec.Body.String())
 	}
 	var imgIDs []int
-	rows, _ = db.Query("SELECT id, suggestion_token FROM events WHERE title = 'Image Season' ORDER BY start_time")
+	rows, _ = db.Query("SELECT id FROM events WHERE title = 'Image Season' ORDER BY start_time")
 	var tokens []string
 	for rows.Next() {
 		var id int
-		var tok string
-		rows.Scan(&id, &tok)
+		rows.Scan(&id)
 		imgIDs = append(imgIDs, id)
-		tokens = append(tokens, tok)
+		tokens = append(tokens, fmt.Sprintf("image-season-%d", id))
 	}
 	rows.Close()
+	for i, id := range imgIDs { // only hashes are stored (#2432): set known tokens
+		db.Exec("UPDATE events SET suggestion_token = ? WHERE id = ?", sha256Hex(tokens[i]), id)
+	}
 	db.Exec("UPDATE events SET is_published = 1 WHERE id = ?", imgIDs[2]) // already reviewed: keeps its own image
 	var buf bytes.Buffer
 	mw := multipart.NewWriter(&buf)

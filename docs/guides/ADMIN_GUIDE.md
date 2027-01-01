@@ -463,6 +463,22 @@ age -d -i identity.key archive.tar.zst.age | zstd -dc | tar -t
 
 Manual passphrase archives: `dansal_admin backup --passphrase-prompt` (or `--passphrase-file`). They are age passphrase archives, and `age -d` decrypts them too.
 
+### What a backup without credentials still contains
+
+Every backup except `password-backup` and `backup_include_credentials: true` removes password hashes, TOTP secrets and pending sign-in flows from `calendar.db`, also from the raw bytes of the file (#2428). Everything else stays, so treat and encrypt every backup as confidential:
+
+| Still in the archive | Why |
+|---|---|
+| Personal data: accounts, email addresses, bookings, board posts, suggestions | needed for the restore |
+| Sessions, API keys, board/manage/verification links | stored as SHA-256 hashes, which don't work as a token |
+| Invite links, series invite links, booking QR codes | stored readable, because the site shows them again; invites are single use and expire |
+| Passkeys | public keys only |
+| OIDC client secrets, syndication API keys | needed by the restored instance |
+| ActivityPub private keys (`web.db`) | needed to keep the fediverse identity; encrypted when a database key is configured |
+| `config.yaml`, `web.yaml`, `webmin.yaml` in mode archives | hold the SMTP password, bot tokens and session secrets |
+
+**Backups made before this change** may contain password hashes and TOTP secrets in the raw file although they were called credential-free. Delete copies you gave away or stored unencrypted, or treat them like a password database.
+
 ### Restore
 
 ```bash

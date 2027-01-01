@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"regexp"
 	"strings"
 	"testing"
 	"time"
@@ -56,10 +57,14 @@ func TestSuggestTokenOnlyForAuthenticatedCallers(t *testing.T) {
 			var resp map[string]any
 			json.Unmarshal(rec.Body.Bytes(), &resp)
 			got, present := resp["token"]
-			if present != c.wantToken || (present && got != stored) {
+			if present != c.wantToken || (present && sha256Hex(got.(string)) != stored) {
 				t.Errorf("token present = %v, want %v", present, c.wantToken)
 			}
-			waitMail(stored) // sent to every caller
+			mail := waitMail("/events/suggest/manage/") // sent to every caller
+			m := regexp.MustCompile(`/events/suggest/manage/([\w-]+)`).FindStringSubmatch(mail)
+			if m == nil || sha256Hex(m[1]) != stored || m[1] == stored {
+				t.Errorf("mailed link %v doesn't match the stored hash %s", m, stored)
+			}
 		})
 	}
 }

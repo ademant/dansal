@@ -90,7 +90,7 @@ func (c *DansalClient) getWeekEvents(ctx context.Context, weekEnd time.Time) ([]
 		c.homeWeekCache = cacheEntry[[]Event]{}
 	}
 	c.mu.Unlock()
-	return cached(&c.mu, &c.homeWeekCache, eventsTTL, func() ([]Event, error) {
+	return cachedSlice(&c.mu, &c.homeWeekCache, eventsTTL, func() ([]Event, error) {
 		c.mu.Lock()
 		etag := c.homeWeekCache.etag
 		c.mu.Unlock()

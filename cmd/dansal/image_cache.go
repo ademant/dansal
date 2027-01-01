@@ -98,3 +98,25 @@ func (c *imageIDCache) remove(id int) {
 	delete(c.ids, id)
 	c.mu.Unlock()
 }
+
+// fingerprint identifies the set of IDs; see idSetFingerprint.
+func (c *imageIDCache) fingerprint() uint64 {
+	c.mu.RLock()
+	defer c.mu.RUnlock()
+	return idSetFingerprint(c.ids)
+}
+
+// idSetFingerprint hashes the key set of m, independent of order. List ETags
+// include it, as an image upload or removal changes a payload without a table
+// write (#2421).
+func idSetFingerprint[V any](m map[int]V) uint64 {
+	var sum uint64
+	for id := range m {
+		// SplitMix64, so that the sums of different sets don't collide.
+		x := uint64(id) + 0x9e3779b97f4a7c15
+		x = (x ^ x>>30) * 0xbf58476d1ce4e5b9
+		x = (x ^ x>>27) * 0x94d049bb133111eb
+		sum += x ^ x>>31
+	}
+	return sum
+}

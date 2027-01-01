@@ -65,7 +65,7 @@ func runHeartbeat() {
 	}
 }
 
-// heartbeatClient is package-level (like fetchClient/safeClient in
+// heartbeatClient is package-level (like safeClient in
 // fetchurl.go) so repeated probes reuse pooled connections instead of a
 // fresh one every heartbeat tick (#1319).
 var heartbeatClient = &http.Client{Timeout: 10 * time.Second}

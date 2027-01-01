@@ -1,6 +1,11 @@
 package main
 
-import "database/sql"
+import (
+	"database/sql"
+	"errors"
+
+	sqlite3 "github.com/mattn/go-sqlite3"
+)
 
 // This file collects small, single-purpose SQL helpers that used to be
 // hand-rolled independently at several call sites each (#1317) — the same
@@ -129,4 +134,25 @@ func clearPendingRegistrationUser(exec querier, id any) error {
 func insertJunctionRow(exec querier, table, col1, col2 string, id1, id2 any) error {
 	_, err := exec.Exec("INSERT OR IGNORE INTO "+table+" ("+col1+", "+col2+") VALUES (?, ?)", id1, id2)
 	return err
+}
+
+// inTx runs fn in one transaction: committed when fn returns nil, else rolled
+// back. Inside fn every read and write must go through tx; a second pool
+// connection would wait for the write lock fn holds.
+func inTx(fn func(tx *sql.Tx) error) error {
+	tx, err := db.Begin()
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+	if err := fn(tx); err != nil {
+		return err
+	}
+	return tx.Commit()
+}
+
+// isForeignKeyErr reports whether err is a reference to a row that doesn't exist.
+func isForeignKeyErr(err error) bool {
+	var sqliteErr sqlite3.Error
+	return errors.As(err, &sqliteErr) && sqliteErr.ExtendedCode == sqlite3.ErrConstraintForeignKey
 }

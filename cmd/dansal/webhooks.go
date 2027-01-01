@@ -11,6 +11,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"github.com/ademant/dansal/internal/logging"
+	"github.com/ademant/dansal/internal/netutil"
 	"io"
 	"net"
 	"net/http"
@@ -37,7 +38,7 @@ var webhookEventTypes = map[string]bool{
 // time (not just at create time, so DNS rebinding can't bypass the create-time
 // check) and never follows redirects. Tests swap it for a plain client.
 var webhookClient = &http.Client{
-	Transport:     &http.Transport{DialContext: safeDialContext},
+	Transport:     &http.Transport{DialContext: netutil.SafeDialContext},
 	CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse },
 }
 
@@ -116,7 +117,7 @@ func webhookDisableAfter() int {
 
 // validateWebhookURL enforces HTTPS, no credentials, a length cap, and — at
 // create/patch time — that the host doesn't resolve to a private/internal
-// address. Delivery re-checks at dial time via safeDialContext.
+// address. Delivery re-checks at dial time via netutil.SafeDialContext.
 func validateWebhookURL(raw string) error {
 	if len(raw) > webhookMaxURLLength() {
 		return fmt.Errorf("url too long (max %d)", webhookMaxURLLength())
@@ -133,7 +134,7 @@ func validateWebhookURL(raw string) error {
 	}
 	host := u.Hostname()
 	if ip := net.ParseIP(host); ip != nil {
-		if isPrivateIP(ip) {
+		if !netutil.IsPublicIP(ip) {
 			return fmt.Errorf("url points to a private/internal address")
 		}
 		return nil
@@ -143,7 +144,7 @@ func validateWebhookURL(raw string) error {
 		return fmt.Errorf("url host does not resolve")
 	}
 	for _, ip := range ips {
-		if isPrivateIP(ip) {
+		if !netutil.IsPublicIP(ip) {
 			return fmt.Errorf("url points to a private/internal address")
 		}
 	}

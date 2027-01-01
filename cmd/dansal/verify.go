@@ -131,10 +131,11 @@ func sendVerification(w http.ResponseWriter, r *http.Request) {
 		writeError(w, "Failed to generate token", http.StatusInternalServerError)
 		return
 	}
+	tokenHash := sha256Hex(token)
 	expiresAt := time.Now().UTC().Add(time.Duration(config.Server.VerificationExpiryHours) * time.Hour)
 	_, err = db.Exec(
 		"INSERT INTO verification_tokens (token, user_id, channel, expires_at) VALUES (?, ?, ?, ?)",
-		token, targetID, req.Channel, expiresAt.Unix(),
+		tokenHash, targetID, req.Channel, expiresAt.Unix(),
 	)
 	if err != nil {
 		writeError(w, "Failed to create verification token", http.StatusInternalServerError)
@@ -148,7 +149,7 @@ func sendVerification(w http.ResponseWriter, r *http.Request) {
 	if req.Channel == "telegram" {
 		botName := config.Server.TelegramBotName
 		if botName == "" {
-			db.Exec("DELETE FROM verification_tokens WHERE token=?", token)
+			db.Exec("DELETE FROM verification_tokens WHERE token=?", tokenHash)
 			writeError(w, "telegram_bot_name not configured", http.StatusInternalServerError)
 			return
 		}
@@ -168,13 +169,13 @@ func sendVerification(w http.ResponseWriter, r *http.Request) {
 			var msgID string
 			msgID, sendErr = sendEmailVerification(user, vURL)
 			if sendErr == nil {
-				db.Exec("UPDATE verification_tokens SET message_id=? WHERE token=?", msgID, token)
+				db.Exec("UPDATE verification_tokens SET message_id=? WHERE token=?", msgID, tokenHash)
 			}
 		case "matrix":
 			sendErr = sendMatrixVerification(user, vURL)
 		}
 		if sendErr != nil {
-			db.Exec("DELETE FROM verification_tokens WHERE token=?", token)
+			db.Exec("DELETE FROM verification_tokens WHERE token=?", tokenHash)
 			logging.Errorf("verify: send failed for user %d channel %s: %v", targetID, req.Channel, sendErr)
 			return
 		}
@@ -197,7 +198,7 @@ func consumeVerification(w http.ResponseWriter, r *http.Request) {
 	var id, userID int
 	var channel, expiresAt string
 	err := db.QueryRow(
-		"SELECT id, user_id, channel, expires_at FROM verification_tokens WHERE token=?", token,
+		"SELECT id, user_id, channel, expires_at FROM verification_tokens WHERE token=?", sha256Hex(token),
 	).Scan(&id, &userID, &channel, &expiresAt)
 	if !rowOr404(w, err, "Invalid or expired verification link") {
 		return
@@ -235,7 +236,7 @@ func sendEmailVerification(user User, verifyURL string) (string, error) {
 	return SendEmail(user.Email, "Verify your email address", body, false)
 }
 
-// matrixClient is package-level (like fetchClient/safeClient in fetchurl.go)
+// matrixClient is package-level (like safeClient in fetchurl.go)
 // so repeated sends reuse pooled connections/TLS sessions to the Matrix
 // homeserver instead of paying a fresh handshake on every notification (#1319).
 var matrixClient = &http.Client{Timeout: 30 * time.Second}

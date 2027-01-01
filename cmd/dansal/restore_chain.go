@@ -47,6 +47,13 @@ func restoreChain(paths []string, wipeCredentials bool, stageDir string) (restor
 	var result restoreResult
 	result.Archives = len(paths)
 
+	// Refuse an unsafe archive before anything is replaced (#2436).
+	for _, p := range paths {
+		if err := backuparchive.CheckPlain(p); err != nil {
+			return result, fmt.Errorf("%s: %w", filepath.Base(p), err)
+		}
+	}
+
 	var liveUsers []userSnapshotRow
 	if !wipeCredentials {
 		var err error
@@ -64,6 +71,22 @@ func restoreChain(paths []string, wipeCredentials bool, stageDir string) (restor
 	}
 	if first.Kind != backuparchive.KindFull {
 		return result, fmt.Errorf("%s is a %s backup: restore its full backup first (or restore the directory so the chain is resolved)", filepath.Base(paths[0]), first.Kind)
+	}
+
+	images, err := openImagesRoot()
+	if err != nil {
+		return result, err
+	}
+	defer images.Close()
+	var stage *os.Root
+	if stageDir != "" {
+		if err := os.MkdirAll(stageDir, 0750); err != nil {
+			return result, err
+		}
+		if stage, err = os.OpenRoot(stageDir); err != nil {
+			return result, err
+		}
+		defer stage.Close()
 	}
 
 	var finalManifest *backuparchive.Manifest
@@ -91,14 +114,10 @@ func restoreChain(paths []string, wipeCredentials bool, stageDir string) (restor
 
 			case strings.HasPrefix(name, "images/"):
 				rel := strings.TrimPrefix(name, "images/")
-				if rel == "" || !filepath.IsLocal(filepath.FromSlash(rel)) || hdr.Typeflag == tar.TypeDir {
+				if rel == "" || hdr.Typeflag == tar.TypeDir {
 					return nil
 				}
-				dest := filepath.Join(config.Server.ImagesDir, filepath.FromSlash(rel))
-				if err := os.MkdirAll(filepath.Dir(dest), 0750); err != nil {
-					return fmt.Errorf("mkdir for image: %w", err)
-				}
-				if err := extractToFile(tr, dest, hdr.FileInfo().Mode()); err != nil {
+				if err := extractInRoot(images, tr, rel, 0640); err != nil {
 					return fmt.Errorf("restore image %s: %w", rel, err)
 				}
 				result.Images++
@@ -122,15 +141,11 @@ func restoreChain(paths []string, wipeCredentials bool, stageDir string) (restor
 				return nil
 
 			default:
-				if stageDir == "" || !filepath.IsLocal(filepath.FromSlash(name)) {
+				if stage == nil {
 					result.Skipped = append(result.Skipped, name)
 					return nil
 				}
-				dest := filepath.Join(stageDir, filepath.FromSlash(name))
-				if err := os.MkdirAll(filepath.Dir(dest), 0750); err != nil {
-					return fmt.Errorf("mkdir for %s: %w", name, err)
-				}
-				if err := extractToFile(tr, dest, hdr.FileInfo().Mode()); err != nil {
+				if err := extractInRoot(stage, tr, name, 0600); err != nil {
 					return fmt.Errorf("stage %s: %w", name, err)
 				}
 				result.Staged = append(result.Staged, name)
@@ -159,6 +174,10 @@ func restoreChain(paths []string, wipeCredentials bool, stageDir string) (restor
 			return result, fmt.Errorf("restore db: %w", err)
 		}
 		result.DB = true
+		// A backup from before #2432 brings raw tokens back.
+		if err := hashStoredTokens(); err != nil {
+			return result, fmt.Errorf("hash restored tokens: %w", err)
+		}
 		if !wipeCredentials {
 			preserved, err := restoreLiveUserCredentials(liveUsers)
 			if err != nil {

@@ -1041,7 +1041,7 @@ DELETE /api/v1/events/{id}        # auth required
 POST   /api/v1/events/{id}/publish
 POST   /api/v1/events/{id}/cancel
 POST   /api/v1/events/{id}/clone            # admin/user: duplicate an event, optionally into another org
-POST   /api/v1/events/{id}/enrich           # admin/publisher: attach musicians/pricing from an external lookup
+POST   /api/v1/events/{id}/enrich           # admin, or publisher in the event's org: attach musicians/pricing from an external lookup (403 other org, 404 unknown event)
 POST   /api/v1/events/{id}/remove-from-series  # admin/user (member of the event's org)
 POST   /api/v1/events/{id}/recheck-source   # admin/org member: re-fetch and merge the event's import source
 POST   /api/v1/events/{id}/decline          # admin/org member: decline an unpublished suggestion (reason required)

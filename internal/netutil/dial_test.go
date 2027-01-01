@@ -9,7 +9,7 @@ import (
 	"time"
 )
 
-// #1428: safeDialContext must fall back to the next checked address (and
+// #1428: DialAddrsInTurn must fall back to the next checked address (and
 // family) instead of dialing only the first one.
 
 type fakeConn struct{ net.Conn }

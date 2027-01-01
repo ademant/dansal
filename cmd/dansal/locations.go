@@ -256,14 +256,19 @@ func attrsJSON(attrs map[string]bool) string {
 	return string(b)
 }
 
-func syncLocationAliases(locationID int, aliases []string) {
-	db.Exec("DELETE FROM location_aliases WHERE location_id=?", locationID)
+// syncLocationAliases replaces a location's aliases. Call it in the same
+// transaction as the location write (#2413).
+func syncLocationAliases(q querier, locationID int, aliases []string) error {
+	if _, err := q.Exec("DELETE FROM location_aliases WHERE location_id=?", locationID); err != nil {
+		return err
+	}
+	clean := make([]string, 0, len(aliases))
 	for _, a := range aliases {
-		a = strings.TrimSpace(a)
-		if a != "" {
-			db.Exec("INSERT OR IGNORE INTO location_aliases (location_id, alias) VALUES (?, ?)", locationID, a)
+		if a = strings.TrimSpace(a); a != "" {
+			clean = append(clean, a)
 		}
 	}
+	return batchInsertPairs(q, "location_aliases", "location_id", "alias", locationID, clean)
 }
 
 func parseOrgIDs(s string) []int {
@@ -280,16 +285,32 @@ func parseOrgIDs(s string) []int {
 	return ids
 }
 
-func syncLocationOrgs(locationID int, orgIDs []int) {
-	db.Exec("DELETE FROM location_organizations WHERE location_id = ?", locationID)
-	batchInsertPairs(db, "location_organizations", "location_id", "organization_id", locationID, orgIDs)
+// syncLocationOrgs replaces a location's organization links. Call it in the
+// same transaction as the location write (#2413).
+func syncLocationOrgs(q querier, locationID int, orgIDs []int) error {
+	if _, err := q.Exec("DELETE FROM location_organizations WHERE location_id = ?", locationID); err != nil {
+		return err
+	}
+	return batchInsertPairs(q, "location_organizations", "location_id", "organization_id", locationID, orgIDs)
 }
 
+// writeLocationSaveErr answers a failed location write.
+func writeLocationSaveErr(w http.ResponseWriter, err error) {
+	if isForeignKeyErr(err) {
+		writeFieldError(w, "organization_ids", fieldInvalid, "organization_ids or parent_id names a record that does not exist", http.StatusBadRequest)
+		return
+	}
+	writeInternalError(w, err)
+}
+
+// locationHasOrgMember reports whether userID belongs to an organization
+// linked to the location or, for a room, to its building (#2437).
 func locationHasOrgMember(locationID, userID int) bool {
 	var count int
 	db.QueryRow(`SELECT COUNT(*) FROM location_organizations lo
 		JOIN organization_members om ON lo.organization_id = om.organization_id
-		WHERE lo.location_id = ? AND om.user_id = ?`, locationID, userID).Scan(&count)
+		WHERE (lo.location_id = ?1 OR lo.location_id = (SELECT parent_id FROM locations WHERE id = ?1))
+		AND om.user_id = ?2`, locationID, userID).Scan(&count)
 	return count > 0
 }
 
@@ -567,7 +588,7 @@ func getLocations(w http.ResponseWriter, r *http.Request) {
 	} else if strings.Contains(accept, "application/atom+xml") {
 		writeLocationsAtom(w, r, locations)
 	} else {
-		writeJSON(w, locations)
+		writeJSON(w, hidePeople(w, r, locations...))
 	}
 }
 
@@ -674,6 +695,7 @@ func createLocation(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 
+	updatedBy := resolveDisplayName(callerID)
 	results := make([]LocationCreateResponse, 0, len(reqs))
 	for reqIdx, req := range reqs {
 		req.Location = decodeHTMLEntities(req.Location)
@@ -712,23 +734,31 @@ func createLocation(w http.ResponseWriter, r *http.Request) {
 		if !checkGeohashAvailable(w, insertGH, req.ParentID, "0", req.AllowNearby) {
 			return
 		}
-		result, err := db.Exec(
-			"INSERT INTO locations (location, short_name, address, zipcode, town, country, country_code, region, latitude, longitude, internetsite, osm_id, osm_type, geohash, wikidata_id, mb_place_id, notes_md, attributes, parking, floor_condition, no_street_shoes, parent_id, capacity, size_sqm, plan_x, plan_y, accessibility_note, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, strftime('%s','now'))",
-			// nullIfEmpty(insertGH): geo-less → NULL, not "" (#1087).
-			req.Location, req.ShortName, req.Address, req.Zipcode, req.Town, req.Country, req.CountryCode, req.Region, req.Latitude, req.Longitude, req.Internetsite, req.OsmID, req.OsmType, nullIfEmpty(insertGH), req.WikidataID, req.MBPlaceID, req.NotesMd, attrsJSON(req.Attributes), req.Parking, req.FloorCondition, req.NoStreetShoes, req.ParentID, req.Capacity, req.SizeSqm, req.PlanX, req.PlanY, req.AccessibilityNote,
-		)
-		if err != nil {
-			writeError(w, "Failed to create location", http.StatusInternalServerError)
-			return
-		}
-		id, _ := result.LastInsertId()
-		syncLocationOrgs(int(id), req.OrganizationIDs)
-		syncLocationAliases(int(id), req.Aliases)
-		if req.Media != nil {
-			if err := replaceOwnerMedia(db, ownerTypeLocation, int(id), normalizedMedia[reqIdx]); err != nil {
-				writeInternalError(w, err)
-				return
+		var id int64
+		err := inTx(func(tx *sql.Tx) error {
+			result, err := tx.Exec(
+				"INSERT INTO locations (location, short_name, address, zipcode, town, country, country_code, region, latitude, longitude, internetsite, osm_id, osm_type, geohash, wikidata_id, mb_place_id, notes_md, attributes, parking, floor_condition, no_street_shoes, parent_id, capacity, size_sqm, plan_x, plan_y, accessibility_note, updated_by, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, strftime('%s','now'))",
+				// nullIfEmpty(insertGH): geo-less → NULL, not "" (#1087).
+				req.Location, req.ShortName, req.Address, req.Zipcode, req.Town, req.Country, req.CountryCode, req.Region, req.Latitude, req.Longitude, req.Internetsite, req.OsmID, req.OsmType, nullIfEmpty(insertGH), req.WikidataID, req.MBPlaceID, req.NotesMd, attrsJSON(req.Attributes), req.Parking, req.FloorCondition, req.NoStreetShoes, req.ParentID, req.Capacity, req.SizeSqm, req.PlanX, req.PlanY, req.AccessibilityNote, updatedBy,
+			)
+			if err != nil {
+				return err
 			}
+			id, _ = result.LastInsertId()
+			if err := syncLocationOrgs(tx, int(id), req.OrganizationIDs); err != nil {
+				return err
+			}
+			if err := syncLocationAliases(tx, int(id), req.Aliases); err != nil {
+				return err
+			}
+			if req.Media != nil {
+				return replaceOwnerMedia(tx, ownerTypeLocation, int(id), normalizedMedia[reqIdx])
+			}
+			return nil
+		})
+		if err != nil {
+			writeLocationSaveErr(w, err)
+			return
 		}
 		loc := Location{
 			ID:                int(id),
@@ -843,7 +873,7 @@ func getLocation(w http.ResponseWriter, r *http.Request) {
 	} else if strings.Contains(accept, "application/atom+xml") {
 		writeLocationsAtom(w, r, []Location{location})
 	} else {
-		writeJSON(w, location)
+		writeJSON(w, hidePeople(w, r, location)[0])
 	}
 }
 
@@ -1019,19 +1049,19 @@ func nullIfEmpty(s string) any {
 	return s
 }
 
-func writeLocationFields(id string, f locationUpdateFields, updatedBy string) error {
+func writeLocationFields(q querier, id string, f locationUpdateFields, updatedBy string) error {
 	f.Location = decodeHTMLEntities(f.Location)
 	f.ShortName = decodeHTMLEntities(f.ShortName)
 	f.Address = decodeHTMLEntities(f.Address)
 	f.Town = decodeHTMLEntities(f.Town)
-	_, err := db.Exec(
+	_, err := q.Exec(
 		"UPDATE locations SET location=?, short_name=?, address=?, zipcode=?, town=?, country=?, country_code=?, region=?, latitude=?, longitude=?, internetsite=?, osm_id=?, osm_type=?, geohash=?, wikidata_id=?, mb_place_id=?, notes_md=?, attributes=?, parking=?, floor_condition=?, no_street_shoes=?, parent_id=?, capacity=?, size_sqm=?, plan_x=?, plan_y=?, accessibility_note=?, updated_at=strftime('%s','now'), updated_by=? WHERE id=?",
 		f.Location, f.ShortName, f.Address, f.Zipcode, f.Town, f.Country, f.CountryCode, f.Region, f.Latitude, f.Longitude, f.Internetsite, f.OsmID, f.OsmType, nullIfEmpty(f.Geohash), f.WikidataID, f.MBPlaceID, f.NotesMd, attrsJSON(f.Attributes), f.Parking, f.FloorCondition, f.NoStreetShoes, f.ParentID, f.Capacity, f.SizeSqm, f.PlanX, f.PlanY, f.AccessibilityNote, updatedBy, id,
 	)
 	if err == nil {
 		// #2187: coordinates or parent may have changed.
 		if n, convErr := strconv.Atoi(id); convErr == nil {
-			syncLocationEventsGeohash(db, n)
+			syncLocationEventsGeohash(q, n)
 		}
 	}
 	return err
@@ -1116,7 +1146,7 @@ func putLocation(w http.ResponseWriter, r *http.Request) {
 	if !checkGeohashAvailable(w, gh, req.ParentID, id, req.AllowNearby) {
 		return
 	}
-	if err := writeLocationFields(id, locationUpdateFields{
+	fields := locationUpdateFields{
 		Location: req.Location, ShortName: req.ShortName, Address: req.Address, Zipcode: req.Zipcode,
 		Town: req.Town, Country: req.Country, CountryCode: req.CountryCode, Region: req.Region,
 		Latitude: req.Latitude, Longitude: req.Longitude, Internetsite: req.Internetsite,
@@ -1124,17 +1154,25 @@ func putLocation(w http.ResponseWriter, r *http.Request) {
 		NotesMd: req.NotesMd, Attributes: req.Attributes, Parking: req.Parking, FloorCondition: req.FloorCondition,
 		NoStreetShoes: req.NoStreetShoes, ParentID: req.ParentID, Capacity: req.Capacity, SizeSqm: req.SizeSqm,
 		PlanX: req.PlanX, PlanY: req.PlanY, AccessibilityNote: req.AccessibilityNote,
-	}, resolveDisplayName(callerID)); err != nil {
-		writeInternalError(w, err)
-		return
 	}
-	syncLocationOrgs(idInt, req.OrganizationIDs)
-	syncLocationAliases(idInt, req.Aliases)
-	if req.Media != nil {
-		if err := replaceOwnerMedia(db, ownerTypeLocation, idInt, newMedia); err != nil {
-			writeInternalError(w, err)
-			return
+	updatedBy := resolveDisplayName(callerID)
+	if err := inTx(func(tx *sql.Tx) error {
+		if err := writeLocationFields(tx, id, fields, updatedBy); err != nil {
+			return err
 		}
+		if err := syncLocationOrgs(tx, idInt, req.OrganizationIDs); err != nil {
+			return err
+		}
+		if err := syncLocationAliases(tx, idInt, req.Aliases); err != nil {
+			return err
+		}
+		if req.Media != nil {
+			return replaceOwnerMedia(tx, ownerTypeLocation, idInt, newMedia)
+		}
+		return nil
+	}); err != nil {
+		writeLocationSaveErr(w, err)
+		return
 	}
 
 	loc, err := getLocationByID(db, id)
@@ -1307,7 +1345,7 @@ func patchLocation(w http.ResponseWriter, r *http.Request) {
 	if !checkGeohashAvailable(w, gh, loc.ParentID, id, req.AllowNearby != nil && *req.AllowNearby) {
 		return
 	}
-	if err := writeLocationFields(id, locationUpdateFields{
+	fields := locationUpdateFields{
 		Location: loc.Location, ShortName: loc.ShortName, Address: loc.Address, Zipcode: loc.Zipcode,
 		Town: loc.Town, Country: loc.Country, CountryCode: loc.CountryCode, Region: loc.Region,
 		Latitude: loc.Latitude, Longitude: loc.Longitude, Internetsite: loc.Internetsite,
@@ -1315,26 +1353,35 @@ func patchLocation(w http.ResponseWriter, r *http.Request) {
 		NotesMd: loc.NotesMd, Attributes: loc.Attributes, Parking: loc.Parking, FloorCondition: loc.FloorCondition,
 		NoStreetShoes: loc.NoStreetShoes, ParentID: loc.ParentID, Capacity: loc.Capacity, SizeSqm: loc.SizeSqm,
 		PlanX: loc.PlanX, PlanY: loc.PlanY, AccessibilityNote: loc.AccessibilityNote,
-	}, resolveDisplayName(callerID)); err != nil {
-		writeInternalError(w, err)
-		return
 	}
-	if req.OrganizationIDs != nil {
-		syncLocationOrgs(loc.ID, loc.OrganizationIDs)
-	}
-	if req.Aliases != nil {
-		syncLocationAliases(loc.ID, loc.Aliases)
-	}
-	if req.Media != nil {
-		if err := replaceOwnerMedia(db, ownerTypeLocation, loc.ID, patchMedia); err != nil {
-			writeInternalError(w, err)
-			return
+	updatedBy := resolveDisplayName(callerID)
+	if err := inTx(func(tx *sql.Tx) error {
+		if err := writeLocationFields(tx, id, fields, updatedBy); err != nil {
+			return err
 		}
+		if req.OrganizationIDs != nil {
+			if err := syncLocationOrgs(tx, loc.ID, loc.OrganizationIDs); err != nil {
+				return err
+			}
+		}
+		if req.Aliases != nil {
+			if err := syncLocationAliases(tx, loc.ID, loc.Aliases); err != nil {
+				return err
+			}
+		}
+		if req.Media != nil {
+			return replaceOwnerMedia(tx, ownerTypeLocation, loc.ID, patchMedia)
+		}
+		return nil
+	}); err != nil {
+		writeLocationSaveErr(w, err)
+		return
 	}
 
 	// writeLocationFields bumped updated_at server-side; reflect the new
 	// value in the response ETag rather than the stale one read before the
 	// write (#1128).
+	loc.UpdatedBy = updatedBy
 	db.QueryRow("SELECT COALESCE(updated_at,0) FROM locations WHERE id=?", loc.ID).Scan(&loc.UpdatedAt)
 	loc.Media = loadOwnerMedia(db, ownerTypeLocation, loc.ID)
 	w.Header().Set("ETag", etagFromEpoch(loc.UpdatedAt))
@@ -1677,7 +1724,7 @@ func getLocationChildren(w http.ResponseWriter, r *http.Request) {
 		childRows.Close()
 	}
 
-	writeJSON(w, children)
+	writeJSON(w, hidePeople(w, r, children...))
 }
 
 // POST /api/v1/locations/{id}/children — create a child location (room)
@@ -1721,16 +1768,17 @@ func createLocationChild(w http.ResponseWriter, r *http.Request) {
 		writeError(w, "cannot add a child under a location that is itself a child", http.StatusBadRequest)
 		return
 	}
+	now, updatedBy := time.Now().Unix(), resolveDisplayName(callerID)
 	result, err := db.Exec(
-		"INSERT INTO locations (location, floor_condition, no_street_shoes, attributes, parent_id, capacity, size_sqm) VALUES (?, ?, ?, ?, ?, ?, ?)",
-		name, req.FloorCondition, req.NoStreetShoes, attrsJSON(req.Attributes), locID, req.Capacity, req.SizeSqm,
+		"INSERT INTO locations (location, floor_condition, no_street_shoes, attributes, parent_id, capacity, size_sqm, updated_at, updated_by) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
+		name, req.FloorCondition, req.NoStreetShoes, attrsJSON(req.Attributes), locID, req.Capacity, req.SizeSqm, now, updatedBy,
 	)
 	if err != nil {
 		writeInternalError(w, err)
 		return
 	}
 	childID, _ := result.LastInsertId()
-	child := Location{ID: int(childID), Location: name, FloorCondition: req.FloorCondition, NoStreetShoes: req.NoStreetShoes, Attributes: req.Attributes, ParentID: &locID, Capacity: req.Capacity, SizeSqm: req.SizeSqm}
+	child := Location{ID: int(childID), Location: name, FloorCondition: req.FloorCondition, NoStreetShoes: req.NoStreetShoes, Attributes: req.Attributes, ParentID: &locID, Capacity: req.Capacity, SizeSqm: req.SizeSqm, UpdatedAt: now, UpdatedBy: updatedBy}
 	writeJSONStatus(w, http.StatusCreated, child)
 }
 
@@ -1971,49 +2019,33 @@ func mergeAttributes(stored map[string]bool, patch map[string]*bool) map[string]
 // for the old URL and deletes merge. The caller checks permission and
 // similarity, commits, and re-syncs the geohash of keep's events.
 func mergeLocationInto(tx *sql.Tx, keep, merge Location) error {
-	// Fill missing fields on keep from merge.
-	if keep.Address == "" && merge.Address != "" {
-		tx.Exec("UPDATE locations SET address=? WHERE id=?", merge.Address, keep.ID)
+	steps := []struct {
+		when bool
+		sql  string
+		args []any
+	}{
+		// Fill missing fields on keep from merge.
+		{keep.Address == "" && merge.Address != "", "UPDATE locations SET address=? WHERE id=?", []any{merge.Address, keep.ID}},
+		{keep.Zipcode == "" && merge.Zipcode != "", "UPDATE locations SET zipcode=? WHERE id=?", []any{merge.Zipcode, keep.ID}},
+		{keep.Town == "" && merge.Town != "", "UPDATE locations SET town=? WHERE id=?", []any{merge.Town, keep.ID}},
+		{keep.AccessibilityNote == "" && merge.AccessibilityNote != "", "UPDATE locations SET accessibility_note=? WHERE id=?", []any{merge.AccessibilityNote, keep.ID}},
+		{keep.Country == "" && merge.Country != "", "UPDATE locations SET country=? WHERE id=?", []any{merge.Country, keep.ID}},
+		{keep.Latitude == nil && merge.Latitude != nil, "UPDATE locations SET latitude=?, longitude=? WHERE id=?", []any{merge.Latitude, merge.Longitude, keep.ID}},
+		{keep.Internetsite == "" && merge.Internetsite != "", "UPDATE locations SET internetsite=? WHERE id=?", []any{merge.Internetsite, keep.ID}},
+		// Move the events; copy org links and aliases, whose old rows go with
+		// the merged location (ON DELETE CASCADE).
+		{true, "UPDATE events SET location_id=? WHERE location_id=?", []any{keep.ID, merge.ID}},
+		{true, "INSERT OR IGNORE INTO location_organizations (location_id, organization_id) SELECT ?, organization_id FROM location_organizations WHERE location_id=?", []any{keep.ID, merge.ID}},
+		{true, "INSERT OR IGNORE INTO location_aliases (location_id, alias) SELECT ?, alias FROM location_aliases WHERE location_id=?", []any{keep.ID, merge.ID}},
 	}
-	if keep.Zipcode == "" && merge.Zipcode != "" {
-		tx.Exec("UPDATE locations SET zipcode=? WHERE id=?", merge.Zipcode, keep.ID)
-	}
-	if keep.Town == "" && merge.Town != "" {
-		tx.Exec("UPDATE locations SET town=? WHERE id=?", merge.Town, keep.ID)
-	}
-	if keep.AccessibilityNote == "" && merge.AccessibilityNote != "" {
-		tx.Exec("UPDATE locations SET accessibility_note=? WHERE id=?", merge.AccessibilityNote, keep.ID)
-	}
-	if keep.Country == "" && merge.Country != "" {
-		tx.Exec("UPDATE locations SET country=? WHERE id=?", merge.Country, keep.ID)
-	}
-	if keep.Latitude == nil && merge.Latitude != nil {
-		tx.Exec("UPDATE locations SET latitude=?, longitude=? WHERE id=?", merge.Latitude, merge.Longitude, keep.ID)
-	}
-	if keep.Internetsite == "" && merge.Internetsite != "" {
-		tx.Exec("UPDATE locations SET internetsite=? WHERE id=?", merge.Internetsite, keep.ID)
-	}
-
-	// Migrate events.
-	tx.Exec("UPDATE events SET location_id=? WHERE location_id=?", keep.ID, merge.ID)
-
-	// Copy org links from merge to keep.
-	rows, err := tx.Query("SELECT organization_id FROM location_organizations WHERE location_id=?", merge.ID)
-	if err == nil {
-		var orgIDs []int
-		for rows.Next() {
-			var oid int
-			rows.Scan(&oid)
-			orgIDs = append(orgIDs, oid)
+	for _, st := range steps {
+		if !st.when {
+			continue
 		}
-		rows.Close()
-		for _, oid := range orgIDs {
-			insertJunctionRow(tx, "location_organizations", "location_id", "organization_id", keep.ID, oid)
+		if _, err := tx.Exec(st.sql, st.args...); err != nil {
+			return err // a later step deletes merge: nothing may be lost before
 		}
 	}
-
-	// Copy aliases from merged location to keep (junction table; ON DELETE CASCADE handles cleanup).
-	tx.Exec("INSERT OR IGNORE INTO location_aliases (location_id, alias) SELECT ?, alias FROM location_aliases WHERE location_id=?", keep.ID, merge.ID)
 
 	// Fold the merged location's media links into the survivor, then delete it.
 	if err := mergeOwnerMedia(tx, ownerTypeLocation, keep.ID, merge.ID); err != nil {
@@ -2027,6 +2059,6 @@ func mergeLocationInto(tx *sql.Tx, keep, merge Location) error {
 		ON CONFLICT(entity,old_id) DO UPDATE SET new_id=excluded.new_id, created_at=excluded.created_at`, merge.ID, keep.ID); err != nil {
 		return err
 	}
-	_, err = tx.Exec("DELETE FROM locations WHERE id=?", merge.ID)
+	_, err := tx.Exec("DELETE FROM locations WHERE id=?", merge.ID)
 	return err
 }

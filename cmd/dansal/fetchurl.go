@@ -9,7 +9,6 @@ import (
 	"fmt"
 	"github.com/ademant/dansal/internal/logging"
 	"io"
-	"net"
 	"net/http"
 	"net/url"
 	"strconv"
@@ -204,16 +203,11 @@ func (t uaTransport) RoundTrip(req *http.Request) (*http.Response, error) {
 	return t.rt.RoundTrip(req)
 }
 
-var fetchClient = &http.Client{
-	Timeout:   30 * time.Second,
-	Transport: uaTransport{rt: http.DefaultTransport},
-}
-
-// safeClient is used for user-supplied URLs; it blocks requests to private,
-// loopback, and link-local addresses to prevent SSRF.
+// safeClient is used for user-supplied URLs; it blocks requests to
+// non-public addresses to prevent SSRF (netutil.IsPublicAddr).
 var safeClient = &http.Client{
 	Timeout:   30 * time.Second,
-	Transport: uaTransport{rt: &http.Transport{DialContext: safeDialContext}},
+	Transport: uaTransport{rt: &http.Transport{DialContext: netutil.SafeDialContext}},
 }
 
 // fetchTypeHeaders returns the fixed request headers a fetch type needs to
@@ -288,54 +282,6 @@ func getWithRetry(ctx context.Context, client *http.Client, rawURL string, heade
 			return nil, ctx.Err()
 		}
 	}
-}
-
-var privateRanges = func() []*net.IPNet {
-	cidrs := []string{
-		"127.0.0.0/8",    // loopback
-		"::1/128",        // IPv6 loopback
-		"10.0.0.0/8",     // private
-		"172.16.0.0/12",  // private
-		"192.168.0.0/16", // private
-		"169.254.0.0/16", // link-local (AWS metadata etc.)
-		"fe80::/10",      // IPv6 link-local
-		"fc00::/7",       // IPv6 unique-local
-		"0.0.0.0/8",      // unspecified
-		"100.64.0.0/10",  // shared address space (RFC 6598)
-	}
-	var nets []*net.IPNet
-	for _, c := range cidrs {
-		_, n, _ := net.ParseCIDR(c)
-		nets = append(nets, n)
-	}
-	return nets
-}()
-
-func isPrivateIP(ip net.IP) bool {
-	for _, n := range privateRanges {
-		if n.Contains(ip) {
-			return true
-		}
-	}
-	return false
-}
-
-func safeDialContext(ctx context.Context, network, addr string) (net.Conn, error) {
-	host, port, err := net.SplitHostPort(addr)
-	if err != nil {
-		return nil, err
-	}
-	ips, err := net.DefaultResolver.LookupIPAddr(ctx, host)
-	if err != nil {
-		return nil, err
-	}
-	for _, ip := range ips {
-		if isPrivateIP(ip.IP) {
-			return nil, fmt.Errorf("request to private/internal address denied")
-		}
-	}
-	// Dial the checked addresses explicitly, so we connect to what we checked.
-	return netutil.DialAddrsInTurn(ctx, network, port, ips, (&net.Dialer{}).DialContext)
 }
 
 // ensureLocation returns the id of an existing location matching loc.Location,

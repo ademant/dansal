@@ -16,7 +16,7 @@ import (
 // the token exists and has not expired (mirrors checkContactPostManageToken).
 func suggestManageLookup(token string) (eventID int, err error) {
 	var expiresAtStr string
-	err = db.QueryRow("SELECT id, COALESCE(suggestion_token_expires_at,0) FROM events WHERE suggestion_token = ?", token).Scan(&eventID, &expiresAtStr)
+	err = db.QueryRow("SELECT id, COALESCE(suggestion_token_expires_at,0) FROM events WHERE suggestion_token = ?", sha256Hex(token)).Scan(&eventID, &expiresAtStr)
 	if err != nil {
 		return 0, err
 	}
@@ -46,6 +46,7 @@ func getSuggestManageEvent(w http.ResponseWriter, r *http.Request) {
 	event.Musicians, _ = fetchEventMusicians(eventID)
 	event.Instructors, _ = fetchEventInstructors(eventID)
 	event.Timetable, _ = fetchTimetable(db, eventID)
+	event.hideEditors() // the link is held by the suggester, not by staff
 	writeJSON(w, event)
 }
 

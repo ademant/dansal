@@ -56,7 +56,7 @@ func suggestCloneSource(q querier, token string) (eventID int, ok bool) {
 		return 0, false
 	}
 	var published bool
-	if q.QueryRow("SELECT id, is_published FROM events WHERE suggestion_token = ?", token).Scan(&eventID, &published) != nil || !published {
+	if q.QueryRow("SELECT id, is_published FROM events WHERE suggestion_token = ?", sha256Hex(token)).Scan(&eventID, &published) != nil || !published {
 		return 0, false
 	}
 	return eventID, true

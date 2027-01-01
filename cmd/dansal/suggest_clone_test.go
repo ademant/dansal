@@ -52,7 +52,7 @@ func TestSuggestCloneFromExpiredLink(t *testing.T) {
 		id := mustExec(`INSERT INTO events (title, description, start_time, end_time, location_id, is_published, url,
 			suggester_email, suggester_name, contact_email, suggestion_token, suggestion_token_expires_at, suggestion_token_via, short_code)
 			VALUES ('Einfach tanzen', 'Jeden Monat', ?, ?, ?, ?, 'https://example.org/tanzen', 'orga@example.test', 'Orga', 'kontakt@example.test', ?, ?, ?, ?)`,
-			end.Add(-3*time.Hour).Unix(), end.Unix(), loc, published, token, end.Add(72*time.Hour).Unix(), via, "sc"+token)
+			end.Add(-3*time.Hour).Unix(), end.Unix(), loc, published, sha256Hex(token), end.Add(72*time.Hour).Unix(), via, "sc"+token)
 		mustExec("INSERT INTO event_tags (event_id, tag) VALUES (?, 'bal-folk')", id)
 		mustExec("INSERT INTO event_dances (event_id, dance_id) VALUES (?, ?)", id, dance)
 		mustExec("INSERT INTO event_musicians (event_id, musician_id) VALUES (?, ?)", id, band)
@@ -149,7 +149,7 @@ func TestSuggestCloneFromExpiredLink(t *testing.T) {
 		}
 	})
 	t.Run("a valid link still edits", func(t *testing.T) {
-		mustExec("UPDATE events SET suggestion_token_expires_at = ? WHERE suggestion_token = 'tok-api'", time.Now().Add(time.Hour).Unix())
+		mustExec("UPDATE events SET suggestion_token_expires_at = ? WHERE suggestion_token = ?", time.Now().Add(time.Hour).Unix(), sha256Hex("tok-api"))
 		if rec := manage("tok-api"); rec.Code != http.StatusOK {
 			t.Errorf("valid link: %d", rec.Code)
 		}

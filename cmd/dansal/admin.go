@@ -11,6 +11,7 @@ import (
 	"net"
 	"os"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -1364,21 +1365,27 @@ func adminImportLocationsGeoJSON(req adminRequest) adminResponse {
 			}
 		}
 
+		// The file may come from another instance: link known organizations only.
+		loc.OrganizationIDs = slices.DeleteFunc(loc.OrganizationIDs, func(id int) bool {
+			var n int
+			return db.QueryRow("SELECT 1 FROM organizations WHERE id=?", id).Scan(&n) != nil
+		})
+
 		// Check for existing location using multiple deduplication strategies
 		existingID, _ := findExistingLocation(loc)
 
 		if existingID > 0 {
 			// Update existing location
 			if err := updateLocation(existingID, loc); err != nil {
+				logging.Warnf("import location %q: %v", loc.Location, err)
 				skipped++
 				continue
 			}
 			updated++
-			// Update organization assignments
-			syncLocationOrgs(existingID, loc.OrganizationIDs)
 		} else {
 			// Insert new location
 			if err := insertLocation(loc); err != nil {
+				logging.Warnf("import location %q: %v", loc.Location, err)
 				skipped++
 				continue
 			}
@@ -1503,33 +1510,35 @@ func updateLocation(id int, loc Location) error {
 		updated_at = ?
 		WHERE id = ?`
 
-	_, err := db.Exec(query,
-		loc.Location,
-		loc.ShortName,
-		loc.Address,
-		loc.Zipcode,
-		loc.Town,
-		loc.Country,
-		loc.CountryCode,
-		loc.Region,
-		loc.Latitude,
-		loc.Longitude,
-		loc.Internetsite,
-		loc.OsmID,
-		loc.OsmType,
-		loc.WikidataID,
-		loc.MBPlaceID,
-		loc.Geohash,
-		loc.NotesMd,
-		loc.Parking,
-		loc.FloorCondition,
-		time.Now().Unix(),
-		id,
-	)
-	if err == nil {
-		syncLocationEventsGeohash(db, id) // #2187: coordinates may have changed
-	}
-	return err
+	return inTx(func(tx *sql.Tx) error {
+		if _, err := tx.Exec(query,
+			loc.Location,
+			loc.ShortName,
+			loc.Address,
+			loc.Zipcode,
+			loc.Town,
+			loc.Country,
+			loc.CountryCode,
+			loc.Region,
+			loc.Latitude,
+			loc.Longitude,
+			loc.Internetsite,
+			loc.OsmID,
+			loc.OsmType,
+			loc.WikidataID,
+			loc.MBPlaceID,
+			nullIfEmpty(loc.Geohash),
+			loc.NotesMd,
+			loc.Parking,
+			loc.FloorCondition,
+			time.Now().Unix(),
+			id,
+		); err != nil {
+			return err
+		}
+		syncLocationEventsGeohash(tx, id) // #2187: coordinates may have changed
+		return syncLocationOrgs(tx, id, loc.OrganizationIDs)
+	})
 }
 
 func insertLocation(loc Location) error {
@@ -1537,30 +1546,36 @@ func insertLocation(loc Location) error {
 		location, short_name, address, zipcode, town, country, country_code, region,
 		latitude, longitude, internetsite, osm_id, osm_type, wikidata_id, mb_place_id,
 		geohash, notes_md, parking, floor_condition, created_at, updated_at
-	) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+	) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
 
-	_, err := db.Exec(query,
-		loc.Location,
-		loc.ShortName,
-		loc.Address,
-		loc.Zipcode,
-		loc.Town,
-		loc.Country,
-		loc.CountryCode,
-		loc.Region,
-		loc.Latitude,
-		loc.Longitude,
-		loc.Internetsite,
-		loc.OsmID,
-		loc.OsmType,
-		loc.WikidataID,
-		loc.MBPlaceID,
-		loc.Geohash,
-		loc.NotesMd,
-		loc.Parking,
-		loc.FloorCondition,
-		time.Now().Format("2006-01-02 15:04:05"),
-		time.Now().Unix(),
-	)
-	return err
+	return inTx(func(tx *sql.Tx) error {
+		res, err := tx.Exec(query,
+			loc.Location,
+			loc.ShortName,
+			loc.Address,
+			loc.Zipcode,
+			loc.Town,
+			loc.Country,
+			loc.CountryCode,
+			loc.Region,
+			loc.Latitude,
+			loc.Longitude,
+			loc.Internetsite,
+			loc.OsmID,
+			loc.OsmType,
+			loc.WikidataID,
+			loc.MBPlaceID,
+			nullIfEmpty(loc.Geohash),
+			loc.NotesMd,
+			loc.Parking,
+			loc.FloorCondition,
+			time.Now().Format("2006-01-02 15:04:05"),
+			time.Now().Unix(),
+		)
+		if err != nil {
+			return err
+		}
+		id, _ := res.LastInsertId()
+		return syncLocationOrgs(tx, int(id), loc.OrganizationIDs)
+	})
 }

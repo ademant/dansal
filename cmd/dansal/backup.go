@@ -5,6 +5,7 @@ import (
 	"compress/gzip"
 	"context"
 	"database/sql"
+	"errors"
 	"fmt"
 	"github.com/ademant/dansal/internal/logging"
 	"io"
@@ -75,24 +76,10 @@ func createBackup(outputPath string, keepCredentials bool) adminResponse {
 	tmpDB.Close()
 	defer os.Remove(tmpDB.Name())
 
-	if _, err := db.Exec("VACUUM INTO ?", tmpDB.Name()); err != nil {
+	// Fail closed: a snapshot whose credentials can't be stripped aborts the
+	// backup rather than shipping an archive with them still in it.
+	if err := snapshotCalendarDB(tmpDB.Name(), !keepCredentials); err != nil {
 		return adminResponse{OK: false, Error: "db snapshot: " + err.Error()}
-	}
-
-	// Remove credential secrets (password hash, TOTP seed) from the
-	// snapshot so plaintext backups never contain them. Fail closed: if we
-	// can't open the snapshot to strip them, abort rather than silently
-	// shipping an archive with credentials still in it.
-	if !keepCredentials {
-		snapDB, err := sql.Open("sqlite3", tmpDB.Name())
-		if err != nil {
-			return adminResponse{OK: false, Error: "credential strip: " + err.Error()}
-		}
-		_, err = snapDB.Exec("UPDATE users SET password_hash = '', totp_secret = NULL")
-		snapDB.Close()
-		if err != nil {
-			return adminResponse{OK: false, Error: "credential strip: " + err.Error()}
-		}
 	}
 
 	if err := os.MkdirAll(filepath.Dir(outputPath), 0750); err != nil {
@@ -456,6 +443,11 @@ func restoreLiveUserCredentials(snapshot []userSnapshotRow) (int, error) {
 func restoreFromTar(tarPath string, wipeCredentials bool) (restoreResult, error) {
 	var result restoreResult
 
+	// Refuse an unsafe archive before anything is replaced (#2436).
+	if err := checkLegacyArchive(tarPath); err != nil {
+		return result, err
+	}
+
 	var liveUsers []userSnapshotRow
 	if !wipeCredentials {
 		var err error
@@ -479,6 +471,12 @@ func restoreFromTar(tarPath string, wipeCredentials bool) (restoreResult, error)
 
 	tr := tar.NewReader(gr)
 
+	images, err := openImagesRoot()
+	if err != nil {
+		return result, err
+	}
+	defer images.Close()
+
 	var dbRestorePath string
 
 	for {
@@ -495,7 +493,7 @@ func restoreFromTar(tarPath string, wipeCredentials bool) (restoreResult, error)
 			if configFilePath == "" {
 				continue
 			}
-			if err := extractToFile(tr, configFilePath, hdr.FileInfo().Mode()); err != nil {
+			if err := extractToFile(tr, configFilePath, 0600); err != nil {
 				return result, fmt.Errorf("restore config: %w", err)
 			}
 			result.Config = true
@@ -518,11 +516,7 @@ func restoreFromTar(tarPath string, wipeCredentials bool) (restoreResult, error)
 			if rel == "" || hdr.Typeflag == tar.TypeDir {
 				continue
 			}
-			dest := filepath.Join(config.Server.ImagesDir, rel)
-			if err := os.MkdirAll(filepath.Dir(dest), 0750); err != nil {
-				return result, fmt.Errorf("mkdir for image: %w", err)
-			}
-			if err := extractToFile(tr, dest, hdr.FileInfo().Mode()); err != nil {
+			if err := extractInRoot(images, tr, rel, 0640); err != nil {
 				return result, fmt.Errorf("restore image %s: %w", rel, err)
 			}
 			result.Images++
@@ -535,6 +529,10 @@ func restoreFromTar(tarPath string, wipeCredentials bool) (restoreResult, error)
 			return result, fmt.Errorf("restore db: %w", err)
 		}
 		result.DB = true
+		// A backup from before #2432 brings raw tokens back.
+		if err := hashStoredTokens(); err != nil {
+			return result, fmt.Errorf("hash restored tokens: %w", err)
+		}
 
 		if !wipeCredentials {
 			preserved, err := restoreLiveUserCredentials(liveUsers)
@@ -548,14 +546,57 @@ func restoreFromTar(tarPath string, wipeCredentials bool) (restoreResult, error)
 	return result, nil
 }
 
+// checkLegacyArchive validates every entry of a tar.gz archive.
+func checkLegacyArchive(path string) error {
+	f, err := os.Open(path)
+	if err != nil {
+		return err
+	}
+	defer f.Close()
+	gr, err := gzip.NewReader(f)
+	if err != nil {
+		return err
+	}
+	defer gr.Close()
+	return backuparchive.CheckTar(tar.NewReader(gr))
+}
+
+// openImagesRoot opens the image directory, creating it if needed. Writes
+// through the root can't leave it, not even through a symlink inside it.
+func openImagesRoot() (*os.Root, error) {
+	if err := os.MkdirAll(config.Server.ImagesDir, 0750); err != nil {
+		return nil, err
+	}
+	return os.OpenRoot(config.Server.ImagesDir)
+}
+
+// extractInRoot writes r to the slash-separated name below root.
+func extractInRoot(root *os.Root, r io.Reader, name string, mode os.FileMode) error {
+	name = filepath.FromSlash(name)
+	if dir := filepath.Dir(name); dir != "." {
+		if err := root.MkdirAll(dir, 0750); err != nil {
+			return err
+		}
+	}
+	f, err := root.OpenFile(name, os.O_WRONLY|os.O_CREATE|os.O_TRUNC, mode)
+	if err != nil {
+		return err
+	}
+	return copyAndClose(f, r)
+}
+
 func extractToFile(r io.Reader, destPath string, mode os.FileMode) error {
 	f, err := os.OpenFile(destPath, os.O_WRONLY|os.O_CREATE|os.O_TRUNC, mode)
 	if err != nil {
 		return err
 	}
-	defer f.Close()
-	_, err = io.Copy(f, r)
-	return err
+	return copyAndClose(f, r)
+}
+
+// copyAndClose reports a failed Close too: a full disk may only show there.
+func copyAndClose(f *os.File, r io.Reader) error {
+	_, err := io.Copy(f, r)
+	return errors.Join(err, f.Close())
 }
 
 // restoreDB uses SQLite's online backup API to replace the live database

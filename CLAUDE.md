@@ -120,7 +120,7 @@ Do **not** run `go build ./cmd/...` and install manually — always use `make bu
 Full checklist: "Design rules" in the `db-migration` skill — read it before any new table, column, index or SQLite setting, in calendar.db **and** web.db. The essentials:
 
 - New tables: `STRICT`, times as INTEGER unix seconds, foreign keys with an explicit `ON DELETE`, `AUTOINCREMENT` only where IDs are public or stored elsewhere.
-- Bearer tokens are stored as `sha256Hex`, never raw (#2432). Personal data needs the user export/erasure paths; growing tables need a retention rule.
+- Bearer tokens are stored as `sha256Hex`, never raw (#2432); add a new column to `hashedTokenColumns` (`token_hash.go`, which also lists the exceptions). Personal data needs the user export/erasure paths; growing tables need a retention rule.
 - A table that feeds a list response goes into `versionedTables` (`list_etag.go`), else clients keep a stale 304 (#2421).
 - Index what WHERE/JOIN/ORDER BY needs; never the leading column of an existing primary key or index.
 - Never join a whole-table `GROUP BY` subquery into `eventListSelect` or other per-row reads; use a correlated subquery or a batch query (#2430). Check hot queries with `EXPLAIN QUERY PLAN` on seeded data.

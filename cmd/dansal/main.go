@@ -3420,6 +3420,12 @@ func migrateDB() {
 		}
 	}
 
+	// #2432: raw bearer tokens → hashes. Recognizes hashed values by itself, so
+	// it has no version number.
+	if err := hashStoredTokens(); err != nil {
+		logging.Errorf("migration: hashStoredTokens, retried at the next start: %v", err)
+	}
+
 	// #2189: keep this last — every block above has run by now.
 	if legacyMigrations {
 		convertLegacySchemaMigrations(seenVersions)

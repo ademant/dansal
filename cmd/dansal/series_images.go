@@ -59,6 +59,12 @@ func (c *seriesImageCache) remove(id int) {
 	c.mu.Unlock()
 }
 
+func (c *seriesImageCache) fingerprint() uint64 {
+	c.mu.RLock()
+	defer c.mu.RUnlock()
+	return idSetFingerprint(c.mimeType)
+}
+
 // checkSeriesImageAccess checks whether callerID may manage images for seriesID.
 // Returns false and writes a 403/404 if access is denied.
 func checkSeriesImageAccess(w http.ResponseWriter, callerID int, userRole string, id int) bool {

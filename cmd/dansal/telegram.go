@@ -10,7 +10,7 @@ import (
 	"time"
 )
 
-// telegramClient is package-level (like fetchClient/safeClient in fetchurl.go)
+// telegramClient is package-level (like safeClient in fetchurl.go)
 // so repeated sends reuse pooled connections/TLS sessions to the Telegram API
 // instead of paying a fresh handshake on every notification (#1319).
 var telegramClient = &http.Client{Timeout: 15 * time.Second}
@@ -130,15 +130,15 @@ func telegramWebhookHandler(w http.ResponseWriter, r *http.Request) {
 	var channel, expiresAt string
 	err := db.QueryRow(
 		"SELECT id, user_id, channel, expires_at FROM verification_tokens WHERE token=? AND channel='telegram'",
-		token,
+		sha256Hex(token),
 	).Scan(&tokenID, &userID, &channel, &expiresAt)
 	if err == sql.ErrNoRows {
 		// Not a user account token. Check contact board post tokens.
 		var postID int
 		var postExpires string
 		err2 := db.QueryRow(
-			"SELECT id, expires_at FROM contact_posts WHERE verify_token=? AND email_verified=0",
-			token,
+			"SELECT id, expires_at FROM contact_posts WHERE manage_token=? AND email_verified=0",
+			sha256Hex(token),
 		).Scan(&postID, &postExpires)
 		if err2 == nil {
 			exp, err3 := parseTokenExpiration(postExpires)
@@ -148,7 +148,7 @@ func telegramWebhookHandler(w http.ResponseWriter, r *http.Request) {
 				w.WriteHeader(http.StatusOK)
 				return
 			}
-			db.Exec("UPDATE contact_posts SET email_verified=1, verify_token=NULL, poster_telegram_chat_id=? WHERE id=?", chatIDStr, postID)
+			db.Exec("UPDATE contact_posts SET email_verified=1, poster_telegram_chat_id=? WHERE id=?", chatIDStr, postID)
 			logging.Debugf("telegram webhook: verified contact post %d", postID)
 			go func() {
 				_ = sendTelegramMessage(chatIDStr, "✓ Your contact board post has been confirmed and is now visible!")
@@ -167,7 +167,7 @@ func telegramWebhookHandler(w http.ResponseWriter, r *http.Request) {
 		var crExpires, crSenderEmail, crSenderTelegram, crMessage string
 		err3 := db.QueryRow(
 			"SELECT id, post_id, sender_email, sender_telegram, message, expires_at FROM contact_requests WHERE verify_token=?",
-			token,
+			sha256Hex(token),
 		).Scan(&crID, &crPostID, &crExpires, &crSenderEmail, &crSenderTelegram, &crMessage)
 		if err3 == sql.ErrNoRows {
 			go func() {

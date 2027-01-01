@@ -48,8 +48,8 @@ func TestSuggestManageRejectsMoveIntoPast(t *testing.T) {
 			t.Fatalf("%s: %v", q, err)
 		}
 	}
-	mustExec(`INSERT INTO events (id, title, start_time, end_time, is_published, suggestion_token, suggestion_token_expires_at) VALUES (1, 'Future', ?, ?, 0, 'tok-future', ?)`, future.Unix(), future.Unix()+3600, exp)
-	mustExec(`INSERT INTO events (id, title, start_time, end_time, is_published, suggestion_token, suggestion_token_expires_at) VALUES (2, 'Over', ?, ?, 0, 'tok-past', ?)`, past.Unix(), past.Unix()+3600, exp)
+	mustExec(`INSERT INTO events (id, title, start_time, end_time, is_published, suggestion_token, suggestion_token_expires_at) VALUES (1, 'Future', ?, ?, 0, ?, ?)`, future.Unix(), future.Unix()+3600, sha256Hex("tok-future"), exp)
+	mustExec(`INSERT INTO events (id, title, start_time, end_time, is_published, suggestion_token, suggestion_token_expires_at) VALUES (2, 'Over', ?, ?, 0, ?, ?)`, past.Unix(), past.Unix()+3600, sha256Hex("tok-past"), exp)
 
 	patch := func(token string, start time.Time) *httptest.ResponseRecorder {
 		body, _ := json.Marshal(SuggestRequest{Title: "Edited", StartTime: start.Format(time.RFC3339)})

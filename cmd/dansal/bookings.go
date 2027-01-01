@@ -303,7 +303,7 @@ func createBooking(w http.ResponseWriter, r *http.Request) {
 	result, err := db.Exec(
 		`INSERT INTO bookings (event_id, name, email, persons, message, verify_token, expires_at, lang)
 		 VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
-		eventID, req.Name, req.Email, req.Persons, req.Message, verifyToken, expiresAt.Unix(), lang,
+		eventID, req.Name, req.Email, req.Persons, req.Message, sha256Hex(verifyToken), expiresAt.Unix(), lang,
 	)
 	if err != nil {
 		writeError(w, "failed to create booking", http.StatusInternalServerError)
@@ -350,7 +350,7 @@ func verifyBooking(w http.ResponseWriter, r *http.Request) {
 	var id, eventID int
 	var expiresAt, name, email, lang string
 	err := db.QueryRow(
-		"SELECT id, event_id, expires_at, name, email, COALESCE(lang,'') FROM bookings WHERE verify_token=? AND status='pending'", token,
+		"SELECT id, event_id, expires_at, name, email, COALESCE(lang,'') FROM bookings WHERE verify_token=? AND status='pending'", sha256Hex(token),
 	).Scan(&id, &eventID, &expiresAt, &name, &email, &lang)
 	if !rowOr404(w, err, "invalid or already used verification link") {
 		return

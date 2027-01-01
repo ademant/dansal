@@ -165,6 +165,8 @@ Key settings (all others have sensible defaults):
 | `nodeinfo_maintainer_email` | Maintainer email for NodeInfo |
 | `webmaster_email` | Address of the suggest form's "Ask for help" link: the visitor's mail program opens with the form state (steps, problems, typed values) as JSON; nothing is sent by dansal. Empty: `nodeinfo_maintainer_email`; both empty: no link |
 | `security_contact` | `mailto:` or `https:` URL for `/.well-known/security.txt` |
+| `external_overlay_sources` / `external_overlay_api_key` / `external_overlay_poll_mins` | Map pins from outside feeds, not imported (#1220). The API key (admin role) is also used by `external_calendars`. A source whose fetch fails keeps its last pins for 72 h |
+| `external_calendars` | Calendars abroad, listed (not imported) on the home page under "Dancing in other countries", one collapsed block per country (#2392). Each entry: `name`, `country` (ISO code), `lang` (language of its titles), `feed_url`, `type` (fetch type, default iCal), `site_url` (the "All dates" link, also the link of events without their own URL), optional `include` / `exclude` title keywords (case-insensitive). Read once at start and then daily through the API's preview (only events dansal doesn't have), kept in memory; a failed calendar keeps its last result for 72 h. The next 5 dates per calendar are shown; nothing goes into JSON-LD, sitemap, search, feeds, ActivityPub, counts, filters or the map. Needs `external_overlay_api_key`. Empty = no section |
 | `site_name` | Display name in navigation header (can also be set in the webmin UI) |
 | `banner_height_main` | Banner height in pixels on the main page (0 to hide) |
 | `dark_mode` | Colour scheme: `auto`, `light`, or `dark` |

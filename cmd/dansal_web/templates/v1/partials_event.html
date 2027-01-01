@@ -1030,3 +1030,28 @@ document.addEventListener('DOMContentLoaded', function(){
 </script>
 {{end}}
 {{end}}{{end}}
+
+{{/* #2392: calendars abroad, not imported — listed per country, collapsed.
+     Server-rendered, works without JavaScript; used by the v1 and v2 home
+     pages (not the page variant). Links are always http(s) (AbroadEvent.Link). */}}
+{{define "abroad-calendars"}}{{with .Data.Abroad}}
+<section class="abroad" aria-labelledby="abroad-h">
+  <h2 id="abroad-h" class="abroad-h">{{$.Strings.T "abroad_title"}}</h2>
+  <p class="abroad-note">{{$.Strings.T "abroad_note"}}</p>
+  {{range .}}
+  <details class="abroad-country">
+    <summary><span class="abroad-cname">{{.Name}}</span> <span class="abroad-n">{{$.Strings.TF "abroad_count" .Count}}</span></summary>
+    {{range .Calendars}}{{$cal := .}}
+    <div class="abroad-cal">
+      <h3 class="abroad-src">{{.Name}}</h3>
+      <ul class="abroad-list">
+        {{range .Events}}<li><time datetime="{{isoDate .Start}}">{{formatDate $.LangCode $.DateFormat .Start}}</time> <a href="{{.Link}}" lang="{{$cal.Lang}}" rel="noopener nofollow external">{{.Title}}</a>{{with .Place}} <span class="abroad-place">{{.}}</span>{{end}}</li>
+        {{end}}
+      </ul>
+      <p class="abroad-all"><a href="{{.SiteURL}}" rel="noopener nofollow external">{{$.Strings.TF "abroad_all_dates" .Name}}</a></p>
+    </div>
+    {{end}}
+  </details>
+  {{end}}
+</section>
+{{end}}{{end}}

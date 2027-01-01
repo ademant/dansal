@@ -140,6 +140,7 @@
     <button type="button" class="v2-btn v2-btn-outline" id="v2-more"{{if ge (len .Data.Events) .Data.TotalEvents}} hidden{{end}}>{{.Strings.T "v2_load_more"}}</button>
   </div>
 </section>
+<div class="v2-wrap">{{template "abroad-calendars" $}}</div>
 <section class="v2-wrap" aria-labelledby="v2-newhere-h">
   <div class="v2-newhere">
     <div>

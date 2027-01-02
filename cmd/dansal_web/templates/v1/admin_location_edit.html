@@ -128,6 +128,7 @@
       {{end}}
       {{if .Location.CreatedAt}}<span><strong>{{$.Strings.T "loc_created_at"}}</strong> {{.Location.CreatedAt}}</span>{{end}}
       {{if .Location.UpdatedAt}}<span><strong>{{$.Strings.T "last_updated_label"}}</strong> {{fmtUnix .Location.UpdatedAt}}{{with .Location.UpdatedBy}} {{$.Strings.TF "last_updated_by" .}}{{end}}</span>{{end}}
+      {{template "disputed-line" (dict "L" .History "S" $.Strings)}}
     </div>
 
     {{if and (not .Location.ID) .UserOrgs}}
@@ -445,6 +446,7 @@
     {{range .Location.Aliases}}<span class="alias-chip">{{.}}</span>{{end}}
   </div>
   {{end}}
+  {{template "dispute-resolve" (dict "L" .History "S" $.Strings)}}
 </form>
 
 {{if and .Location.ID (not .Location.ParentID)}}

@@ -2,6 +2,7 @@
 {{define "content"}}
 <h1>{{if .Data.IsNew}}{{.Strings.T "admin_new"}}{{else}}{{.Strings.T "admin_edit"}}{{with .Data.Musician.Bandname}} — {{.}}{{end}}{{end}}</h1>
 {{if .Data.Musician.UpdatedAt}}<p class="entity-meta"><strong>{{.Strings.T "last_updated_label"}}</strong> {{fmtUnix .Data.Musician.UpdatedAt}}{{with .Data.Musician.UpdatedBy}} {{$.Strings.TF "last_updated_by" .}}{{end}}</p>{{end}}
+{{template "disputed-line" (dict "L" .Data.History "S" $.Strings)}}
 
 {{with .Data}}
 {{if .ErrorKey}}<p class="form-error" role="alert">{{$.Strings.T .ErrorKey}}{{template "save-error-extra" (dict "D" .ErrorDetail "R" .ErrorRef "F" .ErrorField "C" .ErrorCode "S" $.Strings)}}</p>{{end}}
@@ -236,6 +237,7 @@
       <img id="avatar-preview" style="display:none;max-height:100px;border-radius:50%;margin-top:.5rem">
     </div>
   </section>
+  {{template "dispute-resolve" (dict "L" .History "S" $.Strings)}}
 
 </form>
 {{if .Musician.ID}}{{template "entity-history" (dict "L" .History "S" $.Strings)}}{{end}}

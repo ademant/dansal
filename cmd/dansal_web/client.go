@@ -152,6 +152,26 @@ func withVisitorIP(ctx context.Context, r *http.Request) context.Context {
 }
 
 // setVisitorIP adds the address withVisitorIP put into req's context, if any.
+// uiLangKey carries the visitor's page language into API calls (#2439).
+type uiLangKey struct{}
+
+// uiLangMiddleware puts the detected language on the request context.
+func uiLangMiddleware(i18n *I18n) func(http.Handler) http.Handler {
+	return func(next http.Handler) http.Handler {
+		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			next.ServeHTTP(w, r.WithContext(context.WithValue(r.Context(), uiLangKey{}, i18n.detectLang(r))))
+		})
+	}
+}
+
+// setUILang: signed-in calls tell the API the account's language, for the
+// notices it sends that person later (users.lang).
+func setUILang(req *http.Request) {
+	if lang, _ := req.Context().Value(uiLangKey{}).(string); lang != "" {
+		req.Header.Set("X-Dansal-Lang", lang)
+	}
+}
+
 func setVisitorIP(req *http.Request) {
 	if ip, _ := req.Context().Value(visitorIPKey{}).(string); ip != "" {
 		req.Header.Set("X-Forwarded-For", ip)
@@ -461,6 +481,7 @@ func (c *DansalClient) doWithTimeout(ctx context.Context, timeout time.Duration,
 		}
 		if token != "" {
 			req.Header.Set("Authorization", "Bearer "+token)
+			setUILang(req)
 		}
 		c.setInternalHeader(req)
 		setVisitorIP(req)
@@ -542,6 +563,7 @@ func (c *DansalClient) doMergePatch(ctx context.Context, path, token string, bod
 	req.Header.Set("Content-Type", "application/merge-patch+json")
 	if token != "" {
 		req.Header.Set("Authorization", "Bearer "+token)
+		setUILang(req)
 	}
 	c.setInternalHeader(req)
 	resp, err := c.HTTP.Do(req)
@@ -577,6 +599,7 @@ func (c *DansalClient) getWithHeader(ctx context.Context, path, token string, he
 		}
 		if token != "" {
 			req.Header.Set("Authorization", "Bearer "+token)
+			setUILang(req)
 		}
 		c.setInternalHeader(req)
 		resp, err := c.HTTP.Do(req)

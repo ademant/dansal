@@ -2404,6 +2404,23 @@ func migrateDB() {
 		}
 	}
 
+	// v82 (#2439): reports on changes, and the account's language for the
+	// notices they send.
+	migrate(82, func(tx *sql.Tx) error {
+		if err := execAll(tx, changeDisputesDDL); err != nil {
+			return err
+		}
+		return addColumn(tx, "users", userLangColumn)
+	})
+	{ // safety net
+		if err := execAll(db, changeDisputesDDL); err != nil {
+			logging.Errorf("migration 82: %v", err)
+		}
+		if err := addColumn(db, "users", userLangColumn); err != nil {
+			logging.Errorf("migration 82: users.lang: %v", err)
+		}
+	}
+
 	// #2432: raw bearer tokens → hashes. Recognizes hashed values by itself, so
 	// it has no version number.
 	if err := hashStoredTokens(); err != nil {
@@ -2651,3 +2668,6 @@ func ensureEventLookupIndexes(q querier) {
 var updatedByIDTables = []string{"locations", "musicians", "organizations"}
 
 const updatedByIDColumn = "updated_by_id INTEGER REFERENCES users(id) ON DELETE SET NULL"
+
+// userLangColumn: migration 82 (#2439).
+const userLangColumn = "lang TEXT NOT NULL DEFAULT ''"

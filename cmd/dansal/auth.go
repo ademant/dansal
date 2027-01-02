@@ -656,6 +656,7 @@ func TokenMiddleware(next http.Handler) http.Handler {
 			}
 			return
 		}
+		rememberUserLang(r)
 
 		next.ServeHTTP(w, r)
 	})
@@ -675,6 +676,9 @@ func OptionalTokenMiddleware(next http.Handler) http.Handler {
 		if !ok && !noAuth {
 			// resolveCaller already wrote a 401 response
 			return
+		}
+		if ok {
+			rememberUserLang(r)
 		}
 		next.ServeHTTP(w, r)
 	})

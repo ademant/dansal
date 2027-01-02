@@ -51,6 +51,11 @@ var writeSchemaExemptions = map[string]string{
 	"/api/v1/contact-posts/{id}/contact":  "contact-posts",
 	"/api/v1/contact-posts/{id}/images":   "contact-posts",
 	"/api/v1/contact-requests/verify":     "contact-posts", // single-field {"token"} body (#1968)
+	// change-disputes: report/close a change-log entry (#2439); single-field bodies, shapes in openapi.yaml
+	"/api/v1/locations/{id}/changes/{change_id}/dispute":       "change-disputes",
+	"/api/v1/locations/{id}/changes/{change_id}/dispute/close": "change-disputes",
+	"/api/v1/musicians/{id}/changes/{change_id}/dispute":       "change-disputes",
+	"/api/v1/musicians/{id}/changes/{change_id}/dispute/close": "change-disputes",
 	// collections: admin-defined event views (#2043); the request shape is in openapi.yaml
 	"/api/v1/collections":         "collections",
 	"/api/v1/collections/preview": "collections",

@@ -43,7 +43,7 @@ func buildHandler(cfg *Config, i18n *I18n, tmpls *Templates, db *sql.DB, client 
 
 	indexNowDisabled.Store(cfg.NoIndex)
 	setAdminAllowedDomains(cfg)
-	return uiVariantMiddleware(cfg)(pageVariantGuard(cfg)(uiVariantAPGuard(noindexMiddleware(cfg.NoIndex)(authRefreshMiddleware(client)(dashboardAttentionMiddleware(client)(certAuthMiddleware(cfg, client)(adminAuthMiddleware(feedRouter(cfg, db, client, i18n)(r)))))))))
+	return uiVariantMiddleware(cfg)(pageVariantGuard(cfg)(uiVariantAPGuard(noindexMiddleware(cfg.NoIndex)(authRefreshMiddleware(client)(dashboardAttentionMiddleware(client)(certAuthMiddleware(cfg, client)(adminAuthMiddleware(uiLangMiddleware(i18n)(feedRouter(cfg, db, client, i18n)(r))))))))))
 }
 
 // registerDiscoveryRoutes: discovery: well-known files, NodeInfo, sitemaps, robots, manifest.
@@ -520,6 +520,8 @@ func (s *server) registerAdminFeedRoutes(r *http.ServeMux) {
 func (s *server) registerAdminPeopleRoutes(r *http.ServeMux) {
 	cfg, tmpls, client, i18n := s.cfg, s.tmpls, s.client, s.i18n
 	r.HandleFunc("POST /admin/api/musician/quick-create", adminRateLimit(adminMusicianQuickCreateHandler(client)))
+	r.HandleFunc("POST /admin/musicians/{id}/changes/{change_id}/dispute", adminRateLimit(adminDisputeHandler(client, "musicians", false))) // #2439
+	r.HandleFunc("POST /admin/musicians/{id}/changes/{change_id}/dispute/close", adminRateLimit(adminDisputeHandler(client, "musicians", true)))
 	r.HandleFunc("POST /admin/api/instructor/quick-create", adminRateLimit(adminInstructorQuickCreateHandler(client)))
 	r.HandleFunc("GET /admin/api/musicbrainz/search", musicBrainzSearchHandler(cfg))
 	r.HandleFunc("GET /admin/api/musicbrainz/artist/{mbid}", musicBrainzArtistHandler(cfg))
@@ -554,6 +556,8 @@ func (s *server) registerAdminLocationRoutes(r *http.ServeMux) {
 	r.HandleFunc("GET /admin/locations/{id}/json", adminLocationJSONHandler(client))
 	r.HandleFunc("POST /admin/locations/{id}/update-json", adminRateLimit(adminLocationUpdateJSONHandler(cfg, client)))
 	r.HandleFunc("GET /admin/locations/{id}/edit", adminLocationEditPageHandler(cfg, tmpls, client, i18n))
+	r.HandleFunc("POST /admin/locations/{id}/changes/{change_id}/dispute", adminRateLimit(adminDisputeHandler(client, "locations", false))) // #2439
+	r.HandleFunc("POST /admin/locations/{id}/changes/{change_id}/dispute/close", adminRateLimit(adminDisputeHandler(client, "locations", true)))
 	r.HandleFunc("POST /admin/locations/{id}/edit", adminRateLimit(adminLocationSaveHandler(cfg, tmpls, client, i18n)))
 	r.HandleFunc("POST /admin/locations/{id}/delete", adminRateLimit(adminLocationDeleteHandler(cfg, client)))
 	r.HandleFunc("POST /admin/locations/{id}/assign-org", adminRateLimit(adminLocationAssignOrgHandler(cfg, client)))

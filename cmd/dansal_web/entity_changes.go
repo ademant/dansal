@@ -6,10 +6,13 @@ import (
 	"fmt"
 	"html/template"
 	"net/http"
+	"net/url"
 	"slices"
 	"strconv"
 	"strings"
 	"unicode/utf8"
+
+	"github.com/ademant/dansal/internal/logging"
 )
 
 // Change log of venues and musicians on their edit pages (#2438).
@@ -28,13 +31,20 @@ type EntityChange struct {
 	UserName  string              `json:"user_name"`
 	System    bool                `json:"system,omitempty"`
 	Changes   []EntityFieldChange `json:"changes"`
+	// #2439: the report on this change and what the caller may do.
+	Dispute    *ChangeDispute `json:"dispute,omitempty"`
+	CanDispute bool           `json:"can_dispute,omitempty"`
+	CanClose   bool           `json:"can_close,omitempty"`
 }
 
 // EntityChangeLog is what the edit pages render.
 type EntityChangeLog struct {
 	Kind    string // "location" or "musician" (field labels)
+	ID      int    // the entity (form actions)
 	Entries []EntityChange
 	Total   int
+	Open    []OpenDispute // #2439: open reports on this entity
+	Notice  string        // #2439: outcome of the last report/close (disputeNotices)
 }
 
 // entityChangesShown: the newest entries on an edit page.
@@ -45,7 +55,7 @@ const entityChangesShown = 30
 func (c *DansalClient) GetEntityChanges(ctx context.Context, kind string, id int, token string) (EntityChangeLog, error) {
 	var out []EntityChange
 	total, err := c.getWithTotalAuthed(ctx, fmt.Sprintf("/api/v1/%s/%d/changes?limit=%d", kind, id, entityChangesShown), token, &out)
-	return EntityChangeLog{Kind: strings.TrimSuffix(kind, "s"), Entries: out, Total: total}, err
+	return EntityChangeLog{Kind: strings.TrimSuffix(kind, "s"), ID: id, Entries: out, Total: total}, err
 }
 
 // LastEditor is the updated_by of an entity, read with the caller's token:
@@ -66,7 +76,14 @@ func (c *DansalClient) LastEditor(ctx context.Context, path, token string) strin
 func loadEditHistory(ctx context.Context, client *DansalClient, kind string, id int, token string) (string, EntityChangeLog) {
 	var editor string
 	var log EntityChangeLog
+	var open []OpenDispute
+	defer func() { log.Open = open }()
 	fetchParallel(
+		func() error {
+			var err error
+			open, err = client.GetOpenDisputes(ctx, token, strings.TrimSuffix(kind, "s"), id)
+			return optionalList("open change reports", err)
+		},
 		func() error {
 			editor = client.LastEditor(ctx, fmt.Sprintf("/api/v1/%s/%d", kind, id), token)
 			return nil
@@ -187,3 +204,117 @@ var tmplFuncsChanges = template.FuncMap{
 	"changeValue":      changeValue,
 	"changeHasValues":  changeHasValues,
 }
+
+// --- Disputed changes (#2439) ---
+
+// ChangeDispute is a report on one change (API ChangeDispute).
+type ChangeDispute struct {
+	ID           int    `json:"id"`
+	Open         bool   `json:"open"`
+	CreatedAt    int64  `json:"created_at"`
+	ReporterName string `json:"reporter_name,omitempty"`
+	Message      string `json:"message,omitempty"`
+	ClosedAt     int64  `json:"closed_at,omitempty"`
+	ClosedByName string `json:"closed_by_name,omitempty"`
+	Outcome      string `json:"outcome,omitempty"`
+}
+
+// OpenDispute is one open report (API OpenDispute).
+type OpenDispute struct {
+	ID             int    `json:"id"`
+	ChangeID       int    `json:"change_id"`
+	EntityType     string `json:"entity_type"`
+	EntityID       int    `json:"entity_id"`
+	CreatedAt      int64  `json:"created_at"`
+	ChangedAt      int64  `json:"changed_at"`
+	ChangeUserName string `json:"change_user_name"`
+}
+
+// GetOpenDisputes lists the open reports; typ "" = all entities.
+func (c *DansalClient) GetOpenDisputes(ctx context.Context, token, typ string, id int) ([]OpenDispute, error) {
+	q := url.Values{}
+	if typ != "" {
+		q.Set("entity_type", typ)
+		if id > 0 {
+			q.Set("entity_id", strconv.Itoa(id))
+		}
+	}
+	var out []OpenDispute
+	err := c.do(ctx, http.MethodGet, "/api/v1/change-disputes?"+q.Encode(), token, nil, &out)
+	return out, err
+}
+
+// DisputeChange reports a change; notified = the editor was told.
+func (c *DansalClient) DisputeChange(ctx context.Context, kind string, id, changeID int, message, token string) (bool, error) {
+	var out struct {
+		Notified bool `json:"notified"`
+	}
+	err := c.do(ctx, http.MethodPost, fmt.Sprintf("/api/v1/%s/%d/changes/%d/dispute", kind, id, changeID), token,
+		jsonBytes(map[string]string{"message": message}), &out, http.StatusCreated)
+	return out.Notified, err
+}
+
+// CloseDispute closes the open report on a change (outcome resolved|correct).
+func (c *DansalClient) CloseDispute(ctx context.Context, kind string, id, changeID int, outcome, token string) error {
+	return c.do(ctx, http.MethodPost, fmt.Sprintf("/api/v1/%s/%d/changes/%d/dispute/close", kind, id, changeID), token,
+		jsonBytes(map[string]string{"outcome": outcome}), nil, http.StatusNoContent)
+}
+
+// disputeNotices: ?dispute= values the edit page reports (chg_notice_*).
+var disputeNotices = map[string]bool{"sent": true, "unnotified": true, "closed": true, "failed": true}
+
+// historyNotice reads the outcome the report/close redirect left.
+func historyNotice(r *http.Request) string {
+	if v := r.URL.Query().Get("dispute"); disputeNotices[v] {
+		return v
+	}
+	return ""
+}
+
+// adminDisputeHandler: POST /admin/{locations|musicians}/{id}/changes/{change_id}/dispute
+// (close=true: …/dispute/close). Back to the change list with a notice.
+func adminDisputeHandler(client *DansalClient, kind string, close bool) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		if _, ok := requireLogin(w, r); !ok {
+			return
+		}
+		id, ok := intPathValueOr404(w, r, "id")
+		if !ok {
+			return
+		}
+		cid, ok := intPathValueOr404(w, r, "change_id")
+		if !ok {
+			return
+		}
+		notice := "closed"
+		var err error
+		if close {
+			err = client.CloseDispute(r.Context(), kind, id, cid, r.FormValue("outcome"), getSessionToken(r))
+		} else {
+			var told bool
+			told, err = client.DisputeChange(r.Context(), kind, id, cid, r.FormValue("message"), getSessionToken(r))
+			notice = map[bool]string{true: "sent", false: "unnotified"}[told]
+		}
+		if err != nil {
+			logging.Warnf("change report %s %d/%d: %v", kind, id, cid, err)
+			notice = "failed"
+		}
+		http.Redirect(w, r, fmt.Sprintf("/admin/%s/%d/edit?dispute=%s#sec-history", kind, id, notice), http.StatusSeeOther)
+	}
+}
+
+// resolveDisputesOnSave closes, as resolved, the reports the editor ticked
+// on the edit form ("this save fixes …"); never one that wasn't ticked.
+func resolveDisputesOnSave(r *http.Request, client *DansalClient, kind string, id int) {
+	for _, v := range r.Form["resolve_dispute"] {
+		cid, err := strconv.Atoi(v)
+		if err != nil || cid <= 0 {
+			continue
+		}
+		if err := client.CloseDispute(r.Context(), kind, id, cid, "resolved", getSessionToken(r)); err != nil {
+			logging.Warnf("resolve change report %s %d/%d on save: %v", kind, id, cid, err)
+		}
+	}
+}
+
+func jsonBytes(v any) []byte { b, _ := json.Marshal(v); return b }

@@ -253,6 +253,12 @@ type EntityChange struct {
 	UserName  string        `json:"user_name"`
 	System    bool          `json:"system,omitempty"`
 	Changes   []fieldChange `json:"changes"`
+	// #2439: the report on this change (open, else the newest closed one)
+	// and what the caller may do about it.
+	Dispute    *ChangeDispute `json:"dispute,omitempty"`
+	CanDispute bool           `json:"can_dispute,omitempty"`
+	CanClose   bool           `json:"can_close,omitempty"`
+	userID     int
 }
 
 // entityChangesHandler serves GET /api/v1/{locations|musicians}/{id}/changes:
@@ -289,10 +295,15 @@ func entityChangesHandler(typ string) http.HandlerFunc {
 				return c, err
 			}
 			c.System = !uid.Valid && c.UserName == systemActor.Name
+			c.userID = int(uid.Int64)
 			return c, json.Unmarshal([]byte(raw), &c.Changes)
 		}, `SELECT id, changed_at, user_id, user_name, changes FROM entity_changes
 			WHERE entity_type=? AND entity_id=? ORDER BY changed_at DESC, id DESC LIMIT ? OFFSET ?`, typ, id, limit, offset)
 		if err != nil {
+			writeInternalError(w, err)
+			return
+		}
+		if err := annotateDisputes(db, typ, id, callerID, role, rows); err != nil {
 			writeInternalError(w, err)
 			return
 		}

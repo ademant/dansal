@@ -8,8 +8,8 @@ description: Change the dansal event import pipeline: feed fetch/detection/parsi
 FILES
 - `dedup.go` `findExistingEvent` — ONLY implementation of tier logic (#1005). `dedup_test.go` asserts preview+insert agree per tier; extend it for any tier change.
 - `preview.go` `previewDuplicate` (read-only), `parseBodyToRequests` (preview/suggest dispatcher).
-- `events.go` `insertEvent(q, EventInput{…})` (write path; build named EventInput literals).
-- `fetchurl.go` `importFromSource` (scheduled fetch dispatcher), `ensureLocation`, `safeClient` (SSRF-blocks private IPs), `detectFetchType`, `fetchTypeHeaders`, `extractVCalendarBody`, `importICalBody`.
+- `events_insert.go` `insertEvent(q, EventInput{…})` / `insertEventCore` (write path; build named EventInput literals).
+- `fetchurl.go` `importFromSource` (scheduled fetch dispatcher), `safeClient` (SSRF-blocks private IPs), `fetchTypeHeaders`, `fetchFeedBody`; `fetchurl_folkdance.go` `detectFetchType`; `import_location.go` `ensureLocation`; `import_ical.go` `extractVCalendarBody`, `importICalBody`; `import_entries.go` `importSingleEvent`, `importEntries`; `fetch_sources.go` source CRUD, `recordFetchResult` (#2417 split).
 - `fetchurl_folkdance.go` `validFetchType`; `fetchurl_rss.go` `rssMismatchHint`; `duplicates.go` `pairCollision` (resolve flagged pairs).
 
 TIERS (first match wins; constant `threeHours`; details also in CLAUDE.md)

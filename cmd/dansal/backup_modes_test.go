@@ -28,13 +28,16 @@ func modeTestEnv(t *testing.T) (root, backupDir, imagesDir string) {
 	if err := os.WriteFile(cfgPath, []byte("server: {}\n"), 0600); err != nil {
 		t.Fatal(err)
 	}
-	oldCfg, oldPath := config, configFilePath
-	t.Cleanup(func() { config, configFilePath = oldCfg, oldPath })
+	oldCfg, oldPath := conf(), configFilePath
+	t.Cleanup(func() {
+		setConf(oldCfg)
+		configFilePath = oldPath
+	})
 	configFilePath = cfgPath
-	config = &Config{}
-	config.Server.ImagesDir = imagesDir
-	config.Server.BackupDir = backupDir
-	config.Server.BackupMode = "full"
+	setConf(&Config{})
+	conf().Server.ImagesDir = imagesDir
+	conf().Server.BackupDir = backupDir
+	conf().Server.BackupMode = "full"
 	return root, backupDir, imagesDir
 }
 
@@ -171,12 +174,12 @@ func TestModeIncrementalWithoutFullRefused(t *testing.T) {
 func TestModeConfigSelectsDefaultMode(t *testing.T) {
 	_, _, imagesDir := modeTestEnv(t)
 	writeImage(t, imagesDir, "a.avif", "a")
-	config.Server.BackupMode = "incremental"
+	conf().Server.BackupMode = "incremental"
 	resp := createModeBackup(modeBackupOpts{})
 	if resp.OK {
 		t.Fatal("incremental from config accepted without a full")
 	}
-	config.Server.BackupMode = "full"
+	conf().Server.BackupMode = "full"
 	if got := mustBackup(t, modeBackupOpts{}); got.Kind != "full" {
 		t.Fatalf("kind from config = %q", got.Kind)
 	}
@@ -186,7 +189,7 @@ func TestModePublicKeyEncryptionAndPassphraseGuard(t *testing.T) {
 	_, _, imagesDir := modeTestEnv(t)
 	writeImage(t, imagesDir, "a.avif", "a")
 	id, _ := age.GenerateX25519Identity()
-	config.Server.BackupEncryptionPublicKey = StringList{id.Recipient().String()}
+	conf().Server.BackupEncryptionPublicKey = StringList{id.Recipient().String()}
 
 	res := mustBackup(t, modeBackupOpts{Mode: "full"})
 	if !strings.HasSuffix(res.Path, ".tar.zst.age") {
@@ -219,7 +222,7 @@ func TestModePublicKeyEncryptionAndPassphraseGuard(t *testing.T) {
 
 func TestPruneKeepsWholeChains(t *testing.T) {
 	_, backupDir, imagesDir := modeTestEnv(t)
-	config.Server.BackupKeep = 1
+	conf().Server.BackupKeep = 1
 	writeImage(t, imagesDir, "a.avif", "a")
 
 	first := mustBackup(t, modeBackupOpts{Mode: "full"})

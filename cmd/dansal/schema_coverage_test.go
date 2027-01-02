@@ -10,7 +10,6 @@ import (
 	"sort"
 	"strings"
 	"testing"
-	"time"
 )
 
 // writeSchemaExemptions lists POST/PUT/PATCH route paths that deliberately have
@@ -403,8 +402,8 @@ func TestICSRouterServesHead(t *testing.T) {
 		t.Fatal(err)
 	}
 	migrateDB()
-	if instanceTimezone == nil {
-		instanceTimezone, _ = time.LoadLocation("Europe/Berlin")
+	if instanceTZ.Load() == nil {
+		setInstanceLoc(mustLocation("Europe/Berlin"))
 	}
 	srv := httptest.NewServer(icsRouter(http.NotFoundHandler()))
 	defer srv.Close()

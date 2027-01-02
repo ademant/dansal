@@ -46,8 +46,8 @@ func loadOrgTelegram(id int) (orgTelegramSettings, string, error) {
 	err := db.QueryRow("SELECT name, telegram_chat_id, telegram_enabled, telegram_lang FROM organizations WHERE id=?", id).
 		Scan(&name, &s.ChatID, &enabled, &s.Lang)
 	s.Enabled = enabled == 1
-	s.Available = config.Server.TelegramBotToken != ""
-	s.BotName = config.Server.TelegramBotName
+	s.Available = conf().Server.TelegramBotToken != ""
+	s.BotName = conf().Server.TelegramBotName
 	return s, name, err
 }
 
@@ -114,13 +114,13 @@ func putOrgTelegram(w http.ResponseWriter, r *http.Request) {
 			// The answer decides whether the setting is saved, so this one
 			// Telegram call runs in the handler (bounded by telegramClient's
 			// timeout); the confirmation message below goes in a goroutine.
-			if err := verifyTelegramChat(req.ChatID); err != nil {
+			if err := verifyTelegramChat(conf().Server.TelegramBotToken, req.ChatID); err != nil {
 				writeError(w, "Telegram: "+err.Error(), http.StatusBadRequest)
 				return
 			}
 			chat, lang := req.ChatID, req.Lang
 			if lang == "" {
-				lang = config.Server.TelegramChannelLang
+				lang = conf().Server.TelegramChannelLang
 			}
 			go func() {
 				if err := tgCall("sendMessage", map[string]any{"chat_id": chat, "text": fmt.Sprintf(emailText(lang, "tg_connected"), name)}, nil); err != nil {

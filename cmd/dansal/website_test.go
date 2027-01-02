@@ -52,7 +52,10 @@ func TestNormalizeStoredWebsites(t *testing.T) {
 		(104, 'd', '')`)
 	db.Exec(`INSERT INTO instructors (id, name, website) VALUES (201, 'i', 'www.tanz.de')`)
 
-	fixed, invalid := normalizeStoredWebsites(db)
+	fixed, invalid, err := normalizeStoredWebsites(db)
+	if err != nil {
+		t.Fatal(err)
+	}
 	if fixed != 2 || invalid != 1 {
 		t.Errorf("fixed/invalid = %d/%d, want 2/1", fixed, invalid)
 	}

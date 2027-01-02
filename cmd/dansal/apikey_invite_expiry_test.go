@@ -16,9 +16,9 @@ import (
 // than render as a zero value.
 func TestRedeemPublisherInviteResponseOmitsExpiresAtByDefault(t *testing.T) {
 	setupDedupTestDB(t)
-	oldConfig := config
-	config = &Config{Server: ServerConfig{BaseURL: "https://example.test"}}
-	t.Cleanup(func() { config = oldConfig })
+	oldConfig := conf()
+	setConf(&Config{Server: ServerConfig{BaseURL: "https://example.test"}})
+	t.Cleanup(func() { setConf(oldConfig) })
 
 	db.Exec("INSERT INTO users (id, email, display_name, role) VALUES (1, 'admin@example.test', 'Admin', 'admin')")
 
@@ -61,8 +61,8 @@ func TestRedeemPublisherInviteResponseOmitsExpiresAtByDefault(t *testing.T) {
 // still be renewed; one past the grace window is rejected as before.
 func TestRenewAPIKeyGraceWindow(t *testing.T) {
 	setupDedupTestDB(t)
-	oldConfig := config
-	t.Cleanup(func() { config = oldConfig })
+	oldConfig := conf()
+	t.Cleanup(func() { setConf(oldConfig) })
 
 	db.Exec("INSERT INTO users (id, email, display_name, role) VALUES (1, 'pub@example.test', 'Publisher', 'publisher')")
 
@@ -93,7 +93,7 @@ func TestRenewAPIKeyGraceWindow(t *testing.T) {
 	}
 
 	t.Run("within grace window", func(t *testing.T) {
-		config = &Config{Server: ServerConfig{APIKeyRenewGraceHours: 6}}
+		setConf(&Config{Server: ServerConfig{APIKeyRenewGraceHours: 6}})
 		key := newKeyFor(t, 30*24*time.Hour, 2*time.Hour) // expired 2h ago, grace is 6h
 		w := renew(t, key)
 		if w.Code != http.StatusOK {
@@ -102,7 +102,7 @@ func TestRenewAPIKeyGraceWindow(t *testing.T) {
 	})
 
 	t.Run("past grace window", func(t *testing.T) {
-		config = &Config{Server: ServerConfig{APIKeyRenewGraceHours: 6}}
+		setConf(&Config{Server: ServerConfig{APIKeyRenewGraceHours: 6}})
 		key := newKeyFor(t, 30*24*time.Hour, 7*time.Hour) // expired 7h ago, grace is 6h
 		w := renew(t, key)
 		if w.Code != http.StatusUnauthorized {
@@ -111,7 +111,7 @@ func TestRenewAPIKeyGraceWindow(t *testing.T) {
 	})
 
 	t.Run("grace window disabled (zero)", func(t *testing.T) {
-		config = &Config{Server: ServerConfig{APIKeyRenewGraceHours: 0}}
+		setConf(&Config{Server: ServerConfig{APIKeyRenewGraceHours: 0}})
 		key := newKeyFor(t, 30*24*time.Hour, 1*time.Minute) // expired just now
 		w := renew(t, key)
 		if w.Code != http.StatusUnauthorized {

@@ -37,7 +37,7 @@ func buildBaseURL(r *http.Request) string {
 			return base
 		}
 	}
-	if base := strings.TrimRight(config.Server.BaseURL, "/"); base != "" {
+	if base := strings.TrimRight(conf().Server.BaseURL, "/"); base != "" {
 		return base
 	}
 	baseURLHostFallbackWarn.Do(func() {
@@ -131,10 +131,11 @@ func sendVerification(w http.ResponseWriter, r *http.Request) {
 		writeError(w, "Failed to generate token", http.StatusInternalServerError)
 		return
 	}
-	expiresAt := time.Now().UTC().Add(time.Duration(config.Server.VerificationExpiryHours) * time.Hour)
+	tokenHash := sha256Hex(token)
+	expiresAt := time.Now().UTC().Add(time.Duration(conf().Server.VerificationExpiryHours) * time.Hour)
 	_, err = db.Exec(
 		"INSERT INTO verification_tokens (token, user_id, channel, expires_at) VALUES (?, ?, ?, ?)",
-		token, targetID, req.Channel, expiresAt.Unix(),
+		tokenHash, targetID, req.Channel, expiresAt.Unix(),
 	)
 	if err != nil {
 		writeError(w, "Failed to create verification token", http.StatusInternalServerError)
@@ -146,9 +147,9 @@ func sendVerification(w http.ResponseWriter, r *http.Request) {
 	// Telegram uses a deep link: the bot cannot push to users who haven't started it.
 	// Return the link so the frontend can show it to the user.
 	if req.Channel == "telegram" {
-		botName := config.Server.TelegramBotName
+		botName := conf().Server.TelegramBotName
 		if botName == "" {
-			db.Exec("DELETE FROM verification_tokens WHERE token=?", token)
+			db.Exec("DELETE FROM verification_tokens WHERE token=?", tokenHash)
 			writeError(w, "telegram_bot_name not configured", http.StatusInternalServerError)
 			return
 		}
@@ -168,13 +169,13 @@ func sendVerification(w http.ResponseWriter, r *http.Request) {
 			var msgID string
 			msgID, sendErr = sendEmailVerification(user, vURL)
 			if sendErr == nil {
-				db.Exec("UPDATE verification_tokens SET message_id=? WHERE token=?", msgID, token)
+				db.Exec("UPDATE verification_tokens SET message_id=? WHERE token=?", msgID, tokenHash)
 			}
 		case "matrix":
 			sendErr = sendMatrixVerification(user, vURL)
 		}
 		if sendErr != nil {
-			db.Exec("DELETE FROM verification_tokens WHERE token=?", token)
+			db.Exec("DELETE FROM verification_tokens WHERE token=?", tokenHash)
 			logging.Errorf("verify: send failed for user %d channel %s: %v", targetID, req.Channel, sendErr)
 			return
 		}
@@ -197,7 +198,7 @@ func consumeVerification(w http.ResponseWriter, r *http.Request) {
 	var id, userID int
 	var channel, expiresAt string
 	err := db.QueryRow(
-		"SELECT id, user_id, channel, expires_at FROM verification_tokens WHERE token=?", token,
+		"SELECT id, user_id, channel, expires_at FROM verification_tokens WHERE token=?", sha256Hex(token),
 	).Scan(&id, &userID, &channel, &expiresAt)
 	if !rowOr404(w, err, "Invalid or expired verification link") {
 		return
@@ -230,12 +231,12 @@ func consumeVerification(w http.ResponseWriter, r *http.Request) {
 func sendEmailVerification(user User, verifyURL string) (string, error) {
 	body := fmt.Sprintf(
 		"Hello %s,\n\nplease verify your email address:\n\n%s\n\nThis link expires in %d hours.\n",
-		user.DisplayOrEmail(), verifyURL, config.Server.VerificationExpiryHours,
+		user.DisplayOrEmail(), verifyURL, conf().Server.VerificationExpiryHours,
 	)
 	return SendEmail(user.Email, "Verify your email address", body, false)
 }
 
-// matrixClient is package-level (like fetchClient/safeClient in fetchurl.go)
+// matrixClient is package-level (like safeClient in fetchurl.go)
 // so repeated sends reuse pooled connections/TLS sessions to the Matrix
 // homeserver instead of paying a fresh handshake on every notification (#1319).
 var matrixClient = &http.Client{Timeout: 30 * time.Second}
@@ -245,8 +246,8 @@ var matrixClient = &http.Client{Timeout: 30 * time.Second}
 // fresh one — mirrors Telegram's stable chat_id, the closest Matrix has to
 // offer being a persisted room rather than a persisted chat handle.
 func sendMatrixMessage(matrixID, text string) error {
-	homeserver := strings.TrimRight(config.Server.MatrixHomeserver, "/")
-	accessToken := config.Server.MatrixAccessToken
+	homeserver := strings.TrimRight(conf().Server.MatrixHomeserver, "/")
+	accessToken := conf().Server.MatrixAccessToken
 	if homeserver == "" || accessToken == "" {
 		return fmt.Errorf("matrix_homeserver or matrix_access_token not configured")
 	}
@@ -351,6 +352,6 @@ func matrixSendToRoom(client *http.Client, homeserver, accessToken, roomID, text
 func sendMatrixVerification(user User, verifyURL string) error {
 	return sendMatrixMessage(user.Matrix, fmt.Sprintf(
 		"Hello %s, please verify your Matrix account:\n\n%s\n\nThis link expires in %d hours.",
-		user.DisplayOrEmail(), verifyURL, config.Server.VerificationExpiryHours,
+		user.DisplayOrEmail(), verifyURL, conf().Server.VerificationExpiryHours,
 	))
 }

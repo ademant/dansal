@@ -35,8 +35,8 @@ func TestSuggestHandlerReportsRemaining(t *testing.T) {
 		t.Fatalf("createTables: %v", err)
 	}
 	migrateDB()
-	if instanceTimezone == nil {
-		instanceTimezone, _ = time.LoadLocation("Europe/Berlin")
+	if instanceTZ.Load() == nil {
+		setInstanceLoc(mustLocation("Europe/Berlin"))
 	}
 	initSuggestRateLimiters(3, 5)
 
@@ -47,7 +47,7 @@ func TestSuggestHandlerReportsRemaining(t *testing.T) {
 	post := func(title, email string) *httptest.ResponseRecorder {
 		t.Helper()
 		ipN++
-		future := time.Now().In(instanceTimezone).Add(2 * time.Hour).Format(time.RFC3339)
+		future := time.Now().In(instanceLoc()).Add(2 * time.Hour).Format(time.RFC3339)
 		// #2382: the cap counts venues, so each suggestion gets its own.
 		lat, lon := 40.0+float64(ipN), 10.0
 		body, _ := json.Marshal(SuggestRequest{
@@ -65,7 +65,7 @@ func TestSuggestHandlerReportsRemaining(t *testing.T) {
 	}
 
 	t.Run("omitted when the cap doesn't apply (SMTP unconfigured)", func(t *testing.T) {
-		config = &Config{Server: ServerConfig{MaxOpenTokensPerAddress: 3}}
+		setConf(&Config{Server: ServerConfig{MaxOpenTokensPerAddress: 3}})
 		rec := post("No cap event", "nocap@example.test")
 		if rec.Code != http.StatusAccepted {
 			t.Fatalf("status = %d, want 202; body=%s", rec.Code, rec.Body.String())
@@ -80,10 +80,10 @@ func TestSuggestHandlerReportsRemaining(t *testing.T) {
 	})
 
 	t.Run("counts venues down to 0 at the cap, including the one just created", func(t *testing.T) {
-		config = &Config{
+		setConf(&Config{
 			SMTP:   SMTPConfig{Host: "smtp.example.test"},
 			Server: ServerConfig{MaxOpenTokensPerAddress: 3},
-		}
+		})
 		fakeSendmail(t)
 		want := []int{2, 1, 0}
 		for i, w := range want {

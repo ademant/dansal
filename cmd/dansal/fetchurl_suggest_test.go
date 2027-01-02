@@ -31,13 +31,13 @@ func setupFetchSuggestTestDB(t *testing.T) {
 	}
 	migrateDB()
 
-	oldCfg := config
-	config = &Config{}
-	config.Server.MaxOpenTokensPerAddress = 5
-	t.Cleanup(func() { config = oldCfg })
+	oldCfg := conf()
+	setConf(&Config{})
+	conf().Server.MaxOpenTokensPerAddress = 5
+	t.Cleanup(func() { setConf(oldCfg) })
 
-	fetchSuggestRateLimiter = NewRateLimiter(1000, time.Minute)
-	fetchSuggestPreviewRateLimiter = NewRateLimiter(1000, time.Minute)
+	fetchSuggestRateLimiter.set(NewRateLimiter(1000, time.Minute))
+	fetchSuggestPreviewRateLimiter.set(NewRateLimiter(1000, time.Minute))
 }
 
 func postFetchSuggest(req FetchSuggestRequest) *httptest.ResponseRecorder {
@@ -140,11 +140,11 @@ func TestFetchSuggestHandlerRejectsInvalidEmail(t *testing.T) {
 // "create an account" link carries (#1336) -- they must match the field names
 // dansal_web's registerPageHandler prefill (readRegisterPrefill) expects.
 func TestBuildRegisterLinkURL(t *testing.T) {
-	oldCfg := config
+	oldCfg := conf()
 	// X-Base-URL is trusted only from an authenticated internal caller (#1972),
 	// which is what dansal-web is in production: loopback + the shared secret.
-	config = &Config{Server: ServerConfig{InternalSharedSecret: "s3cr3t"}}
-	t.Cleanup(func() { config = oldCfg })
+	setConf(&Config{Server: ServerConfig{InternalSharedSecret: "s3cr3t"}})
+	t.Cleanup(func() { setConf(oldCfg) })
 
 	r := httptest.NewRequest(http.MethodPost, "/api/v1/fetchurl/suggest", nil)
 	r.Header.Set("X-Base-URL", "https://web.example.com")

@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"regexp"
 	"strings"
 	"testing"
 	"time"
@@ -14,9 +15,9 @@ import (
 // an anonymous one receives it by email alone.
 func TestSuggestTokenOnlyForAuthenticatedCallers(t *testing.T) {
 	setupDedupTestDB(t)
-	oldConfig := config
-	t.Cleanup(func() { config = oldConfig })
-	config = &Config{Server: ServerConfig{MaxOpenTokensPerAddress: 10}}
+	oldConfig := conf()
+	t.Cleanup(func() { setConf(oldConfig) })
+	setConf(&Config{Server: ServerConfig{MaxOpenTokensPerAddress: 10}})
 	waitMail := fakeSendmail(t)
 	initSuggestRateLimiters(100, 100)
 	db.Exec("INSERT INTO users (id, role, display_name, password_hash, disabled) VALUES (1, 'user', 'U', '', 0)")
@@ -56,10 +57,14 @@ func TestSuggestTokenOnlyForAuthenticatedCallers(t *testing.T) {
 			var resp map[string]any
 			json.Unmarshal(rec.Body.Bytes(), &resp)
 			got, present := resp["token"]
-			if present != c.wantToken || (present && got != stored) {
+			if present != c.wantToken || (present && sha256Hex(got.(string)) != stored) {
 				t.Errorf("token present = %v, want %v", present, c.wantToken)
 			}
-			waitMail(stored) // sent to every caller
+			mail := waitMail("/events/suggest/manage/") // sent to every caller
+			m := regexp.MustCompile(`/events/suggest/manage/([\w-]+)`).FindStringSubmatch(mail)
+			if m == nil || sha256Hex(m[1]) != stored || m[1] == stored {
+				t.Errorf("mailed link %v doesn't match the stored hash %s", m, stored)
+			}
 		})
 	}
 }
@@ -67,9 +72,9 @@ func TestSuggestTokenOnlyForAuthenticatedCallers(t *testing.T) {
 // Without mail an anonymous token reaches nobody.
 func TestSuggestTokenViaEmptyWithoutMail(t *testing.T) {
 	setupDedupTestDB(t)
-	oldConfig := config
-	t.Cleanup(func() { config = oldConfig })
-	config = &Config{}
+	oldConfig := conf()
+	t.Cleanup(func() { setConf(oldConfig) })
+	setConf(&Config{})
 	initSuggestRateLimiters(100, 100)
 	body, _ := json.Marshal(SuggestRequest{Title: "No Mail Ball", StartTime: time.Now().AddDate(0, 0, 5).Format(time.RFC3339)})
 	rec := httptest.NewRecorder()

@@ -17,7 +17,7 @@ func createMagicToken(userID int) (token string, expiresAt time.Time, err error)
 	if err != nil {
 		return
 	}
-	expiresAt = time.Now().UTC().Add(time.Duration(config.Server.MagicLoginExpirySecs) * time.Second)
+	expiresAt = time.Now().UTC().Add(time.Duration(conf().Server.MagicLoginExpirySecs) * time.Second)
 	db.Exec("DELETE FROM magic_login_tokens WHERE user_id=?", userID)
 	_, err = db.Exec(
 		"INSERT INTO magic_login_tokens (token, user_id, expires_at) VALUES (?, ?, ?)",
@@ -57,7 +57,7 @@ func generateAdminMagicLink(w http.ResponseWriter, r *http.Request) {
 	}
 	magicURL := buildBaseURL(r) + "/login/magic/" + token
 	msgText := fmt.Sprintf("An admin has generated a login link for your account:\n\n%s\n\nThis link expires in %d minutes and can only be used once.",
-		magicURL, config.Server.MagicLoginExpirySecs/60)
+		magicURL, conf().Server.MagicLoginExpirySecs/60)
 
 	// sentTo reflects the attempted channel, not confirmed delivery — the
 	// actual send happens asynchronously below so this handler never blocks
@@ -96,7 +96,7 @@ func generateSelfMagicLink(w http.ResponseWriter, r *http.Request) {
 	callerID, _ := callerFromRequest(r)
 
 	// Rate limit: same cooldown as the public magic-link request endpoint.
-	rateSecs := config.Server.MagicLoginRateSecs
+	rateSecs := conf().Server.MagicLoginRateSecs
 	var lastMagicSentAt string
 	db.QueryRow("SELECT COALESCE(last_magic_sent_at,'') FROM users WHERE id=?", callerID).Scan(&lastMagicSentAt)
 	if lastMagicSentAt != "" {
@@ -206,7 +206,7 @@ func requestMagicLogin(w http.ResponseWriter, r *http.Request) {
 
 	// Per-user cooldown between login links; silent, see above.
 	if lastMagicSentAt != "" {
-		cooldown := time.Duration(config.Server.MagicLoginRateSecs) * time.Second
+		cooldown := time.Duration(conf().Server.MagicLoginRateSecs) * time.Second
 		if last, err := parseTokenExpiration(lastMagicSentAt); err == nil && time.Now().Before(last.Add(cooldown)) {
 			logging.Debugf("magic: request for user %d ignored, last link is under %s old", user.ID, cooldown)
 			w.WriteHeader(http.StatusNoContent)
@@ -226,7 +226,7 @@ func requestMagicLogin(w http.ResponseWriter, r *http.Request) {
 
 	msgText := fmt.Sprintf(
 		"Use the link below to sign in to dansal:\n\n%s\n\nThis link expires in %d minutes and can only be used once.",
-		magicURL, config.Server.MagicLoginExpirySecs/60,
+		magicURL, conf().Server.MagicLoginExpirySecs/60,
 	)
 
 	// Sent asynchronously — the response doesn't wait on delivery, so a

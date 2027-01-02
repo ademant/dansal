@@ -73,10 +73,10 @@ func TestDecodeImageSafelyAVIF(t *testing.T) {
 // TestEncodeImageVariantAVIF (#2161): with image_format avif the stored file
 // is an AVIF that decodes again, plus the JPEG sibling (#1054).
 func TestEncodeImageVariantAVIF(t *testing.T) {
-	oldConfig := config
-	t.Cleanup(func() { config = oldConfig })
-	config = &Config{}
-	config.Server.ImageFormat = "avif"
+	oldConfig := conf()
+	t.Cleanup(func() { setConf(oldConfig) })
+	setConf(&Config{})
+	conf().Server.ImageFormat = "avif"
 
 	src, err := decodeImageSafely(avifFixture(t))
 	if err != nil {

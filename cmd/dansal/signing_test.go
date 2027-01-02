@@ -14,9 +14,9 @@ import (
 
 func withSigningConfig(t *testing.T, cfg RequestSigningConfig) {
 	t.Helper()
-	old := config
-	config = &Config{Server: ServerConfig{Signing: cfg}}
-	t.Cleanup(func() { config = old })
+	old := conf()
+	setConf(&Config{Server: ServerConfig{Signing: cfg}})
+	t.Cleanup(func() { setConf(old) })
 }
 
 // TestSigningSecretEncryptDecrypt_Roundtrip covers #1366's at-rest encryption

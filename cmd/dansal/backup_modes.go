@@ -58,8 +58,8 @@ func adminModeBackup(req adminRequest) adminResponse {
 // backupDirPath is the configured backup directory, defaulting below
 // /var/lib/dansal as the other backup commands do.
 func backupDirPath() string {
-	if config != nil && config.Server.BackupDir != "" {
-		return config.Server.BackupDir
+	if conf() != nil && conf().Server.BackupDir != "" {
+		return conf().Server.BackupDir
 	}
 	return "/var/lib/dansal/backups"
 }
@@ -72,7 +72,7 @@ func failBackup(format string, args ...any) adminResponse {
 func createModeBackup(o modeBackupOpts) adminResponse {
 	modeName := o.Mode
 	if modeName == "" {
-		modeName = config.Server.BackupMode
+		modeName = conf().Server.BackupMode
 	}
 	kind, err := backuparchive.ParseKind(modeName)
 	if err != nil {
@@ -107,7 +107,7 @@ func createModeBackup(o modeBackupOpts) adminResponse {
 	}
 
 	// Encryption: passphrase (manual) > public key > symmetric key file > none.
-	lines, err := publicRecipientLines(config)
+	lines, err := publicRecipientLines(conf())
 	if err != nil {
 		return failBackup("recipients: %v", err)
 	}
@@ -124,10 +124,10 @@ func createModeBackup(o modeBackupOpts) adminResponse {
 		enc = encPassphrase
 	case len(recips) > 0:
 		enc = encAge
-	case config.Server.BackupEncryptionKeyFile != "":
+	case conf().Server.BackupEncryptionKeyFile != "":
 		enc = encSymmetric
 	}
-	includeCreds := enc == encAge && config.Server.BackupIncludeCredentials
+	includeCreds := enc == encAge && conf().Server.BackupIncludeCredentials
 
 	now := time.Now()
 	stamp := now.Format("20060102-150405")
@@ -190,7 +190,7 @@ func createModeBackup(o modeBackupOpts) adminResponse {
 	}
 
 	// Images: full state for the manifest, and the changed subset to store.
-	state, err := imageState(config.Server.ImagesDir)
+	state, err := imageState(conf().Server.ImagesDir)
 	if err != nil {
 		return failBackup("images: %v", err)
 	}
@@ -199,7 +199,7 @@ func createModeBackup(o modeBackupOpts) adminResponse {
 	for rel, img := range state {
 		current[rel] = img.sum
 		if kind == backuparchive.KindFull || base == nil || base.M.Images[rel] != img.sum {
-			add("images/"+rel, filepath.Join(config.Server.ImagesDir, filepath.FromSlash(rel)))
+			add("images/"+rel, filepath.Join(conf().Server.ImagesDir, filepath.FromSlash(rel)))
 		}
 	}
 	if kind != backuparchive.KindFull {
@@ -248,8 +248,8 @@ func createModeBackup(o modeBackupOpts) adminResponse {
 	if enc == encNone {
 		logging.Warnf("backup: %s written unencrypted; set server.backup_encryption_public_key", name)
 	}
-	if config.Server.BackupKeep > 0 {
-		pruneChains(dir, config.Server.BackupKeep, filepath.Base(final))
+	if conf().Server.BackupKeep > 0 {
+		pruneChains(dir, conf().Server.BackupKeep, filepath.Base(final))
 	}
 
 	info, _ := os.Stat(final)
@@ -291,7 +291,7 @@ func writeModeArchive(path, stage string, enc encMode, o modeBackupOpts, recips 
 		if err := writePlainArchive(plain, m, entries); err != nil {
 			return err
 		}
-		key, err := os.ReadFile(config.Server.BackupEncryptionKeyFile)
+		key, err := os.ReadFile(conf().Server.BackupEncryptionKeyFile)
 		if err != nil {
 			return fmt.Errorf("read backup_encryption_key_file: %w", err)
 		}
@@ -338,8 +338,8 @@ func writeAgeArchive(path string, recips []age.Recipient, m *backuparchive.Manif
 	return f.Close()
 }
 
-// snapshotCalendarDB writes a consistent copy of the live calendar database,
-// stripping password hashes and TOTP secrets unless keepCreds is set.
+// snapshotCalendarDB writes a consistent copy of the live calendar database to
+// dst. With strip it holds no account credentials (see stripCredentials).
 func snapshotCalendarDB(dst string, strip bool) error {
 	if _, err := db.Exec("VACUUM INTO ?", dst); err != nil {
 		return err
@@ -347,13 +347,32 @@ func snapshotCalendarDB(dst string, strip bool) error {
 	if !strip {
 		return nil
 	}
-	snap, err := sql.Open("sqlite3", dst)
+	return stripCredentials(dst)
+}
+
+// stripCredentials removes password hashes, TOTP secrets and pending login
+// flows from a snapshot file. SQLite leaves the old bytes of an UPDATE or
+// DELETE in the file, so a VACUUM has to rebuild it afterwards (#2428). What
+// else a stripped backup contains is listed in docs/guides/ADMIN_GUIDE.md.
+func stripCredentials(path string) error {
+	snap, err := sql.Open("sqlite3", path)
 	if err != nil {
 		return err
 	}
-	defer snap.Close()
-	_, err = snap.Exec("UPDATE users SET password_hash = '', totp_secret = NULL")
-	return err
+	snap.SetMaxOpenConns(1)
+	for _, stmt := range []string{
+		"UPDATE users SET password_hash = '', totp_secret = NULL",
+		"DELETE FROM magic_login_tokens",
+		"DELETE FROM webauthn_sessions",
+		"DELETE FROM oidc_flows",
+		"VACUUM",
+	} {
+		if _, err := snap.Exec(stmt); err != nil {
+			snap.Close()
+			return fmt.Errorf("strip credentials: %w", err)
+		}
+	}
+	return snap.Close()
 }
 
 // snapshotSQLiteFile writes a consistent copy of another SQLite database
@@ -408,8 +427,8 @@ func instanceConfigFiles() []archiveFile {
 	confDir := filepath.Dir(configFilePath)
 	instance := filepath.Base(confDir)
 	keyFile := ""
-	if config != nil {
-		keyFile = config.Server.BackupEncryptionKeyFile
+	if conf() != nil {
+		keyFile = conf().Server.BackupEncryptionKeyFile
 	}
 	for _, n := range []string{"config.yaml", "web.yaml", "webmin.yaml"} {
 		src := filepath.Join(confDir, n)

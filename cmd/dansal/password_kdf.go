@@ -34,7 +34,7 @@ const (
 // passwordKDF returns the configured algorithm for hashing new passwords,
 // falling back to argon2id for an empty or unrecognized value.
 func passwordKDF() string {
-	if config.Server.PasswordKDF == "pbkdf2" {
+	if conf().Server.PasswordKDF == "pbkdf2" {
 		return "pbkdf2"
 	}
 	return "argon2id"

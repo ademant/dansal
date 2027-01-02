@@ -10,9 +10,9 @@ import (
 // sees "approved" on /register. It must never count as pending, never be
 // approved twice, and never take its (now active) user with it on expiry.
 func TestApprovedRegistrationIsATombstoneThatKeepsTheUser(t *testing.T) {
-	oldCfg := config
-	config = &Config{}
-	defer func() { config = oldCfg }()
+	oldCfg := conf()
+	setConf(&Config{})
+	defer func() { setConf(oldCfg) }()
 	setupDedupTestDB(t)
 
 	res, err := db.Exec("INSERT INTO users (email, display_name, password_hash, role, email_verified, disabled) VALUES ('ben@example.test', 'ben', 'x', 'user', 1, 1)")

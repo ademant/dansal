@@ -83,7 +83,7 @@ func smtpReveal(encBase64, keyHex string) (string, error) {
 // generateMessageID returns a unique RFC 5322 Message-ID using the From domain.
 func generateMessageID() string {
 	domain := "localhost"
-	if _, after, ok := strings.Cut(config.SMTP.From, "@"); ok {
+	if _, after, ok := strings.Cut(conf().SMTP.From, "@"); ok {
 		domain = after
 	} else if h, err := os.Hostname(); err == nil {
 		domain = h
@@ -135,7 +135,7 @@ func sendMailLocal(cfg SMTPConfig, to, subject, body string, bulk bool) (string,
 // SendEmail sends a plain-text email and returns the generated Message-ID.
 // If smtp.sendmail is set, the local MTA is used; otherwise the configured SMTP server is used.
 func SendEmail(to, subject, body string, bulk bool) (string, error) {
-	return sendEmailWithConfig(config.SMTP, to, subject, body, bulk)
+	return sendEmailWithConfig(conf().SMTP, to, subject, body, bulk)
 }
 
 // sendEmailWithConfig is SendEmail with an explicit SMTP config snapshot. The

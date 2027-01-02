@@ -490,20 +490,13 @@ func resolveLocationID(q querier, locID *int, loc EventLocationRequest) (int64, 
 
 // ── package-level state ────────────────────────────────────────────────────
 
-// instanceTimezone is the configured server.timezone (#1394), loaded by
-// time.LoadLocation in main() before anything serves requests and
-// re-validated on a SIGHUP config reload. See instanceLoc (ical_time.go),
-// which every parsing/rendering call site goes through instead of reading
-// this directly.
-var instanceTimezone *time.Location
-
 func epochToLocal(epoch int64) string {
-	return time.Unix(epoch, 0).In(instanceTimezone).Format(time.RFC3339)
+	return time.Unix(epoch, 0).In(instanceLoc()).Format(time.RFC3339)
 }
 
 // parseTimeToUnix converts a time string to a Unix epoch. RFC3339 strings
 // carry their own offset; naive layouts have no zone and are treated as the
-// configured instance zone (server.timezone, #1394; instanceTimezone despite the
+// configured instance zone (server.timezone, #1394; instanceLoc despite the
 // name) to match how events are displayed. The layouts come from
 // strutil.TimeLayouts (shared with the web frontend, #1035).
 func parseTimeToUnix(s string) (int64, error) {
@@ -513,7 +506,7 @@ func parseTimeToUnix(s string) (int64, error) {
 				return t.Unix(), nil
 			}
 		} else {
-			if t, err := time.ParseInLocation(layout, s, instanceTimezone); err == nil {
+			if t, err := time.ParseInLocation(layout, s, instanceLoc()); err == nil {
 				return t.Unix(), nil
 			}
 		}
@@ -522,9 +515,9 @@ func parseTimeToUnix(s string) (int64, error) {
 }
 
 // SELECT used by all event list / single-event queries.
-// Dance names are aggregated once via a derived table JOIN rather than a
-// correlated subquery, so GROUP_CONCAT runs O(n) total instead of O(n) per row.
-const eventListSelect = `SELECT e.id, e.uid, e.title, e.description, e.start_time, e.end_time, e.has_ball, e.has_workshop, e.has_festival, e.is_cancelled, e.no_live_music, COALESCE((SELECT GROUP_CONCAT(et.tag, ',') FROM event_tags et WHERE et.event_id = e.id), ''), e.is_published, COALESCE(e.short_code,''), COALESCE(e.url,''), COALESCE(e.source,''), e.created_at, COALESCE(l.location,''), COALESCE(l.short_name,''), COALESCE(NULLIF(l.address,''), lp.address, ''), COALESCE(NULLIF(l.zipcode,''), lp.zipcode, ''), e.organization_id, COALESCE(json(e.pricing),''), e.location_id, COALESCE(NULLIF(l.town,''), lp.town, ''), COALESCE(NULLIF(l.country,''), lp.country, ''), COALESCE(NULLIF(l.country_code,''), lp.country_code, ''), COALESCE(NULLIF(l.region,''), lp.region, ''), COALESCE(l.latitude, lp.latitude), COALESCE(l.longitude, lp.longitude), COALESCE(e.workshop_difficulty,''), COALESCE(e.booking_url,''), COALESCE(e.availability,''), COALESCE(e.tickets_total,0), COALESCE(e.booking_enabled,0), COALESCE(dn.dance_names,''), COALESCE(e.changed_at,0), COALESCE(e.changed_by,''), COALESCE(e.fetch_source_id,0), COALESCE(e.food,''), COALESCE(e.drink,''), COALESCE(l.attributes,'{}'), COALESCE(json(e.attributes),'{}'), COALESCE(NULLIF(e.contact_name,''), o.contact_name, ''), COALESCE(NULLIF(e.contact_email,''), o.contact_email, ''), COALESCE(NULLIF(l.parking,''), lp.parking, ''), COALESCE(l.floor_condition,''), COALESCE(e.floor_condition,''), e.created_by_id, l.osm_id, COALESCE(l.osm_type,''), COALESCE(NULLIF(l.geohash,''), lp.geohash, ''), e.series_id, e.needs_duplicate_review, e.duplicate_of_id, l.parent_id, e.previous_start_time, COALESCE(e.suggester_email,''), COALESCE(e.suggester_name,''), COALESCE(e.pending_edit_json,''), COALESCE(e.pending_edit_submitted_at,0), COALESCE(e.image_ai_generated,0), e.email_verified, COALESCE((SELECT image_ai_generated FROM event_series WHERE id = e.series_id), 0), COALESCE((SELECT cadence FROM event_series WHERE id = e.series_id), ''), COALESCE(json(e.timetable_tracks),''), COALESCE(json(e.timetable_room_order),''), COALESCE(e.reservation_requested,0), COALESCE((SELECT attribution FROM fetch_sources WHERE id = e.fetch_source_id), ''), COALESCE((SELECT licence FROM fetch_sources WHERE id = e.fetch_source_id), ''), COALESCE((SELECT terms_url FROM fetch_sources WHERE id = e.fetch_source_id), ''), COALESCE((SELECT COALESCE(fs.url,'')||char(31)||COALESCE(so.name,'')||char(31)||COALESCE(so.website,'')||char(31)||COALESCE(fs.last_fetched_at,0) FROM fetch_sources fs LEFT JOIN organizations so ON so.id = fs.organization_id WHERE fs.id = e.fetch_source_id), ''), COALESCE((SELECT CAST(SUM(CASE WHEN type IN ('ride_offer','ride_request') THEN 1 ELSE 0 END) AS TEXT)||','||CAST(SUM(CASE WHEN type IN ('sleep_offer','sleep_request') THEN 1 ELSE 0 END) AS TEXT)||','||CAST(SUM(CASE WHEN type IN ('ticket_offer','ticket_request') THEN 1 ELSE 0 END) AS TEXT)||','||CAST(SUM(CASE WHEN type IN ('lost_item','found_item') THEN 1 ELSE 0 END) AS TEXT) FROM contact_posts WHERE event_id=e.id AND email_verified=1 AND expires_at>strftime('%s','now')),'0,0,0,0'), COALESCE((SELECT MAX(CAST(strftime('%s',created_at) AS INTEGER)) FROM contact_posts WHERE event_id=e.id AND email_verified=1 AND expires_at>strftime('%s','now')),0), COALESCE(l.accessibility_note,''), COALESCE(e.attendance_mode,'offline'), COALESCE(e.online_url,''), COALESCE(e.import_rejected,0), COALESCE(e.source_missing_handled,0), COALESCE((SELECT url FROM event_remote_images ri WHERE ri.event_id = e.id AND ri.status = 'approved' ORDER BY ri.updated_at DESC LIMIT 1), ''), COALESCE((SELECT alt FROM event_remote_images ri WHERE ri.event_id = e.id AND ri.status = 'approved' ORDER BY ri.updated_at DESC LIMIT 1), ''), COALESCE((SELECT note_id FROM event_remote_images ri WHERE ri.event_id = e.id AND ri.status = 'approved' ORDER BY ri.updated_at DESC LIMIT 1), ''), ` + venueUncheckedSQL + `, e.suggestion_group_id FROM events e LEFT JOIN locations l ON e.location_id = l.id LEFT JOIN (SELECT ed.event_id, GROUP_CONCAT(d.name,',') AS dance_names FROM event_dances ed JOIN dances d ON d.id=ed.dance_id GROUP BY ed.event_id) dn ON dn.event_id = e.id LEFT JOIN locations lp ON l.parent_id = lp.id LEFT JOIN organizations o ON e.organization_id = o.id`
+// Dance names come from a subquery per event: a grouped table JOINed here would
+// be built in full for every read, single events included (#2430).
+const eventListSelect = `SELECT e.id, e.uid, e.title, e.description, e.start_time, e.end_time, e.has_ball, e.has_workshop, e.has_festival, e.is_cancelled, e.no_live_music, COALESCE((SELECT GROUP_CONCAT(et.tag, ',') FROM event_tags et WHERE et.event_id = e.id), ''), e.is_published, COALESCE(e.short_code,''), COALESCE(e.url,''), COALESCE(e.source,''), e.created_at, COALESCE(l.location,''), COALESCE(l.short_name,''), COALESCE(NULLIF(l.address,''), lp.address, ''), COALESCE(NULLIF(l.zipcode,''), lp.zipcode, ''), e.organization_id, COALESCE(json(e.pricing),''), e.location_id, COALESCE(NULLIF(l.town,''), lp.town, ''), COALESCE(NULLIF(l.country,''), lp.country, ''), COALESCE(NULLIF(l.country_code,''), lp.country_code, ''), COALESCE(NULLIF(l.region,''), lp.region, ''), COALESCE(l.latitude, lp.latitude), COALESCE(l.longitude, lp.longitude), COALESCE(e.workshop_difficulty,''), COALESCE(e.booking_url,''), COALESCE(e.availability,''), COALESCE(e.tickets_total,0), COALESCE(e.booking_enabled,0), COALESCE((SELECT GROUP_CONCAT(d.name, ',') FROM event_dances ed JOIN dances d ON d.id = ed.dance_id WHERE ed.event_id = e.id), ''), COALESCE(e.changed_at,0), COALESCE(e.changed_by,''), COALESCE(e.fetch_source_id,0), COALESCE(e.food,''), COALESCE(e.drink,''), COALESCE(l.attributes,'{}'), COALESCE(json(e.attributes),'{}'), COALESCE(NULLIF(e.contact_name,''), o.contact_name, ''), COALESCE(NULLIF(e.contact_email,''), o.contact_email, ''), COALESCE(NULLIF(l.parking,''), lp.parking, ''), COALESCE(l.floor_condition,''), COALESCE(e.floor_condition,''), e.created_by_id, l.osm_id, COALESCE(l.osm_type,''), COALESCE(NULLIF(l.geohash,''), lp.geohash, ''), e.series_id, e.needs_duplicate_review, e.duplicate_of_id, l.parent_id, e.previous_start_time, COALESCE(e.suggester_email,''), COALESCE(e.suggester_name,''), COALESCE(e.pending_edit_json,''), COALESCE(e.pending_edit_submitted_at,0), COALESCE(e.image_ai_generated,0), e.email_verified, COALESCE((SELECT image_ai_generated FROM event_series WHERE id = e.series_id), 0), COALESCE((SELECT cadence FROM event_series WHERE id = e.series_id), ''), COALESCE(json(e.timetable_tracks),''), COALESCE(json(e.timetable_room_order),''), COALESCE(e.reservation_requested,0), COALESCE((SELECT attribution FROM fetch_sources WHERE id = e.fetch_source_id), ''), COALESCE((SELECT licence FROM fetch_sources WHERE id = e.fetch_source_id), ''), COALESCE((SELECT terms_url FROM fetch_sources WHERE id = e.fetch_source_id), ''), COALESCE((SELECT COALESCE(fs.url,'')||char(31)||COALESCE(so.name,'')||char(31)||COALESCE(so.website,'')||char(31)||COALESCE(fs.last_fetched_at,0) FROM fetch_sources fs LEFT JOIN organizations so ON so.id = fs.organization_id WHERE fs.id = e.fetch_source_id), ''), COALESCE((SELECT CAST(SUM(CASE WHEN type IN ('ride_offer','ride_request') THEN 1 ELSE 0 END) AS TEXT)||','||CAST(SUM(CASE WHEN type IN ('sleep_offer','sleep_request') THEN 1 ELSE 0 END) AS TEXT)||','||CAST(SUM(CASE WHEN type IN ('ticket_offer','ticket_request') THEN 1 ELSE 0 END) AS TEXT)||','||CAST(SUM(CASE WHEN type IN ('lost_item','found_item') THEN 1 ELSE 0 END) AS TEXT) FROM contact_posts WHERE event_id=e.id AND email_verified=1 AND expires_at>strftime('%s','now')),'0,0,0,0'), COALESCE((SELECT MAX(CAST(strftime('%s',created_at) AS INTEGER)) FROM contact_posts WHERE event_id=e.id AND email_verified=1 AND expires_at>strftime('%s','now')),0), COALESCE(l.accessibility_note,''), COALESCE(e.attendance_mode,'offline'), COALESCE(e.online_url,''), COALESCE(e.import_rejected,0), COALESCE(e.source_missing_handled,0), COALESCE((SELECT url FROM event_remote_images ri WHERE ri.event_id = e.id AND ri.status = 'approved' ORDER BY ri.updated_at DESC LIMIT 1), ''), COALESCE((SELECT alt FROM event_remote_images ri WHERE ri.event_id = e.id AND ri.status = 'approved' ORDER BY ri.updated_at DESC LIMIT 1), ''), COALESCE((SELECT note_id FROM event_remote_images ri WHERE ri.event_id = e.id AND ri.status = 'approved' ORDER BY ri.updated_at DESC LIMIT 1), ''), ` + venueUncheckedSQL + `, e.suggestion_group_id FROM events e LEFT JOIN locations l ON e.location_id = l.id LEFT JOIN locations lp ON l.parent_id = lp.id LEFT JOIN organizations o ON e.organization_id = o.id`
 
 // boolToInt is the SQLite integer for a flag column.
 func boolToInt(b bool) int {
@@ -1867,11 +1860,10 @@ func syncLocationEventsGeohash(q querier, locationID int) {
 // backfillEventLocationGeohash recomputes location_geohash for every event
 // (migration v68, #2187): events in rooms never got one, and events whose
 // location's coordinates changed kept the old value.
-func backfillEventLocationGeohash() {
-	rows, err := db.Query(`SELECT e.id, ` + evLatSQL + `, ` + evLonSQL + `, COALESCE(e.location_geohash,'') FROM events e ` + eventLocationJoins)
+func backfillEventLocationGeohash(q querier) error {
+	rows, err := q.Query(`SELECT e.id, ` + evLatSQL + `, ` + evLonSQL + `, COALESCE(e.location_geohash,'') FROM events e ` + eventLocationJoins)
 	if err != nil {
-		logging.Errorf("backfillEventLocationGeohash: %v", err)
-		return
+		return err
 	}
 	type fix struct {
 		id int
@@ -1882,8 +1874,9 @@ func backfillEventLocationGeohash() {
 		var id int
 		var lat, lng sql.NullFloat64
 		var cur string
-		if rows.Scan(&id, &lat, &lng, &cur) != nil {
-			continue
+		if err := rows.Scan(&id, &lat, &lng, &cur); err != nil {
+			rows.Close()
+			return err
 		}
 		var want string
 		if lat.Valid && lng.Valid {
@@ -1899,12 +1892,18 @@ func backfillEventLocationGeohash() {
 		}
 	}
 	rows.Close()
+	if err := rows.Err(); err != nil {
+		return err
+	}
 	for _, f := range fixes {
-		db.Exec("UPDATE events SET location_geohash=? WHERE id=?", f.gh, f.id)
+		if _, err := q.Exec("UPDATE events SET location_geohash=? WHERE id=?", f.gh, f.id); err != nil {
+			return err
+		}
 	}
 	if len(fixes) > 0 {
 		logging.Infof("backfillEventLocationGeohash: %d events updated", len(fixes))
 	}
+	return nil
 }
 
 // createEventFromRequest inserts or updates all events described by req.
@@ -2235,6 +2234,45 @@ func batchInsertPairs[T any](q querier, table, leftCol, rightCol string, leftID 
 	return err
 }
 
+// eventTags returns the stored tags of an event.
+func eventTags(q querier, eventID int) ([]string, error) {
+	rows, err := q.Query("SELECT tag FROM event_tags WHERE event_id=?", eventID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var tags []string
+	for rows.Next() {
+		var t string
+		if err := rows.Scan(&t); err != nil {
+			return nil, err
+		}
+		tags = append(tags, t)
+	}
+	return tags, rows.Err()
+}
+
+// parseEndTime reads an event's end_time: empty means it ends at its start,
+// anything unreadable is refused like a bad start_time (#2412).
+func parseEndTime(value string, start int64) (int64, *fieldError) {
+	if strings.TrimSpace(value) == "" {
+		return start, nil
+	}
+	end, err := parseTimeToUnix(value)
+	if err != nil {
+		fe := timeFieldError("end_time", value, err)
+		fe.Msg = "invalid end_time: " + fe.Msg
+		return 0, fe
+	}
+	return end, nil
+}
+
+// nextChangedAt is the changed_at of an edit. It is the event's ETag, in whole
+// seconds, so a second edit within one second must still move it.
+func nextChangedAt(previous int64) int64 {
+	return max(time.Now().Unix(), previous+1)
+}
+
 // syncEventTags replaces all event_tags rows for eventID with the given tags.
 func syncEventTags(q querier, eventID int, tags []string) error {
 	if _, err := q.Exec("DELETE FROM event_tags WHERE event_id = ?", eventID); err != nil {
@@ -2357,14 +2395,14 @@ func getEvents(w http.ResponseWriter, r *http.Request) {
 			if !rowOr404(w, err, "Event not found") {
 				return
 			}
-			json.NewEncoder(w).Encode(event)
+			json.NewEncoder(w).Encode(hidePeople(w, r, event)[0])
 			return
 		}
 	}
 
 	// Built as a bare WHERE clause (not eventListSelect+WHERE) so the count
 	// query below can reuse it without pulling in eventListSelect's
-	// correlated subqueries/dance-name join, which COUNT(*) never needs
+	// correlated subqueries, which COUNT(*) never needs
 	// (#1247) — applyEventFilters only ever appends to *query as an opaque
 	// string, so it works identically whether that prefix is the full SELECT
 	// or just "WHERE ...".
@@ -2408,8 +2446,8 @@ func getEvents(w http.ResponseWriter, r *http.Request) {
 	}
 
 	// #2043: ?collection={slug} applies a saved collection's filter. Its
-	// own edits don't show in the whole-table fingerprint below, so a
-	// collection request skips that shortcut.
+	// own edits don't show in the list ETag below, so a collection request
+	// skips that shortcut.
 	var coll *Collection
 	if ref := r.URL.Query().Get("collection"); ref != "" {
 		c, err := getCollectionByRef(ref)
@@ -2426,11 +2464,8 @@ func getEvents(w http.ResponseWriter, r *http.Request) {
 
 	if !isAuthorizedAdmin {
 		where += " AND e.is_published = 1"
-		// Cache fingerprint for public clients: count + latest creation time.
-		if coll == nil && !strings.Contains(accept, "text/calendar") {
-			if checkPublicCacheHeaders(w, r, "SELECT COUNT(*), MAX(COALESCE(datetime(changed_at,'unixepoch'), created_at)) FROM events WHERE is_published = 1") {
-				return
-			}
+		if coll == nil && !strings.Contains(accept, "text/calendar") && checkEventListETag(w, r) {
+			return
 		}
 	} else if v := r.URL.Query().Get("is_published"); v != "" {
 		where += " AND e.is_published = ?"
@@ -2478,8 +2513,8 @@ func getEvents(w http.ResponseWriter, r *http.Request) {
 	// post-filter below, since that can't be expressed in the count query.
 	// Only the event's location and its parent are joined (#2175: the geo,
 	// country and town filters compare the room's inherited values) — never
-	// the organizations (o) or dance-name (dn) joins that eventListSelect's
-	// full column list needs.
+	// the organizations (o) join that eventListSelect's full column list
+	// needs.
 	var totalCount int
 	var maxChanged sql.NullInt64
 	db.QueryRow("SELECT COUNT(*), MAX(e.changed_at) FROM events e "+eventLocationJoins+" "+where, args...).Scan(&totalCount, &maxChanged)
@@ -2489,8 +2524,7 @@ func getEvents(w http.ResponseWriter, r *http.Request) {
 	// e.g. wp-dansal's org-scoped pull sync (?organization_id=...) can now
 	// send If-None-Match and get a 304 instead of the full payload every
 	// poll. This is deliberately separate from the public branch's own
-	// checkPublicCacheHeaders above: that one is a public, whole-table
-	// fingerprint safe to cache shared; this one depends on the caller's
+	// checkEventListETag above: that one is public and safe to cache shared; this one depends on the caller's
 	// role/org membership, so it's marked private and skipped for
 	// alternate representations (ICS/Atom/OpenActive) the same way the
 	// public branch already skips text/calendar.
@@ -2559,6 +2593,8 @@ func getEvents(w http.ResponseWriter, r *http.Request) {
 		}
 		events = filtered
 	}
+
+	events = hidePeople(w, r, events...)
 
 	if r.URL.Query().Get("format") == "openactive" {
 		out := make([]map[string]any, len(events))
@@ -2985,6 +3021,7 @@ func getEvent(w http.ResponseWriter, r *http.Request) {
 	event.MatrixRoomURL, event.MatrixChat = matrixRoomLink(event.ID, time.Now().Unix()) // #2136, #2159
 
 	w.Header().Set("ETag", etagFromEpoch(event.ChangedAtEpoch))
+	event = hidePeople(w, r, event)[0]
 
 	if r.URL.Query().Get("format") == "openactive" {
 		writeJSON(w, buildOpenActiveEvent(event, "https://"+r.Host))
@@ -3013,7 +3050,11 @@ func getEvent(w http.ResponseWriter, r *http.Request) {
 // event/location/image/suggestion handlers; requireEventOrg builds on it for
 // handlers that also need to validate a target org (#1007).
 func requireExistingOrgMember(w http.ResponseWriter, callerID int, existingOrgID sql.NullInt64) bool {
-	if !existingOrgID.Valid || !isOrgMember(callerID, int(existingOrgID.Int64)) {
+	return requireExistingOrgMemberQ(db, w, callerID, existingOrgID)
+}
+
+func requireExistingOrgMemberQ(q querier, w http.ResponseWriter, callerID int, existingOrgID sql.NullInt64) bool {
+	if !existingOrgID.Valid || !isOrgMemberQ(q, callerID, int(existingOrgID.Int64)) {
 		writeError(w, "Forbidden", http.StatusForbidden)
 		return false
 	}
@@ -3041,11 +3082,16 @@ func requireExistingOrgMember(w http.ResponseWriter, callerID int, existingOrgID
 // that already belongs to a *different* org is unaffected either way —
 // that still denies exactly as before.
 func requireEventOrg(w http.ResponseWriter, role string, callerID int, existingOrgID sql.NullInt64, targetOrgID *int, requireTarget bool) bool {
+	return requireEventOrgQ(db, w, role, callerID, existingOrgID, targetOrgID, requireTarget)
+}
+
+// requireEventOrgQ is requireEventOrg through q, for callers inside a transaction.
+func requireEventOrgQ(q querier, w http.ResponseWriter, role string, callerID int, existingOrgID sql.NullInt64, targetOrgID *int, requireTarget bool) bool {
 	if role == RoleAdmin {
 		return true
 	}
 	if existingOrgID.Valid || targetOrgID == nil {
-		if !requireExistingOrgMember(w, callerID, existingOrgID) {
+		if !requireExistingOrgMemberQ(q, w, callerID, existingOrgID) {
 			return false
 		}
 	}
@@ -3056,7 +3102,7 @@ func requireEventOrg(w http.ResponseWriter, role string, callerID int, existingO
 		writeError(w, "Forbidden: not a member of the target organisation", http.StatusForbidden)
 		return false
 	}
-	if !isOrgMember(callerID, *targetOrgID) {
+	if !isOrgMemberQ(q, callerID, *targetOrgID) {
 		writeError(w, "Forbidden: not a member of the target organisation", http.StatusForbidden)
 		return false
 	}
@@ -3109,11 +3155,21 @@ func updateEvent(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	// The access check, If-Match and the write see one state (#2412): the
+	// transaction takes the write lock here, so every read goes through tx.
+	changedByUser := resolveDisplayName(callerID)
+	tx, err := db.Begin()
+	if err != nil {
+		writeInternalError(w, err)
+		return
+	}
+	defer tx.Rollback()
+
 	var existingOrgID sql.NullInt64
 	var existingCreatedBy sql.NullInt64
 	var existingStartTime, existingChangedAt int64
 	var existingIsPublished, existingIsCancelled bool
-	if err := db.QueryRow("SELECT organization_id, created_by_id, start_time, is_published, is_cancelled, COALESCE(changed_at,0) FROM events WHERE id = ?", id).Scan(
+	if err := tx.QueryRow("SELECT organization_id, created_by_id, start_time, is_published, is_cancelled, COALESCE(changed_at,0) FROM events WHERE id = ?", id).Scan(
 		&existingOrgID, &existingCreatedBy, &existingStartTime, &existingIsPublished, &existingIsCancelled, &existingChangedAt,
 	); err == sql.ErrNoRows {
 		writeError(w, "Event not found", http.StatusNotFound)
@@ -3122,7 +3178,7 @@ func updateEvent(w http.ResponseWriter, r *http.Request) {
 		writeInternalError(w, err)
 		return
 	}
-	if !requireEventOrg(w, userRole, callerID, existingOrgID, req.OrganizationID, userRole != RolePublisher) {
+	if !requireEventOrgQ(tx, w, userRole, callerID, existingOrgID, req.OrganizationID, userRole != RolePublisher) {
 		return
 	}
 	if checkIfMatchConflict(w, r, existingChangedAt) {
@@ -3135,17 +3191,11 @@ func updateEvent(w http.ResponseWriter, r *http.Request) {
 		writeFieldError(w, fe.Field, fe.Code, "invalid start_time: "+err.Error(), http.StatusBadRequest)
 		return
 	}
-	endTime, err := parseTimeToUnix(req.EndTime)
-	if err != nil {
-		endTime = startTime
-	}
-
-	tx, err := db.Begin()
-	if err != nil {
-		writeInternalError(w, err)
+	endTime, fe := parseEndTime(req.EndTime, startTime)
+	if fe != nil {
+		writeFieldError(w, fe.Field, fe.Code, fe.Msg, http.StatusBadRequest)
 		return
 	}
-	defer tx.Rollback()
 
 	syncEventTypeTags(&req)
 
@@ -3191,8 +3241,6 @@ func updateEvent(w http.ResponseWriter, r *http.Request) {
 		orgIDArg = *req.OrganizationID
 	}
 
-	changedByUser := resolveDisplayName(callerID)
-
 	var callerIDArg any
 	if callerID > 0 {
 		callerIDArg = callerID
@@ -3217,7 +3265,7 @@ func updateEvent(w http.ResponseWriter, r *http.Request) {
 		req.HasBall, req.HasWorkshop, req.HasFestival, req.IsCancelled, req.NoLiveMusic, req.IsPublished,
 		req.WorkshopDifficulty, urlVal(req.URL), urlVal(req.BookingURL), orgIDArg, pricingArg,
 		req.Availability, req.TicketsTotal, req.BookingEnabled, req.ReservationRequested, req.Food, req.Drink, req.FloorCondition, attrsJSON(req.Attributes),
-		req.ContactName, req.ContactEmail, req.ImageAIGenerated, time.Now().UTC().Unix(), changedByUser, callerIDArg,
+		req.ContactName, req.ContactEmail, req.ImageAIGenerated, nextChangedAt(existingChangedAt), changedByUser, callerIDArg,
 		previousStartTimeArg, req.AttendanceMode, req.AttendanceMode,
 		// online_url follows the mode: given mode → its (possibly empty) link.
 		req.AttendanceMode, req.OnlineURL,
@@ -3301,20 +3349,9 @@ func patchEvent(w http.ResponseWriter, r *http.Request) {
 	if !decodeJSONBody(w, r, &req) {
 		return
 	}
-	if req.NoLiveMusic != nil && *req.NoLiveMusic {
-		if req.Musicians != nil {
-			if len(*req.Musicians) > 0 {
-				writeError(w, errNoLiveMusicWithMusicians.Error(), http.StatusBadRequest)
-				return
-			}
-		} else {
-			var n int
-			db.QueryRow("SELECT COUNT(*) FROM event_musicians WHERE event_id=?", id).Scan(&n)
-			if n > 0 {
-				writeError(w, errNoLiveMusicWithMusicians.Error(), http.StatusBadRequest)
-				return
-			}
-		}
+	if req.NoLiveMusic != nil && *req.NoLiveMusic && req.Musicians != nil && len(*req.Musicians) > 0 {
+		writeError(w, errNoLiveMusicWithMusicians.Error(), http.StatusBadRequest)
+		return
 	}
 	if req.Title != nil && *req.Title == "" {
 		writeFieldError(w, "title", fieldRequired, "title is required", http.StatusBadRequest)
@@ -3343,6 +3380,16 @@ func patchEvent(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	// The access check, If-Match and the write see one state (#2412): the
+	// transaction takes the write lock here, so every read goes through tx.
+	changedByUser := resolveDisplayName(callerID)
+	tx, err := db.Begin()
+	if err != nil {
+		writeInternalError(w, err)
+		return
+	}
+	defer tx.Rollback()
+
 	var (
 		title, description, url, workshopDifficulty, bookingURL, availability string
 		food, drink, floorCondition, contactName, contactEmail, attrsRaw      string
@@ -3358,7 +3405,7 @@ func patchEvent(w http.ResponseWriter, r *http.Request) {
 		existingChangedAt                                                     int64
 		attendanceMode, onlineURL                                             string
 	)
-	err := db.QueryRow(`SELECT title, description, start_time, end_time, location_id, organization_id,
+	err = tx.QueryRow(`SELECT title, description, start_time, end_time, location_id, organization_id,
 		has_ball, has_workshop, has_festival, is_cancelled, is_published, COALESCE(url,''), json(pricing),
 		COALESCE(workshop_difficulty,''), COALESCE(booking_url,''), COALESCE(availability,''), tickets_total, booking_enabled,
 		COALESCE(food,''), COALESCE(drink,''), COALESCE(floor_condition,''), COALESCE(json(attributes),'{}'),
@@ -3393,11 +3440,23 @@ func patchEvent(w http.ResponseWriter, r *http.Request) {
 	// when the event has no org at all — in which case requireEventOrg
 	// (#1275) still denies here too, since with no organization_id in the
 	// PATCH body there's nothing for a non-admin to claim the event into.
-	if !requireEventOrg(w, userRole, callerID, existingOrgID, newOrgIDArg, true) {
+	if !requireEventOrgQ(tx, w, userRole, callerID, existingOrgID, newOrgIDArg, true) {
 		return
 	}
 	if checkIfMatchConflict(w, r, existingChangedAt) {
 		return
+	}
+
+	if req.NoLiveMusic != nil && *req.NoLiveMusic && req.Musicians == nil {
+		var n int
+		if err := tx.QueryRow("SELECT COUNT(*) FROM event_musicians WHERE event_id=?", id).Scan(&n); err != nil {
+			writeInternalError(w, err)
+			return
+		}
+		if n > 0 {
+			writeError(w, errNoLiveMusicWithMusicians.Error(), http.StatusBadRequest)
+			return
+		}
 	}
 
 	if req.Title != nil {
@@ -3415,10 +3474,10 @@ func patchEvent(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	if req.EndTime != nil {
-		if v, err := parseTimeToUnix(*req.EndTime); err == nil {
-			endUnix = v
-		} else {
-			endUnix = startUnix
+		var fe *fieldError
+		if endUnix, fe = parseEndTime(*req.EndTime, startUnix); fe != nil {
+			writeFieldError(w, fe.Field, fe.Code, fe.Msg, http.StatusBadRequest)
+			return
 		}
 	}
 	if req.HasBall != nil {
@@ -3540,15 +3599,10 @@ func patchEvent(w http.ResponseWriter, r *http.Request) {
 		if req.Tags != nil {
 			tagsToSync = *req.Tags
 		} else {
-			rows, err := db.Query("SELECT tag FROM event_tags WHERE event_id=?", id)
-			if err == nil {
-				for rows.Next() {
-					var t string
-					if rows.Scan(&t) == nil {
-						tagsToSync = append(tagsToSync, t)
-					}
-				}
-				rows.Close()
+			// syncEventTags replaces all tags: a partial list would delete some.
+			if tagsToSync, err = eventTags(tx, id); err != nil {
+				writeInternalError(w, err)
+				return
 			}
 		}
 		tmp := EventWriteRequest{HasBall: hasBall, HasWorkshop: hasWorkshop, HasFestival: hasFestival, Tags: tagsToSync}
@@ -3556,18 +3610,10 @@ func patchEvent(w http.ResponseWriter, r *http.Request) {
 		tagsToSync = tmp.Tags
 	}
 
-	changedByUser := resolveDisplayName(callerID)
 	var callerIDArg any
 	if callerID > 0 {
 		callerIDArg = callerID
 	}
-
-	tx, err := db.Begin()
-	if err != nil {
-		writeInternalError(w, err)
-		return
-	}
-	defer tx.Rollback()
 
 	var previousStartTimeArg any
 	if isReschedule(oldStartUnix, startUnix, wasPublished, wasCancelled) {
@@ -3586,7 +3632,7 @@ func patchEvent(w http.ResponseWriter, r *http.Request) {
 		hasBall, hasWorkshop, hasFestival, isCancelled, nlmArg, isPublished,
 		workshopDifficulty, urlVal(url), urlVal(bookingURL), orgIDArg, pricingArg,
 		availability, ticketsTotal, bookingEnabled, reservationRequested, food, drink, floorCondition, attrsRaw,
-		contactName, contactEmail, time.Now().UTC().Unix(), changedByUser, callerIDArg,
+		contactName, contactEmail, nextChangedAt(existingChangedAt), changedByUser, callerIDArg,
 		previousStartTimeArg, ttTracksArg, ttRoomOrderArg,
 		attendanceMode, onlineURL, id,
 	); err != nil {
@@ -3913,7 +3959,7 @@ func sendDeclineNotice(to, subject, intro, reason string) {
 	}
 	body := intro + "\n\nReason: " + reason +
 		"\n\nIf you believe this decision was made in error, please contact the site administrators."
-	cfg := config.SMTP
+	cfg := conf().SMTP
 	go func() {
 		if _, err := sendEmailWithConfig(cfg, to, subject, body, false); err != nil {
 			logging.Errorf("decline notice to %s: %v", to, err)
@@ -4157,17 +4203,7 @@ func getEventsICS(w http.ResponseWriter, r *http.Request) {
 	tag := r.URL.Query().Get("tag")
 	loc := r.URL.Query().Get("location")
 
-	cntQ := "SELECT COUNT(*), MAX(COALESCE(datetime(e.changed_at,'unixepoch'), e.created_at)) FROM events e LEFT JOIN locations l ON e.location_id = l.id WHERE e.is_published = 1 AND e.start_time >= ?"
-	cntArgs := []any{now}
-	if tag != "" {
-		cntQ += " AND EXISTS (SELECT 1 FROM event_tags et WHERE et.event_id = e.id AND et.tag = ?)"
-		cntArgs = append(cntArgs, tag)
-	}
-	if loc != "" {
-		cntQ += ` AND l.location LIKE ? ESCAPE '\'`
-		cntArgs = append(cntArgs, "%"+escapeLike(loc)+"%")
-	}
-	if checkPublicCacheHeaders(w, r, cntQ, cntArgs...) {
+	if checkEventListETag(w, r) {
 		return
 	}
 
@@ -4238,9 +4274,7 @@ func getEventICS(w http.ResponseWriter, r *http.Request) {
 func getEventsByTagICS(w http.ResponseWriter, r *http.Request) {
 	tag := r.PathValue("tag")
 	now := time.Now().Unix()
-	if checkPublicCacheHeaders(w, r,
-		"SELECT COUNT(*), MAX(COALESCE(datetime(changed_at,'unixepoch'), created_at)) FROM events WHERE is_published = 1 AND start_time >= ? AND EXISTS (SELECT 1 FROM event_tags et WHERE et.event_id = events.id AND et.tag = ?)",
-		now, tag) {
+	if checkEventListETag(w, r) {
 		return
 	}
 	query := eventListSelect + " WHERE e.is_published = 1 AND e.start_time >= ? AND EXISTS (SELECT 1 FROM event_tags et WHERE et.event_id = e.id AND et.tag = ?) ORDER BY e.start_time ASC"
@@ -4265,9 +4299,7 @@ func getEventsByTownICS(w http.ResponseWriter, r *http.Request) {
 	town := r.PathValue("town")
 	now := time.Now().Unix()
 	escapedTown := "%" + escapeLike(town) + "%"
-	if checkPublicCacheHeaders(w, r,
-		`SELECT COUNT(*), MAX(COALESCE(datetime(e.changed_at,'unixepoch'), e.created_at)) FROM events e `+eventLocationJoins+` WHERE e.is_published = 1 AND e.start_time >= ? AND `+evTownSQL+` LIKE ? ESCAPE '\'`,
-		now, escapedTown) {
+	if checkEventListETag(w, r) {
 		return
 	}
 	// #2175: a room's events count for the building's town.
@@ -4327,41 +4359,6 @@ func icsRouter(next http.Handler) http.Handler {
 			next.ServeHTTP(w, r)
 		}
 	})
-}
-
-// checkPublicCacheHeaders runs cntQuery (must SELECT COUNT(*), MAX(last_modified))
-// and emits ETag/Last-Modified/Cache-Control headers. Returns true and writes
-// 304 when the client's cached copy is still fresh; caller must return immediately.
-func checkPublicCacheHeaders(w http.ResponseWriter, r *http.Request, cntQuery string, args ...any) bool {
-	var n int
-	var modStr sql.NullString
-	if err := db.QueryRow(cntQuery, args...).Scan(&n, &modStr); err != nil {
-		return false
-	}
-	var lastMod time.Time
-	if modStr.Valid && modStr.String != "" {
-		for _, layout := range []string{time.RFC3339Nano, time.RFC3339, "2006-01-02 15:04:05"} {
-			if t, err := time.Parse(layout, modStr.String); err == nil {
-				lastMod = t
-				break
-			}
-		}
-	}
-	etag := fmt.Sprintf(`"%d-%d"`, n, lastMod.Unix())
-	w.Header().Set("ETag", etag)
-	w.Header().Set("Last-Modified", lastMod.UTC().Format(http.TimeFormat))
-	w.Header().Set("Cache-Control", "public, max-age=60")
-	if httpcond.ETagMatches(r.Header.Get("If-None-Match"), etag) {
-		w.WriteHeader(http.StatusNotModified)
-		return true
-	}
-	if ims := r.Header.Get("If-Modified-Since"); ims != "" {
-		if t, err := http.ParseTime(ims); err == nil && !lastMod.After(t) {
-			w.WriteHeader(http.StatusNotModified)
-			return true
-		}
-	}
-	return false
 }
 
 type Tag struct {
@@ -4925,7 +4922,7 @@ func bulkSetEventTime(w http.ResponseWriter, r *http.Request) {
 		if err := db.QueryRow("SELECT start_time, end_time FROM events WHERE id=?", id).Scan(&startEpoch, &endEpoch); err != nil {
 			continue
 		}
-		d := time.Unix(startEpoch, 0).In(instanceTimezone)
+		d := time.Unix(startEpoch, 0).In(instanceLoc())
 		newStart, newEnd := startEpoch, endEpoch
 		if req.StartTime != "" {
 			newStart = combineDateAndTime(d, req.StartTime)

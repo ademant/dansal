@@ -66,7 +66,7 @@ func createBoardSessionHandler(w http.ResponseWriter, r *http.Request) {
 	err := db.QueryRow(
 		`SELECT COALESCE(email,''), COALESCE(nickname,''), email_verified
 		 FROM contact_posts WHERE manage_token=? AND expires_at>?`,
-		req.ManageToken, now,
+		sha256Hex(req.ManageToken), now,
 	).Scan(&email, &nickname, &emailVerified)
 	if err != nil || email == "" || emailVerified == 0 {
 		writeError(w, "invalid or unverified manage token", http.StatusUnauthorized)

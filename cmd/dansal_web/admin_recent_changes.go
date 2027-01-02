@@ -68,7 +68,7 @@ func adminRecentChangesHandler(cfg *Config, tmpls *Templates, client *DansalClie
 				})
 			}
 		}
-		if locs, err := client.GetLocations(ctx); err == nil {
+		if locs, err := getListAuthed[Location](ctx, client, token, "/api/v1/locations"); err == nil {
 			for _, loc := range locs {
 				if loc.UpdatedAt == 0 {
 					continue
@@ -82,7 +82,7 @@ func adminRecentChangesHandler(cfg *Config, tmpls *Templates, client *DansalClie
 				})
 			}
 		}
-		if orgs, err := client.GetOrganizations(ctx); err == nil {
+		if orgs, err := getListAuthed[Organization](ctx, client, token, "/api/v1/organizations"); err == nil {
 			for _, o := range orgs {
 				if o.UpdatedAt == 0 {
 					continue
@@ -96,7 +96,7 @@ func adminRecentChangesHandler(cfg *Config, tmpls *Templates, client *DansalClie
 				})
 			}
 		}
-		if musicians, err := client.GetMusicians(ctx); err == nil {
+		if musicians, err := getListAuthed[Musician](ctx, client, token, "/api/v1/musicians"); err == nil {
 			for _, m := range musicians {
 				if m.UpdatedAt == 0 {
 					continue
@@ -110,7 +110,7 @@ func adminRecentChangesHandler(cfg *Config, tmpls *Templates, client *DansalClie
 				})
 			}
 		}
-		if instructors, err := client.GetInstructors(ctx); err == nil {
+		if instructors, err := getListAuthed[Instructor](ctx, client, token, "/api/v1/instructors"); err == nil {
 			for _, inst := range instructors {
 				if inst.UpdatedAt == 0 {
 					continue

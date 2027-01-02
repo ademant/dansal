@@ -131,19 +131,19 @@ func MetricsMiddleware(smux *http.ServeMux) func(http.Handler) http.Handler {
 }
 
 func startMetricsServer() {
-	if config.Server.MetricsPort == 0 {
+	if conf().Server.MetricsPort == 0 {
 		return
 	}
 
 	handler := promhttp.HandlerFor(metricRegistry, promhttp.HandlerOpts{})
-	if len(config.Server.MetricsAllowedIPs) > 0 {
+	if len(conf().Server.MetricsAllowedIPs) > 0 {
 		handler = metricsIPGuard(handler)
 	}
 
 	metricsMux := http.NewServeMux()
 	metricsMux.Handle("/metrics", handler)
 
-	addr := "127.0.0.1:" + strconv.Itoa(config.Server.MetricsPort)
+	addr := "127.0.0.1:" + strconv.Itoa(conf().Server.MetricsPort)
 	srv := &http.Server{
 		Addr:         addr,
 		Handler:      metricsMux,
@@ -162,7 +162,7 @@ func startMetricsServer() {
 func metricsIPGuard(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		ip := getClientIP(r)
-		if slices.Contains(config.Server.MetricsAllowedIPs, ip) {
+		if slices.Contains(conf().Server.MetricsAllowedIPs, ip) {
 			next.ServeHTTP(w, r)
 			return
 		}

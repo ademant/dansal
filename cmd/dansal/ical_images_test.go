@@ -31,14 +31,14 @@ func pngBytes(t *testing.T) []byte {
 
 func imageTestEnv(t *testing.T) func() {
 	t.Helper()
-	oldConfig := config
-	config = &Config{}
-	config.Server.ImagesDir = t.TempDir()
-	config.Server.ImageXMax = 1024
-	config.Server.ImageYMax = 1024
-	config.Server.ImageFormat = "jpeg"
+	oldConfig := conf()
+	setConf(&Config{})
+	conf().Server.ImagesDir = t.TempDir()
+	conf().Server.ImageXMax = 1024
+	conf().Server.ImageYMax = 1024
+	conf().Server.ImageFormat = "jpeg"
 	withPlainSafeClient(t)
-	return func() { config = oldConfig }
+	return func() { setConf(oldConfig) }
 }
 
 func veventWith(t *testing.T, property string) *ics.VEvent {

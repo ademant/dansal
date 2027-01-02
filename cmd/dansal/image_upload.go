@@ -59,9 +59,9 @@ func imageUploadHandler(spec imageUploadSpec) http.HandlerFunc {
 			return
 		}
 
-		if err := r.ParseMultipartForm(config.Server.MaxBodyBytes); err != nil {
+		if err := r.ParseMultipartForm(conf().Server.MaxBodyBytes); err != nil {
 			if _, ok := errors.AsType[*http.MaxBytesError](err); ok {
-				writeError(w, fmt.Sprintf("image too large (max %d MB)", config.Server.MaxBodyBytes>>20), http.StatusRequestEntityTooLarge)
+				writeError(w, fmt.Sprintf("image too large (max %d MB)", conf().Server.MaxBodyBytes>>20), http.StatusRequestEntityTooLarge)
 			} else {
 				writeError(w, "Failed to parse multipart form", http.StatusBadRequest)
 			}

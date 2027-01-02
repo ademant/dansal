@@ -11,9 +11,9 @@ import (
 // users.last_active_at, which token activity keeps up to date.
 func TestInfoActiveUsers(t *testing.T) {
 	setupDedupTestDB(t)
-	oldCfg := config
-	config = &Config{Server: ServerConfig{DBPath: t.TempDir() + "/none.db", ImagesDir: t.TempDir()}}
-	t.Cleanup(func() { config = oldCfg })
+	oldCfg := conf()
+	setConf(&Config{Server: ServerConfig{DBPath: t.TempDir() + "/none.db", ImagesDir: t.TempDir()}})
+	t.Cleanup(func() { setConf(oldCfg) })
 	now := time.Now().Unix()
 	for i, tc := range []struct {
 		lastActive any

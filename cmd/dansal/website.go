@@ -1,7 +1,7 @@
 package main
 
 import (
-	"database/sql"
+	"fmt"
 	"net/http"
 
 	"github.com/ademant/dansal/internal/logging"
@@ -35,7 +35,7 @@ func checkWebsite(w http.ResponseWriter, field string, v *string) bool {
 // that doesn't is left as is and logged for a manual fix — dansal_web hides
 // its link either way. Returns how many rows were rewritten and how many are
 // invalid.
-func normalizeStoredWebsites(db *sql.DB) (fixed, invalid int) {
+func normalizeStoredWebsites(q querier) (fixed, invalid int, err error) {
 	for _, tc := range [][2]string{
 		{"organizations", "website"}, {"instructors", "website"}, {"users", "website"},
 		{"locations", "internetsite"}, {"musicians", "internetsite"},
@@ -46,18 +46,22 @@ func normalizeStoredWebsites(db *sql.DB) (fixed, invalid int) {
 			raw string
 		}
 		var rows []row
-		rs, err := db.Query("SELECT id, " + col + " FROM " + table + " WHERE " + col + " IS NOT NULL AND " + col + " <> ''")
+		rs, err := q.Query("SELECT id, " + col + " FROM " + table + " WHERE " + col + " IS NOT NULL AND " + col + " <> ''")
 		if err != nil {
-			logging.Errorf("migrate 57: read %s.%s: %v", table, col, err)
-			continue
+			return fixed, invalid, fmt.Errorf("read %s.%s: %w", table, col, err)
 		}
 		for rs.Next() {
 			var r row
-			if rs.Scan(&r.id, &r.raw) == nil {
-				rows = append(rows, r)
+			if err := rs.Scan(&r.id, &r.raw); err != nil {
+				rs.Close()
+				return fixed, invalid, err
 			}
+			rows = append(rows, r)
 		}
 		rs.Close()
+		if err := rs.Err(); err != nil {
+			return fixed, invalid, err
+		}
 		for _, r := range rows {
 			n, err := normalizeWebsite(r.raw)
 			if err != nil {
@@ -68,12 +72,11 @@ func normalizeStoredWebsites(db *sql.DB) (fixed, invalid int) {
 			if n == r.raw {
 				continue
 			}
-			if _, err := db.Exec("UPDATE "+table+" SET "+col+"=? WHERE id=?", n, r.id); err != nil {
-				logging.Errorf("migrate 57: update %s id=%d %s: %v", table, r.id, col, err)
-				continue
+			if _, err := q.Exec("UPDATE "+table+" SET "+col+"=? WHERE id=?", n, r.id); err != nil {
+				return fixed, invalid, fmt.Errorf("update %s id=%d %s: %w", table, r.id, col, err)
 			}
 			fixed++
 		}
 	}
-	return fixed, invalid
+	return fixed, invalid, nil
 }

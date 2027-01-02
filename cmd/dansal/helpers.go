@@ -139,7 +139,7 @@ func callerFromRequest(r *http.Request) (id int, role string) {
 // background code with no *http.Request in scope (e.g. notification
 // goroutines). Falls back to localhost when unconfigured.
 func publicBaseURL() string {
-	if base := config.Server.BaseURL; base != "" {
+	if base := conf().Server.BaseURL; base != "" {
 		return base
 	}
 	return fmt.Sprintf("http://localhost%s", getPort())
@@ -182,7 +182,7 @@ func notifyUser(chatID, matrixID string, matrixVerified bool, email, subject, bo
 	}
 	// config can be unset in tests and partial startup (#1825); no config
 	// means no SMTP to send through.
-	if !hasChat && email != "" && config != nil && (config.SMTP.Host != "" || config.SMTP.Sendmail != "") {
+	if !hasChat && email != "" && conf() != nil && (conf().SMTP.Host != "" || conf().SMTP.Sendmail != "") {
 		if _, err := SendEmail(email, subject, body, true); err != nil {
 			logging.Errorf("notify: email to %s: %v", email, err)
 		}

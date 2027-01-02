@@ -35,27 +35,26 @@ DSN
 ## Shape A — new column (versioned block + safety net)
 ```go
 // vN: <what/why> (#issue)
-if !applied(N) {
-    db.Exec("ALTER TABLE t ADD COLUMN c TYPE DEFAULT v")
-    mark(N)
-}
-{ // safety net: runs even when createTables pre-marked N on an old DB
-    var n int
-    db.QueryRow("SELECT COUNT(*) FROM pragma_table_info('t') WHERE name='c'").Scan(&n)
-    if n == 0 { db.Exec("ALTER TABLE t ADD COLUMN c TYPE DEFAULT v") }
-    db.Exec("CREATE INDEX IF NOT EXISTS idx_t_c ON t(c)") // indexes HERE, never in the version block
-}
+migrate(N, func(tx *sql.Tx) error {
+    if err := addColumn(tx, "t", "c TYPE NOT NULL DEFAULT v"); err != nil { return err }
+    return execAll(tx, "UPDATE t SET c=… WHERE …") // backfill, if any
+})
+// safety net: createTables may have pre-marked N on an old DB
+if err := addColumn(db, "t", "c TYPE NOT NULL DEFAULT v"); err != nil { logging.Errorf("migration N: %v", err) }
+db.Exec("CREATE INDEX IF NOT EXISTS idx_t_c ON t(c)") // indexes HERE, never in the version block
 ```
+`migrate` (#2415): one tx, marks N only on success, else logs and retries at the next start → steps idempotent, everything through `tx`. `addColumn`/`hasColumn`/`execAll`: `dbhelpers.go`. Table rebuilds (Shape C) can't run in it.
 + add column to `createTables()` CREATE TABLE + `INSERT OR IGNORE INTO schema_migrations(version) VALUES(N)` in its catch-all.
 
 RULES
 - Next N = current max `applied(…)` + 1. NEVER edit an existing block (already applied on prod → never reruns).
-- New code: `mark(N)` only after every statement succeeded; log the error (#2415). Backfills/multi-step: one transaction.
-- Duplicate ALTER ADD COLUMN fails harmlessly; duplicate CREATE INDEX errors → always `IF NOT EXISTS`.
+- New code never uses `if !applied(N) {…; mark(N)}` (marks after errors too); the old blocks that do only add columns/tables.
+- A backfill over user data must not fail on one bad row (`json_valid`, existing parent), else it is retried forever.
+- Duplicate CREATE INDEX errors → always `IF NOT EXISTS`.
 - Index on an existing column only: own version block with `CREATE INDEX IF NOT EXISTS`, no pragma check; also in createTables.
 
 ## Shape B — new table
-Version block `db.Exec(xSchema)` + safety net checking `sqlite_master WHERE type='table' AND name='x'` → `db.Exec(xSchema)`, indexes in the safety net. Keep DDL in one const (`ownerMediaSchema` pattern); createTables carries its own copy — change both. Keep a permanent test modelled on `TestSmokeMigrationOwnerMedia` (fresh → drop table+version row → remigrate → drop table, version kept → remigrate → idempotent).
+`migrate(N, …execAll(tx, xSchema))` + safety net checking `sqlite_master WHERE type='table' AND name='x'` → `db.Exec(xSchema)`, indexes in the safety net. Keep DDL in one const (`ownerMediaSchema` pattern); createTables carries its own copy — change both. Keep a permanent test modelled on `TestSmokeMigrationOwnerMedia` (fresh → drop table+version row → remigrate → drop table, version kept → remigrate → idempotent).
 - Polymorphic owner tables (`owner_type`,`owner_id`, e.g. owner_media) have NO FK: every owner delete path must delete rows explicitly (collect child ids, e.g. rooms, BEFORE deleting), every merge path must fold/drop them; test each.
 
 ## Shape C — widen CHECK(col IN (...)) (table rebuild, no version number)

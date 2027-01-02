@@ -577,7 +577,7 @@ func resendInvite(w http.ResponseWriter, r *http.Request) {
 	db.Exec("DELETE FROM invite_links WHERE id=?", id)
 
 	// Create a fresh one.
-	expiresAtTime := time.Now().UTC().Add(time.Duration(config.Server.InviteExpiryHours) * time.Hour)
+	expiresAtTime := time.Now().UTC().Add(time.Duration(conf().Server.InviteExpiryHours) * time.Hour)
 	var orgVal any
 	var orgIDPtr *int
 	if orgID.Valid {
@@ -601,7 +601,7 @@ func resendInvite(w http.ResponseWriter, r *http.Request) {
 	base := buildBaseURL(r)
 	setupURL := base + "/invites/" + newToken
 	go notifyUser("", "", false, presetEmail, "Your account setup link has been renewed",
-		fmt.Sprintf("A new account setup link has been generated for you.\n\n%s\n\nThe link is valid for %d hours.", setupURL, config.Server.InviteExpiryHours))
+		fmt.Sprintf("A new account setup link has been generated for you.\n\n%s\n\nThe link is valid for %d hours.", setupURL, conf().Server.InviteExpiryHours))
 
 	writeJSON(w, map[string]string{"invite_url": setupURL})
 }
@@ -843,10 +843,10 @@ func notifyPasswordChanged(email, lang string, hadPassword bool) {
 	subject, body := emailMessage(registerLang(lang), "subject_password_changed", "password_changed")
 	// The SMTP config is captured here, not read in the goroutine (see
 	// sendEmailWithConfig).
-	if config == nil {
+	if conf() == nil {
 		return
 	}
-	smtpCfg := config.SMTP
+	smtpCfg := conf().SMTP
 	go func() {
 		if _, err := sendEmailWithConfig(smtpCfg, email, subject, body, false); err != nil {
 			logging.Errorf("password: send change notification: %v", err)

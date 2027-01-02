@@ -1,6 +1,13 @@
 package main
 
-import "database/sql"
+import (
+	"database/sql"
+	"errors"
+	"fmt"
+	"strings"
+
+	sqlite3 "github.com/mattn/go-sqlite3"
+)
 
 // This file collects small, single-purpose SQL helpers that used to be
 // hand-rolled independently at several call sites each (#1317) — the same
@@ -129,4 +136,52 @@ func clearPendingRegistrationUser(exec querier, id any) error {
 func insertJunctionRow(exec querier, table, col1, col2 string, id1, id2 any) error {
 	_, err := exec.Exec("INSERT OR IGNORE INTO "+table+" ("+col1+", "+col2+") VALUES (?, ?)", id1, id2)
 	return err
+}
+
+// inTx runs fn in one transaction: committed when fn returns nil, else rolled
+// back. Inside fn every read and write must go through tx; a second pool
+// connection would wait for the write lock fn holds.
+func inTx(fn func(tx *sql.Tx) error) error {
+	tx, err := db.Begin()
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+	if err := fn(tx); err != nil {
+		return err
+	}
+	return tx.Commit()
+}
+
+// isForeignKeyErr reports whether err is a reference to a row that doesn't exist.
+func isForeignKeyErr(err error) bool {
+	var sqliteErr sqlite3.Error
+	return errors.As(err, &sqliteErr) && sqliteErr.ExtendedCode == sqlite3.ErrConstraintForeignKey
+}
+
+// execAll runs fixed SQL statements in order and stops at the first error.
+func execAll(q querier, stmts ...string) error {
+	for _, stmt := range stmts {
+		if _, err := q.Exec(stmt); err != nil {
+			return fmt.Errorf("%.60s…: %w", strings.Join(strings.Fields(stmt), " "), err)
+		}
+	}
+	return nil
+}
+
+// hasColumn reports whether table exists and has the column.
+func hasColumn(q querier, table, column string) (bool, error) {
+	var n int
+	err := q.QueryRow("SELECT COUNT(*) FROM pragma_table_info(?) WHERE name=?", table, column).Scan(&n)
+	return n > 0, err
+}
+
+// addColumn adds a column unless it is there. ddl is its definition, name
+// first ("note TEXT NOT NULL DEFAULT ”"); names are literals from the code.
+func addColumn(q querier, table, ddl string) error {
+	name, _, _ := strings.Cut(ddl, " ")
+	if has, err := hasColumn(q, table, name); err != nil || has {
+		return err
+	}
+	return execAll(q, "ALTER TABLE "+table+" ADD COLUMN "+ddl)
 }

@@ -448,7 +448,7 @@ func createSeries(w http.ResponseWriter, r *http.Request) {
 	// Compute dates from recurrence only when start_date is provided.
 	var dates []time.Time
 	if req.StartDate != "" {
-		startDate, err := time.ParseInLocation("2006-01-02", req.StartDate, instanceTimezone)
+		startDate, err := time.ParseInLocation("2006-01-02", req.StartDate, instanceLoc())
 		if err != nil {
 			writeError(w, "invalid start_date: "+err.Error(), http.StatusBadRequest)
 			return
@@ -458,7 +458,7 @@ func createSeries(w http.ResponseWriter, r *http.Request) {
 			interval = 14
 		}
 		if req.EndDate != "" {
-			endDate, err := time.ParseInLocation("2006-01-02", req.EndDate, instanceTimezone)
+			endDate, err := time.ParseInLocation("2006-01-02", req.EndDate, instanceLoc())
 			if err != nil {
 				writeError(w, "invalid end_date", http.StatusBadRequest)
 				return
@@ -801,7 +801,7 @@ func addSeriesDate(w http.ResponseWriter, r *http.Request) {
 		writeFieldError(w, "date", fieldRequired, "date is required", http.StatusBadRequest)
 		return
 	}
-	d, err := time.ParseInLocation("2006-01-02", req.Date, instanceTimezone)
+	d, err := time.ParseInLocation("2006-01-02", req.Date, instanceLoc())
 	if err != nil {
 		writeError(w, "invalid date", http.StatusBadRequest)
 		return
@@ -993,7 +993,7 @@ func combineDateAndTime(d time.Time, timeStr string) int64 {
 		h, _ = strconv.Atoi(parts[0])
 		m, _ = strconv.Atoi(parts[1])
 	}
-	t := time.Date(d.Year(), d.Month(), d.Day(), h, m, 0, 0, instanceTimezone)
+	t := time.Date(d.Year(), d.Month(), d.Day(), h, m, 0, 0, instanceLoc())
 	return t.Unix()
 }
 

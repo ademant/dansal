@@ -257,8 +257,6 @@ func defaultPasswordConfig() PasswordConfig {
 	return PasswordConfig{MinLength: 8, MaxLength: 128, RequireClasses: 0, CheckBreached: true}
 }
 
-var config *Config
-
 func loadConfig(filename string) (*Config, error) {
 	data, err := os.ReadFile(filename)
 	if err != nil {
@@ -538,8 +536,8 @@ func applyDefaults(cfg *Config) {
 }
 
 // saveConfig writes the current config back to disk atomically.
-func saveConfig(path string) error {
-	data, err := yaml.Marshal(config)
+func saveConfig(path string, c *Config) error {
+	data, err := yaml.Marshal(c)
 	if err != nil {
 		return fmt.Errorf("marshal: %w", err)
 	}
@@ -555,17 +553,17 @@ func saveConfig(path string) error {
 }
 
 func getPort() string {
-	if config == nil || config.Server.Port == 0 {
+	if conf() == nil || conf().Server.Port == 0 {
 		return ":8000"
 	}
-	return ":" + strconv.Itoa(config.Server.Port)
+	return ":" + strconv.Itoa(conf().Server.Port)
 }
 
 // getListenAddr returns the address the API server should bind to,
 // e.g. "127.0.0.1:8000". Falls back to loopback if unset.
 func getListenAddr() string {
-	if config == nil || config.Server.Listen == "" {
+	if conf() == nil || conf().Server.Listen == "" {
 		return "127.0.0.1" + getPort()
 	}
-	return config.Server.Listen
+	return conf().Server.Listen
 }

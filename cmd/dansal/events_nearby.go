@@ -38,8 +38,8 @@ func getEventsNearbyCounts(w http.ResponseWriter, r *http.Request) {
 		writeError(w, "lat and lon are required decimal degrees", http.StatusBadRequest)
 		return
 	}
-	from, fromErr := time.ParseInLocation("2006-01-02", q.Get("from"), instanceTimezone)
-	to, toErr := time.ParseInLocation("2006-01-02", q.Get("to"), instanceTimezone)
+	from, fromErr := time.ParseInLocation("2006-01-02", q.Get("from"), instanceLoc())
+	to, toErr := time.ParseInLocation("2006-01-02", q.Get("to"), instanceLoc())
 	if fromErr != nil || toErr != nil || to.Before(from) {
 		writeError(w, "from and to are required ISO dates (YYYY-MM-DD) with to >= from", http.StatusBadRequest)
 		return

@@ -49,7 +49,7 @@ type inviteJWTClaims struct {
 // persisting a new one on first run. Must be called once at startup before
 // any invite tokens are issued or verified.
 func loadOrGenerateInviteSigningKey() error {
-	path := config.Server.InviteSigningKeyPath
+	path := conf().Server.InviteSigningKeyPath
 
 	if data, err := os.ReadFile(path); err == nil {
 		block, _ := pem.Decode(data)
@@ -102,7 +102,7 @@ func signInviteJWT(role string, orgID *int, tokenType string, expiresAt time.Tim
 	now := time.Now().UTC()
 	claims := inviteJWTClaims{
 		RegisteredClaims: jwt.RegisteredClaims{
-			Issuer:    strings.TrimRight(config.Server.BaseURL, "/"),
+			Issuer:    strings.TrimRight(conf().Server.BaseURL, "/"),
 			Subject:   "invite",
 			Audience:  jwt.ClaimStrings{role},
 			ExpiresAt: jwt.NewNumericDate(expiresAt),
@@ -131,7 +131,7 @@ func verifyInviteJWT(tokenString, wantTokenType string) (*inviteJWTClaims, error
 			return nil, fmt.Errorf("unexpected signing method %v", t.Header["alg"])
 		}
 		return &inviteSigningKey.PublicKey, nil
-	}, jwt.WithIssuer(strings.TrimRight(config.Server.BaseURL, "/")))
+	}, jwt.WithIssuer(strings.TrimRight(conf().Server.BaseURL, "/")))
 	if err != nil || !parsed.Valid {
 		return nil, errInviteBadToken
 	}

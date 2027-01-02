@@ -38,7 +38,7 @@ func TestSuggestVerifyHandlerIdempotent(t *testing.T) {
 	migrateDB()
 
 	res, err := db.Exec(`INSERT INTO events (title, start_time, end_time, suggestion_token, suggestion_token_expires_at, email_verified)
-		VALUES ('Test suggestion', 1893456000, 1893459600, 'tok123', 4102444800, 0)`)
+		VALUES ('Test suggestion', 1893456000, 1893459600, ?, 4102444800, 0)`, sha256Hex("tok123"))
 	if err != nil {
 		t.Fatal(err)
 	}

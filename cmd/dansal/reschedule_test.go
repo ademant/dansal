@@ -3,7 +3,6 @@ package main
 import (
 	"database/sql"
 	"testing"
-	"time"
 
 	_ "github.com/mattn/go-sqlite3"
 )
@@ -53,8 +52,8 @@ func TestInsertEventRecordsReschedule(t *testing.T) {
 		t.Fatalf("createTables: %v", err)
 	}
 	migrateDB()
-	if instanceTimezone == nil {
-		instanceTimezone, _ = time.LoadLocation("Europe/Berlin")
+	if instanceTZ.Load() == nil {
+		setInstanceLoc(mustLocation("Europe/Berlin"))
 	}
 
 	const origStart = int64(1_800_000_000)

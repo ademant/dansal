@@ -35,10 +35,10 @@ func TestSuggestHandlerRejectsPastStartTime(t *testing.T) {
 		t.Fatalf("createTables: %v", err)
 	}
 	migrateDB()
-	if instanceTimezone == nil {
-		instanceTimezone, _ = time.LoadLocation("Europe/Berlin")
+	if instanceTZ.Load() == nil {
+		setInstanceLoc(mustLocation("Europe/Berlin"))
 	}
-	config = &Config{}
+	setConf(&Config{})
 	initSuggestRateLimiters(3, 5)
 
 	post := func(startTime, endTime string) *httptest.ResponseRecorder {
@@ -56,7 +56,7 @@ func TestSuggestHandlerRejectsPastStartTime(t *testing.T) {
 	}
 
 	t.Run("start_time months in the past is rejected", func(t *testing.T) {
-		past := time.Now().In(instanceTimezone).AddDate(0, -6, 0).Format(time.RFC3339)
+		past := time.Now().In(instanceLoc()).AddDate(0, -6, 0).Format(time.RFC3339)
 		rec := post(past, "")
 		if rec.Code != http.StatusBadRequest {
 			t.Fatalf("status = %d, want 400; body=%s", rec.Code, rec.Body.String())
@@ -64,7 +64,7 @@ func TestSuggestHandlerRejectsPastStartTime(t *testing.T) {
 	})
 
 	t.Run("start_time later today is accepted", func(t *testing.T) {
-		future := time.Now().In(instanceTimezone).Add(2 * time.Hour).Format(time.RFC3339)
+		future := time.Now().In(instanceLoc()).Add(2 * time.Hour).Format(time.RFC3339)
 		rec := post(future, "")
 		if rec.Code != http.StatusAccepted {
 			t.Fatalf("status = %d, want 202; body=%s", rec.Code, rec.Body.String())
@@ -72,8 +72,8 @@ func TestSuggestHandlerRejectsPastStartTime(t *testing.T) {
 	})
 
 	t.Run("start_time earlier than now but still today is accepted", func(t *testing.T) {
-		now := time.Now().In(instanceTimezone)
-		startOfToday := time.Date(now.Year(), now.Month(), now.Day(), 0, 1, 0, 0, instanceTimezone)
+		now := time.Now().In(instanceLoc())
+		startOfToday := time.Date(now.Year(), now.Month(), now.Day(), 0, 1, 0, 0, instanceLoc())
 		rec := post(startOfToday.Format(time.RFC3339), "")
 		if rec.Code != http.StatusAccepted {
 			t.Fatalf("status = %d, want 202 (today, even if earlier than the current moment, isn't \"the past\"); body=%s", rec.Code, rec.Body.String())

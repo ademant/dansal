@@ -12,9 +12,7 @@ import (
 	"github.com/ademant/dansal/internal/weburl"
 	"html"
 	"io"
-	"net"
 	"net/http"
-	"net/netip"
 	"net/url"
 	"strconv"
 	"strings"
@@ -23,51 +21,17 @@ import (
 	"github.com/ademant/dansal/internal/netutil"
 )
 
-// safeFedDial resolves the target host and rejects any address that resolves
-// to a loopback, private, link-local, or otherwise non-routable IP to prevent SSRF.
-func safeFedDial(ctx context.Context, network, addr string) (net.Conn, error) {
-	host, port, err := net.SplitHostPort(addr)
-	if err != nil {
-		return nil, fmt.Errorf("safeFedDial: bad addr %q: %w", addr, err)
-	}
-	resolved, err := net.DefaultResolver.LookupHost(ctx, host)
-	if err != nil {
-		return nil, err
-	}
-	for _, a := range resolved {
-		ip, err := netip.ParseAddr(a)
-		if err != nil {
-			return nil, fmt.Errorf("safeFedDial: parse IP %q: %w", a, err)
-		}
-		if ip.IsLoopback() || ip.IsPrivate() || ip.IsLinkLocalUnicast() ||
-			ip.IsLinkLocalMulticast() || ip.IsUnspecified() || ip.IsMulticast() ||
-			cgnat6598.Contains(ip) {
-			return nil, fmt.Errorf("safeFedDial: %q resolves to non-routable IP %s", host, a)
-		}
-	}
-	// Try every checked address in turn (#1432, same fix as the API's #1428):
-	// dialing only resolved[0] — usually IPv6 — failed or hung on hosts with
-	// a broken IPv6 route, including the inbox's sender-key fetches.
-	ips := make([]net.IPAddr, 0, len(resolved))
-	for _, a := range resolved {
-		ips = append(ips, net.IPAddr{IP: net.ParseIP(a)})
-	}
-	return netutil.DialAddrsInTurn(ctx, network, port, ips, (&net.Dialer{}).DialContext)
-}
-
 // fedHTTPClient is used for all outbound ActivityPub requests.
 // It enforces per-request timeouts and blocks private/loopback destinations.
 var fedHTTPClient = &http.Client{
 	Timeout: 30 * time.Second,
 	Transport: &http.Transport{
-		DialContext:           safeFedDial,
+		DialContext:           netutil.SafeDialContext,
 		TLSHandshakeTimeout:   10 * time.Second,
 		ResponseHeaderTimeout: 10 * time.Second,
 		MaxIdleConns:          50,
 	},
 }
-
-var cgnat6598 = netip.MustParsePrefix("100.64.0.0/10")
 
 // effectiveSlug returns the AP actor slug for an org: actor_name if set, else name-derived.
 func effectiveSlug(org Organization) string {
@@ -1240,7 +1204,7 @@ func apObjectToFederatedEvent(obj map[string]any, actorID string) FederatedEvent
 
 // validateAPURL returns an error if rawURL is not a safe, routable https URL.
 // It blocks non-https schemes, empty hosts, and known local/internal hostnames.
-// DNS-level blocking is handled by safeFedDial at connect time.
+// DNS-level blocking is handled by netutil.SafeDialContext at connect time.
 func validateAPURL(rawURL string) error {
 	u, err := url.Parse(rawURL)
 	if err != nil || u.Scheme != "https" || u.Host == "" {

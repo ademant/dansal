@@ -141,7 +141,7 @@ func getInstructors(w http.ResponseWriter, r *http.Request) {
 		}
 		instructors = append(instructors, inst)
 	}
-	writeJSON(w, instructors)
+	writeJSON(w, hidePeople(w, r, instructors...))
 }
 
 // GET /api/v1/instructors/{id}
@@ -151,7 +151,7 @@ func getInstructor(w http.ResponseWriter, r *http.Request) {
 	if !rowOr404(w, err, "Instructor not found") {
 		return
 	}
-	writeJSON(w, inst)
+	writeJSON(w, hidePeople(w, r, inst)[0])
 }
 
 // POST /api/v1/instructors
@@ -368,7 +368,7 @@ func getEventInstructors(w http.ResponseWriter, r *http.Request) {
 		writeInternalError(w, err)
 		return
 	}
-	writeJSON(w, instructors)
+	writeJSON(w, hidePeople(w, r, instructors...))
 }
 
 func fetchEventInstructors(eventID int) ([]Instructor, error) {

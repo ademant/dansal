@@ -42,11 +42,11 @@ func raceTestDB(t *testing.T) {
 	}
 	migrateDB()
 
-	prev := config
-	config = &Config{}
-	config.Server.CheckinOpensBeforeMinutes = 120
-	config.Server.CheckinClosesAfterMinutes = 240
-	t.Cleanup(func() { config = prev })
+	prev := conf()
+	setConf(&Config{})
+	conf().Server.CheckinOpensBeforeMinutes = 120
+	conf().Server.CheckinClosesAfterMinutes = 240
+	t.Cleanup(func() { setConf(prev) })
 }
 
 // TestCheckinBookingConcurrentScansOnlyOneWins reproduces the door-scan race
@@ -100,7 +100,7 @@ func TestVerifyBookingConcurrentRequestsOnlyOneWins(t *testing.T) {
 	if _, err := db.Exec(
 		`INSERT INTO bookings (event_id, name, email, persons, status, verify_token, expires_at)
 		 VALUES (?, 'Anna', 'anna@example.com', 1, 'pending', ?, ?)`,
-		eventID, raw, time.Now().Add(time.Hour).Unix(),
+		eventID, sha256Hex(raw), time.Now().Add(time.Hour).Unix(),
 	); err != nil {
 		t.Fatal(err)
 	}

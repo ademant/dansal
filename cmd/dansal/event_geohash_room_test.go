@@ -44,7 +44,7 @@ func TestEventGeohashInheritsRoomCoordinates(t *testing.T) {
 
 	// The building moves (location edit path): the room's event follows.
 	lat, lon := 48.86, 2.35
-	if err := writeLocationFields(strconv.FormatInt(building, 10), locationUpdateFields{Location: "Haus", Latitude: &lat, Longitude: &lon}, "test"); err != nil {
+	if err := writeLocationFields(db, strconv.FormatInt(building, 10), locationUpdateFields{Location: "Haus", Latitude: &lat, Longitude: &lon}, "test"); err != nil {
 		t.Fatalf("writeLocationFields: %v", err)
 	}
 	if got, want := eventGeohash(t, ev), geohashEncode(lat, lon, 7); got != want {
@@ -52,7 +52,7 @@ func TestEventGeohashInheritsRoomCoordinates(t *testing.T) {
 	}
 
 	// Coordinates removed: no stale geohash.
-	if err := writeLocationFields(strconv.FormatInt(building, 10), locationUpdateFields{Location: "Haus"}, "test"); err != nil {
+	if err := writeLocationFields(db, strconv.FormatInt(building, 10), locationUpdateFields{Location: "Haus"}, "test"); err != nil {
 		t.Fatalf("writeLocationFields: %v", err)
 	}
 	if got := eventGeohash(t, ev); got != "" {
@@ -62,7 +62,9 @@ func TestEventGeohashInheritsRoomCoordinates(t *testing.T) {
 	// Backfill: a value stored before the fix (empty for a room event) is repaired.
 	db.Exec("UPDATE locations SET latitude=50.73, longitude=7.10 WHERE id=?", building)
 	db.Exec("UPDATE events SET location_geohash=NULL WHERE id=?", ev)
-	backfillEventLocationGeohash()
+	if err := backfillEventLocationGeohash(db); err != nil {
+		t.Fatal(err)
+	}
 	if got, want := eventGeohash(t, ev), geohashEncode(50.73, 7.10, 7); got != want {
 		t.Errorf("after backfill: geohash = %q, want %q", got, want)
 	}

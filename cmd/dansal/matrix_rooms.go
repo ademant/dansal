@@ -64,14 +64,14 @@ CREATE TABLE IF NOT EXISTS matrix_board_messages (
 
 // matrixEventRoomsOn: feature switched on and the bot configured.
 func matrixEventRoomsOn() bool {
-	return config != nil && config.Server.MatrixEventRooms && config.Server.MatrixHomeserver != "" && config.Server.MatrixAccessToken != ""
+	return conf() != nil && conf().Server.MatrixEventRooms && conf().Server.MatrixHomeserver != "" && conf().Server.MatrixAccessToken != ""
 }
 
 func matrixRoomLockDays() int {
-	if config == nil {
+	if conf() == nil {
 		return matrixRoomLockDefault
 	}
-	if d := config.Server.MatrixRoomLockDays; d > 0 {
+	if d := conf().Server.MatrixRoomLockDays; d > 0 {
 		return d
 	}
 	return matrixRoomLockDefault
@@ -387,7 +387,7 @@ func runMatrixRoomsOnce(nowT time.Time) {
 }
 
 func matrixRoomLang() string {
-	if l := config.Server.MatrixRoomLang; l != "" {
+	if l := conf().Server.MatrixRoomLang; l != "" {
 		return l
 	}
 	return emailSiteDefault
@@ -548,7 +548,7 @@ type matrixAPI struct {
 }
 
 func newMatrixAPI() *matrixAPI {
-	return &matrixAPI{hs: strings.TrimRight(config.Server.MatrixHomeserver, "/"), token: config.Server.MatrixAccessToken, client: matrixClient}
+	return &matrixAPI{hs: strings.TrimRight(conf().Server.MatrixHomeserver, "/"), token: conf().Server.MatrixAccessToken, client: matrixClient}
 }
 
 // do sends a JSON request; out (if non-nil) receives the JSON answer.

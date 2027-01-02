@@ -29,13 +29,13 @@ func bookingTestDB(t *testing.T) {
 	}
 	migrateDB()
 
-	prev := config
-	config = &Config{}
+	prev := conf()
+	setConf(&Config{})
 	// The window margins live in config, so tests must use the same defaults
 	// loadConfig would fill in.
-	config.Server.CheckinOpensBeforeMinutes = 120
-	config.Server.CheckinClosesAfterMinutes = 240
-	t.Cleanup(func() { config = prev })
+	conf().Server.CheckinOpensBeforeMinutes = 120
+	conf().Server.CheckinClosesAfterMinutes = 240
+	t.Cleanup(func() { setConf(prev) })
 }
 
 // seedBookingEvent creates an event whose window is centred on now, so a
@@ -255,8 +255,8 @@ func TestCheckinWindowDefaultsMatchConfig(t *testing.T) {
 	// loadConfig fills these in; assert the shipped defaults still describe the
 	// behaviour the issue documented.
 	bookingTestDB(t)
-	old := config
-	t.Cleanup(func() { config = old })
+	old := conf()
+	t.Cleanup(func() { setConf(old) })
 	cfg := &Config{}
 	applyDefaults(cfg)
 	if got := cfg.Server.CheckinOpensBeforeMinutes; got != 120 {
@@ -273,7 +273,7 @@ func TestCheckinWindowHonoursConfig(t *testing.T) {
 	t.Run("wider closing bound accepts a later scan", func(t *testing.T) {
 		bookingTestDB(t)
 		// Ended 5h ago: rejected at the 4h default, accepted at 12h.
-		config.Server.CheckinClosesAfterMinutes = 12 * 60
+		conf().Server.CheckinClosesAfterMinutes = 12 * 60
 		eventID := seedBookingEvent(t, now.Add(-8*time.Hour), now.Add(-5*time.Hour))
 		seedBooking(t, eventID, "confirmed", "qr-wide")
 
@@ -285,7 +285,7 @@ func TestCheckinWindowHonoursConfig(t *testing.T) {
 	t.Run("narrower opening bound refuses an early scan", func(t *testing.T) {
 		bookingTestDB(t)
 		// Starts in 1h: accepted at the 2h default, refused when the window is 30m.
-		config.Server.CheckinOpensBeforeMinutes = 30
+		conf().Server.CheckinOpensBeforeMinutes = 30
 		eventID := seedBookingEvent(t, now.Add(time.Hour), now.Add(3*time.Hour))
 		seedBooking(t, eventID, "confirmed", "qr-narrow")
 
@@ -296,7 +296,7 @@ func TestCheckinWindowHonoursConfig(t *testing.T) {
 
 	t.Run("negative closing bound still bounds a schedule-less event", func(t *testing.T) {
 		bookingTestDB(t)
-		config.Server.CheckinClosesAfterMinutes = -1
+		conf().Server.CheckinClosesAfterMinutes = -1
 		eventID := seedBookingEvent(t, now, now)
 		if _, err := db.Exec("UPDATE events SET end_time='' WHERE id=?", eventID); err != nil {
 			t.Fatal(err)
@@ -312,7 +312,7 @@ func TestCheckinWindowHonoursConfig(t *testing.T) {
 
 	t.Run("negative opening bound disables the early refusal", func(t *testing.T) {
 		bookingTestDB(t)
-		config.Server.CheckinOpensBeforeMinutes = -1
+		conf().Server.CheckinOpensBeforeMinutes = -1
 		eventID := seedBookingEvent(t, now.Add(48*time.Hour), now.Add(50*time.Hour))
 		seedBooking(t, eventID, "confirmed", "qr-noopen")
 

@@ -39,8 +39,8 @@ func withUnsafeTestClient(t *testing.T) {
 
 // TestFetchRobotsForHost_BlocksPrivateAddress covers #1535: the robots.txt
 // companion fetch must go through the same SSRF-guarded safeClient as the
-// main feed fetch, not the unguarded fetchClient. Deliberately does NOT call
-// withUnsafeTestClient, so this exercises the real safeClient/safeDialContext
+// main feed fetch, not an unguarded client. Deliberately does NOT call
+// withUnsafeTestClient, so this exercises the real safeClient/netutil.SafeDialContext
 // — against httptest's loopback address, the dial must be refused and the
 // fetch must fail (closed), even though the server would otherwise happily
 // serve a parseable robots.txt.
@@ -57,7 +57,7 @@ func TestFetchRobotsForHost_BlocksPrivateAddress(t *testing.T) {
 	}
 	entry := fetchRobotsForHost(context.Background(), u)
 	if entry.data != nil {
-		t.Fatal("fetchRobotsForHost reached a loopback address — it must be using the SSRF-guarded safeClient, not the unguarded fetchClient")
+		t.Fatal("fetchRobotsForHost reached a loopback address — it must be using the SSRF-guarded safeClient, not an unguarded client")
 	}
 }
 

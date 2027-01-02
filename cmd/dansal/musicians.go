@@ -266,7 +266,7 @@ func getMusicians(w http.ResponseWriter, r *http.Request) {
 		writeMusiciansAtom(w, r, musicians)
 		return
 	}
-	writeJSON(w, musicians)
+	writeJSON(w, hidePeople(w, r, musicians...))
 }
 
 func writeMusiciansAtom(w http.ResponseWriter, r *http.Request, musicians []Musician) {
@@ -317,7 +317,7 @@ func getMusician(w http.ResponseWriter, r *http.Request) {
 	musician.Aliases = loadMusicianAliases(db, musician.ID)
 	musician.Gallery = loadOwnerGallery(db, ownerTypeMusician, musician.ID)
 	musician.GalleryMax = galleryMaxImages()
-	writeJSON(w, musician)
+	writeJSON(w, hidePeople(w, r, musician)[0])
 }
 
 // POST /api/v1/musicians - Create one or more musicians

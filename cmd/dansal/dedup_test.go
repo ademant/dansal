@@ -35,8 +35,8 @@ func setupDedupTestDB(t testing.TB) *sql.DB {
 		t.Fatalf("createTables: %v", err)
 	}
 	migrateDB()
-	if instanceTimezone == nil {
-		instanceTimezone, _ = time.LoadLocation("Europe/Berlin")
+	if instanceTZ.Load() == nil {
+		setInstanceLoc(mustLocation("Europe/Berlin"))
 	}
 	return conn
 }

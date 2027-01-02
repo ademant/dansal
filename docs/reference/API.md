@@ -130,6 +130,12 @@ An error answer is JSON with `error` (a readable message) and, where a client ca
 
 `error_code` with a `field` is one of `required` (missing or empty), `invalid` (wrong format or value), `duplicate` (already used by another record, usually `409`) or `reserved` (a name the server keeps for itself, `409`). Events (`title`, `start_time`, `end_time`), organizations (`name`, `actor_name`), locations, musicians, instructors, dances, series, collections, contact posts and feed suggestions use it.
 
+An unparseable `end_time` and an `organization_ids` entry that names no organization answer `400`; nothing of the request is stored then, as an update is one transaction.
+
+## Fields only for signed-in callers
+
+Who edited or suggested a record is left out of answers to requests without a login (#2437): `updated_by` (locations, musicians, organizations, instructors, timetable entries), and on events `changed_by`, `suggester_email`, `suggester_name`, `pending_edit_json`, `pending_edit_submitted_at`. These answers carry `Vary: Authorization`.
+
 ## Pagination
 
 Every list endpoint that returns a row set potentially larger than a handful of entries supports the same `limit`/`offset` pair and reports the total matching row count via a response header, rather than each endpoint inventing its own convention:
@@ -153,7 +159,7 @@ Events, Locations, and Organizations support conditional requests via weak `ETag
 
 **Reads — `ETag` + `If-None-Match`:**
 - `GET /api/v1/events/{id}`, `/api/v1/locations/{id}`, `/api/v1/organizations/{id}` each emit an `ETag` derived from the resource's own last-changed timestamp. Send it back as `If-None-Match` on a later `GET`; an unchanged resource returns `304 Not Modified` with an empty body.
-- `GET /api/v1/events` (list) additionally emits an `ETag` on the **authenticated** (role/org-scoped) branch — i.e. whenever the caller is an admin, user, or publisher — derived from the matching row count plus the newest `changed_at` among rows the filters+caller's role would return. This is what lets an integration like wp-dansal's org-scoped pull sync (`?organization_id=...`, run on a poll timer) send `If-None-Match` and get `304` instead of the full payload when nothing in its own org has changed. It's marked `Cache-Control: private, no-cache` (never shared/cached by an intermediary) since the same URL returns different data to different callers. The public (anonymous) branch of the same endpoint has its own, separately-cached whole-table fingerprint instead (`Cache-Control: public, max-age=60`). That public fingerprint covers every published event and ignores the query, so it is the same for every URL (except `?collection=`, which gets none): a `304` on one page means no published event changed, and a client holding all pages (dansal-web's full future list for the embeds and `/agenda`, #2168) can revalidate them with one request for the first page. Neither list ETag is emitted for `Accept: text/calendar` (iCalendar has its own freshness semantics via `source_last_modified`).
+- `GET /api/v1/events` (list) additionally emits an `ETag` on the **authenticated** (role/org-scoped) branch — i.e. whenever the caller is an admin, user, or publisher — derived from the matching row count plus the newest `changed_at` among rows the filters+caller's role would return. This is what lets an integration like wp-dansal's org-scoped pull sync (`?organization_id=...`, run on a poll timer) send `If-None-Match` and get `304` instead of the full payload when nothing in its own org has changed. It's marked `Cache-Control: private, no-cache` (never shared/cached by an intermediary) since the same URL returns different data to different callers. The public (anonymous) branch of the same endpoint has its own, separately-cached whole-table fingerprint instead (`Cache-Control: public, max-age=60`). That public fingerprint covers all events with everything a list shows of them (venues, organizations, musicians, series, board posts, images, #2421) and the next moment an event starts or ends or a board post expires; it ignores the query, so it is the same for every URL (except `?collection=`, which gets none): a `304` on one page means nothing in the lists changed, and a client holding all pages (dansal-web's full future list for the embeds and `/agenda`, #2168) can revalidate them with one request for the first page. Neither list ETag is emitted for `Accept: text/calendar` (iCalendar has its own freshness semantics via `source_last_modified`).
 
 **Writes — `If-Match` + `412`:** `PUT`/`PATCH` on a single event, location, or organization accept an optional `If-Match` header carrying the ETag you last read. If the resource has changed since (a different caller's write landed in between), the request is rejected with `412 Precondition Failed` instead of silently overwriting the newer data — optimistic concurrency, opt-in only. Omitting `If-Match` preserves today's last-write-wins behavior. `If-Match: *` always passes (asserts "the resource must still exist", not "must be unchanged").
 
@@ -1041,7 +1047,7 @@ DELETE /api/v1/events/{id}        # auth required
 POST   /api/v1/events/{id}/publish
 POST   /api/v1/events/{id}/cancel
 POST   /api/v1/events/{id}/clone            # admin/user: duplicate an event, optionally into another org
-POST   /api/v1/events/{id}/enrich           # admin/publisher: attach musicians/pricing from an external lookup
+POST   /api/v1/events/{id}/enrich           # admin, or publisher in the event's org: attach musicians/pricing from an external lookup (403 other org, 404 unknown event)
 POST   /api/v1/events/{id}/remove-from-series  # admin/user (member of the event's org)
 POST   /api/v1/events/{id}/recheck-source   # admin/org member: re-fetch and merge the event's import source
 POST   /api/v1/events/{id}/decline          # admin/org member: decline an unpublished suggestion (reason required)
@@ -1372,7 +1378,7 @@ Public posts require email or Telegram verification before appearing.
 
 **Images** are gated by the same `?token={manage_token}` model, only supported for `lost_item`/`found_item` posts (`400` otherwise), capped at 5 per post (`409` past the cap), and follow the same upload validation as every other image endpoint — see [Upload errors](#upload-errors) under Images.
 
-**`POST /api/v1/contact-posts/resend-manage`:** public, body `{"email": "..."}`. Sends one email listing the manage URLs of all of that address's live, email-verified posts. Always returns `200` — enumeration resistance means the response carries no hint whether any posts exist for the address.
+**`POST /api/v1/contact-posts/resend-manage`:** public, body `{"email": "..."}`. Sends one email listing the manage URLs of all of that address's live, email-verified posts. Always returns `200` — enumeration resistance means the response carries no hint whether any posts exist for the address. The links are new; earlier manage links of these posts stop working, since only hashes are stored.
 
 ### Board Sessions
 

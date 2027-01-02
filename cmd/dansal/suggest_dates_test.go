@@ -19,12 +19,12 @@ import (
 )
 
 func TestParseSuggestSpans(t *testing.T) {
-	if instanceTimezone == nil {
-		instanceTimezone, _ = time.LoadLocation("Europe/Berlin")
+	if instanceTZ.Load() == nil {
+		setInstanceLoc(mustLocation("Europe/Berlin"))
 	}
 	today := startOfTodayUnix()
 	day := func(d int, hm string) string {
-		return time.Now().In(instanceTimezone).AddDate(0, 0, d).Format("2006-01-02") + "T" + hm + ":00"
+		return time.Now().In(instanceLoc()).AddDate(0, 0, d).Format("2006-01-02") + "T" + hm + ":00"
 	}
 	for _, tc := range []struct {
 		name      string
@@ -75,8 +75,11 @@ func TestParseSuggestSpans(t *testing.T) {
 
 // TestSuggestSeveralDates drives #2383 through suggestHandler.
 func TestSuggestSeveralDates(t *testing.T) {
-	old, oldCfg := db, config
-	t.Cleanup(func() { db, config = old, oldCfg })
+	old, oldCfg := db, conf()
+	t.Cleanup(func() {
+		db = old
+		setConf(oldCfg)
+	})
 	conn, err := sql.Open("sqlite3", memDBDSN(""))
 	if err != nil {
 		t.Fatal(err)
@@ -87,19 +90,19 @@ func TestSuggestSeveralDates(t *testing.T) {
 		t.Fatal(err)
 	}
 	migrateDB()
-	if instanceTimezone == nil {
-		instanceTimezone, _ = time.LoadLocation("Europe/Berlin")
+	if instanceTZ.Load() == nil {
+		setInstanceLoc(mustLocation("Europe/Berlin"))
 	}
 	initSuggestRateLimiters(1000, 1000)
-	config = &Config{SMTP: SMTPConfig{Host: "smtp.example.test"},
+	setConf(&Config{SMTP: SMTPConfig{Host: "smtp.example.test"},
 		Server: ServerConfig{MaxOpenTokensPerAddress: 5, MaxOpenSuggestionsPerVenue: 24, ImagesDir: t.TempDir(), ImageFormat: "jpeg",
-			ImageXMax: 1024, ImageYMax: 1024, MaxBodyBytes: 10 << 20}}
+			ImageXMax: 1024, ImageYMax: 1024, MaxBodyBytes: 10 << 20}})
 	waitMail := fakeSendmail(t)
 
 	lat, lon := 52.5, 13.4
 	hall := EventLocationRequest{Location: "Season Hall", Town: "Town", Latitude: &lat, Longitude: &lon}
 	date := func(d int) string {
-		return time.Now().In(instanceTimezone).AddDate(0, 0, d).Format("2006-01-02") + "T20:00:00"
+		return time.Now().In(instanceLoc()).AddDate(0, 0, d).Format("2006-01-02") + "T20:00:00"
 	}
 	post := func(req SuggestRequest) *httptest.ResponseRecorder {
 		t.Helper()
@@ -247,23 +250,25 @@ func TestSuggestSeveralDates(t *testing.T) {
 	body, _ := json.Marshal(season("Image Season", "", 3))
 	r := httptest.NewRequest(http.MethodPost, "/api/v1/events/suggest", bytes.NewReader(body))
 	r.RemoteAddr = "203.0.113.21:1"
-	config.SMTP.Host = "" // no mail: the email may be empty
-	config.SMTP.Sendmail = ""
+	conf().SMTP.Host = "" // no mail: the email may be empty
+	conf().SMTP.Sendmail = ""
 	suggestHandler(rec, r)
 	if rec.Code != http.StatusAccepted {
 		t.Fatalf("image season: %d %s", rec.Code, rec.Body.String())
 	}
 	var imgIDs []int
-	rows, _ = db.Query("SELECT id, suggestion_token FROM events WHERE title = 'Image Season' ORDER BY start_time")
+	rows, _ = db.Query("SELECT id FROM events WHERE title = 'Image Season' ORDER BY start_time")
 	var tokens []string
 	for rows.Next() {
 		var id int
-		var tok string
-		rows.Scan(&id, &tok)
+		rows.Scan(&id)
 		imgIDs = append(imgIDs, id)
-		tokens = append(tokens, tok)
+		tokens = append(tokens, fmt.Sprintf("image-season-%d", id))
 	}
 	rows.Close()
+	for i, id := range imgIDs { // only hashes are stored (#2432): set known tokens
+		db.Exec("UPDATE events SET suggestion_token = ? WHERE id = ?", sha256Hex(tokens[i]), id)
+	}
 	db.Exec("UPDATE events SET is_published = 1 WHERE id = ?", imgIDs[2]) // already reviewed: keeps its own image
 	var buf bytes.Buffer
 	mw := multipart.NewWriter(&buf)
@@ -281,7 +286,7 @@ func TestSuggestSeveralDates(t *testing.T) {
 		t.Fatalf("image upload: %d %s", rec.Code, rec.Body.String())
 	}
 	for i, id := range imgIDs {
-		_, err := os.Stat(filepath.Join(config.Server.ImagesDir, fmt.Sprintf("%d.sq.jpeg", id)))
+		_, err := os.Stat(filepath.Join(conf().Server.ImagesDir, fmt.Sprintf("%d.sq.jpeg", id)))
 		if has := err == nil; has != (i < 2) || imgCache.has(id) != (i < 2) {
 			t.Errorf("date %d: image %v, want %v", i+1, has, i < 2)
 		}

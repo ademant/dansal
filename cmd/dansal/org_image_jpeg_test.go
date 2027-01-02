@@ -18,8 +18,8 @@ import (
 func TestOrgImageJPEGVariantAndDelete(t *testing.T) {
 	setupDedupTestDB(t)
 	setupEventBannerTestDirs(t)
-	config.Server.ImageFormat = "avif"
-	config.Server.ImageXMax, config.Server.ImageYMax = 200, 200
+	conf().Server.ImageFormat = "avif"
+	conf().Server.ImageXMax, conf().Server.ImageYMax = 200, 200
 	db.Exec("INSERT INTO organizations (id, name) VALUES (7, 'Org')")
 
 	img := image.NewRGBA(image.Rect(0, 0, 64, 32))

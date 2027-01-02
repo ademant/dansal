@@ -114,7 +114,7 @@ func plainBannerHash(event Event) string {
 
 // plainBannerCachePath is the cache file for event's plain-tier banner.
 func plainBannerCachePath(event Event) string {
-	return filepath.Join(config.Server.ImagesDir, fmt.Sprintf("banner-plain-%d-%s.jpg", event.ID, plainBannerHash(event)))
+	return filepath.Join(conf().Server.ImagesDir, fmt.Sprintf("banner-plain-%d-%s.jpg", event.ID, plainBannerHash(event)))
 }
 
 // eventBannerCachePathFor returns the cache file for event under tier.
@@ -141,9 +141,9 @@ func plainBannerFileValid(id int, hash string) bool {
 func eventBannerCachePath(eventID int, tier string) string {
 	switch tier {
 	case "series":
-		return filepath.Join(config.Server.ImagesDir, fmt.Sprintf("banner-%d.jpg", eventID))
+		return filepath.Join(conf().Server.ImagesDir, fmt.Sprintf("banner-%d.jpg", eventID))
 	case "org":
-		return filepath.Join(config.Server.ImagesDir, fmt.Sprintf("banner-org-%d.jpg", eventID))
+		return filepath.Join(conf().Server.ImagesDir, fmt.Sprintf("banner-org-%d.jpg", eventID))
 	default:
 		return ""
 	}
@@ -267,7 +267,7 @@ func eventBannerDateTime(event Event) string {
 	if err != nil {
 		return ""
 	}
-	return t.In(instanceTimezone).Format("2 Jan 2006 · 15:04")
+	return t.In(instanceLoc()).Format("2 Jan 2006 · 15:04")
 }
 
 // drawBannerOverlay paints a semi-opaque band across the bottom of canvas

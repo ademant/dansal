@@ -28,9 +28,9 @@ func phase18DB(t *testing.T) {
 	}
 	migrateDB()
 
-	prev := config
-	config = &Config{}
-	t.Cleanup(func() { config = prev })
+	prev := conf()
+	setConf(&Config{})
+	t.Cleanup(func() { setConf(prev) })
 }
 
 // seedRenewToken stores a hashed renew token and returns the raw value.

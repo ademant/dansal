@@ -24,7 +24,7 @@ import (
 // The whole command is refused unless server.allow_admin_delete is set; that
 // flag is the prod guard (#1792), not a domain check.
 func adminDeleteEntity(req adminRequest) adminResponse {
-	if !config.Server.AllowAdminDelete {
+	if !conf().Server.AllowAdminDelete {
 		return adminResponse{OK: false, Error: "delete is disabled on this instance (set server.allow_admin_delete)"}
 	}
 	if req.EntityID <= 0 {

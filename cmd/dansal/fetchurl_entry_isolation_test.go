@@ -189,8 +189,8 @@ func TestWithEntrySavepointIsolatesFailure(t *testing.T) {
 // TestLogFailedImportEntry verifies the always-on log line names the failed
 // entry, and that the full request is only dumped when Server.Debug is set.
 func TestLogFailedImportEntry(t *testing.T) {
-	oldCfg := config
-	defer func() { config = oldCfg }()
+	oldCfg := conf()
+	defer func() { setConf(oldCfg) }()
 
 	src := FetchSource{URL: "https://example.test/feed.atom"}
 	req := EventCreateRequest{
@@ -201,7 +201,7 @@ func TestLogFailedImportEntry(t *testing.T) {
 	}
 
 	t.Run("debug off: no full dump", func(t *testing.T) {
-		config = &Config{}
+		setConf(&Config{})
 		var buf bytes.Buffer
 		orig := log.Writer()
 		log.SetOutput(&buf)
@@ -218,7 +218,7 @@ func TestLogFailedImportEntry(t *testing.T) {
 	})
 
 	t.Run("debug on: full request dumped", func(t *testing.T) {
-		config = &Config{Server: ServerConfig{Debug: true}}
+		setConf(&Config{Server: ServerConfig{Debug: true}})
 		var buf bytes.Buffer
 		orig := log.Writer()
 		log.SetOutput(&buf)

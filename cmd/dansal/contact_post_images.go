@@ -15,7 +15,7 @@ import (
 // Images are stored as {img_id}.avif (or .jpeg) named by their DB row id so
 // each one has a globally unique, opaque URL — no per-post subdirectory.
 func contactPostImagesDir() string {
-	return filepath.Join(config.Server.ImagesDir, "contact_post_images")
+	return filepath.Join(conf().Server.ImagesDir, "contact_post_images")
 }
 
 // contactPostImageURL returns the public URL for a contact-post image.
@@ -74,7 +74,7 @@ func contactPostImageURLsForPost(postID int) []string {
 // Called during post deletion; DB rows are cleaned up by ON DELETE CASCADE.
 // No-ops when config is nil or ImagesDir is unset (e.g. in tests).
 func deleteContactPostImageFiles(postID int) {
-	if config == nil || config.Server.ImagesDir == "" {
+	if conf() == nil || conf().Server.ImagesDir == "" {
 		return
 	}
 	rows, err := db.Query(
@@ -143,7 +143,7 @@ func uploadContactPostImage(w http.ResponseWriter, r *http.Request) {
 	if !rowOr404(w, err, "post not found") {
 		return
 	}
-	if !storedToken.Valid || storedToken.String != token {
+	if !storedToken.Valid || storedToken.String != sha256Hex(token) {
 		writeError(w, "invalid manage token", http.StatusForbidden)
 		return
 	}
@@ -163,9 +163,9 @@ func uploadContactPostImage(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	if err := r.ParseMultipartForm(config.Server.MaxBodyBytes); err != nil {
+	if err := r.ParseMultipartForm(conf().Server.MaxBodyBytes); err != nil {
 		if _, ok := errors.AsType[*http.MaxBytesError](err); ok {
-			writeError(w, fmt.Sprintf("image too large (max %d MB)", config.Server.MaxBodyBytes>>20), http.StatusRequestEntityTooLarge)
+			writeError(w, fmt.Sprintf("image too large (max %d MB)", conf().Server.MaxBodyBytes>>20), http.StatusRequestEntityTooLarge)
 		} else {
 			writeError(w, "failed to parse form", http.StatusBadRequest)
 		}
@@ -231,7 +231,7 @@ func deleteContactPostImage(w http.ResponseWriter, r *http.Request) {
 		writeError(w, "post not found", http.StatusNotFound)
 		return
 	}
-	if !storedToken.Valid || storedToken.String != token {
+	if !storedToken.Valid || storedToken.String != sha256Hex(token) {
 		writeError(w, "invalid manage token", http.StatusForbidden)
 		return
 	}

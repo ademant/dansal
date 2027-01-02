@@ -13,9 +13,9 @@ import (
 func TestApprovalMarksConfirmedEmailAsVerified(t *testing.T) {
 	// approveRegHandler notifies the applicant in a goroutine, which reads
 	// config; a non-nil config with no SMTP means nothing is sent.
-	oldCfg := config
-	config = &Config{}
-	defer func() { config = oldCfg }()
+	oldCfg := conf()
+	setConf(&Config{})
+	defer func() { setConf(oldCfg) }()
 	cases := []struct {
 		name     string
 		channel  string

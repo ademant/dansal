@@ -39,12 +39,12 @@ func TestCropToAspect(t *testing.T) {
 // thumbnail variants; when false (the default for image types without an
 // active grid-crop complaint), it must produce only the canonical file.
 func TestSaveImageToDirGenThumbs(t *testing.T) {
-	oldConfig := config
-	defer func() { config = oldConfig }()
-	config = &Config{}
-	config.Server.ImageXMax = 1024
-	config.Server.ImageYMax = 1024
-	config.Server.ImageFormat = "jpeg"
+	oldConfig := conf()
+	defer func() { setConf(oldConfig) }()
+	setConf(&Config{})
+	conf().Server.ImageXMax = 1024
+	conf().Server.ImageYMax = 1024
+	conf().Server.ImageFormat = "jpeg"
 
 	// Minimal valid JPEG source image.
 	src := image.NewRGBA(image.Rect(0, 0, 800, 400))

@@ -53,8 +53,8 @@ func TestDuplicateResolveFlow(t *testing.T) {
 		t.Fatal(err)
 	}
 	migrateDB()
-	if instanceTimezone == nil {
-		instanceTimezone, _ = time.LoadLocation("Europe/Berlin")
+	if instanceTZ.Load() == nil {
+		setInstanceLoc(mustLocation("Europe/Berlin"))
 	}
 	start := time.Now().Add(72 * time.Hour).Unix()
 	db.Exec(`INSERT INTO locations (id, location) VALUES (1, 'Salle Testville'), (2, 'Grande Salle')`)

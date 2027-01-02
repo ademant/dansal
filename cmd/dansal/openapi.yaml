@@ -1010,7 +1010,8 @@ paths:
         one email listing all their manage URLs
       description: Public. Given an email address, looks up all live verified contact_posts for that email
         and sends one email listing all their manage URLs. Always returns 200 (enumeration resistance
-        — no hint whether posts exist for that address).
+        — no hint whether posts exist for that address). The links are
+        new ones, older manage links of these posts stop working (only hashes are stored).
       tags:
       - contact-posts
       security: []
@@ -1999,12 +2000,10 @@ paths:
           headers:
             ETag:
               $ref: '#/components/headers/ETag'
-            Last-Modified:
-              $ref: '#/components/headers/Last-Modified'
             X-Total-Count:
               $ref: '#/components/headers/X-Total-Count'
         '304':
-          description: Not Modified (If-None-Match / If-Modified-Since matched). Anonymous callers get a whole-table ETag over all published events that ignores the query (none for ?collection=), so a 304 on any page means no published event changed (#2168); authenticated callers get a private ETag over their own filtered result.
+          description: Not Modified (If-None-Match matched). Anonymous callers get an ETag per query that changes with every write to events or the data shown with them (venue, organization, series, tags, board posts, images) and when an event ends (none for ?collection=); authenticated callers get a private ETag over their own filtered result.
         '400':
           $ref: '#/components/responses/BadRequest'
         '401':
@@ -2079,10 +2078,8 @@ paths:
           headers:
             ETag:
               $ref: '#/components/headers/ETag'
-            Last-Modified:
-              $ref: '#/components/headers/Last-Modified'
         '304':
-          description: Not Modified (If-None-Match / If-Modified-Since matched)
+          description: Not Modified (If-None-Match matched)
   /api/v1/events/bulk-assign-org:
     post:
       operationId: bulkAssignEventOrg
@@ -2761,10 +2758,8 @@ paths:
           headers:
             ETag:
               $ref: '#/components/headers/ETag'
-            Last-Modified:
-              $ref: '#/components/headers/Last-Modified'
         '304':
-          description: Not Modified (If-None-Match / If-Modified-Since matched)
+          description: Not Modified (If-None-Match matched)
   /api/v1/events/town/{town}.ics:
     get:
       operationId: getEventsByTownICS
@@ -2785,10 +2780,8 @@ paths:
           headers:
             ETag:
               $ref: '#/components/headers/ETag'
-            Last-Modified:
-              $ref: '#/components/headers/Last-Modified'
         '304':
-          description: Not Modified (If-None-Match / If-Modified-Since matched)
+          description: Not Modified (If-None-Match matched)
   /api/v1/events/{event_id}/image:
     post:
       operationId: postEventsByEventIdImage
@@ -2871,7 +2864,7 @@ paths:
             ETag:
               $ref: '#/components/headers/ETag'
         '304':
-          description: Not Modified (If-None-Match / If-Modified-Since matched)
+          description: Not Modified (If-None-Match matched)
         '401':
           $ref: '#/components/responses/Unauthorized'
         '404':
@@ -3345,9 +3338,8 @@ paths:
     post:
       operationId: enrichEvent
       summary: Adds musicians additively and sets pricing if currently null
-      description: Adds musicians additively and sets pricing if currently null. It is deliberately not
-        transactional — partial success is acceptable here (musicians get linked even if the pricing update
-        fails or is skipped).
+      description: Adds musicians additively and sets pricing if currently null; unknown musician IDs are
+        skipped. Publishers must belong to the event's organization; events without one are admin-only.
       tags:
       - events
       security:
@@ -3376,6 +3368,8 @@ paths:
           $ref: '#/components/responses/Unauthorized'
         '403':
           $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
   /api/v1/events/{id}/instructors:
     get:
       operationId: getEventInstructors
@@ -6267,7 +6261,7 @@ paths:
             ETag:
               $ref: '#/components/headers/ETag'
         '304':
-          description: Not Modified (If-None-Match / If-Modified-Since matched)
+          description: Not Modified (If-None-Match matched)
         '401':
           $ref: '#/components/responses/Unauthorized'
         '404':
@@ -8400,7 +8394,7 @@ paths:
             ETag:
               $ref: '#/components/headers/ETag'
         '304':
-          description: Not Modified (If-None-Match / If-Modified-Since matched)
+          description: Not Modified (If-None-Match matched)
         '401':
           $ref: '#/components/responses/Unauthorized'
     put:
@@ -11157,10 +11151,6 @@ components:
         If-Match (conditional PUT/PATCH).
       schema:
         type: string
-    Last-Modified:
-      description: Last modification time of the representation.
-      schema:
-        type: string
     Location:
       description: URL of the created resource or of the job to poll.
       schema:
@@ -11868,6 +11858,7 @@ components:
         changed_at:
           type: string
         changed_by:
+          description: Only in answers to signed-in callers (#2437)
           type: string
         contact_email:
           type: string
@@ -11982,8 +11973,10 @@ components:
           - integer
           - 'null'
         pending_edit_json:
+          description: Only in answers to signed-in callers (#2437)
           type: string
         pending_edit_submitted_at:
+          description: Only in answers to signed-in callers (#2437)
           type: string
         previous_start_time:
           type: string
@@ -12041,8 +12034,10 @@ components:
         start_time:
           type: string
         suggester_email:
+          description: Only in answers to signed-in callers (#2437)
           type: string
         suggester_name:
+          description: Only in answers to signed-in callers (#2437)
           type: string
         tags:
           items:
@@ -12716,6 +12711,7 @@ components:
         updated_at:
           type: integer
         updated_by:
+          description: Only in answers to signed-in callers (#2437)
           type: string
         website:
           type: string
@@ -12874,6 +12870,7 @@ components:
         updated_at:
           type: integer
         updated_by:
+          description: Only in answers to signed-in callers (#2437)
           type: string
         wikidata_id:
           type: string
@@ -13118,6 +13115,7 @@ components:
         updated_at:
           type: integer
         updated_by:
+          description: Only in answers to signed-in callers (#2437)
           type: string
         wikidata_id:
           type: string
@@ -13402,6 +13400,7 @@ components:
         updated_at:
           type: integer
         updated_by:
+          description: Only in answers to signed-in callers (#2437)
           type: string
         website:
           type: string
@@ -14147,6 +14146,7 @@ components:
             does.
           type: string
         updated_by:
+          description: Only in answers to signed-in callers (#2437)
           type: string
         version:
           type: integer

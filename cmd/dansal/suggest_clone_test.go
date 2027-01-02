@@ -14,8 +14,11 @@ import (
 // #2381: an expired manage link of a published event offers a clone; a
 // clone may skip the email under the conditions in suggest_clone.go.
 func TestSuggestCloneFromExpiredLink(t *testing.T) {
-	old, oldCfg := db, config
-	t.Cleanup(func() { db, config = old, oldCfg })
+	old, oldCfg := db, conf()
+	t.Cleanup(func() {
+		db = old
+		setConf(oldCfg)
+	})
 	conn, err := sql.Open("sqlite3", memDBDSN(""))
 	if err != nil {
 		t.Fatal(err)
@@ -26,12 +29,12 @@ func TestSuggestCloneFromExpiredLink(t *testing.T) {
 		t.Fatal(err)
 	}
 	migrateDB()
-	if instanceTimezone == nil {
-		instanceTimezone, _ = time.LoadLocation("Europe/Berlin")
+	if instanceTZ.Load() == nil {
+		setInstanceLoc(mustLocation("Europe/Berlin"))
 	}
 	initSuggestRateLimiters(1000, 1000)
-	config = &Config{SMTP: SMTPConfig{Host: "smtp.example.test"},
-		Server: ServerConfig{MaxOpenTokensPerAddress: 5, MaxOpenSuggestionsPerVenue: 24, SuggestCloneMonths: 12}}
+	setConf(&Config{SMTP: SMTPConfig{Host: "smtp.example.test"},
+		Server: ServerConfig{MaxOpenTokensPerAddress: 5, MaxOpenSuggestionsPerVenue: 24, SuggestCloneMonths: 12}})
 	fakeSendmail(t)
 
 	mustExec := func(q string, args ...any) int64 {
@@ -52,7 +55,7 @@ func TestSuggestCloneFromExpiredLink(t *testing.T) {
 		id := mustExec(`INSERT INTO events (title, description, start_time, end_time, location_id, is_published, url,
 			suggester_email, suggester_name, contact_email, suggestion_token, suggestion_token_expires_at, suggestion_token_via, short_code)
 			VALUES ('Einfach tanzen', 'Jeden Monat', ?, ?, ?, ?, 'https://example.org/tanzen', 'orga@example.test', 'Orga', 'kontakt@example.test', ?, ?, ?, ?)`,
-			end.Add(-3*time.Hour).Unix(), end.Unix(), loc, published, token, end.Add(72*time.Hour).Unix(), via, "sc"+token)
+			end.Add(-3*time.Hour).Unix(), end.Unix(), loc, published, sha256Hex(token), end.Add(72*time.Hour).Unix(), via, "sc"+token)
 		mustExec("INSERT INTO event_tags (event_id, tag) VALUES (?, 'bal-folk')", id)
 		mustExec("INSERT INTO event_dances (event_id, dance_id) VALUES (?, ?)", id, dance)
 		mustExec("INSERT INTO event_musicians (event_id, musician_id) VALUES (?, ?)", id, band)
@@ -84,7 +87,7 @@ func TestSuggestCloneFromExpiredLink(t *testing.T) {
 	}
 	suggest := func(cloneOf, email string) *httptest.ResponseRecorder {
 		body, _ := json.Marshal(SuggestRequest{Title: "Einfach tanzen", Email: email, CloneOf: cloneOf,
-			StartTime: time.Now().In(instanceTimezone).AddDate(0, 0, 17).Format(time.RFC3339),
+			StartTime: time.Now().In(instanceLoc()).AddDate(0, 0, 17).Format(time.RFC3339),
 			Location:  EventLocationRequest{Location: "Tanzhaus", Town: "Köln"}})
 		r := httptest.NewRequest(http.MethodPost, "/api/v1/events/suggest", bytes.NewReader(body))
 		r.RemoteAddr = "203.0.113.7:1"
@@ -149,7 +152,7 @@ func TestSuggestCloneFromExpiredLink(t *testing.T) {
 		}
 	})
 	t.Run("a valid link still edits", func(t *testing.T) {
-		mustExec("UPDATE events SET suggestion_token_expires_at = ? WHERE suggestion_token = 'tok-api'", time.Now().Add(time.Hour).Unix())
+		mustExec("UPDATE events SET suggestion_token_expires_at = ? WHERE suggestion_token = ?", time.Now().Add(time.Hour).Unix(), sha256Hex("tok-api"))
 		if rec := manage("tok-api"); rec.Code != http.StatusOK {
 			t.Errorf("valid link: %d", rec.Code)
 		}

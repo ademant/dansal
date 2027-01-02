@@ -9,7 +9,7 @@ import (
 // a live config.yaml value: validate, mutate in-memory config, persist via
 // saveConfig, and — the one difference from every other admin-socket config
 // setter — apply the change to the running process immediately instead of
-// requiring a restart, since instanceTimezone is exactly the kind of
+// requiring a restart, since instanceLoc is exactly the kind of
 // process-wide value main()'s own SIGHUP reloadConfig() already knows how to
 // swap safely. dansal-webmin is the intended caller: it has no file access
 // of its own and no restart mechanism, only the admin socket, so doing the
@@ -20,7 +20,7 @@ import (
 // adminTimezoneGet reports the instance's effective timezone, for webmin's
 // settings page to display before offering a change.
 func adminTimezoneGet() adminResponse {
-	return adminResponse{OK: true, Data: map[string]string{"timezone": config.Server.Timezone}}
+	return adminResponse{OK: true, Data: map[string]string{"timezone": conf().Server.Timezone}}
 }
 
 // adminTimezoneSet validates req.Timezone as an IANA zone name, persists it
@@ -36,15 +36,13 @@ func adminTimezoneSet(req adminRequest) adminResponse {
 	if err != nil {
 		return adminResponse{OK: false, Error: err.Error()}
 	}
-	prev := config.Server.Timezone
-	config.Server.Timezone = req.Timezone
-	if configFilePath != "" {
-		if err := saveConfig(configFilePath); err != nil {
-			config.Server.Timezone = prev // don't apply a change that failed to persist
-			return adminResponse{OK: false, Error: "config save failed: " + err.Error()}
-		}
+	if err := updateConf(func(n *Config) error {
+		n.Server.Timezone = req.Timezone
+		return nil
+	}); err != nil {
+		return configSaveFailed(err)
 	}
-	instanceTimezone = loc
+	setInstanceLoc(loc)
 	logging.Infof("server.timezone changed to %q via admin socket — every event now displays in this zone", req.Timezone)
 	return adminResponse{OK: true}
 }

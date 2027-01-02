@@ -112,8 +112,8 @@ func totpURI(secretBase32, accountName, issuer string) string {
 
 // totpIssuer returns the TOTP issuer name from config or falls back to "Dansal".
 func totpIssuer() string {
-	if config != nil && config.Server.WebAuthnRPName != "" {
-		return config.Server.WebAuthnRPName
+	if conf() != nil && conf().Server.WebAuthnRPName != "" {
+		return conf().Server.WebAuthnRPName
 	}
 	return "Dansal"
 }

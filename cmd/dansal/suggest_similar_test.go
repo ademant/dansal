@@ -50,7 +50,7 @@ type similarFixture struct {
 func setupSimilar(t *testing.T) similarFixture {
 	t.Helper()
 	setupVenueCheckDB(t)
-	f := similarFixture{start: time.Now().In(instanceTimezone).Add(48 * time.Hour).Truncate(time.Minute)}
+	f := similarFixture{start: time.Now().In(instanceLoc()).Add(48 * time.Hour).Truncate(time.Minute)}
 	loc := func(name, town string, lat, lon float64, parent any) int64 {
 		res, err := db.Exec(`INSERT INTO locations (location, town, latitude, longitude, geohash, parent_id) VALUES (?, ?, ?, ?, ?, ?)`,
 			name, town, lat, lon, geohashEncode(lat, lon, 7), parent)

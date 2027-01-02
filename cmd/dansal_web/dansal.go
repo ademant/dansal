@@ -14,6 +14,7 @@ import (
 	"mime/multipart"
 	"net/http"
 	"net/url"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -164,6 +165,16 @@ func cached[T any](mu *sync.Mutex, entry *cacheEntry[T], ttl time.Duration, fetc
 	*entry = cacheEntry[T]{val: val, fetchedAt: time.Now(), etag: etag}
 	mu.Unlock()
 	return val, nil
+}
+
+// cachedSlice is cached for lists. Every caller gets its own copy, so sorting,
+// filtering in place or setting a field of an element never reaches the cache
+// or another request (#2422). The copy is shallow: nested slices, maps and
+// pointers (Children, Tags, Location, ...) are still shared and read-only;
+// clone them before writing. All list caches must go through here.
+func cachedSlice[T any](mu *sync.Mutex, entry *cacheEntry[[]T], ttl time.Duration, fetch func() ([]T, error)) ([]T, error) {
+	val, err := cached(mu, entry, ttl, fetch)
+	return slices.Clone(val), err
 }
 
 func (c *DansalClient) invalidateOrgs() {
@@ -1578,7 +1589,7 @@ func (c *DansalClient) GetEvents(ctx context.Context, after string) ([]Event, er
 	// The after=="" path goes through cached: fresh TTL is served from memory,
 	// stale values are kept on transient fetch errors, and the fetch itself
 	// uses a conditional GET so an unchanged server state costs no payload.
-	return cached(&c.mu, &c.eventsCache, eventsTTL, func() ([]Event, error) {
+	return cachedSlice(&c.mu, &c.eventsCache, eventsTTL, func() ([]Event, error) {
 		c.mu.Lock()
 		cachedETag := c.eventsCache.etag
 		c.mu.Unlock()
@@ -1596,8 +1607,8 @@ func (c *DansalClient) GetEvents(ctx context.Context, after string) ([]Event, er
 			events = c.eventsCache.val
 		} else {
 			c.eventsCache.etag = newETag
-			// ETag is a fingerprint of (count, max created_at), so an unchanged
-			// ETag means the total is unchanged too; only update on a real refetch.
+			// An unchanged ETag means the total is unchanged too; only update on
+			// a real refetch.
 			if total, err := strconv.Atoi(hdr.Get("X-Total-Count")); err == nil {
 				c.eventsTotal = total
 			}
@@ -1666,11 +1677,11 @@ func (c *DansalClient) GetAllFutureEvents(ctx context.Context, extra url.Values)
 // GetFutureEventsCached is GetAllFutureEvents behind a short cache, for
 // pages that filter the whole future (the embeds and /agenda, #2168) and are
 // loaded on every view of third-party sites. Like GetEvents(ctx, "") it is a
-// burst-guard TTL plus a conditional GET: the public list ETag fingerprints
-// the whole published table, not the query, so a 304 on the first page means
-// nothing changed and the cached pages are reused without a payload.
+// burst-guard TTL plus a conditional GET: the public list ETag covers every
+// table behind the list (#2421), so a 304 on the first page means nothing
+// changed on the other pages either, and the cached ones are reused.
 func (c *DansalClient) GetFutureEventsCached(ctx context.Context) ([]Event, error) {
-	return cached(&c.mu, &c.futureCache, eventsTTL, func() ([]Event, error) {
+	return cachedSlice(&c.mu, &c.futureCache, eventsTTL, func() ([]Event, error) {
 		c.mu.Lock()
 		cachedETag := c.futureCache.etag
 		hasVal := !c.futureCache.fetchedAt.IsZero()
@@ -1794,12 +1805,21 @@ func pageAll[T any](baseURL string, fetch func(u string, out *[]T) error) ([]T, 
 	return all, nil
 }
 
+// getListAuthed fetches a whole API list as the signed-in user, for pages that
+// show the last editor: the API sends updated_by only with a login (#2437).
+// Never cached, as the list caches are shared with anonymous visitors.
+func getListAuthed[T any](ctx context.Context, c *DansalClient, token, path string) ([]T, error) {
+	return pageAll(path, func(u string, out *[]T) error {
+		return c.do(ctx, http.MethodGet, u, token, nil, out)
+	})
+}
+
 // cachedList serves a whole API list from entry, revalidating it after ttl
 // with a conditional GET of the first page (#2145): a 304 keeps the cached
 // list; otherwise the list is fetched page by page as pageAll does. paged
 // is false for endpoints without limit/offset (tags, dances).
 func cachedList[T any](ctx context.Context, c *DansalClient, entry *cacheEntry[[]T], ttl time.Duration, path string, paged bool) ([]T, error) {
-	return cached(&c.mu, entry, ttl, func() ([]T, error) {
+	return cachedSlice(&c.mu, entry, ttl, func() ([]T, error) {
 		c.mu.Lock()
 		etag := entry.etag
 		c.mu.Unlock()

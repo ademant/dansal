@@ -189,12 +189,12 @@ func setupOIDCTestDB(t *testing.T) (inviteToken string) {
 	}
 	migrateDB()
 
-	prevConfig := config
-	config = &Config{}
-	config.Server.BaseURL = "https://dansal.example.com"
-	config.Server.InviteSigningKeyPath = filepath.Join(t.TempDir(), "invite_signing_key.pem")
-	config.Server.InviteExpiryHours = 48
-	t.Cleanup(func() { config = prevConfig })
+	prevConfig := conf()
+	setConf(&Config{})
+	conf().Server.BaseURL = "https://dansal.example.com"
+	conf().Server.InviteSigningKeyPath = filepath.Join(t.TempDir(), "invite_signing_key.pem")
+	conf().Server.InviteExpiryHours = 48
+	t.Cleanup(func() { setConf(prevConfig) })
 	if err := loadOrGenerateInviteSigningKey(); err != nil {
 		t.Fatalf("loadOrGenerateInviteSigningKey: %v", err)
 	}
@@ -875,12 +875,12 @@ func TestMastodonAutoRegisterTotalFailure(t *testing.T) {
 func TestMastodonAutoRegisterLoginDomains(t *testing.T) {
 	withPlainSafeClient(t)
 	setupOIDCTestDB(t)
-	old := config
-	defer func() { config = old }()
-	cfg := *config
+	old := conf()
+	defer func() { setConf(old) }()
+	cfg := *conf()
 	cfg.Server.BaseURL = "https://balfolk.jetzt"
 	cfg.Server.InternalSharedSecret = "s3cr3t"
-	config = &cfg
+	setConf(&cfg)
 	instance := newFakeMastodonInstance(t, "")
 	defer instance.Close()
 	res, err := db.Exec("INSERT INTO users (email, display_name, password_hash, role) VALUES ('admin9@example.com','Admin9','x','admin')")

@@ -21,10 +21,13 @@ import (
 // withLoginLimiters gives the per-IP login limiters a limit for one test.
 func withLoginLimiters(t *testing.T, limit int) {
 	t.Helper()
-	oldLogin, oldBegin := loginRateLimiter, passkeyBeginLimiter
-	t.Cleanup(func() { loginRateLimiter, passkeyBeginLimiter = oldLogin, oldBegin })
-	loginRateLimiter = NewRateLimiter(limit, time.Minute)
-	passkeyBeginLimiter = NewRateLimiter(limit*passkeyBeginFactor, time.Minute)
+	oldLogin, oldBegin := loginRateLimiter.p.Load(), passkeyBeginLimiter.p.Load()
+	t.Cleanup(func() {
+		loginRateLimiter.set(oldLogin)
+		passkeyBeginLimiter.set(oldBegin)
+	})
+	loginRateLimiter.set(NewRateLimiter(limit, time.Minute))
+	passkeyBeginLimiter.set(NewRateLimiter(limit*passkeyBeginFactor, time.Minute))
 }
 
 // setupLoginTest points db at a file database (parallel requests need several
@@ -32,10 +35,15 @@ func withLoginLimiters(t *testing.T, limit int) {
 // starts the relying party for https://dansal.example.com.
 func setupLoginTest(t *testing.T) {
 	t.Helper()
-	oldDB, oldConfig, oldWA, oldOrigin := db, config, wauthn, waMainOrigin
-	t.Cleanup(func() { db, config, wauthn, waMainOrigin = oldDB, oldConfig, oldWA, oldOrigin })
+	oldDB, oldConfig, oldWA, oldOrigin := db, conf(), wauthn, waMainOrigin
+	t.Cleanup(func() {
+		db = oldDB
+		setConf(oldConfig)
+		wauthn = oldWA
+		waMainOrigin = oldOrigin
+	})
 
-	conn, err := sql.Open("sqlite3", "file:"+filepath.Join(t.TempDir(), "calendar.db")+"?_journal_mode=WAL&_busy_timeout=20000&_foreign_keys=on")
+	conn, err := sql.Open("sqlite3", "file:"+filepath.Join(t.TempDir(), "calendar.db")+"?_journal_mode=WAL&_busy_timeout=20000&_txlock=immediate&_foreign_keys=on")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -46,15 +54,15 @@ func setupLoginTest(t *testing.T) {
 	}
 	migrateDB()
 
-	config = &Config{}
-	config.Server.BaseURL = "https://dansal.example.com"
-	config.Server.InviteSigningKeyPath = filepath.Join(t.TempDir(), "invite_signing_key.pem")
-	config.Server.InviteExpiryHours = 48
-	config.Server.InvitePublisherExpiryMinutes = 30
-	config.Server.LoginMaxFailures = 3
-	config.Server.LoginFailureWindowSecs = 600
-	config.Server.MagicLoginExpirySecs = 900
-	config.Server.MagicLoginRateSecs = 10
+	setConf(&Config{})
+	conf().Server.BaseURL = "https://dansal.example.com"
+	conf().Server.InviteSigningKeyPath = filepath.Join(t.TempDir(), "invite_signing_key.pem")
+	conf().Server.InviteExpiryHours = 48
+	conf().Server.InvitePublisherExpiryMinutes = 30
+	conf().Server.LoginMaxFailures = 3
+	conf().Server.LoginFailureWindowSecs = 600
+	conf().Server.MagicLoginExpirySecs = 900
+	conf().Server.MagicLoginRateSecs = 10
 	if err := loadOrGenerateInviteSigningKey(); err != nil {
 		t.Fatal(err)
 	}

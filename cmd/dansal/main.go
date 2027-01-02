@@ -17,6 +17,7 @@ import (
 	"slices"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"syscall"
 	"time"
 
@@ -26,17 +27,17 @@ import (
 )
 
 var db *sql.DB
-var rateLimiter *RateLimiter
-var loginRateLimiter *RateLimiter
+var rateLimiter liveLimiter
+var loginRateLimiter liveLimiter
 
 // passkeyBeginLimiter caps passkey logins begun without an identifier per
 // client IP (#2384). They reveal nothing about accounts, and several people
 // can share an address, so the limit is passkeyBeginFactor times the login one.
-var passkeyBeginLimiter *RateLimiter
+var passkeyBeginLimiter liveLimiter
 
 const passkeyBeginFactor = 6
 
-var connLimiter *ConnLimiter
+var connLimiter atomic.Pointer[ConnLimiter]
 var configFilePath string
 
 var lastSeenMu sync.Mutex
@@ -114,12 +115,14 @@ func ConnLimitMiddleware(next http.Handler) http.Handler {
 			return
 		}
 		ip := getClientIP(r)
-		if !connLimiter.acquire(ip) {
+		// One instance for both calls: a reload in between replaces the limiter.
+		limiter := connLimiter.Load()
+		if !limiter.acquire(ip) {
 			// Concurrency cap, not a time window — suggest a brief retry (#1969).
 			writeRateLimited(w, 1, "Too many concurrent connections")
 			return
 		}
-		defer connLimiter.release(ip)
+		defer limiter.release(ip)
 		next.ServeHTTP(w, r)
 	})
 }
@@ -129,6 +132,8 @@ type RateLimiter struct {
 	requests map[string][]time.Time
 	limit    int
 	window   time.Duration
+	stop     chan struct{}
+	stopOnce sync.Once
 }
 
 func NewRateLimiter(limit int, window time.Duration) *RateLimiter {
@@ -136,10 +141,15 @@ func NewRateLimiter(limit int, window time.Duration) *RateLimiter {
 		requests: make(map[string][]time.Time),
 		limit:    limit,
 		window:   window,
+		stop:     make(chan struct{}),
 	}
 	go rl.sweepLoop()
 	return rl
 }
+
+// Stop ends the sweep goroutine. A request still holding the limiter may go on
+// using it.
+func (rl *RateLimiter) Stop() { rl.stopOnce.Do(func() { close(rl.stop) }) }
 
 func (rl *RateLimiter) Allow(ip string) bool {
 	rl.mu.Lock()
@@ -187,7 +197,12 @@ func (rl *RateLimiter) prune(times []time.Time, now time.Time) []time.Time {
 func (rl *RateLimiter) sweepLoop() {
 	ticker := time.NewTicker(rl.window / 2)
 	defer ticker.Stop()
-	for range ticker.C {
+	for {
+		select {
+		case <-rl.stop:
+			return
+		case <-ticker.C:
+		}
 		rl.mu.Lock()
 		now := time.Now()
 		for ip, times := range rl.requests {
@@ -235,7 +250,7 @@ func GzipMiddleware(next http.Handler) http.Handler {
 
 func MaxBodyMiddleware(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		r.Body = http.MaxBytesReader(w, r.Body, config.Server.MaxBodyBytes)
+		r.Body = http.MaxBytesReader(w, r.Body, conf().Server.MaxBodyBytes)
 		next.ServeHTTP(w, r)
 	})
 }
@@ -280,7 +295,7 @@ func RateLimitMiddleware(next http.Handler) http.Handler {
 // supplying the header themselves — nginx strips X-Dansal-Internal on the
 // public /api/ location, so only same-host processes can set it.
 func isInternalCaller(r *http.Request) bool {
-	secret := config.Server.InternalSharedSecret
+	secret := conf().Server.InternalSharedSecret
 	if secret == "" {
 		return false
 	}
@@ -297,14 +312,14 @@ func isInternalCaller(r *http.Request) bool {
 // Returns "" (deny all cross-origin) when base_url is also not set, so an
 // unconfigured deployment is closed rather than open.
 func corsOrigin(r *http.Request) string {
-	if len(config.Server.AllowedOrigins) == 0 {
-		if u, err := url.Parse(config.Server.BaseURL); err == nil && u.Host != "" {
+	if len(conf().Server.AllowedOrigins) == 0 {
+		if u, err := url.Parse(conf().Server.BaseURL); err == nil && u.Host != "" {
 			return u.Scheme + "://" + u.Host
 		}
 		return ""
 	}
 	origin := r.Header.Get("Origin")
-	for _, o := range config.Server.AllowedOrigins {
+	for _, o := range conf().Server.AllowedOrigins {
 		if o == "*" || o == origin {
 			return origin
 		}
@@ -418,11 +433,11 @@ func sweepRetentionData(now int64) {
 	db.Exec("DELETE FROM bookings WHERE status != 'pending' AND expires_at < ?", now)
 
 	retentionDays := 90
-	if config != nil && config.Server.DataRetentionDays > 0 {
-		retentionDays = config.Server.DataRetentionDays
+	if conf() != nil && conf().Server.DataRetentionDays > 0 {
+		retentionDays = conf().Server.DataRetentionDays
 	}
-	if config != nil && config.Server.IcalMaxOccurrences > 0 {
-		icalMaxOccurrences = config.Server.IcalMaxOccurrences
+	if conf() != nil && conf().Server.IcalMaxOccurrences > 0 {
+		icalMaxOccurrences = conf().Server.IcalMaxOccurrences
 	}
 	retentionCutoff := now - int64(retentionDays)*24*60*60
 	// #1440 (G3): a pending_fetch_suggestion (email) never expired at all
@@ -456,8 +471,8 @@ func startTokenCleanup() {
 			db.Exec("DELETE FROM magic_login_tokens WHERE expires_at < ?", now)
 			db.Exec("DELETE FROM contact_posts WHERE expires_at < ?", now)
 			cleanExpiredBoardSessions(now)
-			if config != nil && config.Server.SessionIdleTimeoutMins > 0 {
-				idleCutoff := now - int64(config.Server.SessionIdleTimeoutMins*60)
+			if conf() != nil && conf().Server.SessionIdleTimeoutMins > 0 {
+				idleCutoff := now - int64(conf().Server.SessionIdleTimeoutMins*60)
 				db.Exec("DELETE FROM tokens WHERE last_seen_at IS NOT NULL AND last_seen_at < ?", idleCutoff)
 			}
 			db.Exec("DELETE FROM bookings WHERE status='pending' AND expires_at < ?", now)
@@ -476,8 +491,8 @@ func startTokenCleanup() {
 			db.Exec("DELETE FROM oidc_flows WHERE expires_at < ?", now)
 			// Sweep lastSeenCache: remove entries older than the maximum token lifetime.
 			expirationHours := 24
-			if config != nil && config.Server.TokenExpirationHours > 0 {
-				expirationHours = config.Server.TokenExpirationHours
+			if conf() != nil && conf().Server.TokenExpirationHours > 0 {
+				expirationHours = conf().Server.TokenExpirationHours
 			}
 			cutoff := time.Now().Add(-time.Duration(expirationHours+1) * time.Hour)
 			lastSeenMu.Lock()
@@ -1028,6 +1043,23 @@ func migrateDB() {
 	mark := func(v int) {
 		db.Exec("INSERT OR IGNORE INTO schema_migrations(version) VALUES(?)", v)
 	}
+	// migrate runs the steps of version v in one transaction and marks it only
+	// when they all succeeded (#2415); otherwise the next start tries again.
+	// Every new version goes through here. The older blocks below mark
+	// themselves whatever happens: they only add columns and tables, where an
+	// error means "already there" and the safety nets repair the rest.
+	var failed []int
+	migrate := func(v int, steps func(tx *sql.Tx) error) {
+		if applied(v) {
+			return
+		}
+		if err := inTx(steps); err != nil {
+			logging.Errorf("migration %d failed, retried at the next start: %v", v, err)
+			failed = append(failed, v)
+			return
+		}
+		mark(v)
+	}
 
 	// v1: all legacy migrations. Each ALTER TABLE silently fails when the column
 	// already exists, so re-running the block on an existing instance is harmless.
@@ -1487,14 +1519,16 @@ func migrateDB() {
 
 	// v2: #425 email optional, discoverable passkey login.
 	if !applied(2) {
-		migrateUsersEmailOptional()
+		migrateUsersEmailOptional() // rebuilds the table in its own transaction
+	}
+	migrate(2, func(tx *sql.Tx) error {
 		// Clean up placeholder users from interrupted passkey registrations (begin without finish).
-		db.Exec(`DELETE FROM users WHERE password_hash='' AND role != 'admin'
+		return execAll(tx, `DELETE FROM users WHERE password_hash='' AND role != 'admin'
 		         AND id NOT IN (SELECT user_id FROM webauthn_credentials)
 		         AND id NOT IN (SELECT user_id FROM tokens)
 		         AND created_at < datetime('now','-1 day')`)
-		mark(2)
-	}
+	})
+
 	if !applied(3) {
 		db.Exec("ALTER TABLE pending_registrations ADD COLUMN user_id INTEGER REFERENCES users(id)")
 		mark(3)
@@ -1502,21 +1536,23 @@ func migrateDB() {
 	// v4: #463 geohash on locations, #464 location_geohash on events,
 	//     #469 wikidata/MB place ID on locations, #471 wikidata on orgs,
 	//     #477 updated_at on musicians/locations/organizations.
-	if !applied(4) {
-		db.Exec("ALTER TABLE locations ADD COLUMN geohash TEXT")
-		db.Exec("ALTER TABLE locations ADD COLUMN wikidata_id TEXT")
-		db.Exec("ALTER TABLE locations ADD COLUMN mb_place_id TEXT")
-		db.Exec("ALTER TABLE events ADD COLUMN location_geohash TEXT")
-		db.Exec("CREATE INDEX IF NOT EXISTS idx_events_location_geohash ON events(location_geohash)")
-		db.Exec("ALTER TABLE organizations ADD COLUMN wikidata_id TEXT")
-		db.Exec("ALTER TABLE musicians ADD COLUMN updated_at INTEGER")
-		db.Exec("ALTER TABLE locations ADD COLUMN updated_at INTEGER")
-		db.Exec("ALTER TABLE organizations ADD COLUMN updated_at INTEGER")
-		db.Exec("UPDATE musicians SET updated_at = strftime('%s', created_at) WHERE updated_at IS NULL")
-		db.Exec("UPDATE locations SET updated_at = strftime('%s', created_at) WHERE updated_at IS NULL")
-		db.Exec("UPDATE organizations SET updated_at = strftime('%s', created_at) WHERE updated_at IS NULL")
-		mark(4)
-	}
+	migrate(4, func(tx *sql.Tx) error {
+		for _, c := range [][2]string{
+			{"locations", "geohash TEXT"}, {"locations", "wikidata_id TEXT"}, {"locations", "mb_place_id TEXT"},
+			{"events", "location_geohash TEXT"}, {"organizations", "wikidata_id TEXT"},
+			{"musicians", "updated_at INTEGER"}, {"locations", "updated_at INTEGER"}, {"organizations", "updated_at INTEGER"},
+		} {
+			if err := addColumn(tx, c[0], c[1]); err != nil {
+				return err
+			}
+		}
+		return execAll(tx,
+			"CREATE INDEX IF NOT EXISTS idx_events_location_geohash ON events(location_geohash)",
+			"UPDATE musicians SET updated_at = strftime('%s', created_at) WHERE updated_at IS NULL",
+			"UPDATE locations SET updated_at = strftime('%s', created_at) WHERE updated_at IS NULL",
+			"UPDATE organizations SET updated_at = strftime('%s', created_at) WHERE updated_at IS NULL")
+	})
+
 	// v5: event_series table and series_id FK on events.
 	if !applied(5) {
 		db.Exec(`CREATE TABLE IF NOT EXISTS event_series (
@@ -1669,28 +1705,8 @@ func migrateDB() {
 	// read time (resolvedLocation()) rather than copying them in. Migrates
 	// the old rooms table (name-only sub-locations) into locations, repoints
 	// events.room_id onto events.location_id, then drops rooms/room_id.
-	if !applied(15) {
-		db.Exec(`ALTER TABLE locations ADD COLUMN parent_id INTEGER REFERENCES locations(id) ON DELETE CASCADE`)
-		db.Exec(`CREATE INDEX IF NOT EXISTS idx_locations_parent_id ON locations(parent_id)`)
-		// #2238: the geohash index is no longer UNIQUE (v72 below).
-		var hasRooms int
-		db.QueryRow("SELECT COUNT(*) FROM sqlite_master WHERE type='table' AND name='rooms'").Scan(&hasRooms)
-		if hasRooms > 0 {
-			db.Exec(`INSERT INTO locations (location, parent_id) SELECT name, location_id FROM rooms`)
-			db.Exec(`UPDATE events SET location_id = (
-				SELECT loc.id FROM rooms rm
-				JOIN locations loc ON loc.parent_id = rm.location_id AND loc.location = rm.name
-				WHERE rm.id = events.room_id
-			) WHERE room_id IS NOT NULL`)
-			db.Exec(`DROP TABLE rooms`)
-		}
-		var hasRoomID int
-		db.QueryRow("SELECT COUNT(*) FROM pragma_table_info('events') WHERE name='room_id'").Scan(&hasRoomID)
-		if hasRoomID > 0 {
-			db.Exec(`ALTER TABLE events DROP COLUMN room_id`)
-		}
-		mark(15)
-	}
+	migrate(15, moveRoomsToLocations)
+
 	// Safety net: ensure locations.parent_id exists even if v15 was
 	// pre-marked (legacy schema_migrations gap). The geohash index is v72's.
 	{
@@ -1701,25 +1717,10 @@ func migrateDB() {
 		}
 		db.Exec(`CREATE INDEX IF NOT EXISTS idx_locations_parent_id ON locations(parent_id)`)
 	}
-	// Safety net: ensure the old rooms table/events.room_id are gone even if
-	// v15 was pre-marked without the DROP running (e.g. interrupted upgrade).
-	{
-		var hasRooms int
-		db.QueryRow("SELECT COUNT(*) FROM sqlite_master WHERE type='table' AND name='rooms'").Scan(&hasRooms)
-		if hasRooms > 0 {
-			db.Exec(`INSERT INTO locations (location, parent_id) SELECT name, location_id FROM rooms`)
-			db.Exec(`UPDATE events SET location_id = (
-				SELECT loc.id FROM rooms rm
-				JOIN locations loc ON loc.parent_id = rm.location_id AND loc.location = rm.name
-				WHERE rm.id = events.room_id
-			) WHERE room_id IS NOT NULL`)
-			db.Exec(`DROP TABLE rooms`)
-		}
-		var hasRoomID int
-		db.QueryRow("SELECT COUNT(*) FROM pragma_table_info('events') WHERE name='room_id'").Scan(&hasRoomID)
-		if hasRoomID > 0 {
-			db.Exec(`ALTER TABLE events DROP COLUMN room_id`)
-		}
+	// Safety net: the same move when v15 was pre-marked without it. Does
+	// nothing once the old table and column are gone.
+	if err := inTx(moveRoomsToLocations); err != nil {
+		logging.Errorf("migration 15 (rooms), retried at the next start: %v", err)
 	}
 	// v16: add informal capacity (max people) and size_sqm (floor area) fields
 	// to locations, shown as optional hints on any location or room (#875).
@@ -1804,11 +1805,11 @@ func migrateDB() {
 	// v21: seed event_locations from events.location_id so all existing events
 	// have their primary venue in the junction table. New events populate it in
 	// insertEvent; re-assignments via setEventLocationRef also maintain it.
-	if !applied(21) {
-		db.Exec(`INSERT OR IGNORE INTO event_locations (event_id, location_id)
-			SELECT id, location_id FROM events WHERE location_id IS NOT NULL`)
-		mark(21)
-	}
+	migrate(21, func(tx *sql.Tx) error {
+		return execAll(tx, `INSERT OR IGNORE INTO event_locations (event_id, location_id)
+			SELECT id, location_id FROM events WHERE location_id IN (SELECT id FROM locations)`)
+	})
+
 	// v22: external_syndication on organizations — JSON blob for per-platform
 	// credentials (Eventbrite, social-dance.today, etc.) (#971).
 	if !applied(22) {
@@ -1843,11 +1844,14 @@ func migrateDB() {
 	// this migration and rows written after (via the now-jsonb(?)-wrapped INSERT/
 	// UPDATE call sites) coexist safely under the same read queries. jsonb() is
 	// idempotent and NULL-safe, so this is also safe to re-run.
-	if !applied(24) {
-		db.Exec("UPDATE events SET pricing = jsonb(pricing) WHERE pricing IS NOT NULL")
-		db.Exec("UPDATE events SET attributes = jsonb(attributes) WHERE attributes IS NOT NULL")
-		mark(24)
-	}
+	migrate(24, func(tx *sql.Tx) error {
+		// Only text is converted, so a second run changes nothing; one row with
+		// unreadable JSON must not stop the others.
+		return execAll(tx,
+			"UPDATE events SET pricing = jsonb(pricing) WHERE typeof(pricing) = 'text' AND json_valid(pricing)",
+			"UPDATE events SET attributes = jsonb(attributes) WHERE typeof(attributes) = 'text' AND json_valid(attributes)")
+	})
+
 	if !applied(25) {
 		db.Exec(`CREATE TABLE IF NOT EXISTS contact_post_images (
 			id              INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -2091,8 +2095,8 @@ func migrateDB() {
 	// config can be nil here (e.g. tests that call migrateDB() directly
 	// against an in-memory DB without going through main()'s config load).
 	tagsFile := ""
-	if config != nil {
-		tagsFile = config.Server.TagsFile
+	if conf() != nil {
+		tagsFile = conf().Server.TagsFile
 	}
 	ensureTagVocabColumns(db) // seedDefaultTags writes them (#1942, #1943)
 	seedDefaultTags(db, tagsFile)
@@ -3101,13 +3105,14 @@ func migrateDB() {
 	// was stored before (scheme-less → https://) and log values that don't
 	// parse. Data only, no safety net: render-time weburl.Display in
 	// dansal_web already covers any row this misses.
-	if !applied(57) {
-		fixed, invalid := normalizeStoredWebsites(db)
+	migrate(57, func(tx *sql.Tx) error {
+		fixed, invalid, err := normalizeStoredWebsites(tx)
 		if fixed+invalid > 0 {
 			logging.Infof("migrate 57: normalized %d website value(s), %d invalid left for a manual fix", fixed, invalid)
 		}
-		mark(57)
-	}
+		return err
+	})
+
 	// #2010: an organization can opt out of being shared through the
 	// instance relay and to tag followers (its own followers always get its
 	// posts). Stored negated so the default (0) keeps today's behaviour.
@@ -3117,11 +3122,13 @@ func migrateDB() {
 	}
 	// #2017: users.last_active_at (unix seconds) for NodeInfo's active-user
 	// counts; seeded from the tokens still on record.
-	if !applied(59) {
-		db.Exec("ALTER TABLE users ADD COLUMN last_active_at INTEGER")
-		db.Exec("UPDATE users SET last_active_at=(SELECT MAX(last_seen_at) FROM tokens WHERE tokens.user_id=users.id) WHERE last_active_at IS NULL")
-		mark(59)
-	}
+	migrate(59, func(tx *sql.Tx) error {
+		if err := addColumn(tx, "users", "last_active_at INTEGER"); err != nil {
+			return err
+		}
+		return execAll(tx, "UPDATE users SET last_active_at=(SELECT MAX(last_seen_at) FROM tokens WHERE tokens.user_id=users.id) WHERE last_active_at IS NULL")
+	})
+
 	// Safety net: ensure last_active_at exists even if migration 59 was pre-marked.
 	{
 		var n int
@@ -3253,10 +3260,7 @@ func migrateDB() {
 	// v68 (#2187): events.location_geohash from the inherited coordinates —
 	// events in rooms never got one. Data only; a fresh install has no
 	// events, so createTables pre-marking it is harmless.
-	if !applied(68) {
-		backfillEventLocationGeohash()
-		mark(68)
-	}
+	migrate(68, func(tx *sql.Tx) error { return backfillEventLocationGeohash(tx) })
 
 	// v69: the venue a suggestion created (#2204), so the approval form can
 	// say "new venue" and offer existing ones instead. No FK: the row may be
@@ -3420,9 +3424,15 @@ func migrateDB() {
 		}
 	}
 
+	// #2432: raw bearer tokens → hashes. Recognizes hashed values by itself, so
+	// it has no version number.
+	if err := hashStoredTokens(); err != nil {
+		logging.Errorf("migration: hashStoredTokens, retried at the next start: %v", err)
+	}
+
 	// #2189: keep this last — every block above has run by now.
 	if legacyMigrations {
-		convertLegacySchemaMigrations(seenVersions)
+		convertLegacySchemaMigrations(slices.DeleteFunc(seenVersions, func(v int) bool { return slices.Contains(failed, v) }))
 	}
 }
 
@@ -3462,6 +3472,44 @@ func addLoginHardeningColumns() {
 			logging.Errorf("v74: bind identities to providers: %v", err)
 		}
 	}
+}
+
+// moveRoomsToLocations turns the old rooms table into child locations and
+// points the events at them (v15, #687), then drops rooms and events.room_id.
+func moveRoomsToLocations(tx *sql.Tx) error {
+	if err := addColumn(tx, "locations", "parent_id INTEGER REFERENCES locations(id) ON DELETE CASCADE"); err != nil {
+		return err
+	}
+	// #2238: the geohash index is no longer UNIQUE (v72 below).
+	if err := execAll(tx, `CREATE INDEX IF NOT EXISTS idx_locations_parent_id ON locations(parent_id)`); err != nil {
+		return err
+	}
+	hasRoomID, err := hasColumn(tx, "events", "room_id")
+	if err != nil {
+		return err
+	}
+	if hasRooms, err := hasColumn(tx, "rooms", "id"); err != nil {
+		return err
+	} else if hasRooms {
+		if err := execAll(tx, `INSERT INTO locations (location, parent_id) SELECT name, location_id FROM rooms`); err != nil {
+			return err
+		}
+		if hasRoomID {
+			if err := execAll(tx, `UPDATE events SET location_id = (
+				SELECT loc.id FROM rooms rm
+				JOIN locations loc ON loc.parent_id = rm.location_id AND loc.location = rm.name
+				WHERE rm.id = events.room_id
+			) WHERE room_id IN (SELECT id FROM rooms)`); err != nil {
+				return err
+			}
+		}
+	}
+	if hasRoomID { // before the table it refers to
+		if err := execAll(tx, `ALTER TABLE events DROP COLUMN room_id`); err != nil {
+			return err
+		}
+	}
+	return execAll(tx, `DROP TABLE IF EXISTS rooms`)
 }
 
 // schemaMigrationsLegacy reports whether schema_migrations is the legacy
@@ -5139,41 +5187,37 @@ func createTables() error {
 }
 
 func reloadConfig(path string) {
+	confMu.Lock()
+	defer confMu.Unlock()
 	newCfg, err := loadConfig(path)
 	if err != nil {
 		logging.Errorf("Config reload failed: %v", err)
 		return
 	}
 	applyDefaults(newCfg)
+	old := conf()
 
-	if newCfg.Server.Port != config.Server.Port ||
-		newCfg.Server.DBPath != config.Server.DBPath ||
-		newCfg.Server.AdminSocket != config.Server.AdminSocket {
+	if newCfg.Server.Port != old.Server.Port ||
+		newCfg.Server.DBPath != old.Server.DBPath ||
+		newCfg.Server.AdminSocket != old.Server.AdminSocket {
 		logging.Warnf("port, db_path and admin_socket changes require a restart to take effect")
 	}
 
 	// #1394: unlike the startup path, an invalid zone here must not take the
 	// whole process down — log and keep the previous (already-valid) zone,
 	// same as loadConfig's own "keep running on a bad reload" philosophy.
-	if newCfg.Server.Timezone != config.Server.Timezone {
+	if newCfg.Server.Timezone != old.Server.Timezone {
 		if loc, err := validateInstanceTimezone(newCfg.Server.Timezone); err != nil {
-			logging.Errorf("Config reload: %v — keeping %q", err, config.Server.Timezone)
-			newCfg.Server.Timezone = config.Server.Timezone
+			logging.Errorf("Config reload: %v — keeping %q", err, old.Server.Timezone)
+			newCfg.Server.Timezone = old.Server.Timezone
 		} else {
-			instanceTimezone = loc
+			setInstanceLoc(loc)
 			logging.Infof("server.timezone changed to %q — every event now displays in this zone", newCfg.Server.Timezone)
 		}
 	}
 
-	config = newCfg
-	rateLimiter = NewRateLimiter(config.Server.RateLimit, time.Minute)
-	loginRateLimiter = NewRateLimiter(config.Server.LoginRateLimit, time.Minute)
-	passkeyBeginLimiter = NewRateLimiter(config.Server.LoginRateLimit*passkeyBeginFactor, time.Minute)
-	createUpdateLimiter = newAccountLimiter(config.Server.AccountMutationRateLimit, time.Minute)
-	connLimiter = NewConnLimiter(config.Server.MaxConnsPerIP)
-	initSuggestRateLimiters(config.Server.SuggestRateLimit, config.Server.SuggestPreviewRateLimit)
-	initFetchSuggestRateLimiters(config.Server.SuggestRateLimit, config.Server.SuggestPreviewRateLimit)
-	initRegisterRateLimiter(config.Server.RegisterRateLimit)
+	setConf(newCfg)
+	initLimiters(&newCfg.Server)
 	logging.Infof("Config reloaded from %s", path)
 }
 
@@ -5193,41 +5237,41 @@ func main() {
 	}
 	logging.Setup(tag)
 
-	var err error
-
 	configFilePath = *configPath
-	config, err = loadConfig(*configPath)
+	cfg, err := loadConfig(*configPath)
 	if err != nil {
 		logging.Warnf("could not load %s, using defaults: %v", *configPath, err)
-		config = &Config{}
+		cfg = &Config{}
 	}
-	applyDefaults(config)
+	applyDefaults(cfg)
+	setConf(cfg)
 
 	// #1645: a bad server.log_level stops startup here, on stderr, because the
 	// level filter would hide a Fatal message written through the logger.
-	if err := logging.SetLevel(config.Server.LogLevel); err != nil {
+	if err := logging.SetLevel(conf().Server.LogLevel); err != nil {
 		fmt.Fprintln(os.Stderr, err)
 		os.Exit(1)
 	}
-	logging.Infof("log level set: %s", config.Server.LogLevel)
+	logging.Infof("log level set: %s", conf().Server.LogLevel)
 
 	// #1394: server.timezone is the authoritative instance-wide zone every
 	// timezone-less event input is parsed in and every stored epoch is
-	// rendered in (see instanceTimezone/instanceLoc, ical_time.go). Validated
+	// rendered in (see instanceLoc, ical_time.go). Validated
 	// here, before anything starts serving: an invalid IANA name fails
 	// startup outright rather than silently misdisplaying every event with
 	// no indication anything is wrong.
-	instanceTimezone, err = validateInstanceTimezone(config.Server.Timezone)
+	loc, err := validateInstanceTimezone(cfg.Server.Timezone)
 	if err != nil {
 		log.Fatal(err)
 	}
+	setInstanceLoc(loc)
 
-	if config.Server.InternalSharedSecret == "" {
-		logging.Warnf("server.internal_shared_secret is unset — dansal-web's loopback API calls are NOT exempt from RateLimitMiddleware/ConnLimitMiddleware and share the same per-IP budget as all public traffic (rate_limit=%d/min, max_conns_per_ip=%d); set it to match dansal-web's internal_shared_secret (see #1118)", config.Server.RateLimit, config.Server.MaxConnsPerIP)
+	if conf().Server.InternalSharedSecret == "" {
+		logging.Warnf("server.internal_shared_secret is unset — dansal-web's loopback API calls are NOT exempt from RateLimitMiddleware/ConnLimitMiddleware and share the same per-IP budget as all public traffic (rate_limit=%d/min, max_conns_per_ip=%d); set it to match dansal-web's internal_shared_secret (see #1118)", conf().Server.RateLimit, conf().Server.MaxConnsPerIP)
 	}
 
-	if len(config.Server.AllowedOrigins) == 0 {
-		if u, err := url.Parse(config.Server.BaseURL); err == nil && u.Host != "" {
+	if len(conf().Server.AllowedOrigins) == 0 {
+		if u, err := url.Parse(conf().Server.BaseURL); err == nil && u.Host != "" {
 			logging.Infof("server.allowed_origins is unset — CORS restricted to base_url origin (%s://%s)", u.Scheme, u.Host)
 		} else {
 			logging.Infof("warning: server.allowed_origins and base_url are both unset — CORS blocked for all origins; set base_url or allowed_origins in config")
@@ -5240,7 +5284,7 @@ func main() {
 	initSigningKey()
 
 	dsn := fmt.Sprintf("%s?_journal_mode=WAL&_synchronous=NORMAL&_busy_timeout=5000&_txlock=immediate&_foreign_keys=ON&_cache_size=-8000&_temp_store=memory&_mmap_size=134217728",
-		config.Server.DBPath)
+		conf().Server.DBPath)
 	// #1732: at debug level open through the tracking driver, which records
 	// where each open result set and transaction was started (dbtrack.go).
 	driverName := "sqlite3"
@@ -5252,8 +5296,8 @@ func main() {
 	if err != nil {
 		log.Fatal(err)
 	}
-	db.SetMaxOpenConns(config.Server.DBMaxConns)
-	db.SetMaxIdleConns(max(1, config.Server.DBMaxConns/2))
+	db.SetMaxOpenConns(conf().Server.DBMaxConns)
+	db.SetMaxIdleConns(max(1, conf().Server.DBMaxConns/2))
 	db.SetConnMaxLifetime(time.Hour)
 	if err = db.Ping(); err != nil {
 		log.Fatal(err)
@@ -5264,27 +5308,20 @@ func main() {
 	migrateDB()
 	logOrgSlugCollisions() // #2218: report orgs sharing a page URL
 	logUnmappedCountries()
-	initImageCache(config.Server.ImagesDir)
-	initMusicianImageCache(config.Server.ImagesDir + "/musicians")
-	initGalleryImages(config.Server.ImagesDir + "/gallery")
-	initOrgImageCache(config.Server.ImagesDir + "/orgs")
-	initLocationImageCache(config.Server.ImagesDir + "/locations")
-	initSeriesImageCache(config.Server.ImagesDir + "/series")
-	initAvatarCaches(config.Server.ImagesDir)
+	initImageCache(conf().Server.ImagesDir)
+	initMusicianImageCache(conf().Server.ImagesDir + "/musicians")
+	initGalleryImages(conf().Server.ImagesDir + "/gallery")
+	initOrgImageCache(conf().Server.ImagesDir + "/orgs")
+	initLocationImageCache(conf().Server.ImagesDir + "/locations")
+	initSeriesImageCache(conf().Server.ImagesDir + "/series")
+	initAvatarCaches(conf().Server.ImagesDir)
 	initMetrics()
 	startTokenCleanup()
 	startDBPoolLogger()
 	startScheduledBackup()
 	logging.Infof("Database initialized successfully")
 
-	rateLimiter = NewRateLimiter(config.Server.RateLimit, time.Minute)
-	loginRateLimiter = NewRateLimiter(config.Server.LoginRateLimit, time.Minute)
-	passkeyBeginLimiter = NewRateLimiter(config.Server.LoginRateLimit*passkeyBeginFactor, time.Minute)
-	createUpdateLimiter = newAccountLimiter(config.Server.AccountMutationRateLimit, time.Minute)
-	connLimiter = NewConnLimiter(config.Server.MaxConnsPerIP)
-	initSuggestRateLimiters(config.Server.SuggestRateLimit, config.Server.SuggestPreviewRateLimit)
-	initFetchSuggestRateLimiters(config.Server.SuggestRateLimit, config.Server.SuggestPreviewRateLimit)
-	initRegisterRateLimiter(config.Server.RegisterRateLimit)
+	initLimiters(&conf().Server)
 	initResendRateLimiter()
 	startAutoDeclineJob()
 	initWebAuthn()
@@ -5305,7 +5342,7 @@ func main() {
 		RateLimitMiddleware,
 	))
 
-	adminLn := startAdminSocket(config.Server.AdminSocket)
+	adminLn := startAdminSocket(conf().Server.AdminSocket)
 	startMetricsServer()
 	go runHeartbeat()
 	go runTelegramChannels() // #1944, #1945: no-op until a group is configured
@@ -5316,10 +5353,10 @@ func main() {
 	srv := &http.Server{
 		Addr:              listenAddr,
 		Handler:           handler,
-		ReadHeaderTimeout: time.Duration(config.Server.ReadHeaderTimeoutSecs) * time.Second,
-		ReadTimeout:       time.Duration(config.Server.ReadTimeoutSecs) * time.Second,
-		WriteTimeout:      time.Duration(config.Server.WriteTimeoutSecs) * time.Second,
-		IdleTimeout:       time.Duration(config.Server.IdleTimeoutSecs) * time.Second,
+		ReadHeaderTimeout: time.Duration(conf().Server.ReadHeaderTimeoutSecs) * time.Second,
+		ReadTimeout:       time.Duration(conf().Server.ReadTimeoutSecs) * time.Second,
+		WriteTimeout:      time.Duration(conf().Server.WriteTimeoutSecs) * time.Second,
+		IdleTimeout:       time.Duration(conf().Server.IdleTimeoutSecs) * time.Second,
 	}
 
 	ln, err := net.Listen("tcp", listenAddr)

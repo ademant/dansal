@@ -466,57 +466,25 @@ func updateEvent(w http.ResponseWriter, r *http.Request) {
 		previousStartTimeArg = existingStartTime
 	}
 
-	if _, err := tx.Exec(
-		`UPDATE events SET title=?, description=?, start_time=?, end_time=?, location_id=?,
-		 has_ball=?, has_workshop=?, has_festival=?, is_cancelled=?, no_live_music=?, is_published=?,
-		 workshop_difficulty=?, url=?, booking_url=?, organization_id=?, pricing=jsonb(?),
-		 availability=?, tickets_total=?, booking_enabled=?, reservation_requested=?, food=?, drink=?, floor_condition=?, attributes=jsonb(?),
-		 contact_name=?, contact_email=?, image_ai_generated=?, changed_at=?, changed_by=?, changed_by_id=?,
-		 previous_start_time=COALESCE(?,previous_start_time),
-		 attendance_mode=CASE WHEN ?!='' THEN ? ELSE attendance_mode END,
-		 online_url=CASE WHEN ?!='' THEN ? ELSE online_url END,
-		 timetable_tracks=CASE WHEN ? IS NOT NULL THEN jsonb(?) ELSE timetable_tracks END,
-		 timetable_room_order=CASE WHEN ? IS NOT NULL THEN jsonb(?) ELSE timetable_room_order END WHERE id=?`,
-		req.Title, req.Description, startTime, endTime, locationIDArg,
-		req.HasBall, req.HasWorkshop, req.HasFestival, req.IsCancelled, req.NoLiveMusic, req.IsPublished,
-		req.WorkshopDifficulty, urlVal(req.URL), urlVal(req.BookingURL), orgIDArg, pricingArg,
-		req.Availability, req.TicketsTotal, req.BookingEnabled, req.ReservationRequested, req.Food, req.Drink, req.FloorCondition, attrsJSON(req.Attributes),
-		req.ContactName, req.ContactEmail, req.ImageAIGenerated, nextChangedAt(existingChangedAt), changedByUser, callerIDArg,
-		previousStartTimeArg, req.AttendanceMode, req.AttendanceMode,
-		// online_url follows the mode: given mode → its (possibly empty) link.
-		req.AttendanceMode, req.OnlineURL,
-		timetableTracksArg, timetableTracksArg, timetableRoomOrderArg, timetableRoomOrderArg, id,
-	); err != nil {
+	var imageAIArg any = req.ImageAIGenerated
+	if err := saveEvent(tx, id, eventWrite{
+		Title: req.Title, Description: req.Description, Start: startTime, End: endTime, LocationID: locationIDArg,
+		HasBall: req.HasBall, HasWorkshop: req.HasWorkshop, HasFestival: req.HasFestival,
+		IsCancelled: req.IsCancelled, NoLiveMusic: req.NoLiveMusic, IsPublished: req.IsPublished,
+		WorkshopDifficulty: req.WorkshopDifficulty, URL: req.URL, BookingURL: req.BookingURL, OrgID: orgIDArg, Pricing: pricingArg,
+		Availability: req.Availability, TicketsTotal: req.TicketsTotal, BookingEnabled: req.BookingEnabled,
+		ReservationRequested: req.ReservationRequested, Food: req.Food, Drink: req.Drink, FloorCondition: req.FloorCondition,
+		Attributes: attrsJSON(req.Attributes), ContactName: req.ContactName, ContactEmail: req.ContactEmail,
+		ImageAIGenerated: imageAIArg, ChangedAt: nextChangedAt(existingChangedAt), ChangedBy: changedByUser, ChangedByID: callerIDArg,
+		PreviousStart: previousStartTimeArg, AttendanceMode: req.AttendanceMode, OnlineURL: req.OnlineURL,
+		TimetableTracks: timetableTracksArg, TimetableRoomOrder: timetableRoomOrderArg,
+	}); err != nil {
 		writeInternalError(w, err)
 		return
 	}
-
-	if _, err := tx.Exec("DELETE FROM event_musicians WHERE event_id = ?", id); err != nil {
-		writeError(w, "failed to update musicians", http.StatusInternalServerError)
-		return
-	}
-	if err := batchInsertPairs(tx, "event_musicians", "event_id", "musician_id", id, req.Musicians); err != nil {
-		writeError(w, "failed to update musicians", http.StatusInternalServerError)
-		return
-	}
-	if _, err := tx.Exec("DELETE FROM event_instructors WHERE event_id = ?", id); err != nil {
-		writeError(w, "failed to update instructors", http.StatusInternalServerError)
-		return
-	}
-	if err := batchInsertPairs(tx, "event_instructors", "event_id", "instructor_id", id, req.Instructors); err != nil {
-		writeError(w, "failed to update instructors", http.StatusInternalServerError)
-		return
-	}
-	if _, err := tx.Exec("DELETE FROM event_dances WHERE event_id = ?", id); err != nil {
-		writeError(w, "failed to update dances", http.StatusInternalServerError)
-		return
-	}
-	if err := batchInsertPairs(tx, "event_dances", "event_id", "dance_id", id, req.Dances); err != nil {
-		writeError(w, "failed to update dances", http.StatusInternalServerError)
-		return
-	}
-	if err := syncEventTags(tx, id, req.Tags); err != nil {
-		writeError(w, "failed to update tags", http.StatusInternalServerError)
+	// PUT replaces every list.
+	if err := replaceEventLinks(tx, id, eventLinks{Musicians: &req.Musicians, Instructors: &req.Instructors, Dances: &req.Dances, Tags: &req.Tags}); err != nil {
+		writeError(w, err.Error(), http.StatusInternalServerError)
 		return
 	}
 
@@ -565,34 +533,8 @@ func patchEvent(w http.ResponseWriter, r *http.Request) {
 	if !decodeJSONBody(w, r, &req) {
 		return
 	}
-	if req.NoLiveMusic != nil && *req.NoLiveMusic && req.Musicians != nil && len(*req.Musicians) > 0 {
-		writeError(w, errNoLiveMusicWithMusicians.Error(), http.StatusBadRequest)
-		return
-	}
-	if req.Title != nil && *req.Title == "" {
-		writeFieldError(w, "title", fieldRequired, "title is required", http.StatusBadRequest)
-		return
-	}
-	if req.Tags != nil {
-		if err := validateTags(*req.Tags); err != nil {
-			writeError(w, "invalid tag: "+err.Error(), http.StatusBadRequest)
-			return
-		}
-	}
-	if req.Food != nil && !validFood(*req.Food) {
-		writeError(w, "invalid food value", http.StatusBadRequest)
-		return
-	}
-	if req.Drink != nil && !validDrink(*req.Drink) {
-		writeError(w, "invalid drink value", http.StatusBadRequest)
-		return
-	}
-	if req.FloorCondition != nil && !validFloorCondition(*req.FloorCondition) {
-		writeError(w, "invalid floor_condition value", http.StatusBadRequest)
-		return
-	}
-	if req.AttendanceMode != nil && *req.AttendanceMode == "" {
-		writeError(w, "invalid attendance_mode value (offline, online or mixed)", http.StatusBadRequest)
+	if err := validateEventPatch(&req); err != nil {
+		writeBadRequest(w, err)
 		return
 	}
 
@@ -606,48 +548,13 @@ func patchEvent(w http.ResponseWriter, r *http.Request) {
 	}
 	defer tx.Rollback()
 
-	var (
-		title, description, url, workshopDifficulty, bookingURL, availability string
-		food, drink, floorCondition, contactName, contactEmail, attrsRaw      string
-		startUnix, endUnix                                                    int64
-		hasBall, hasWorkshop, hasFestival, isCancelled, isPublished           bool
-		bookingEnabled, reservationRequested                                  bool
-		ticketsTotal                                                          int
-		existingOrgID, existingLocationID                                     sql.NullInt64
-		existingCreatedBy                                                     sql.NullInt64
-		pricingRaw                                                            sql.NullString
-		ttTracksRaw                                                           sql.NullString
-		ttRoomOrderRaw                                                        sql.NullString
-		existingChangedAt                                                     int64
-		attendanceMode, onlineURL                                             string
-	)
-	err = tx.QueryRow(`SELECT title, description, start_time, end_time, location_id, organization_id,
-		has_ball, has_workshop, has_festival, is_cancelled, is_published, COALESCE(url,''), json(pricing),
-		COALESCE(workshop_difficulty,''), COALESCE(booking_url,''), COALESCE(availability,''), tickets_total, booking_enabled,
-		COALESCE(food,''), COALESCE(drink,''), COALESCE(floor_condition,''), COALESCE(json(attributes),'{}'),
-		COALESCE(contact_name,''), COALESCE(contact_email,''), created_by_id, COALESCE(changed_at,0), json(timetable_tracks), json(timetable_room_order),
-		COALESCE(reservation_requested,0), COALESCE(attendance_mode,'offline'), COALESCE(online_url,'')
-		FROM events WHERE id=?`, id).Scan(
-		&title, &description, &startUnix, &endUnix, &existingLocationID, &existingOrgID,
-		&hasBall, &hasWorkshop, &hasFestival, &isCancelled, &isPublished, &url, &pricingRaw,
-		&workshopDifficulty, &bookingURL, &availability, &ticketsTotal, &bookingEnabled,
-		&food, &drink, &floorCondition, &attrsRaw,
-		&contactName, &contactEmail, &existingCreatedBy, &existingChangedAt, &ttTracksRaw, &ttRoomOrderRaw,
-		&reservationRequested, &attendanceMode, &onlineURL,
-	)
+	row, err := loadEventForUpdate(tx, id)
 	if !rowOr404(w, err, "Event not found") {
 		return
 	}
-	// Captured before startUnix/isPublished/isCancelled are overwritten below by
-	// the patch fields, so isReschedule can compare old vs. new start_time (#927).
-	oldStartUnix, wasPublished, wasCancelled := startUnix, isPublished, isCancelled
 
-	newOrgID := existingOrgID
-	if req.OrganizationID != nil {
-		newOrgID = sql.NullInt64{Int64: int64(*req.OrganizationID), Valid: true}
-	}
 	var newOrgIDArg *int
-	if newOrgID.Valid {
+	if newOrgID := patchOrgID(row, &req); newOrgID.Valid {
 		v := int(newOrgID.Int64)
 		newOrgIDArg = &v
 	}
@@ -656,10 +563,10 @@ func patchEvent(w http.ResponseWriter, r *http.Request) {
 	// when the event has no org at all — in which case requireEventOrg
 	// (#1275) still denies here too, since with no organization_id in the
 	// PATCH body there's nothing for a non-admin to claim the event into.
-	if !requireEventOrgQ(tx, w, userRole, callerID, existingOrgID, newOrgIDArg, true) {
+	if !requireEventOrgQ(tx, w, userRole, callerID, row.OrgID, newOrgIDArg, true) {
 		return
 	}
-	if checkIfMatchConflict(w, r, existingChangedAt) {
+	if checkIfMatchConflict(w, r, row.ChangedAt) {
 		return
 	}
 
@@ -675,222 +582,41 @@ func patchEvent(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 
-	if req.Title != nil {
-		title = decodeHTMLEntities(*req.Title)
-	}
-	if req.Description != nil {
-		description = decodeHTMLEntities(*req.Description)
-	}
-	if req.StartTime != nil {
-		startUnix, err = parseTimeToUnix(*req.StartTime)
-		if err != nil {
-			fe := timeFieldError("start_time", *req.StartTime, err)
-			writeFieldError(w, fe.Field, fe.Code, "invalid start_time: "+err.Error(), http.StatusBadRequest)
-			return
-		}
-	}
-	if req.EndTime != nil {
-		var fe *fieldError
-		if endUnix, fe = parseEndTime(*req.EndTime, startUnix); fe != nil {
-			writeFieldError(w, fe.Field, fe.Code, fe.Msg, http.StatusBadRequest)
-			return
-		}
-	}
-	if req.HasBall != nil {
-		hasBall = *req.HasBall
-	}
-	if req.HasWorkshop != nil {
-		hasWorkshop = *req.HasWorkshop
-	}
-	if req.HasFestival != nil {
-		hasFestival = *req.HasFestival
-	}
-	if req.WorkshopDifficulty != nil {
-		workshopDifficulty = *req.WorkshopDifficulty
-	}
-	if req.IsCancelled != nil {
-		isCancelled = *req.IsCancelled
-	}
-	var nlmArg any
-	if req.NoLiveMusic != nil {
-		nlmArg = boolToInt(*req.NoLiveMusic)
-	}
-	if req.IsPublished != nil {
-		isPublished = *req.IsPublished
-	}
-	if req.URL != nil {
-		url = *req.URL
-	}
-	if req.BookingURL != nil {
-		bookingURL = *req.BookingURL
-	}
-	if req.Availability != nil {
-		availability = *req.Availability
-	}
-	if req.TicketsTotal != nil {
-		ticketsTotal = *req.TicketsTotal
-	}
-	if req.BookingEnabled != nil {
-		bookingEnabled = *req.BookingEnabled
-	}
-	if req.ReservationRequested != nil {
-		reservationRequested = *req.ReservationRequested
-	}
-	if req.Food != nil {
-		food = *req.Food
-	}
-	if req.Drink != nil {
-		drink = *req.Drink
-	}
-	if req.FloorCondition != nil {
-		floorCondition = *req.FloorCondition
-	}
-	if req.ContactName != nil {
-		contactName = *req.ContactName
-	}
-	if req.ContactEmail != nil {
-		contactEmail = *req.ContactEmail
-	}
-	if req.AttendanceMode != nil {
-		attendanceMode = *req.AttendanceMode
-	}
-	if req.OnlineURL != nil {
-		onlineURL = *req.OnlineURL
-	}
-	if msg := normalizeAttendance(&attendanceMode, &onlineURL); msg != "" {
-		writeError(w, msg, http.StatusBadRequest)
+	v, err := applyEventPatch(row, &req)
+	if err != nil {
+		writeBadRequest(w, err)
 		return
 	}
-	if req.Attributes != nil {
-		attrsRaw = attrsJSON(*req.Attributes)
-	}
-
-	var locationIDArg any
-	if req.LocationID != nil {
-		if *req.LocationID > 0 {
-			locationIDArg = *req.LocationID
-		}
-	} else if existingLocationID.Valid {
-		locationIDArg = existingLocationID.Int64
-	}
-
-	var pricingArg any
-	if req.Pricing != nil {
-		if b, err := json.Marshal(req.Pricing); err == nil {
-			pricingArg = string(b)
-		}
-	} else if pricingRaw.Valid && pricingRaw.String != "" {
-		pricingArg = pricingRaw.String
-	}
-
-	var ttTracksArg any
-	if req.TimetableTracks != nil {
-		if b, err := json.Marshal(*req.TimetableTracks); err == nil {
-			ttTracksArg = string(b)
-		}
-	} else if ttTracksRaw.Valid && ttTracksRaw.String != "" {
-		ttTracksArg = ttTracksRaw.String
-	}
-
-	var ttRoomOrderArg any
-	if req.TimetableRoomOrder != nil {
-		if b, err := json.Marshal(*req.TimetableRoomOrder); err == nil {
-			ttRoomOrderArg = string(b)
-		}
-	} else if ttRoomOrderRaw.Valid && ttRoomOrderRaw.String != "" {
-		ttRoomOrderArg = ttRoomOrderRaw.String
-	}
-
-	var orgIDArg any
-	if newOrgID.Valid {
-		orgIDArg = newOrgID.Int64
+	v.ChangedAt, v.ChangedBy = nextChangedAt(row.ChangedAt), changedByUser
+	if callerID > 0 {
+		v.ChangedByID = callerID
 	}
 
 	// syncEventTypeTags derives tags like "bal-folk"/"workshop"/"festival" from
 	// the has_ball/has_workshop/has_festival booleans, so re-run it whenever
 	// either the tags or any of those booleans are part of this patch.
-	var tagsToSync []string
-	syncTags := req.Tags != nil || req.HasBall != nil || req.HasWorkshop != nil || req.HasFestival != nil
-	if syncTags {
+	links := eventLinks{Musicians: req.Musicians, Instructors: req.Instructors, Dances: req.Dances}
+	if req.Tags != nil || req.HasBall != nil || req.HasWorkshop != nil || req.HasFestival != nil {
+		var tagsToSync []string
 		if req.Tags != nil {
 			tagsToSync = *req.Tags
-		} else {
+		} else if tagsToSync, err = eventTags(tx, id); err != nil {
 			// syncEventTags replaces all tags: a partial list would delete some.
-			if tagsToSync, err = eventTags(tx, id); err != nil {
-				writeInternalError(w, err)
-				return
-			}
+			writeInternalError(w, err)
+			return
 		}
-		tmp := EventWriteRequest{HasBall: hasBall, HasWorkshop: hasWorkshop, HasFestival: hasFestival, Tags: tagsToSync}
+		tmp := EventWriteRequest{HasBall: v.HasBall, HasWorkshop: v.HasWorkshop, HasFestival: v.HasFestival, Tags: tagsToSync}
 		syncEventTypeTags(&tmp)
-		tagsToSync = tmp.Tags
+		links.Tags = &tmp.Tags
 	}
 
-	var callerIDArg any
-	if callerID > 0 {
-		callerIDArg = callerID
-	}
-
-	var previousStartTimeArg any
-	if isReschedule(oldStartUnix, startUnix, wasPublished, wasCancelled) {
-		previousStartTimeArg = oldStartUnix
-	}
-
-	if _, err := tx.Exec(
-		`UPDATE events SET title=?, description=?, start_time=?, end_time=?, location_id=?,
-		 has_ball=?, has_workshop=?, has_festival=?, is_cancelled=?, no_live_music=COALESCE(?, no_live_music), is_published=?,
-		 workshop_difficulty=?, url=?, booking_url=?, organization_id=?, pricing=jsonb(?),
-		 availability=?, tickets_total=?, booking_enabled=?, reservation_requested=?, food=?, drink=?, floor_condition=?, attributes=jsonb(?),
-		 contact_name=?, contact_email=?, changed_at=?, changed_by=?, changed_by_id=?,
-		 previous_start_time=COALESCE(?,previous_start_time), timetable_tracks=jsonb(?), timetable_room_order=jsonb(?),
-		 attendance_mode=?, online_url=? WHERE id=?`,
-		title, description, startUnix, endUnix, locationIDArg,
-		hasBall, hasWorkshop, hasFestival, isCancelled, nlmArg, isPublished,
-		workshopDifficulty, urlVal(url), urlVal(bookingURL), orgIDArg, pricingArg,
-		availability, ticketsTotal, bookingEnabled, reservationRequested, food, drink, floorCondition, attrsRaw,
-		contactName, contactEmail, nextChangedAt(existingChangedAt), changedByUser, callerIDArg,
-		previousStartTimeArg, ttTracksArg, ttRoomOrderArg,
-		attendanceMode, onlineURL, id,
-	); err != nil {
+	if err := saveEvent(tx, id, v); err != nil {
 		writeInternalError(w, err)
 		return
 	}
-
-	if req.Musicians != nil {
-		if _, err := tx.Exec("DELETE FROM event_musicians WHERE event_id = ?", id); err != nil {
-			writeError(w, "failed to update musicians", http.StatusInternalServerError)
-			return
-		}
-		if err := batchInsertPairs(tx, "event_musicians", "event_id", "musician_id", id, *req.Musicians); err != nil {
-			writeError(w, "failed to update musicians", http.StatusInternalServerError)
-			return
-		}
-	}
-	if req.Instructors != nil {
-		if _, err := tx.Exec("DELETE FROM event_instructors WHERE event_id = ?", id); err != nil {
-			writeError(w, "failed to update instructors", http.StatusInternalServerError)
-			return
-		}
-		if err := batchInsertPairs(tx, "event_instructors", "event_id", "instructor_id", id, *req.Instructors); err != nil {
-			writeError(w, "failed to update instructors", http.StatusInternalServerError)
-			return
-		}
-	}
-	if req.Dances != nil {
-		if _, err := tx.Exec("DELETE FROM event_dances WHERE event_id = ?", id); err != nil {
-			writeError(w, "failed to update dances", http.StatusInternalServerError)
-			return
-		}
-		if err := batchInsertPairs(tx, "event_dances", "event_id", "dance_id", id, *req.Dances); err != nil {
-			writeError(w, "failed to update dances", http.StatusInternalServerError)
-			return
-		}
-	}
-	if syncTags {
-		if err := syncEventTags(tx, id, tagsToSync); err != nil {
-			writeError(w, "failed to update tags", http.StatusInternalServerError)
-			return
-		}
+	if err := replaceEventLinks(tx, id, links); err != nil {
+		writeError(w, err.Error(), http.StatusInternalServerError)
+		return
 	}
 
 	syncEventLocationGeohash(tx, id)
@@ -915,7 +641,7 @@ func patchEvent(w http.ResponseWriter, r *http.Request) {
 		event.Timetable = timetable
 	}
 
-	emitEventStateWebhooks(id, wasPublished, wasCancelled, event.IsPublished, event.IsCancelled, callerID)
+	emitEventStateWebhooks(id, row.IsPublished, row.IsCancelled, event.IsPublished, event.IsCancelled, callerID)
 	writeJSON(w, event)
 }
 

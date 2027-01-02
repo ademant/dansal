@@ -113,6 +113,7 @@ Do **not** run `go build ./cmd/...` and install manually — always use `make bu
 - **Services**: `dansal` (API, port 8000), `dansal-web` (frontend, port 8080 behind nginx), `dansal-webmin` (admin UI)
 - **API config**: read `conf()` (once, if several values must match), change only through `updateConf`; never modify a published `*Config`. Time zone: `instanceLoc()`. Limiters that a reload replaces: `liveLimiter` / `initLimiters` (#2414, `runtime_config.go`)
 - **Names of people** (`changed_by`, `updated_by`, suggester) only with a login: a handler answering anonymous requests passes its result through `hidePeople` (`personal_fields.go`, #2437)
+- **dansal-web routes/pages** (#2419, #2425): `buildHandler` (`routes.go`) registers area by area on `server` (cfg, tmpls, db, client, i18n; rebuilt on SIGHUP). New handlers: `func (s *server) xHandler() http.HandlerFunc`. Independent API calls of a page: `fetchParallel`; per-item loops: `fetchEach` (≤ `perItemParallel`); an optional list logs through `optionalList`, never `x, _ :=`
 - **Write routes** need an org check; `TestWriteRoutesKeepForeignData` calls each as a stranger (#2435). Transactions: `inTx`; inside, every read through `tx`
 - **DB migrations**: append a versioned `migrate(N, func(tx) error {…})` block plus safety net at the end of `migrateDB()` in `cmd/dansal/migrate.go`; also update `createTables()` for fresh installs (see the `db-migration` skill)
 - **Maps**: always use `attachTileLayer(map)` from `static/base.js` — never call `L.tileLayer` directly

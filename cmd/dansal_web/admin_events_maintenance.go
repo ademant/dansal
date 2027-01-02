@@ -4,7 +4,6 @@ import (
 	"context"
 	"net/http"
 	"net/url"
-	"sort"
 	"strconv"
 	"strings"
 	"time"
@@ -200,29 +199,39 @@ func adminEventsMaintenanceHandler(cfg *Config, tmpls *Templates, client *Dansal
 		token := getSessionToken(r)
 		var events []Event
 		var total, totalPages int
-		if f.Unpublished {
-			// The unpublished view merges two queries (#982), so it is listed
-			// whole rather than paged.
-			ev, err := fetchMaintenanceEvents(r.Context(), client, token, f)
-			if err != nil {
-				http.Error(w, "could not load events", http.StatusBadGateway)
-				return
+		loadEvents := func() error {
+			if f.Unpublished {
+				// The unpublished view merges two queries (#982), so it is
+				// listed whole rather than paged.
+				ev, err := fetchMaintenanceEvents(r.Context(), client, token, f)
+				events, total, totalPages = ev, len(ev), 1
+				return err
 			}
-			events, total, totalPages = ev, len(ev), 1
-		} else {
 			params := f.apiParams()
 			params.Set("limit", strconv.Itoa(pageSize))
 			params.Set("offset", strconv.Itoa((page-1)*pageSize))
 			ev, t, err := client.GetAdminEventsWithTotal(r.Context(), token, params)
-			if err != nil {
-				http.Error(w, "could not load events", http.StatusBadGateway)
-				return
-			}
 			events, total, totalPages = ev, t, 1
 			if total > pageSize {
 				totalPages = (total + pageSize - 1) / pageSize
 			}
+			return err
 		}
+		// The events and the form's reference lists are independent (#2425).
+		var opts adminFilterOptions
+		var instructors []Instructor
+		if err := fetchParallel(
+			loadEvents,
+			func() error { opts = loadFilterOptions(r.Context(), client, token); return nil },
+			func() (err error) {
+				instructors, err = client.GetInstructors(r.Context())
+				return optionalList("instructors", err)
+			},
+		); err != nil {
+			http.Error(w, "could not load events", http.StatusBadGateway)
+			return
+		}
+		orgs, locs, musicians, dances, allTags, series := opts.Orgs, opts.Locations, opts.Musicians, opts.Dances, opts.Tags, opts.Series
 
 		// Build pager base URL (all current filter params except page)
 		pagerQ := url.Values{}
@@ -233,29 +242,6 @@ func adminEventsMaintenanceHandler(cfg *Config, tmpls *Templates, client *Dansal
 		}
 		pagerBaseURL := "/admin/events/maintenance?" + pagerQ.Encode() + "&page="
 		exportURL := "/admin/events/export.csv?" + pagerQ.Encode()
-
-		orgs, _ := client.GetOrganizations(r.Context())
-		locs, _ := client.GetLocations(r.Context())
-		musicians, _ := client.GetMusicians(r.Context())
-		instructors, _ := client.GetInstructors(r.Context())
-		dances, _ := client.GetDances(r.Context())
-		allTags, _ := client.GetTags(r.Context())
-		series, _ := client.GetSeriesList(r.Context(), token)
-
-		sort.Slice(locs, func(i, j int) bool {
-			if locs[i].Town != locs[j].Town {
-				return locs[i].Town < locs[j].Town
-			}
-			ni := locs[i].ShortName
-			if ni == "" {
-				ni = locs[i].Location
-			}
-			nj := locs[j].ShortName
-			if nj == "" {
-				nj = locs[j].Location
-			}
-			return ni < nj
-		})
 
 		orgMap := make(map[int]string, len(orgs))
 		for _, o := range orgs {

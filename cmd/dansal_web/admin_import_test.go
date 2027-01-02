@@ -50,7 +50,7 @@ func TestAdminImportSingleMatchLongDescriptionDoesNotRedirect(t *testing.T) {
 	i18n := loadI18n("")
 	cfg := &Config{Domain: "example.test"}
 	client := &DansalClient{BaseURL: srv.URL, HTTP: srv.Client()}
-	handler := adminImportEventsHandler(cfg, tmpls, db, client, i18n)
+	handler := (&server{cfg: cfg, tmpls: tmpls, db: db, client: client, i18n: i18n}).adminImportEventsHandler()
 
 	var buf bytes.Buffer
 	mw := multipart.NewWriter(&buf)

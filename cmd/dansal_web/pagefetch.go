@@ -35,3 +35,32 @@ func orgMapByID(orgs []Organization) map[int]Organization {
 	}
 	return m
 }
+
+// perItemParallel caps the concurrent API calls of a per-item loop (#2425):
+// the API's connection pool (db_max_conns) is shared with every other
+// request, so one page must not take all of it.
+const perItemParallel = 4
+
+// fetchEach runs fn(0..n-1) with at most perItemParallel at a time and
+// returns all non-nil errors joined. Each call should write only its own
+// slot of a result slice.
+func fetchEach(n int, fn func(i int) error) error {
+	var errs []error
+	var mu sync.Mutex
+	var wg sync.WaitGroup
+	sem := make(chan struct{}, perItemParallel)
+	for i := range n {
+		wg.Add(1)
+		sem <- struct{}{}
+		go func() {
+			defer func() { <-sem; wg.Done() }()
+			if err := fn(i); err != nil {
+				mu.Lock()
+				errs = append(errs, err)
+				mu.Unlock()
+			}
+		}()
+	}
+	wg.Wait()
+	return errors.Join(errs...)
+}

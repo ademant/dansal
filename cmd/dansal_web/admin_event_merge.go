@@ -55,13 +55,32 @@ func adminEventMergeHandler(cfg *Config, db *sql.DB, client *DansalClient) http.
 			changedBy string
 			createdAt string
 		}
+		// Each event once, a few at a time (#2425); the dance styles alongside.
+		fetched := make([]*Event, len(ids))
+		var allDances []Dance
+		var dancesErr error
+		fetchParallel(
+			func() error {
+				return fetchEach(len(ids), func(i int) error {
+					ev, err := client.GetEventAuthed(ctx, ids[i], token)
+					if err != nil {
+						logging.Errorf("Event merge: failed to get event %d: %v", ids[i], err)
+						return nil
+					}
+					fetched[i] = &ev
+					return nil
+				})
+			},
+			func() error { allDances, dancesErr = client.GetDances(ctx); return nil },
+		)
+		byID := make(map[int]Event, len(ids))
 		var evMetas []evMeta
-		for _, id := range ids {
-			ev, err := client.GetEventAuthed(ctx, id, token)
-			if err != nil {
-				logging.Errorf("Event merge: failed to get event %d: %v", id, err)
+		for i, id := range ids {
+			ev := fetched[i]
+			if ev == nil {
 				continue
 			}
+			byID[id] = *ev
 			evMetas = append(evMetas, evMeta{
 				id:        ev.ID,
 				changedAt: parseChangedAt(ev.ChangedAt),
@@ -110,8 +129,8 @@ func adminEventMergeHandler(cfg *Config, db *sql.DB, client *DansalClient) http.
 			baseID = keepID
 		}
 
-		base, err := client.GetEventAuthed(ctx, baseID, token)
-		if err != nil {
+		base, ok := byID[baseID]
+		if !ok {
 			http.Redirect(w, r, mergeBack, http.StatusSeeOther)
 			return
 		}
@@ -137,8 +156,8 @@ func adminEventMergeHandler(cfg *Config, db *sql.DB, client *DansalClient) http.
 			if id == baseID {
 				continue
 			}
-			ev, err := client.GetEventAuthed(ctx, id, token)
-			if err != nil {
+			ev, ok := byID[id]
+			if !ok {
 				continue
 			}
 			if base.Description == "" {
@@ -194,8 +213,7 @@ func adminEventMergeHandler(cfg *Config, db *sql.DB, client *DansalClient) http.
 		// event_dances lives only in the API's calendar.db, not in web.db.
 		// Resolve dance names (already collected from each event above) to IDs
 		// via the API. Abort if the lookup fails to avoid silently wiping dances.
-		allDances, err := client.GetDances(ctx)
-		if err != nil {
+		if err := dancesErr; err != nil {
 			logging.Errorf("merge events: could not load dance styles: %v", err)
 			http.Error(w, "could not load dance styles", http.StatusBadGateway)
 			return

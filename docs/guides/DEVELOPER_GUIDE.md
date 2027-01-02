@@ -125,8 +125,8 @@ dansal-web's own routes (public pages, feeds, embeds) are documented separately:
 
 dansal uses idempotent hand-written migrations, not a migration framework.
 
-- **Append** new `db.Exec(...)` calls at the end of `runMigrations()` in `cmd/dansal/main.go`.
-- **Also update** `createTables()` in the same file for fresh installs.
+- **Append** new `migrate(N, …)` blocks at the end of `migrateDB()` in `cmd/dansal/migrate.go` (table rebuilds: `migrate_rebuild.go`).
+- **Also update** `createTables()` in `cmd/dansal/schema_tables.go` for fresh installs.
 - Use the safety-net pattern for structural changes (column additions):
 
 ```go

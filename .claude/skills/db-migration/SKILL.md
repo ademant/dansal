@@ -1,11 +1,11 @@
 ---
 name: db-migration
-description: Change a dansal SQLite schema or its queries — API calendar.db (cmd/dansal/main.go migrateDB/createTables) and dansal-web's web.db (bottom section): new column, table, index, widening a CHECK(col IN (...)) enum via table rebuild, data backfill, plus table/index/query design rules and DSN settings. Use for any CREATE/ALTER TABLE, index, connection setting, slow query, or anything that must run on existing prod DBs.
+description: Change a dansal SQLite schema or its queries — API calendar.db (cmd/dansal/migrate.go migrateDB, schema_tables.go createTables) and dansal-web's web.db (bottom section): new column, table, index, widening a CHECK(col IN (...)) enum via table rebuild, data backfill, plus table/index/query design rules and DSN settings. Use for any CREATE/ALTER TABLE, index, connection setting, slow query, or anything that must run on existing prod DBs.
 ---
 
 # Schema changes (calendar.db)
 
-FILES: `cmd/dansal/main.go` — `migrateDB()` (upgrades existing DBs; CLAUDE.md calls it runMigrations — wrong name) and `createTables()` (fresh installs; ends with a catch-all that pre-marks every version). Tests: `smoke_migration_test.go`, `smoke_migration_orphan_chk_test.go`. Package var `db *sql.DB` is swapped in tests.
+FILES: `cmd/dansal/migrate.go` — `migrateDB()` (upgrades existing DBs; CLAUDE.md calls it runMigrations — wrong name) and `createTables()` in `schema_tables.go` (fresh installs; ends with a catch-all that pre-marks every version). Tests: `smoke_migration_test.go`, `smoke_migration_orphan_chk_test.go`. Package var `db *sql.DB` is swapped in tests.
 
 ## Design rules (new tables, columns, indexes, queries; measured #2430, #2431)
 TABLE

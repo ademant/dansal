@@ -78,6 +78,7 @@ func adminDeleteEntity(req adminRequest) adminResponse {
 			{"events detached", "UPDATE events SET location_id = NULL WHERE location_id IN (SELECT id FROM locations WHERE id = ? OR parent_id = ?)", id, id},
 			{"timetable entries detached", "UPDATE timetable_entries SET location_id = NULL WHERE location_id IN (SELECT id FROM locations WHERE id = ? OR parent_id = ?)", id, id},
 			{"series default location detached", "UPDATE event_series SET default_location_id = NULL WHERE default_location_id IN (SELECT id FROM locations WHERE id = ? OR parent_id = ?)", id, id},
+			{"change log removed", "DELETE FROM entity_changes WHERE entity_type = 'location' AND entity_id IN (SELECT id FROM locations WHERE id = ? OR parent_id = ?)", id, id}, // #2438
 			{"rooms deleted", "DELETE FROM locations WHERE parent_id = ?", id},
 		}
 	case "series":
@@ -89,6 +90,7 @@ func adminDeleteEntity(req adminRequest) adminResponse {
 			{"event links removed", "DELETE FROM event_musicians WHERE musician_id = ?", id},
 			{"timetable entries detached", "UPDATE timetable_entries SET musician_id = NULL WHERE musician_id = ?", id},
 			{"series detached", "UPDATE event_series SET musician_id = NULL WHERE musician_id = ?", id},
+			{"change log removed", "DELETE FROM entity_changes WHERE entity_type = 'musician' AND entity_id = ?", id}, // #2438
 		}
 	case "instructor":
 		steps = [][]any{

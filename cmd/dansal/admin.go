@@ -1500,6 +1500,14 @@ func updateLocation(id int, loc Location) error {
 		WHERE id = ?`
 
 	return inTx(func(tx *sql.Tx) error {
+		return trackEntityChange(tx, entityLocation, id, systemActor, func() error { return updateLocationTx(tx, query, id, loc) })
+	})
+}
+
+// updateLocationTx is updateLocation's write (admin socket import, logged
+// as "system", #2438).
+func updateLocationTx(tx *sql.Tx, query string, id int, loc Location) error {
+	{
 		if _, err := tx.Exec(query,
 			loc.Location,
 			loc.ShortName,
@@ -1527,7 +1535,7 @@ func updateLocation(id int, loc Location) error {
 		}
 		syncLocationEventsGeohash(tx, id) // #2187: coordinates may have changed
 		return syncLocationOrgs(tx, id, loc.OrganizationIDs)
-	})
+	}
 }
 
 func insertLocation(loc Location) error {
@@ -1565,6 +1573,9 @@ func insertLocation(loc Location) error {
 			return err
 		}
 		id, _ := res.LastInsertId()
-		return syncLocationOrgs(tx, int(id), loc.OrganizationIDs)
+		if err := syncLocationOrgs(tx, int(id), loc.OrganizationIDs); err != nil {
+			return err
+		}
+		return recordEntityCreated(tx, entityLocation, int(id), systemActor)
 	})
 }

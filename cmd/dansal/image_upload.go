@@ -31,6 +31,10 @@ type imageUploadSpec struct {
 	save     func(id int, r io.Reader) error
 	cacheAdd func(id int)
 
+	// changeType/changeField: an entity_changes row ("image changed") after
+	// a successful upload (#2438); empty for entities without a change log.
+	changeType, changeField string
+
 	// respond writes the success response. Defaults to 204 No Content.
 	respond func(w http.ResponseWriter, id int)
 }
@@ -89,6 +93,9 @@ func imageUploadHandler(spec imageUploadSpec) http.HandlerFunc {
 			return
 		}
 		spec.cacheAdd(id)
+		if spec.changeType != "" {
+			noteEntityImage(spec.changeType, id, callerID, spec.changeField)
+		}
 
 		if spec.respond != nil {
 			spec.respond(w, id)

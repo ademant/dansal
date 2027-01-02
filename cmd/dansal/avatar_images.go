@@ -96,8 +96,10 @@ func avatarUploadHandler(s *avatarSet, entityTable, entityLabel string, checkAcc
 			}
 			return true
 		},
-		save:     func(id int, r io.Reader) error { return saveAvatarToDir(id, s.dir, r) },
-		cacheAdd: s.add,
+		save:        func(id int, r io.Reader) error { return saveAvatarToDir(id, s.dir, r) },
+		cacheAdd:    s.add,
+		changeType:  avatarChangeType(entityLabel),
+		changeField: "avatar",
 	})
 }
 
@@ -127,8 +129,19 @@ func avatarDeleteHandler(s *avatarSet, entityLabel string, checkAccess func(call
 			return
 		}
 		s.remove(id)
+		if t := avatarChangeType(entityLabel); t != "" {
+			noteEntityImage(t, id, callerID, "avatar")
+		}
 		w.WriteHeader(http.StatusNoContent)
 	}
+}
+
+// avatarChangeType: which avatar sets have a change log (#2438).
+func avatarChangeType(entityLabel string) string {
+	if entityLabel == "musician" {
+		return entityMusician
+	}
+	return ""
 }
 
 func avatarGetHandler(s *avatarSet) http.HandlerFunc {

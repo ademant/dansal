@@ -32,6 +32,8 @@ type AdminMusicianEditData struct {
 	// failed image/avatar upload — the musician itself saved fine either way.
 	ImageUploadError  string
 	ImageUploadWidget string
+
+	History EntityChangeLog // #2438: edit page GET only
 }
 
 func musicianFromForm(r *http.Request) Musician {
@@ -100,6 +102,11 @@ var musicianEntity = adminEntity[Musician]{
 	},
 	getFn: func(ctx context.Context, client *DansalClient, id int) (Musician, error) {
 		return client.GetMusician(ctx, id)
+	},
+	editPageData: func(r *http.Request, client *DansalClient, id int, data any) any {
+		d := data.(AdminMusicianEditData)
+		d.Musician.UpdatedBy, d.History = loadEditHistory(r.Context(), client, "musicians", id, getSessionToken(r))
+		return d
 	},
 	createFn: func(ctx context.Context, client *DansalClient, m Musician, token string) (Musician, error) {
 		return client.CreateMusician(ctx, m, token)

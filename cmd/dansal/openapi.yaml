@@ -6405,6 +6405,39 @@ paths:
           $ref: '#/components/responses/BadRequest'
         '401':
           $ref: '#/components/responses/Unauthorized'
+  /api/v1/locations/{id}/changes:
+    get:
+      operationId: getLocationChanges
+      summary: Change log of one location
+      description: Signed-in callers (#2438). One entry per save that changed something, newest first;
+        `system` marks automatic writers (feed imports). Contact fields (musician `email`) only for callers
+        who may edit the entry. Kept for `data_retention_days`.
+      tags:
+      - locations
+      security:
+      - bearerAuth: []
+      parameters:
+      - $ref: '#/components/parameters/path_id'
+      - $ref: '#/components/parameters/limit'
+      - $ref: '#/components/parameters/offset'
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                items:
+                  $ref: '#/components/schemas/EntityChange'
+                type: array
+          description: OK (default 20, at most 200 per page)
+          headers:
+            X-Total-Count:
+              $ref: '#/components/headers/X-Total-Count'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
   /api/v1/locations/{id}/children:
     get:
       operationId: getLocationChildren
@@ -7617,6 +7650,39 @@ paths:
           description: OK
         '401':
           $ref: '#/components/responses/Unauthorized'
+  /api/v1/musicians/{id}/changes:
+    get:
+      operationId: getMusicianChanges
+      summary: Change log of one musician
+      description: Signed-in callers (#2438). One entry per save that changed something, newest first;
+        `system` marks automatic writers (feed imports). Contact fields (musician `email`) only for callers
+        who may edit the entry. Kept for `data_retention_days`.
+      tags:
+      - musicians
+      security:
+      - bearerAuth: []
+      parameters:
+      - $ref: '#/components/parameters/path_id'
+      - $ref: '#/components/parameters/limit'
+      - $ref: '#/components/parameters/offset'
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                items:
+                  $ref: '#/components/schemas/EntityChange'
+                type: array
+          description: OK (default 20, at most 200 per page)
+          headers:
+            X-Total-Count:
+              $ref: '#/components/headers/X-Total-Count'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
   /api/v1/musicians/{id}/merge-preview:
     get:
       operationId: getMusicianMergePreview
@@ -13264,6 +13330,40 @@ components:
           type: integer
         redirect_uri:
           type: string
+      type: object
+    EntityChange:
+      description: One save of a venue or musician (#2438).
+      properties:
+        id:
+          type: integer
+        changed_at:
+          description: Unix seconds.
+          type: integer
+        user_name:
+          description: Editor's name at the time; empty after the account was deleted, `system` for automatic writers.
+          type: string
+        system:
+          type: boolean
+        changes:
+          items:
+            properties:
+              field:
+                description: JSON property name of the venue/musician, or `created`, `merged`, `image`, `avatar`,
+                  `gallery`, `site_plan`.
+                type: string
+              old:
+                description: Previous value (absent = empty).
+              new:
+                description: New value (absent = empty).
+            required:
+            - field
+            type: object
+          type: array
+      required:
+      - id
+      - changed_at
+      - user_name
+      - changes
       type: object
     OrgMergeField:
       description: orgMergeField is one row of the comparison the admin sees.

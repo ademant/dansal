@@ -63,8 +63,10 @@ var uploadLocationSitePlan = imageUploadHandler(imageUploadSpec{
 		}
 		return true
 	},
-	save:     func(id int, r io.Reader) error { return saveImageToDir(id, locationImagesDir, r, false) },
-	cacheAdd: locationImgCache.add,
+	save:        func(id int, r io.Reader) error { return saveImageToDir(id, locationImagesDir, r, false) },
+	cacheAdd:    locationImgCache.add,
+	changeType:  entityLocation,
+	changeField: "site_plan",
 })
 
 // DELETE /api/v1/locations/{id}/site-plan
@@ -85,5 +87,6 @@ func deleteLocationSitePlan(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	locationImgCache.remove(id)
+	noteEntityImage(entityLocation, id, callerID, "site_plan")
 	w.WriteHeader(http.StatusNoContent)
 }

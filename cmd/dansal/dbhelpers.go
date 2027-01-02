@@ -68,6 +68,10 @@ func deleteUserByID(exec querier, id any) error {
 			return err
 		}
 	}
+	// #2438: ON DELETE SET NULL drops the ID; the name stored with it goes too.
+	if _, err := exec.Exec("UPDATE entity_changes SET user_name='' WHERE user_id=?", id); err != nil {
+		return err
+	}
 	_, err = exec.Exec("DELETE FROM users WHERE id=?", id)
 	return err
 }

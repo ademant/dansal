@@ -157,6 +157,7 @@ var apiContractPairs = map[string]string{
 	"EventLocReq":           "EventLocationRequest",
 	"LoginResponse.user":    "User",
 	"SuggestClone.location": "SuggestCloneVenue",
+	"EntityFieldChange":     "fieldChange",
 }
 
 // sameType: equal names, or a web type whose API counterpart (pairs) has

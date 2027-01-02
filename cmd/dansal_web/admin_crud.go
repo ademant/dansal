@@ -30,12 +30,15 @@ type adminEntity[E any] struct {
 	editData func(e E, isNew bool, saveErr SaveError, from string, imgFlash editFlash) any
 
 	// Client operations.
-	listFn   func(ctx context.Context, client *DansalClient) ([]E, error)
-	getFn    func(ctx context.Context, client *DansalClient, id int) (E, error)
-	createFn func(ctx context.Context, client *DansalClient, e E, token string) (E, error)
-	updateFn func(ctx context.Context, client *DansalClient, id int, e E, token string) error
-	deleteFn func(ctx context.Context, client *DansalClient, id int, token string) error
-	fromForm func(r *http.Request) E
+	listFn func(ctx context.Context, client *DansalClient) ([]E, error)
+	getFn  func(ctx context.Context, client *DansalClient, id int) (E, error)
+	// editPageData, optional, adds what only the edit page GET shows (the
+	// change log, #2438) to editData's result.
+	editPageData func(r *http.Request, client *DansalClient, id int, data any) any
+	createFn     func(ctx context.Context, client *DansalClient, e E, token string) (E, error)
+	updateFn     func(ctx context.Context, client *DansalClient, id int, e E, token string) error
+	deleteFn     func(ctx context.Context, client *DansalClient, id int, token string) error
+	fromForm     func(r *http.Request) E
 
 	// Per-entity behaviour. afterCreate/afterSave return an optional FlashMsg
 	// (#1285) — used when they upload a file that can fail independently of
@@ -137,7 +140,11 @@ func (e *adminEntity[E]) EditPage(cfg *Config, tmpls *Templates, client *DansalC
 		}
 		title := i18n.T(r, "admin_edit")
 		flash := flashTake(r.URL.Query().Get("msg"))
-		renderTemplate(w, e.editTmpl(tmpls), tmplData(r, cfg, i18n, title, e.editData(item, false, SaveError{}, safeReturnPath(r.URL.Query().Get("from")), editFlash{Key: flash.ImageUploadError, Widget: flash.ImageUploadWidget})))
+		data := e.editData(item, false, SaveError{}, safeReturnPath(r.URL.Query().Get("from")), editFlash{Key: flash.ImageUploadError, Widget: flash.ImageUploadWidget})
+		if e.editPageData != nil {
+			data = e.editPageData(r, client, id, data)
+		}
+		renderTemplate(w, e.editTmpl(tmpls), tmplData(r, cfg, i18n, title, data))
 	}
 }
 

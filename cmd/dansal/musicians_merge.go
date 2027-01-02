@@ -1,6 +1,8 @@
 package main
 
 import (
+	"database/sql"
+	"fmt"
 	"io"
 	"net/http"
 	"os"
@@ -219,6 +221,11 @@ func mergeMusicians(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	defer tx.Rollback()
+	before, err := snapshotEntity(tx, entityMusician, keepID) // #2438
+	if err != nil {
+		writeInternalError(w, err)
+		return
+	}
 	keep, err := loadMusicianMergeSide(tx, keepID)
 	if err != nil {
 		writeError(w, "Musician not found", http.StatusNotFound)
@@ -309,15 +316,19 @@ func mergeMusicians(w http.ResponseWriter, r *http.Request) {
 	if _, err := tx.Exec(`UPDATE musicians SET bandname=?, short_name=?, internetsite=?, description=?, mbid=?,
 		 wikidata_id=?, discogs_id=?, country=?, begin_year=?, biography=?, members_json=?, albums_json=?,
 		 mastodon=?, instagram=?, facebook=?, soundcloud=?, spotify=?, deezer=?, genre=?, email=?,
-		 image_ai_generated=?, updated_at=strftime('%s','now'), updated_by=? WHERE id=?`,
+		 image_ai_generated=?, updated_at=strftime('%s','now'), updated_by=?, updated_by_id=? WHERE id=?`,
 		final["bandname"], final["short_name"], final["internetsite"], final["description"], final["mbid"],
 		final["wikidata_id"], final["discogs_id"], final["country"], beginYear, final["biography"], final["members_json"], final["albums_json"],
 		final["mastodon"], final["instagram"], final["facebook"], final["soundcloud"], final["spotify"], final["deezer"], final["genre"], final["email"],
-		imageAI, resolveDisplayName(callerID), keepID); err != nil {
+		imageAI, personActor(tx, callerID).Name, personActor(tx, callerID).idArg(), keepID); err != nil {
 		writeInternalError(w, err)
 		return
 	}
 	if err := replaceMusicianAliases(tx, keepID, aliases); err != nil {
+		writeInternalError(w, err)
+		return
+	}
+	if err := recordMusicianMerge(tx, keepID, merge, before, personActor(tx, callerID), takeImage); err != nil {
 		writeInternalError(w, err)
 		return
 	}
@@ -393,4 +404,22 @@ func replaceMusicianImage(keepID int, src string) error {
 	}
 	musicianImgCache.add(keepID)
 	return nil
+}
+
+// recordMusicianMerge writes the survivor's change-log row (the merge, the
+// fields it took over, the picture) and moves the merged entry's history
+// to it (#2438).
+func recordMusicianMerge(tx *sql.Tx, keepID int, merge musicianMergeSide, before map[string]any, a changeActor, tookImage bool) error {
+	after, err := snapshotEntity(tx, entityMusician, keepID)
+	if err != nil {
+		return err
+	}
+	changes := append([]fieldChange{{Field: "merged", New: fmt.Sprintf("%s (#%d)", merge.Name, merge.ID)}}, diffSnapshots(before, after)...)
+	if tookImage {
+		changes = append(changes, fieldChange{Field: "image"})
+	}
+	if err := recordEntityChanges(tx, entityMusician, keepID, a, changes); err != nil {
+		return err
+	}
+	return moveEntityChanges(tx, entityMusician, merge.ID, keepID)
 }

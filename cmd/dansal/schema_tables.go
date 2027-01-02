@@ -212,7 +212,8 @@ func createTables() error {
 		accessibility_note TEXT NOT NULL DEFAULT '',
 		created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
 		updated_at INTEGER,
-		updated_by TEXT DEFAULT ''
+		updated_by TEXT DEFAULT '',
+		updated_by_id INTEGER REFERENCES users(id) ON DELETE SET NULL
 	);
 	CREATE TABLE IF NOT EXISTS location_aliases (
 		location_id INTEGER NOT NULL REFERENCES locations(id) ON DELETE CASCADE,
@@ -252,7 +253,8 @@ func createTables() error {
 		created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
 		updated_at INTEGER,
 		updated_by TEXT DEFAULT '',
-		created_by_id INTEGER REFERENCES users(id)
+		created_by_id INTEGER REFERENCES users(id),
+		updated_by_id INTEGER REFERENCES users(id) ON DELETE SET NULL
 	);
 	CREATE TABLE IF NOT EXISTS dances (
 		id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -347,7 +349,8 @@ func createTables() error {
 		telegram_chat_id TEXT NOT NULL DEFAULT '',
 		telegram_enabled INTEGER NOT NULL DEFAULT 0,
 		telegram_lang TEXT NOT NULL DEFAULT '',
-		relay_opt_out INTEGER NOT NULL DEFAULT 0
+		relay_opt_out INTEGER NOT NULL DEFAULT 0,
+		updated_by_id INTEGER REFERENCES users(id) ON DELETE SET NULL
 	);
 	CREATE TABLE IF NOT EXISTS organization_members (
 		organization_id INTEGER NOT NULL,
@@ -804,6 +807,8 @@ func createTables() error {
 	db.Exec("INSERT OR IGNORE INTO schema_migrations(version) VALUES(78)")
 	db.Exec("INSERT OR IGNORE INTO schema_migrations(version) VALUES(79)")
 	db.Exec("INSERT OR IGNORE INTO schema_migrations(version) VALUES(80)")
+	db.Exec("INSERT OR IGNORE INTO schema_migrations(version) VALUES(81)")
+	db.Exec(entityChangesDDL)    // #2438
 	ensureEventLookupIndexes(db) // #2431
 	db.Exec(`CREATE UNIQUE INDEX IF NOT EXISTS idx_users_display_name_unique
 		ON users(display_name COLLATE NOCASE)

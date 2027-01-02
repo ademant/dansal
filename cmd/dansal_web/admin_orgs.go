@@ -5,7 +5,6 @@ import (
 	"database/sql"
 	"encoding/json"
 	"fmt"
-	"github.com/ademant/dansal/internal/logging"
 	"io"
 	"math"
 	"net/http"
@@ -14,6 +13,8 @@ import (
 	"strconv"
 	"strings"
 	"time"
+
+	"github.com/ademant/dansal/internal/logging"
 )
 
 // ── Organizations ─────────────────────────────────────────────────────────────
@@ -283,6 +284,7 @@ func adminOrgEditPageHandler(cfg *Config, tmpls *Templates, client *DansalClient
 			return
 		}
 		token := getSessionToken(r)
+		org.UpdatedBy = client.LastEditor(r.Context(), fmt.Sprintf("/api/v1/organizations/%d", id), token) // #2438
 		var follows []FollowRecord
 		hasActorWithFollowers := false
 		if actor, err := getActorByOrgID(db, id); err == nil {

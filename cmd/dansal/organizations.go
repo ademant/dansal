@@ -578,12 +578,12 @@ func writeOrgUpdateError(w http.ResponseWriter, err error) {
 // writeOrganizationFields runs the UPDATE shared by updateOrganization (PUT)
 // and patchOrganization (PATCH) — both end up replacing the same editable
 // columns on o (#1012).
-func writeOrganizationFields(id string, o Organization, updatedBy string) error {
+func writeOrganizationFields(id string, o Organization, a changeActor) error {
 	o.Name = decodeHTMLEntities(o.Name)
 	chatLinksJSON, _ := json.Marshal(o.ChatLinks)
 	_, err := db.Exec(
-		"UPDATE organizations SET name=?, description=?, actor_name=?, website=?, instagram=?, mastodon=?, facebook=?, contact_email=?, contact_name=?, wikidata_id=?, notes_md=?, chat_links=?, image_ai_generated=?, relay_opt_out=?, updated_at=strftime('%s','now'), updated_by=? WHERE id=?",
-		o.Name, o.Description, o.ActorName, o.Website, o.Instagram, o.Mastodon, o.Facebook, o.ContactEmail, o.ContactName, o.WikidataID, o.NotesMd, string(chatLinksJSON), o.ImageAIGenerated, o.RelayOptOut, updatedBy, id,
+		"UPDATE organizations SET name=?, description=?, actor_name=?, website=?, instagram=?, mastodon=?, facebook=?, contact_email=?, contact_name=?, wikidata_id=?, notes_md=?, chat_links=?, image_ai_generated=?, relay_opt_out=?, updated_at=strftime('%s','now'), updated_by=?, updated_by_id=? WHERE id=?",
+		o.Name, o.Description, o.ActorName, o.Website, o.Instagram, o.Mastodon, o.Facebook, o.ContactEmail, o.ContactName, o.WikidataID, o.NotesMd, string(chatLinksJSON), o.ImageAIGenerated, o.RelayOptOut, a.Name, a.idArg(), id,
 	)
 	return err
 }
@@ -657,7 +657,7 @@ func updateOrganization(w http.ResponseWriter, r *http.Request) {
 	if req.RelayOptOut != nil {
 		o.RelayOptOut = *req.RelayOptOut
 	}
-	if err := writeOrganizationFields(id, o, resolveDisplayName(callerID)); err != nil {
+	if err := writeOrganizationFields(id, o, personActor(db, callerID)); err != nil {
 		writeOrgUpdateError(w, err)
 		return
 	}
@@ -774,7 +774,7 @@ func patchOrganization(w http.ResponseWriter, r *http.Request) {
 	if req.RelayOptOut != nil {
 		o.RelayOptOut = *req.RelayOptOut
 	}
-	if err := writeOrganizationFields(id, o, resolveDisplayName(callerID)); err != nil {
+	if err := writeOrganizationFields(id, o, personActor(db, callerID)); err != nil {
 		writeOrgUpdateError(w, err)
 		return
 	}

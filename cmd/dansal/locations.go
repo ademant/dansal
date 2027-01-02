@@ -14,6 +14,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/ademant/dansal/internal/logging"
+	"github.com/ademant/dansal/internal/sqlitedb"
 	"github.com/ademant/dansal/internal/strutil"
 )
 
@@ -707,7 +708,7 @@ func createLocation(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 
-	updatedBy := resolveDisplayName(callerID)
+	actor := personActor(db, callerID)
 	results := make([]LocationCreateResponse, 0, len(reqs))
 	for reqIdx, req := range reqs {
 		req.Location = decodeHTMLEntities(req.Location)
@@ -749,9 +750,9 @@ func createLocation(w http.ResponseWriter, r *http.Request) {
 		var id int64
 		err := inTx(func(tx *sql.Tx) error {
 			result, err := tx.Exec(
-				"INSERT INTO locations (location, short_name, address, zipcode, town, country, country_code, region, latitude, longitude, internetsite, osm_id, osm_type, geohash, wikidata_id, mb_place_id, notes_md, attributes, parking, floor_condition, no_street_shoes, parent_id, capacity, size_sqm, plan_x, plan_y, accessibility_note, updated_by, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, strftime('%s','now'))",
+				"INSERT INTO locations (location, short_name, address, zipcode, town, country, country_code, region, latitude, longitude, internetsite, osm_id, osm_type, geohash, wikidata_id, mb_place_id, notes_md, attributes, parking, floor_condition, no_street_shoes, parent_id, capacity, size_sqm, plan_x, plan_y, accessibility_note, updated_by, updated_by_id, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, strftime('%s','now'))",
 				// nullIfEmpty(insertGH): geo-less → NULL, not "" (#1087).
-				req.Location, req.ShortName, req.Address, req.Zipcode, req.Town, req.Country, req.CountryCode, req.Region, req.Latitude, req.Longitude, req.Internetsite, req.OsmID, req.OsmType, nullIfEmpty(insertGH), req.WikidataID, req.MBPlaceID, req.NotesMd, attrsJSON(req.Attributes), req.Parking, req.FloorCondition, req.NoStreetShoes, req.ParentID, req.Capacity, req.SizeSqm, req.PlanX, req.PlanY, req.AccessibilityNote, updatedBy,
+				req.Location, req.ShortName, req.Address, req.Zipcode, req.Town, req.Country, req.CountryCode, req.Region, req.Latitude, req.Longitude, req.Internetsite, req.OsmID, req.OsmType, nullIfEmpty(insertGH), req.WikidataID, req.MBPlaceID, req.NotesMd, attrsJSON(req.Attributes), req.Parking, req.FloorCondition, req.NoStreetShoes, req.ParentID, req.Capacity, req.SizeSqm, req.PlanX, req.PlanY, req.AccessibilityNote, actor.Name, actor.idArg(),
 			)
 			if err != nil {
 				return err
@@ -764,9 +765,11 @@ func createLocation(w http.ResponseWriter, r *http.Request) {
 				return err
 			}
 			if req.Media != nil {
-				return replaceOwnerMedia(tx, ownerTypeLocation, int(id), normalizedMedia[reqIdx])
+				if err := replaceOwnerMedia(tx, ownerTypeLocation, int(id), normalizedMedia[reqIdx]); err != nil {
+					return err
+				}
 			}
-			return nil
+			return recordEntityCreated(tx, entityLocation, int(id), actor)
 		})
 		if err != nil {
 			writeLocationSaveErr(w, err)
@@ -1068,14 +1071,14 @@ func nullIfEmpty(s string) any {
 	return s
 }
 
-func writeLocationFields(q querier, id string, f locationUpdateFields, updatedBy string) error {
+func writeLocationFields(q querier, id string, f locationUpdateFields, a changeActor) error {
 	f.Location = decodeHTMLEntities(f.Location)
 	f.ShortName = decodeHTMLEntities(f.ShortName)
 	f.Address = decodeHTMLEntities(f.Address)
 	f.Town = decodeHTMLEntities(f.Town)
 	_, err := q.Exec(
-		"UPDATE locations SET location=?, short_name=?, address=?, zipcode=?, town=?, country=?, country_code=?, region=?, latitude=?, longitude=?, internetsite=?, osm_id=?, osm_type=?, geohash=?, wikidata_id=?, mb_place_id=?, notes_md=?, attributes=?, parking=?, floor_condition=?, no_street_shoes=?, parent_id=?, capacity=?, size_sqm=?, plan_x=?, plan_y=?, accessibility_note=?, updated_at=strftime('%s','now'), updated_by=? WHERE id=?",
-		f.Location, f.ShortName, f.Address, f.Zipcode, f.Town, f.Country, f.CountryCode, f.Region, f.Latitude, f.Longitude, f.Internetsite, f.OsmID, f.OsmType, nullIfEmpty(f.Geohash), f.WikidataID, f.MBPlaceID, f.NotesMd, attrsJSON(f.Attributes), f.Parking, f.FloorCondition, f.NoStreetShoes, f.ParentID, f.Capacity, f.SizeSqm, f.PlanX, f.PlanY, f.AccessibilityNote, updatedBy, id,
+		"UPDATE locations SET location=?, short_name=?, address=?, zipcode=?, town=?, country=?, country_code=?, region=?, latitude=?, longitude=?, internetsite=?, osm_id=?, osm_type=?, geohash=?, wikidata_id=?, mb_place_id=?, notes_md=?, attributes=?, parking=?, floor_condition=?, no_street_shoes=?, parent_id=?, capacity=?, size_sqm=?, plan_x=?, plan_y=?, accessibility_note=?, updated_at=strftime('%s','now'), updated_by=?, updated_by_id=? WHERE id=?",
+		f.Location, f.ShortName, f.Address, f.Zipcode, f.Town, f.Country, f.CountryCode, f.Region, f.Latitude, f.Longitude, f.Internetsite, f.OsmID, f.OsmType, nullIfEmpty(f.Geohash), f.WikidataID, f.MBPlaceID, f.NotesMd, attrsJSON(f.Attributes), f.Parking, f.FloorCondition, f.NoStreetShoes, f.ParentID, f.Capacity, f.SizeSqm, f.PlanX, f.PlanY, f.AccessibilityNote, a.Name, a.idArg(), id,
 	)
 	if err == nil {
 		// #2187: coordinates or parent may have changed.
@@ -1174,21 +1177,23 @@ func putLocation(w http.ResponseWriter, r *http.Request) {
 		NoStreetShoes: req.NoStreetShoes, ParentID: req.ParentID, Capacity: req.Capacity, SizeSqm: req.SizeSqm,
 		PlanX: req.PlanX, PlanY: req.PlanY, AccessibilityNote: req.AccessibilityNote,
 	}
-	updatedBy := resolveDisplayName(callerID)
 	if err := inTx(func(tx *sql.Tx) error {
-		if err := writeLocationFields(tx, id, fields, updatedBy); err != nil {
-			return err
-		}
-		if err := syncLocationOrgs(tx, idInt, req.OrganizationIDs); err != nil {
-			return err
-		}
-		if err := syncLocationAliases(tx, idInt, req.Aliases); err != nil {
-			return err
-		}
-		if req.Media != nil {
-			return replaceOwnerMedia(tx, ownerTypeLocation, idInt, newMedia)
-		}
-		return nil
+		actor := personActor(tx, callerID)
+		return trackEntityChange(tx, entityLocation, idInt, actor, func() error {
+			if err := writeLocationFields(tx, id, fields, actor); err != nil {
+				return err
+			}
+			if err := syncLocationOrgs(tx, idInt, req.OrganizationIDs); err != nil {
+				return err
+			}
+			if err := syncLocationAliases(tx, idInt, req.Aliases); err != nil {
+				return err
+			}
+			if req.Media != nil {
+				return replaceOwnerMedia(tx, ownerTypeLocation, idInt, newMedia)
+			}
+			return nil
+		})
 	}); err != nil {
 		writeLocationSaveErr(w, err)
 		return
@@ -1373,25 +1378,29 @@ func patchLocation(w http.ResponseWriter, r *http.Request) {
 		NoStreetShoes: loc.NoStreetShoes, ParentID: loc.ParentID, Capacity: loc.Capacity, SizeSqm: loc.SizeSqm,
 		PlanX: loc.PlanX, PlanY: loc.PlanY, AccessibilityNote: loc.AccessibilityNote,
 	}
-	updatedBy := resolveDisplayName(callerID)
+	var updatedBy string
 	if err := inTx(func(tx *sql.Tx) error {
-		if err := writeLocationFields(tx, id, fields, updatedBy); err != nil {
-			return err
-		}
-		if req.OrganizationIDs != nil {
-			if err := syncLocationOrgs(tx, loc.ID, loc.OrganizationIDs); err != nil {
+		actor := personActor(tx, callerID)
+		updatedBy = actor.Name
+		return trackEntityChange(tx, entityLocation, loc.ID, actor, func() error {
+			if err := writeLocationFields(tx, id, fields, actor); err != nil {
 				return err
 			}
-		}
-		if req.Aliases != nil {
-			if err := syncLocationAliases(tx, loc.ID, loc.Aliases); err != nil {
-				return err
+			if req.OrganizationIDs != nil {
+				if err := syncLocationOrgs(tx, loc.ID, loc.OrganizationIDs); err != nil {
+					return err
+				}
 			}
-		}
-		if req.Media != nil {
-			return replaceOwnerMedia(tx, ownerTypeLocation, loc.ID, patchMedia)
-		}
-		return nil
+			if req.Aliases != nil {
+				if err := syncLocationAliases(tx, loc.ID, loc.Aliases); err != nil {
+					return err
+				}
+			}
+			if req.Media != nil {
+				return replaceOwnerMedia(tx, ownerTypeLocation, loc.ID, patchMedia)
+			}
+			return nil
+		})
 	}); err != nil {
 		writeLocationSaveErr(w, err)
 		return
@@ -1437,10 +1446,16 @@ func bulkAssignLocationOrg(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	for _, locID := range req.IDs {
-		if req.OrganizationID != nil {
-			insertJunctionRow(db, "location_organizations", "location_id", "organization_id", locID, *req.OrganizationID)
-		} else {
-			db.Exec("DELETE FROM location_organizations WHERE location_id=?", locID)
+		err := trackedWrite(entityLocation, locID, callerID, func(tx *sql.Tx) error {
+			if req.OrganizationID != nil {
+				return insertJunctionRow(tx, "location_organizations", "location_id", "organization_id", locID, *req.OrganizationID)
+			}
+			_, err := tx.Exec("DELETE FROM location_organizations WHERE location_id=?", locID)
+			return err
+		})
+		if err != nil && !sqlitedb.IsForeignKey(err) { // unknown ids were skipped before, still are
+			writeInternalError(w, err)
+			return
 		}
 	}
 	w.WriteHeader(http.StatusNoContent)
@@ -1494,7 +1509,7 @@ func locationOrgPathValues(w http.ResponseWriter, r *http.Request, roles ...stri
 // organization (#1380; locations can belong to several, hence the org id in
 // the path). Idempotent. admin: any org. user/publisher: own orgs only.
 func addLocationOrganization(w http.ResponseWriter, r *http.Request) {
-	locID, orgID, _, ok := locationOrgPathValues(w, r, RoleUser, RolePublisher)
+	locID, orgID, callerID, ok := locationOrgPathValues(w, r, RoleUser, RolePublisher)
 	if !ok {
 		return
 	}
@@ -1506,7 +1521,9 @@ func addLocationOrganization(w http.ResponseWriter, r *http.Request) {
 		writeError(w, "Organization not found", http.StatusNotFound)
 		return
 	}
-	if err := insertJunctionRow(db, "location_organizations", "location_id", "organization_id", locID, orgID); err != nil {
+	if err := trackedWrite(entityLocation, locID, callerID, func(tx *sql.Tx) error {
+		return insertJunctionRow(tx, "location_organizations", "location_id", "organization_id", locID, orgID)
+	}); err != nil {
 		writeInternalError(w, err)
 		return
 	}
@@ -1516,11 +1533,14 @@ func addLocationOrganization(w http.ResponseWriter, r *http.Request) {
 // DELETE /api/v1/locations/{id}/organizations/{org_id} — unlink a location
 // from an organization. Idempotent. admin: any org. user: own orgs only.
 func removeLocationOrganization(w http.ResponseWriter, r *http.Request) {
-	locID, orgID, _, ok := locationOrgPathValues(w, r, RoleUser)
+	locID, orgID, callerID, ok := locationOrgPathValues(w, r, RoleUser)
 	if !ok {
 		return
 	}
-	if _, err := db.Exec("DELETE FROM location_organizations WHERE location_id=? AND organization_id=?", locID, orgID); err != nil {
+	if err := trackedWrite(entityLocation, locID, callerID, func(tx *sql.Tx) error {
+		_, err := tx.Exec("DELETE FROM location_organizations WHERE location_id=? AND organization_id=?", locID, orgID)
+		return err
+	}); err != nil {
 		writeInternalError(w, err)
 		return
 	}
@@ -1563,6 +1583,9 @@ func deleteLocation(w http.ResponseWriter, r *http.Request) {
 		db.Exec("DELETE FROM event_locations WHERE location_id=?", id)
 		if n, err := strconv.Atoi(reassignTo); err == nil {
 			syncLocationEventsGeohash(db, n) // #2187
+			if from, err := strconv.Atoi(id); err == nil {
+				moveEntityChanges(db, entityLocation, from, n) // #2438: the survivor keeps the history
+			}
 		}
 	} else {
 		// Admin delete without reassign_to: events.location_id is RESTRICT (no ON DELETE
@@ -1597,6 +1620,9 @@ func deleteLocation(w http.ResponseWriter, r *http.Request) {
 	}
 	for _, oid := range mediaOwnerIDs {
 		deleteOwnerMedia(db, ownerTypeLocation, oid)
+		if err := deleteEntityChanges(db, entityLocation, oid); err != nil { // #2438
+			logging.Errorf("deleteLocation %d: change log: %v", oid, err)
+		}
 	}
 
 	w.WriteHeader(http.StatusNoContent)
@@ -1702,7 +1728,7 @@ func mergeLocations(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	defer tx.Rollback()
-	if err := mergeLocationInto(tx, keep, merge); err != nil {
+	if err := mergeLocationInto(tx, keep, merge, personActor(tx, callerID)); err != nil {
 		writeInternalError(w, err)
 		return
 	}
@@ -1791,16 +1817,24 @@ func createLocationChild(w http.ResponseWriter, r *http.Request) {
 		writeError(w, "cannot add a child under a location that is itself a child", http.StatusBadRequest)
 		return
 	}
-	now, updatedBy := time.Now().Unix(), resolveDisplayName(callerID)
-	result, err := db.Exec(
-		"INSERT INTO locations (location, floor_condition, no_street_shoes, attributes, parent_id, capacity, size_sqm, updated_at, updated_by) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
-		name, req.FloorCondition, req.NoStreetShoes, attrsJSON(req.Attributes), locID, req.Capacity, req.SizeSqm, now, updatedBy,
-	)
-	if err != nil {
+	now := time.Now().Unix()
+	actor := personActor(db, callerID)
+	updatedBy := actor.Name
+	var childID int64
+	if err := inTx(func(tx *sql.Tx) error {
+		result, err := tx.Exec(
+			"INSERT INTO locations (location, floor_condition, no_street_shoes, attributes, parent_id, capacity, size_sqm, updated_at, updated_by, updated_by_id) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+			name, req.FloorCondition, req.NoStreetShoes, attrsJSON(req.Attributes), locID, req.Capacity, req.SizeSqm, now, updatedBy, actor.idArg(),
+		)
+		if err != nil {
+			return err
+		}
+		childID, _ = result.LastInsertId()
+		return recordEntityCreated(tx, entityLocation, int(childID), actor)
+	}); err != nil {
 		writeInternalError(w, err)
 		return
 	}
-	childID, _ := result.LastInsertId()
 	child := Location{ID: int(childID), Location: name, FloorCondition: req.FloorCondition, NoStreetShoes: req.NoStreetShoes, Attributes: req.Attributes, ParentID: &locID, Capacity: req.Capacity, SizeSqm: req.SizeSqm, UpdatedAt: now, UpdatedBy: updatedBy}
 	writeJSONStatus(w, http.StatusCreated, child)
 }
@@ -2045,7 +2079,28 @@ func mergeAttributes(stored map[string]bool, patch map[string]*bool) map[string]
 // empty fields, moves events, org links, aliases and media, leaves a redirect
 // for the old URL and deletes merge. The caller checks permission and
 // similarity, commits, and re-syncs the geohash of keep's events.
-func mergeLocationInto(tx *sql.Tx, keep, merge Location) error {
+// #2438: keep gets one change-log row (the merge and the fields it filled)
+// and the merged location's history.
+func mergeLocationInto(tx *sql.Tx, keep, merge Location, a changeActor) error {
+	before, err := snapshotEntity(tx, entityLocation, keep.ID)
+	if err != nil {
+		return err
+	}
+	if err := mergeLocationSteps(tx, keep, merge); err != nil {
+		return err
+	}
+	after, err := snapshotEntity(tx, entityLocation, keep.ID)
+	if err != nil {
+		return err
+	}
+	changes := append([]fieldChange{{Field: "merged", New: fmt.Sprintf("%s (#%d)", merge.Location, merge.ID)}}, diffSnapshots(before, after)...)
+	if err := recordEntityChanges(tx, entityLocation, keep.ID, a, changes); err != nil {
+		return err
+	}
+	return moveEntityChanges(tx, entityLocation, merge.ID, keep.ID)
+}
+
+func mergeLocationSteps(tx *sql.Tx, keep, merge Location) error {
 	steps := []struct {
 		when bool
 		sql  string

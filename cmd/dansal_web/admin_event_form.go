@@ -216,7 +216,8 @@ func isoTimeStr(t string) string {
 	return ""
 }
 
-func adminEventNewPageHandler(cfg *Config, tmpls *Templates, db *sql.DB, client *DansalClient, i18n *I18n) http.HandlerFunc {
+func (s *server) adminEventNewPageHandler() http.HandlerFunc {
+	db, client := s.db, s.client
 	return func(w http.ResponseWriter, r *http.Request) {
 		su, ok := requireLogin(w, r)
 		if !ok {
@@ -332,7 +333,7 @@ func adminEventNewPageHandler(cfg *Config, tmpls *Templates, db *sql.DB, client 
 			prefill.OrgID = userOrgs[0].ID
 		}
 
-		renderEventNewForm(w, r, cfg, tmpls, db, i18n, su, bundle, userOrgs, selected, prefill)
+		s.renderEventNewForm(w, r, eventNewView{SU: su, Bundle: bundle, UserOrgs: userOrgs, Selected: selected, Prefill: prefill})
 	}
 }
 
@@ -344,7 +345,18 @@ func adminEventNewPageHandler(cfg *Config, tmpls *Templates, db *sql.DB, client 
 // round-tripping every field (including the full description) through a
 // redirect URL/query string — a long description there overflowed nginx's
 // response-header buffer and 502'd (#1228).
-func renderEventNewForm(w http.ResponseWriter, r *http.Request, cfg *Config, tmpls *Templates, db *sql.DB, i18n *I18n, su *SessionUser, bundle RefBundle, userOrgs []Organization, selected map[string]bool, prefill *EventPrefill) {
+// eventNewView is what renderEventNewForm shows (#2419).
+type eventNewView struct {
+	SU       *SessionUser
+	Bundle   RefBundle
+	UserOrgs []Organization
+	Selected map[string]bool // dance names
+	Prefill  *EventPrefill
+}
+
+func (s *server) renderEventNewForm(w http.ResponseWriter, r *http.Request, v eventNewView) {
+	cfg, tmpls, db, i18n := s.cfg, s.tmpls, s.db, s.i18n
+	su, bundle, userOrgs, selected, prefill := v.SU, v.Bundle, v.UserOrgs, v.Selected, v.Prefill
 	var userOrgIDs []int
 	for _, o := range userOrgs {
 		userOrgIDs = append(userOrgIDs, o.ID)
@@ -692,7 +704,19 @@ func normalizeTimetableEntryType(v string) string {
 // renderEventFormError re-renders the event form with errKey after a failed
 // create/save, preserving the submitted state carried in ev. danceNames must be
 // pre-computed via buildSelectedDanceNames or buildSelectedDanceNamesFromIDs.
-func renderEventFormError(w http.ResponseWriter, r *http.Request, cfg *Config, tmpls *Templates, client *DansalClient, i18n *I18n, bundle RefBundle, su *SessionUser, ev Event, danceNames map[string]bool, isNew bool, se SaveError) {
+// eventFormView is what renderEventFormError shows again (#2419).
+type eventFormView struct {
+	SU         *SessionUser
+	Bundle     RefBundle
+	Event      Event
+	DanceNames map[string]bool
+	IsNew      bool
+	Err        SaveError
+}
+
+func (s *server) renderEventFormError(w http.ResponseWriter, r *http.Request, v eventFormView) {
+	cfg, tmpls, client, i18n := s.cfg, s.tmpls, s.client, s.i18n
+	bundle, su, ev, danceNames, isNew, se := v.Bundle, v.SU, v.Event, v.DanceNames, v.IsNew, v.Err
 	locOrgFirst, locOthers := splitEventLocations(bundle.Locations, ev)
 	var evtOrg *Organization
 	if ev.OrganizationID != nil {
@@ -740,7 +764,8 @@ func renderEventFormError(w http.ResponseWriter, r *http.Request, cfg *Config, t
 	}))
 }
 
-func adminEventCreateHandler(cfg *Config, tmpls *Templates, db *sql.DB, client *DansalClient, i18n *I18n) http.HandlerFunc {
+func (s *server) adminEventCreateHandler() http.HandlerFunc {
+	cfg, db, client := s.cfg, s.db, s.client
 	return func(w http.ResponseWriter, r *http.Request) {
 		su, ok := requireLogin(w, r)
 		if !ok {
@@ -754,79 +779,29 @@ func adminEventCreateHandler(cfg *Config, tmpls *Templates, db *sql.DB, client *
 		bundle := client.FetchRefBundle(r.Context())
 		token := getSessionToken(r)
 		renderErr := func(se SaveError) {
-			renderEventFormError(w, r, cfg, tmpls, client, i18n, bundle, su, Event{}, nil, true, se)
+			s.renderEventFormError(w, r, eventFormView{SU: su, Bundle: bundle, Event: Event{},
+				DanceNames: nil, IsNew: true, Err: se})
 		}
 
 		intent := r.FormValue("intent")
-		startTime, endTime := parseEventDateTimes(r)
-
-		orgID, err := parseOrgChoice(r, client)
+		form, err := parseEventForm(r, client, bundle)
 		if err != nil {
 			renderErr(adminSaveError(err))
 			return
 		}
-
-		locReq, selectedLocID := parseLocChoice(r, bundle)
-		createStandaloneLocation := r.FormValue("loc_choice") == "new" && locReq.Location != ""
-
-		pricing := parsePricing(r)
-
-		tags := r.Form["tags"]
-		danceIDs, musicianIDs, instructorIDs := parseEventIDs(r)
-
-		// A room is just a child location (#687): if one was picked, point
-		// location_id straight at it, taking precedence over the venue-name
-		// match derived from locReq below.
-		createLocationID := roomIDFromForm(r)
+		orgID, locReq := form.OrgID, form.LocReq
+		createStandaloneLocation := form.NewLoc && locReq.Location != ""
+		req := form.createReq()
 		// #1254: the "Published" checkbox is meaningful on create too — an
 		// admin can save a brand-new event as an unpublished draft in one
 		// step, rather than having to create it (always published before
 		// this) and then immediately edit it to uncheck the box.
 		createIsPublished := r.FormValue("is_published") == "on"
-		req := EventCreateReq{
-			Title:            strings.TrimSpace(r.FormValue("title")),
-			Description:      strings.TrimSpace(r.FormValue("description")),
-			StartTime:        startTime,
-			EndTime:          endTime,
-			HasBall:          slices.Contains(tags, "bal-folk"),
-			HasWorkshop:      slices.Contains(tags, "dance-workshop") || slices.Contains(tags, "musician-workshop"),
-			HasFestival:      slices.Contains(tags, "festival"),
-			BookingURL:       strings.TrimSpace(r.FormValue("booking_url")),
-			Food:             formRadio(r, "food"),
-			Drink:            formRadio(r, "drink"),
-			FloorCondition:   r.FormValue("floor_condition"),
-			Attributes:       eventAttrsFromForm(r),
-			ContactName:      strings.TrimSpace(r.FormValue("contact_name")),
-			ContactEmail:     strings.TrimSpace(r.FormValue("contact_email")),
-			Tags:             tags,
-			URL:              strings.TrimSpace(r.FormValue("url")),
-			OrganizationID:   orgID,
-			Pricing:          pricing,
-			Location:         locReq,
-			Musicians:        musicianIDs,
-			NoLiveMusic:      r.FormValue("no_live_music") == "1",
-			Instructors:      instructorIDs,
-			Dances:           danceIDs,
-			LocationID:       createLocationID,
-			ImageAIGenerated: r.FormValue("image_ai_generated") == "1",
-			IsPublished:      &createIsPublished,
-		}
-		req.AttendanceMode, req.OnlineURL = attendanceFromForm(r) // #2044
+		req.IsPublished = &createIsPublished
 
 		// Apply template overrides if submitted (suggestion acceptance flow).
-		if tplIDStr := r.FormValue("tpl_id"); tplIDStr != "" {
-			if tplID, err2 := strconv.Atoi(tplIDStr); err2 == nil && tplID > 0 {
-				if tpl, err2 := getTemplate(db, tplID); err2 == nil {
-					var td templateEventData
-					if err2 := json.Unmarshal([]byte(tpl.Data), &td); err2 == nil {
-						fieldsSet := make(map[string]bool)
-						for _, f := range r.MultipartForm.Value["tpl_fields"] {
-							fieldsSet[f] = true
-						}
-						applyTemplateFieldsCreate(&req, &td, fieldsSet, bundle.Locations)
-					}
-				}
-			}
+		if td, fields := loadTemplateOverride(r, db); td != nil {
+			applyTemplateFieldsCreate(&req, td, fields, bundle.Locations)
 		}
 
 		formTimetable := parseTimetableFormEntries(r, bundle.Musicians, bundle.Instructors, bundle.Locations)
@@ -850,18 +825,14 @@ func adminEventCreateHandler(cfg *Config, tmpls *Templates, db *sql.DB, client *
 				URL:              req.URL,
 				OrganizationID:   req.OrganizationID,
 				Pricing:          req.Pricing,
-				Musicians:        musiciansByID(musicianIDs, bundle.Musicians),
-				Instructors:      instructorsByID(instructorIDs, bundle.Instructors),
+				Musicians:        musiciansByID(form.MusicianIDs, bundle.Musicians),
+				Instructors:      instructorsByID(form.InstructorIDs, bundle.Instructors),
 				Timetable:        formTimetable,
 				ImageAIGenerated: req.ImageAIGenerated,
 			}
-			if selectedLocID > 0 {
-				ev.LocationID = &selectedLocID
-			} else if r.FormValue("loc_choice") == "new" {
-				ev.Location = typedNewLocation(locReq)
-			}
-			renderEventFormError(w, r, cfg, tmpls, client, i18n, bundle, su, ev,
-				buildSelectedDanceNamesFromIDs(danceIDs, bundle.Dances), true, se)
+			form.fillLocation(&ev)
+			s.renderEventFormError(w, r, eventFormView{SU: su, Bundle: bundle, Event: ev,
+				DanceNames: buildSelectedDanceNamesFromIDs(form.DanceIDs, bundle.Dances), IsNew: true, Err: se})
 		}
 
 		if req.Title == "" {
@@ -1138,7 +1109,8 @@ func loadDefaultDanceIDs() []int {
 	return siteCfg.DefaultDanceIDs()
 }
 
-func adminEventEditPageHandler(cfg *Config, tmpls *Templates, db *sql.DB, client *DansalClient, i18n *I18n) http.HandlerFunc {
+func (s *server) adminEventEditPageHandler() http.HandlerFunc {
+	cfg, tmpls, db, client, i18n := s.cfg, s.tmpls, s.db, s.client, s.i18n
 	return func(w http.ResponseWriter, r *http.Request) {
 		_, ok := requireLogin(w, r)
 		if !ok {
@@ -1221,9 +1193,9 @@ func adminEventEditPageHandler(cfg *Config, tmpls *Templates, db *sql.DB, client
 			// Series may belong to a different org than the user has access to;
 			// fetch it directly if not found in the accessible list.
 			if currentSeries == nil {
-				s, err := client.GetSeriesByID(r.Context(), *event.SeriesID, tok)
+				ser, err := client.GetSeriesByID(r.Context(), *event.SeriesID, tok)
 				if err == nil {
-					currentSeries = &s
+					currentSeries = &ser
 				}
 			}
 		}
@@ -1265,7 +1237,8 @@ func venueOutcome(v string) string {
 	return ""
 }
 
-func adminEventSaveHandler(cfg *Config, tmpls *Templates, db *sql.DB, client *DansalClient, i18n *I18n) http.HandlerFunc {
+func (s *server) adminEventSaveHandler() http.HandlerFunc {
+	cfg, db, client := s.cfg, s.db, s.client
 	return func(w http.ResponseWriter, r *http.Request) {
 		su, ok := requireLogin(w, r)
 		if !ok {
@@ -1290,82 +1263,25 @@ func adminEventSaveHandler(cfg *Config, tmpls *Templates, db *sql.DB, client *Da
 				http.Error(w, "could not reload event", http.StatusBadGateway)
 				return
 			}
-			renderEventFormError(w, r, cfg, tmpls, client, i18n, bundle, su, event,
-				buildSelectedDanceNames(event), false, se)
+			s.renderEventFormError(w, r, eventFormView{SU: su, Bundle: bundle, Event: event,
+				DanceNames: buildSelectedDanceNames(event), IsNew: false, Err: se})
 		}
 
-		startTime, endTime := parseEventDateTimes(r)
-
-		orgID, err := parseOrgChoice(r, client)
+		form, err := parseEventForm(r, client, bundle)
 		if err != nil {
 			renderErr(adminSaveError(err))
 			return
 		}
-
-		locReq, selectedLocID := parseLocChoice(r, bundle)
-
-		pricing := parsePricing(r)
-
-		tags := r.Form["tags"]
-		danceIDs, musicianIDs, instructorIDs := parseEventIDs(r)
-
-		// A room is just a child location (#687): if one was picked, point
-		// location_id straight at it, taking precedence over the venue-name
-		// match derived from locReq below.
-		saveLocationID := roomIDFromForm(r)
-		ticketsTotal, _ := strconv.Atoi(r.FormValue("tickets_total"))
-		req := EventUpdateReq{
-			Title:                strings.TrimSpace(r.FormValue("title")),
-			Description:          strings.TrimSpace(r.FormValue("description")),
-			StartTime:            startTime,
-			EndTime:              endTime,
-			HasBall:              slices.Contains(tags, "bal-folk"),
-			HasWorkshop:          slices.Contains(tags, "dance-workshop") || slices.Contains(tags, "musician-workshop"),
-			HasFestival:          slices.Contains(tags, "festival"),
-			BookingURL:           strings.TrimSpace(r.FormValue("booking_url")),
-			Food:                 formRadio(r, "food"),
-			Drink:                formRadio(r, "drink"),
-			FloorCondition:       r.FormValue("floor_condition"),
-			Attributes:           eventAttrsFromForm(r),
-			ContactName:          strings.TrimSpace(r.FormValue("contact_name")),
-			ContactEmail:         strings.TrimSpace(r.FormValue("contact_email")),
-			IsCancelled:          r.FormValue("is_cancelled") == "on",
-			Availability:         r.FormValue("availability"),
-			TicketsTotal:         ticketsTotal,
-			BookingEnabled:       r.FormValue("booking_enabled") == "on",
-			ReservationRequested: r.FormValue("reservation_requested") == "on",
-			IsPublished:          r.FormValue("is_published") == "on",
-			Tags:                 tags,
-			URL:                  strings.TrimSpace(r.FormValue("url")),
-			OrganizationID:       orgID,
-			Pricing:              pricing,
-			Location:             locReq,
-			Musicians:            musicianIDs,
-			NoLiveMusic:          r.FormValue("no_live_music") == "1",
-			Instructors:          instructorIDs,
-			Dances:               danceIDs,
-			LocationID:           saveLocationID,
-			ImageAIGenerated:     r.FormValue("image_ai_generated") == "1",
-		}
-		req.AttendanceMode, req.OnlineURL = attendanceFromForm(r) // #2044
+		req := form.updateReq()
+		req.TicketsTotal, _ = strconv.Atoi(r.FormValue("tickets_total"))
+		req.IsCancelled = r.FormValue("is_cancelled") == "on"
+		req.Availability = r.FormValue("availability")
+		req.BookingEnabled = r.FormValue("booking_enabled") == "on"
+		req.ReservationRequested = r.FormValue("reservation_requested") == "on"
+		req.IsPublished = r.FormValue("is_published") == "on"
 
 		// Apply template overrides if submitted (suggestion acceptance flow).
-		var tplOverride *templateEventData
-		var tplFieldsSet map[string]bool
-		if tplIDStr := r.FormValue("tpl_id"); tplIDStr != "" {
-			if tplID, err2 := strconv.Atoi(tplIDStr); err2 == nil && tplID > 0 {
-				if tpl, err2 := getTemplate(db, tplID); err2 == nil {
-					var td templateEventData
-					if err2 := json.Unmarshal([]byte(tpl.Data), &td); err2 == nil {
-						tplOverride = &td
-						tplFieldsSet = make(map[string]bool)
-						for _, f := range r.MultipartForm.Value["tpl_fields"] {
-							tplFieldsSet[f] = true
-						}
-					}
-				}
-			}
-		}
+		tplOverride, tplFieldsSet := loadTemplateOverride(r, db)
 		if tplOverride != nil {
 			applyTemplateFields(&req, tplOverride, tplFieldsSet, bundle.Locations)
 		}
@@ -1404,17 +1320,12 @@ func adminEventSaveHandler(cfg *Config, tmpls *Templates, db *sql.DB, client *Da
 			event.URL = req.URL
 			event.OrganizationID = req.OrganizationID
 			event.Pricing = req.Pricing
-			event.Musicians = musiciansByID(musicianIDs, bundle.Musicians)
-			event.Instructors = instructorsByID(instructorIDs, bundle.Instructors)
+			event.Musicians = musiciansByID(form.MusicianIDs, bundle.Musicians)
+			event.Instructors = instructorsByID(form.InstructorIDs, bundle.Instructors)
 			event.ImageAIGenerated = req.ImageAIGenerated
-			if selectedLocID > 0 {
-				event.LocationID = &selectedLocID
-			} else if r.FormValue("loc_choice") == "new" {
-				event.LocationID = nil
-				event.Location = typedNewLocation(locReq)
-			}
-			renderEventFormError(w, r, cfg, tmpls, client, i18n, bundle, su, event,
-				buildSelectedDanceNamesFromIDs(danceIDs, bundle.Dances), false, se)
+			form.fillLocation(&event)
+			s.renderEventFormError(w, r, eventFormView{SU: su, Bundle: bundle, Event: event,
+				DanceNames: buildSelectedDanceNamesFromIDs(form.DanceIDs, bundle.Dances), IsNew: false, Err: se})
 		}
 
 		if req.Title == "" {
@@ -1546,4 +1457,128 @@ func adminEventSaveHandler(cfg *Config, tmpls *Templates, db *sql.DB, client *Da
 			http.Redirect(w, r, editRedirect, http.StatusSeeOther)
 		}
 	}
+}
+
+// eventForm is what the admin create and save forms share (#2419): parsed
+// once by parseEventForm, turned into the API request by createReq /
+// updateReq, and put back into an Event by fill when the form is shown
+// again with an error.
+type eventForm struct {
+	Title, Description, StartTime, EndTime  string
+	Tags                                    []string
+	BookingURL, Food, Drink, FloorCondition string
+	Attributes                              map[string]bool
+	ContactName, ContactEmail, URL          string
+	OrgID                                   *int
+	Pricing                                 *Pricing
+	LocReq                                  EventLocReq
+	SelectedLocID                           int
+	NewLoc                                  bool // "loc_choice" = new
+	LocationID                              *int // a picked room (#687)
+	DanceIDs, MusicianIDs, InstructorIDs    []int
+	NoLiveMusic, ImageAIGenerated           bool
+	AttendanceMode, OnlineURL               string // #2044
+}
+
+// parseEventForm reads the shared fields. The only error is an unusable
+// organization choice.
+func parseEventForm(r *http.Request, client *DansalClient, bundle RefBundle) (eventForm, error) {
+	orgID, err := parseOrgChoice(r, client)
+	if err != nil {
+		return eventForm{}, err
+	}
+	f := eventForm{
+		Title:            strings.TrimSpace(r.FormValue("title")),
+		Description:      strings.TrimSpace(r.FormValue("description")),
+		Tags:             r.Form["tags"],
+		BookingURL:       strings.TrimSpace(r.FormValue("booking_url")),
+		Food:             formRadio(r, "food"),
+		Drink:            formRadio(r, "drink"),
+		FloorCondition:   r.FormValue("floor_condition"),
+		Attributes:       eventAttrsFromForm(r),
+		ContactName:      strings.TrimSpace(r.FormValue("contact_name")),
+		ContactEmail:     strings.TrimSpace(r.FormValue("contact_email")),
+		URL:              strings.TrimSpace(r.FormValue("url")),
+		OrgID:            orgID,
+		Pricing:          parsePricing(r),
+		NewLoc:           r.FormValue("loc_choice") == "new",
+		NoLiveMusic:      r.FormValue("no_live_music") == "1",
+		ImageAIGenerated: r.FormValue("image_ai_generated") == "1",
+		// A room is just a child location (#687): if one was picked, point
+		// location_id straight at it, taking precedence over the venue-name
+		// match derived from LocReq.
+		LocationID: roomIDFromForm(r),
+	}
+	f.StartTime, f.EndTime = parseEventDateTimes(r)
+	f.LocReq, f.SelectedLocID = parseLocChoice(r, bundle)
+	f.DanceIDs, f.MusicianIDs, f.InstructorIDs = parseEventIDs(r)
+	f.AttendanceMode, f.OnlineURL = attendanceFromForm(r)
+	return f, nil
+}
+
+func (f eventForm) hasBall() bool { return slices.Contains(f.Tags, "bal-folk") }
+func (f eventForm) hasWorkshop() bool {
+	return slices.Contains(f.Tags, "dance-workshop") || slices.Contains(f.Tags, "musician-workshop")
+}
+func (f eventForm) hasFestival() bool { return slices.Contains(f.Tags, "festival") }
+
+func (f eventForm) createReq() EventCreateReq {
+	return EventCreateReq{
+		Title: f.Title, Description: f.Description, StartTime: f.StartTime, EndTime: f.EndTime,
+		HasBall: f.hasBall(), HasWorkshop: f.hasWorkshop(), HasFestival: f.hasFestival(),
+		BookingURL: f.BookingURL, Food: f.Food, Drink: f.Drink, FloorCondition: f.FloorCondition,
+		AttendanceMode: f.AttendanceMode, OnlineURL: f.OnlineURL, Attributes: f.Attributes,
+		ContactName: f.ContactName, ContactEmail: f.ContactEmail, Tags: f.Tags, URL: f.URL,
+		OrganizationID: f.OrgID, Pricing: f.Pricing, LocationID: f.LocationID, Location: f.LocReq,
+		Musicians: f.MusicianIDs, NoLiveMusic: f.NoLiveMusic, Instructors: f.InstructorIDs,
+		Dances: f.DanceIDs, ImageAIGenerated: f.ImageAIGenerated,
+	}
+}
+
+func (f eventForm) updateReq() EventUpdateReq {
+	return EventUpdateReq{
+		Title: f.Title, Description: f.Description, StartTime: f.StartTime, EndTime: f.EndTime,
+		HasBall: f.hasBall(), HasWorkshop: f.hasWorkshop(), HasFestival: f.hasFestival(),
+		BookingURL: f.BookingURL, Food: f.Food, Drink: f.Drink, FloorCondition: f.FloorCondition,
+		AttendanceMode: f.AttendanceMode, OnlineURL: f.OnlineURL, Attributes: f.Attributes,
+		ContactName: f.ContactName, ContactEmail: f.ContactEmail, Tags: f.Tags, URL: f.URL,
+		OrganizationID: f.OrgID, Pricing: f.Pricing, LocationID: f.LocationID, Location: f.LocReq,
+		Musicians: f.MusicianIDs, NoLiveMusic: f.NoLiveMusic, Instructors: f.InstructorIDs,
+		Dances: f.DanceIDs, ImageAIGenerated: f.ImageAIGenerated,
+	}
+}
+
+// fillLocation puts the chosen or typed venue into ev for the re-shown form.
+func (f eventForm) fillLocation(ev *Event) {
+	if f.SelectedLocID > 0 {
+		id := f.SelectedLocID
+		ev.LocationID = &id
+	} else if f.NewLoc {
+		ev.LocationID = nil
+		ev.Location = typedNewLocation(f.LocReq)
+	}
+}
+
+// loadTemplateOverride reads the template a suggestion acceptance applies
+// (tpl_id, tpl_fields); nil when none or unreadable.
+func loadTemplateOverride(r *http.Request, db *sql.DB) (*templateEventData, map[string]bool) {
+	tplID, err := strconv.Atoi(r.FormValue("tpl_id"))
+	if err != nil || tplID <= 0 {
+		return nil, nil
+	}
+	tpl, err := getTemplate(db, tplID)
+	if err != nil {
+		return nil, nil
+	}
+	var td templateEventData
+	if err := json.Unmarshal([]byte(tpl.Data), &td); err != nil {
+		return nil, nil
+	}
+	fields := make(map[string]bool)
+	if r.MultipartForm != nil {
+		for _, f := range r.MultipartForm.Value["tpl_fields"] {
+			fields[f] = true
+		}
+	}
+	return &td, fields
 }

@@ -2,9 +2,7 @@ package main
 
 import (
 	"bytes"
-	"database/sql"
 	"encoding/json"
-	"github.com/ademant/dansal/internal/logging"
 	"io"
 	"mime/multipart"
 	"net/http"
@@ -12,6 +10,8 @@ import (
 	"strconv"
 	"strings"
 	"time"
+
+	"github.com/ademant/dansal/internal/logging"
 )
 
 type FeedLocation struct {
@@ -69,7 +69,8 @@ func adminImportEventsPageHandler(cfg *Config, tmpls *Templates, i18n *I18n) htt
 	}
 }
 
-func adminImportEventsHandler(cfg *Config, tmpls *Templates, db *sql.DB, client *DansalClient, i18n *I18n) http.HandlerFunc {
+func (s *server) adminImportEventsHandler() http.HandlerFunc {
+	cfg, tmpls, db, client, i18n := s.cfg, s.tmpls, s.db, s.client, s.i18n
 	return func(w http.ResponseWriter, r *http.Request) {
 		su, ok := requireLogin(w, r)
 		if !ok {
@@ -187,7 +188,7 @@ func adminImportEventsHandler(cfg *Config, tmpls *Templates, db *sql.DB, client 
 			userOrgs := userOrgsFor(r, client, su, bundle)
 			defaultDanceIDs := loadDefaultDanceIDs()
 			selected := buildSelectedDanceNamesFromIDs(defaultDanceIDs, bundle.Dances)
-			renderEventNewForm(w, r, cfg, tmpls, db, i18n, su, bundle, userOrgs, selected, pf)
+			s.renderEventNewForm(w, r, eventNewView{SU: su, Bundle: bundle, UserOrgs: userOrgs, Selected: selected, Prefill: pf})
 			return
 		}
 

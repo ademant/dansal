@@ -4,8 +4,6 @@ import (
 	"context"
 	"net/http"
 	"net/url"
-	"slices"
-	"sort"
 	"strconv"
 	"time"
 )
@@ -70,135 +68,19 @@ func adminEventsHandler(cfg *Config, tmpls *Templates, client *DansalClient, i18
 		}
 
 		q := r.URL.Query()
-		includePast := q.Get("include_past") == "1"
-		orgID, _ := strconv.Atoi(q.Get("org_id"))
-		locationID, _ := strconv.Atoi(q.Get("location_id"))
-		musicianID, _ := strconv.Atoi(q.Get("musician_id"))
-		dateFrom := q.Get("date_from")
-		dateTo := q.Get("date_to")
-		filterType := q.Get("type")
-		filterDance := q.Get("dance")
-		filterCity := q.Get("city")
-		createdAfter := q.Get("created_after")
-		filterSource := q.Get("source")
-		filterUnpublished := q.Get("unpublished") == "1"
-		filterNotVerified := q.Get("not_verified") == "1"
-		filterFlagged := q.Get("flagged") == "1"
-		filterEmailNotVerified := q.Get("email_not_verified") == "1"
-		filterHasSource := q.Get("has_source") == "1"
-		filterNoLocation := q.Get("no_location") == "1"
-		// #2026: ?import_review=1 awaiting review, =rejected the rejected ones.
-		filterSourceMissing := q.Get("source_missing") == "1" // #2028
-		filterImportReview := ""
-		switch q.Get("import_review") {
-		case "1":
-			filterImportReview = "awaiting"
-		case "rejected":
-			filterImportReview = "rejected"
-		}
+		f := parseAdminEventFilter(q)
+		params := f.apiParams()
 
-		params := url.Values{}
-		if includePast {
-			params.Set("include_past", "true")
-		}
-		if dateFrom != "" {
-			if t, ok := parseISODate(dateFrom); ok {
-				params.Set("start_time_after", strconv.FormatInt(t.Unix()-1, 10))
-			}
-		}
-		if dateTo != "" {
-			if t, ok := parseISODate(dateTo); ok {
-				params.Set("start_time_before", strconv.FormatInt(t.Add(24*time.Hour).Unix(), 10))
-			}
-		}
-		if locationID != 0 {
-			params.Set("location_id", strconv.Itoa(locationID))
-		}
-		if musicianID != 0 {
-			params.Set("musician_id", strconv.Itoa(musicianID))
-		}
-		if createdAfter != "" {
-			params.Set("created_after", createdAfter)
-		}
-		if filterSource != "" {
-			params.Set("source", filterSource)
-		}
-		if filterUnpublished {
-			params.Set("is_published", "false")
-			if !includePast {
-				params.Set("include_past", "true")
-			}
-		}
-		if filterNotVerified {
-			// #1986: filtered server-side so the page limit can't drop later
-			// suggestions/pending edits; the in-memory filter below stays as a guard.
-			params.Set("not_verified", "true")
-			if !includePast {
-				params.Set("include_past", "true")
-			}
-		}
-		if filterFlagged {
-			// #1427: filtered server-side so the page limit can't drop
-			// flagged events; the in-memory filter below stays as a guard.
-			params.Set("needs_duplicate_review", "true")
-		}
-		if filterFlagged && !includePast {
-			params.Set("include_past", "true")
-		}
-		if filterHasSource {
-			// #1986: the API's has_source filter (#1584) applies before LIMIT.
-			params.Set("has_source", "true")
-			if !includePast {
-				params.Set("include_past", "true")
-			}
-		}
-		if filterNoLocation {
-			// #2003: published events without a real venue, filtered
-			// server-side (before LIMIT).
-			params.Set("no_location", "true")
-			if !filterUnpublished {
-				params.Set("is_published", "true")
-			}
-		}
-		if filterSourceMissing {
-			params.Set("source_missing", "1")
-		}
-		if filterImportReview != "" {
-			params.Set("import_review", filterImportReview)
-			if !includePast {
-				params.Set("include_past", "true")
-			}
-		}
-		if filterEmailNotVerified {
-			// email_verified=0 events can predate today (stuck since a feed
-			// import before the next server restart's backfill caught up), so
-			// this shortcut also needs the full time range, not just future events.
-			params.Set("email_verified", "false")
-			if !includePast {
-				params.Set("include_past", "true")
-			}
-		}
-
-		// Fetch all events when any filter is active so in-memory filters
-		// (org, type, dance, city, flagged) operate on the full result set.
-		hasFilter := includePast || orgID != 0 || locationID != 0 || musicianID != 0 ||
-			dateFrom != "" || dateTo != "" || filterType != "" || filterDance != "" ||
-			filterCity != "" || createdAfter != "" || filterSource != "" ||
-			filterUnpublished || filterNotVerified || filterFlagged || filterEmailNotVerified ||
-			filterHasSource || filterNoLocation || filterImportReview != "" || filterSourceMissing
+		// Fetch all events when any filter is active so the in-memory
+		// narrowing (match) operates on the full result set.
+		hasFilter := f.active()
 		limit := adminListPageSize
 		if hasFilter {
 			limit = apiListLimit
 		}
 		params.Set("limit", strconv.Itoa(limit))
-
-		// org/type/dance/city/flagged are narrowed in-memory below (the API has
-		// no matching query params for them), which decouples the API's `total`
-		// from what's actually displayed. Offset-based pagination is therefore
-		// only offered when none of those are active, so Prev/Next stay accurate.
-		clientFilterActive := orgID != 0 || filterType != "" || filterDance != "" || filterCity != "" || filterFlagged || filterHasSource
 		offset := 0
-		if !clientFilterActive {
+		if !f.clientSide() {
 			if o, err := strconv.Atoi(q.Get("offset")); err == nil && o > 0 {
 				offset = o
 			}
@@ -207,114 +89,37 @@ func adminEventsHandler(cfg *Config, tmpls *Templates, client *DansalClient, i18
 			params.Set("offset", strconv.Itoa(offset))
 		}
 
+		// The list, the "unpublished past" hint and the form's reference
+		// lists don't depend on each other: load them together (#2425).
 		token := getSessionToken(r)
-		events, total, err := client.GetAdminEventsWithTotal(r.Context(), token, params)
+		var (
+			events             []Event
+			total              int
+			unpublishedPast    int
+			unpublishedPastURL string
+			opts               adminFilterOptions
+		)
+		err := fetchParallel(
+			func() (err error) {
+				events, total, err = client.GetAdminEventsWithTotal(r.Context(), token, params)
+				return err
+			},
+			func() error {
+				if !hasFilter && offset == 0 {
+					unpublishedPast, unpublishedPastURL = countUnpublishedPast(r.Context(), client, token)
+				}
+				return nil
+			},
+			func() error { opts = loadFilterOptions(r.Context(), client, token); return nil },
+		)
 		if err != nil {
 			http.Error(w, "could not load events", http.StatusBadGateway)
 			return
 		}
-		var unpublishedPast int
-		var unpublishedPastURL string
-		if !hasFilter && offset == 0 {
-			unpublishedPast, unpublishedPastURL = countUnpublishedPast(r.Context(), client, token)
-		}
-		// org filter: -1 = no org assigned, >0 = specific org
-		if orgID == -1 {
-			filtered := events[:0]
-			for _, e := range events {
-				if e.OrganizationID == nil {
-					filtered = append(filtered, e)
-				}
-			}
-			events = filtered
-		} else if orgID != 0 {
-			filtered := events[:0]
-			for _, e := range events {
-				if e.OrganizationID != nil && *e.OrganizationID == orgID {
-					filtered = append(filtered, e)
-				}
-			}
-			events = filtered
-		}
-		if filterType != "" {
-			filtered := events[:0]
-			for _, e := range events {
-				var match bool
-				switch filterType {
-				case "ball":
-					match = slices.Contains(e.Tags, "bal-folk") || slices.Contains(e.Tags, "fest-noz")
-				case "workshop":
-					match = slices.Contains(e.Tags, "workshop") || slices.Contains(e.Tags, "dance-workshop") ||
-						slices.Contains(e.Tags, "musician-workshop") || slices.Contains(e.Tags, "music-course")
-				case "festival":
-					match = slices.Contains(e.Tags, "festival")
-				}
-				if match {
-					filtered = append(filtered, e)
-				}
-			}
-			events = filtered
-		}
-		if filterDance != "" {
-			filtered := events[:0]
-			for _, e := range events {
-				for _, d := range e.DanceNames {
-					if d == filterDance {
-						filtered = append(filtered, e)
-						break
-					}
-				}
-			}
-			events = filtered
-		}
-		if filterCity != "" {
-			filtered := events[:0]
-			for _, e := range events {
-				if e.Location != nil && e.Location.Town == filterCity {
-					filtered = append(filtered, e)
-				}
-			}
-			events = filtered
-		}
-		if filterNotVerified {
-			filtered := events[:0]
-			for _, e := range events {
-				if !e.IsPublished || e.PendingEditJSON != "" {
-					filtered = append(filtered, e)
-				}
-			}
-			events = filtered
-		}
-		if filterFlagged {
-			filtered := events[:0]
-			for _, e := range events {
-				if e.NeedsDuplicateReview {
-					filtered = append(filtered, e)
-				}
-			}
-			events = filtered
-		}
-		if filterHasSource {
-			filtered := events[:0]
-			for _, e := range events {
-				if e.Source != "" {
-					filtered = append(filtered, e)
-				}
-			}
-			events = filtered
-		}
-		if filterEmailNotVerified {
-			filtered := events[:0]
-			for _, e := range events {
-				if !e.EmailVerified {
-					filtered = append(filtered, e)
-				}
-			}
-			events = filtered
-		}
+		events = f.filterEvents(events)
 
 		var prevURL, nextURL string
-		if !clientFilterActive {
+		if !f.clientSide() {
 			pageURL := func(off int) string {
 				v := url.Values{}
 				for k, vv := range r.URL.Query() {
@@ -328,38 +133,14 @@ func adminEventsHandler(cfg *Config, tmpls *Templates, client *DansalClient, i18
 				return "/admin/events?" + v.Encode()
 			}
 			if offset > 0 {
-				p := offset - limit
-				if p < 0 {
-					p = 0
-				}
-				prevURL = pageURL(p)
+				prevURL = pageURL(max(offset-limit, 0))
 			}
 			if offset+len(events) < total {
 				nextURL = pageURL(offset + limit)
 			}
 		}
 
-		orgs, _ := client.GetOrganizations(r.Context())
-		locs, _ := client.GetLocations(r.Context())
-		musicians, _ := client.GetMusicians(r.Context())
-		dances, _ := client.GetDances(r.Context())
-		allTags, _ := client.GetTags(r.Context())
-		series, _ := client.GetSeriesList(r.Context(), token)
-		sort.Slice(locs, func(i, j int) bool {
-			if locs[i].Town != locs[j].Town {
-				return locs[i].Town < locs[j].Town
-			}
-			ni := locs[i].ShortName
-			if ni == "" {
-				ni = locs[i].Location
-			}
-			nj := locs[j].ShortName
-			if nj == "" {
-				nj = locs[j].Location
-			}
-			return ni < nj
-		})
-
+		orgs, locs := opts.Orgs, opts.Locations
 		title := i18n.T(r, "admin_events_title")
 		orgMap := make(map[int]string, len(orgs))
 		for _, o := range orgs {
@@ -370,19 +151,14 @@ func adminEventsHandler(cfg *Config, tmpls *Templates, client *DansalClient, i18
 			locMap[l.ID] = l
 		}
 		var filterOrgName string
-		if orgID == -1 {
+		if f.OrgID == -1 {
 			filterOrgName = i18n.T(r, "filter_no_org")
-		} else if orgID != 0 {
-			filterOrgName = orgMap[orgID]
+		} else if f.OrgID != 0 {
+			filterOrgName = orgMap[f.OrgID]
 		}
 		var filterLocationName string
-		if locationID != 0 {
-			for _, l := range locs {
-				if l.ID == locationID {
-					filterLocationName = locationDisplayName(l)
-					break
-				}
-			}
+		if l, ok := locMap[f.LocationID]; ok && f.LocationID != 0 {
+			filterLocationName = locationDisplayName(l)
 		}
 		renderTemplate(w, tmpls.adminEvents, tmplData(r, cfg, i18n, title, AdminEventsData{
 			Fill:                   listSuggestionFill(r.Context(), client, token, events),
@@ -394,30 +170,30 @@ func adminEventsHandler(cfg *Config, tmpls *Templates, client *DansalClient, i18
 			OrgMap:                 orgMap,
 			Locations:              locs,
 			LocationMap:            locMap,
-			Musicians:              musicians,
-			Dances:                 dances,
-			AllTags:                allTags,
-			Series:                 series,
-			FilterIncludePast:      includePast,
-			FilterOrgID:            orgID,
+			Musicians:              opts.Musicians,
+			Dances:                 opts.Dances,
+			AllTags:                opts.Tags,
+			Series:                 opts.Series,
+			FilterIncludePast:      f.IncludePast,
+			FilterOrgID:            f.OrgID,
 			FilterOrgName:          filterOrgName,
-			FilterLocationID:       locationID,
+			FilterLocationID:       f.LocationID,
 			FilterLocationName:     filterLocationName,
-			FilterCity:             filterCity,
-			FilterDateFrom:         dateFrom,
-			FilterDateTo:           dateTo,
-			FilterMusicianID:       musicianID,
-			FilterType:             filterType,
-			FilterDance:            filterDance,
-			FilterCreatedAfter:     createdAfter,
-			FilterSource:           filterSource,
-			FilterNotVerified:      filterNotVerified || filterUnpublished,
-			FilterFlagged:          filterFlagged,
-			FilterEmailNotVerified: filterEmailNotVerified,
-			FilterHasSource:        filterHasSource,
-			FilterNoLocation:       filterNoLocation,
-			FilterImportReview:     filterImportReview,
-			FilterSourceMissing:    filterSourceMissing,
+			FilterCity:             f.City,
+			FilterDateFrom:         f.DateFrom,
+			FilterDateTo:           f.DateTo,
+			FilterMusicianID:       f.MusicianID,
+			FilterType:             f.Type,
+			FilterDance:            f.Dance,
+			FilterCreatedAfter:     f.CreatedAfter,
+			FilterSource:           f.Source,
+			FilterNotVerified:      f.NotVerified || f.Unpublished,
+			FilterFlagged:          f.Flagged,
+			FilterEmailNotVerified: f.EmailNotVerified,
+			FilterHasSource:        f.HasSource,
+			FilterNoLocation:       f.NoLocation,
+			FilterImportReview:     f.ImportReview,
+			FilterSourceMissing:    f.SourceMissing,
 			NoVenue:                noVenueInfo(events, orgs, locs),
 			TotalCount:             total,
 			PrevURL:                prevURL,

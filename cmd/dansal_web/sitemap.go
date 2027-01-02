@@ -150,6 +150,93 @@ func buildSitemaps(r *http.Request, cfg *Config, client *DansalClient) (map[stri
 	ctx := r.Context()
 	epoch := time.Unix(0, 0)
 
+	// The lists are independent: load them together (#2425). Each is
+	// optional — a failed one is logged and its part of the sitemap left out.
+	var (
+		boardPosts  []ContactPost
+		events      []Event
+		locs        []Location
+		tags        []Tag
+		dances      []Dance
+		cities      []City
+		colls       []Collection
+		orgs        []Organization
+		musicians   []Musician
+		instructors []Instructor
+	)
+	fetchParallel(
+		func() error {
+			var err error
+			if boardPosts, err = client.GetAllContactPosts(ctx, url.Values{}); err != nil {
+				logging.Errorf("sitemap: could not load board posts: %v", err)
+			}
+			return nil
+		},
+		func() error {
+			var err error
+			if events, err = client.GetAllEvents(ctx); err != nil {
+				logging.Errorf("sitemap: could not load events: %v", err)
+			}
+			return nil
+		},
+		func() error {
+			var err error
+			if locs, err = client.GetLocations(ctx); err != nil {
+				logging.Errorf("sitemap: could not load locations: %v", err)
+			}
+			return nil
+		},
+		func() error {
+			var err error
+			if tags, err = client.GetTags(ctx); err != nil {
+				logging.Errorf("sitemap: could not load tags: %v", err)
+			}
+			return nil
+		},
+		func() error {
+			var err error
+			if dances, err = client.GetDances(ctx); err != nil {
+				logging.Errorf("sitemap: could not load dances: %v", err)
+			}
+			return nil
+		},
+		func() error {
+			var err error
+			if cities, err = client.GetCities(ctx, false); err != nil {
+				logging.Errorf("sitemap: could not load cities: %v", err)
+			}
+			return nil
+		},
+		func() error {
+			var err error
+			if colls, err = client.GetCollections(ctx, false); err != nil {
+				logging.Errorf("sitemap: could not load collections: %v", err)
+			}
+			return nil
+		},
+		func() error {
+			var err error
+			if orgs, err = client.GetOrganizations(ctx); err != nil {
+				logging.Errorf("sitemap: could not load organizations: %v", err)
+			}
+			return nil
+		},
+		func() error {
+			var err error
+			if musicians, err = client.GetMusicians(ctx); err != nil {
+				logging.Errorf("sitemap: could not load musicians: %v", err)
+			}
+			return nil
+		},
+		func() error {
+			var err error
+			if instructors, err = client.GetInstructors(ctx); err != nil {
+				logging.Errorf("sitemap: could not load instructors: %v", err)
+			}
+			return nil
+		},
+	)
+
 	urls := []sitemapURL{
 		{Loc: base + "/", LastMod: today, Priority: "1.0"},
 		{Loc: base + "/musicians", Priority: "0.6"},
@@ -159,10 +246,6 @@ func buildSitemaps(r *http.Request, cfg *Config, client *DansalClient) (map[stri
 	}
 
 	// /board — lastmod is the newest active post's created_at (daily changing).
-	boardPosts, bErr := client.GetAllContactPosts(ctx, url.Values{})
-	if bErr != nil {
-		logging.Errorf("sitemap: could not load board posts: %v", bErr)
-	}
 	boardLastMod := today
 	for _, p := range boardPosts {
 		if t, err := parseUnixOrRFC3339(p.CreatedAt); err == nil && t.After(epoch) {
@@ -184,10 +267,6 @@ func buildSitemaps(r *http.Request, cfg *Config, client *DansalClient) (map[stri
 
 	// Events — all published ones except those older than staleEventMonths
 	// (#1934), split between the two child sitemaps below.
-	events, err := client.GetAllEvents(ctx)
-	if err != nil {
-		logging.Errorf("sitemap: could not load events: %v", err)
-	}
 	now := time.Now()
 	nowUnix := now.Unix()
 
@@ -262,10 +341,6 @@ func buildSitemaps(r *http.Request, cfg *Config, client *DansalClient) (map[stri
 	// Locations (#1895): a venue is listed when it has events or its own notes;
 	// a room only when it has events of its own; a building also when one of its
 	// rooms has events.
-	locs, err := client.GetLocations(ctx)
-	if err != nil {
-		logging.Errorf("sitemap: could not load locations: %v", err)
-	}
 	roomWithEvents := map[int]bool{}
 	for _, l := range locs {
 		if l.ParentID != nil && eventLocs[l.ID] {
@@ -288,37 +363,21 @@ func buildSitemaps(r *http.Request, cfg *Config, client *DansalClient) (map[stri
 	}
 
 	// Tags — category landing pages for long-tail search traffic.
-	tags, err := client.GetTags(ctx)
-	if err != nil {
-		logging.Errorf("sitemap: could not load tags: %v", err)
-	}
 	for _, t := range tags {
 		urls = append(urls, sitemapURL{Loc: base + "/tags/" + t.Slug, Priority: "0.6"})
 	}
 
 	// Dance styles with upcoming events (#2230); the index only when one has.
-	dances, err := client.GetDances(ctx)
-	if err != nil {
-		logging.Errorf("sitemap: could not load dances: %v", err)
-	}
 	if sm := sitemapDanceURLs(base, dances); len(sm) > 0 {
 		urls = append(urls, sm...)
 	}
 
 	// Cities — hub pages for each town with upcoming events.
-	cities, err := client.GetCities(ctx, false)
-	if err != nil {
-		logging.Errorf("sitemap: could not load cities: %v", err)
-	}
 	for _, c := range cities {
 		urls = append(urls, sitemapURL{Loc: base + "/city/" + townSlug(c.Town), Priority: "0.7"})
 	}
 
 	// Collections (#2043) — those with upcoming events.
-	colls, err := client.GetCollections(ctx, false)
-	if err != nil {
-		logging.Errorf("sitemap: could not load collections: %v", err)
-	}
 	for _, c := range colls {
 		if c.UpcomingCount > 0 {
 			urls = append(urls, sitemapURL{Loc: base + "/c/" + c.Slug, LastMod: time.Unix(c.UpdatedAt, 0).UTC().Format("2006-01-02"), Priority: "0.6"})
@@ -327,19 +386,11 @@ func buildSitemaps(r *http.Request, cfg *Config, client *DansalClient) (map[stri
 
 	// Organizations — every org has a public page at effectiveSlug(o),
 	// whether or not it has an explicit ActorName.
-	orgs, err := client.GetOrganizations(ctx)
-	if err != nil {
-		logging.Errorf("sitemap: could not load organizations: %v", err)
-	}
 	for _, o := range orgs {
 		urls = append(urls, sitemapURL{Loc: base + "/org/" + effectiveSlug(o), Priority: "0.7"})
 	}
 
 	// Musicians (#1895): listed when they have events or a description/biography.
-	musicians, err := client.GetMusicians(ctx)
-	if err != nil {
-		logging.Errorf("sitemap: could not load musicians: %v", err)
-	}
 	for _, m := range musicians {
 		if !eventMusicians[m.ID] && m.Description == "" && m.Biography == "" {
 			continue
@@ -348,10 +399,6 @@ func buildSitemaps(r *http.Request, cfg *Config, client *DansalClient) (map[stri
 	}
 
 	// Instructors (#1895): listed when they have events or a bio.
-	instructors, err := client.GetInstructors(ctx)
-	if err != nil {
-		logging.Errorf("sitemap: could not load instructors: %v", err)
-	}
 	for _, ins := range instructors {
 		if !eventInstructors[ins.ID] && ins.Bio == "" {
 			continue

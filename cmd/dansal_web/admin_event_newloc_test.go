@@ -111,10 +111,10 @@ func TestEventFormNewLocationWithoutNameIsRejected(t *testing.T) {
 		write  string
 	}{
 		{"create", "/admin/events/new", func(cfg *Config, tmpls *Templates, client *DansalClient, i18n *I18n) http.HandlerFunc {
-			return adminEventCreateHandler(cfg, tmpls, nil, client, i18n)
+			return (&server{cfg: cfg, tmpls: tmpls, client: client, i18n: i18n}).adminEventCreateHandler()
 		}, "POST /api/v1/events"},
 		{"edit", "/admin/events/42", func(cfg *Config, tmpls *Templates, client *DansalClient, i18n *I18n) http.HandlerFunc {
-			return adminEventSaveHandler(cfg, tmpls, nil, client, i18n)
+			return (&server{cfg: cfg, tmpls: tmpls, client: client, i18n: i18n}).adminEventSaveHandler()
 		}, "PUT /api/v1/events/42"},
 	}
 	for _, tc := range cases {
@@ -155,7 +155,7 @@ func TestEventFormNewLocationWithNameIsSaved(t *testing.T) {
 	t.Run("create", func(t *testing.T) {
 		f, cfg, tmpls, client, i18n := newLocTestEnv(t)
 		rec := httptest.NewRecorder()
-		adminEventCreateHandler(cfg, tmpls, nil, client, i18n)(rec, eventFormRequest(t, "/admin/events/new", "Kulturhaus"))
+		(&server{cfg: cfg, tmpls: tmpls, client: client, i18n: i18n}).adminEventCreateHandler()(rec, eventFormRequest(t, "/admin/events/new", "Kulturhaus"))
 		if !f.wrote("POST /api/v1/events") || !f.wrote("POST /api/v1/locations") {
 			t.Fatalf("writes = %v, want the event and the location created (status %d)", f.writes, rec.Code)
 		}
@@ -171,7 +171,7 @@ func TestEventFormNewLocationWithNameIsSaved(t *testing.T) {
 		req := eventFormRequest(t, "/admin/events/42", "Kulturhaus")
 		req.SetPathValue("id", "42")
 		rec := httptest.NewRecorder()
-		adminEventSaveHandler(cfg, tmpls, nil, client, i18n)(rec, req)
+		(&server{cfg: cfg, tmpls: tmpls, client: client, i18n: i18n}).adminEventSaveHandler()(rec, req)
 		if !f.wrote("PUT /api/v1/events/42") {
 			t.Fatalf("writes = %v, want the event updated (status %d)", f.writes, rec.Code)
 		}

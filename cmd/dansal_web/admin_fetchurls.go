@@ -267,7 +267,16 @@ func adminFetchurlNewPostHandler(cfg *Config, tmpls *Templates, db *sql.DB, clie
 			}
 		}
 		if err == nil {
-			_, err = client.CreateFetchSource(r.Context(), rawURL, typ, tags, orgID, templateID, templateMode, fetchTemplateData(db, templateID), kuferConfig, FetchSourceOptions{PublishMode: r.FormValue("publish_mode"), MissingAction: r.FormValue("missing_action"), SitemapPath: strings.TrimSpace(r.FormValue("sitemap_path")), FetchIntervalHours: formInt(r, "fetch_interval_hours")}, robotsAck, robotsAckReasonAdmin, token)
+			_, err = client.CreateFetchSource(r.Context(), NewFetchSource{
+				URL: rawURL, Type: typ, Tags: tags, OrganizationID: orgID,
+				PublishMode:        r.FormValue("publish_mode"),
+				MissingAction:      r.FormValue("missing_action"),
+				SitemapPath:        strings.TrimSpace(r.FormValue("sitemap_path")),
+				FetchIntervalHours: formInt(r, "fetch_interval_hours"),
+				KuferConfig:        kuferConfig,
+				RobotsAck:          robotsAck, RobotsAckReason: robotsAckReasonAdmin,
+				TemplateID: templateID, TemplateMode: templateMode, TemplateData: fetchTemplateData(db, templateID),
+			}, token)
 		}
 		if err == nil && typ == "activitypub" {
 			invalidateAPSources()

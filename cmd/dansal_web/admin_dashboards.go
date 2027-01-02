@@ -5,12 +5,9 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/url"
-	"slices"
 	"strconv"
 	"strings"
 	"time"
-
-	"github.com/ademant/dansal/internal/logging"
 )
 
 type AdminOrgDashboardData struct {
@@ -137,13 +134,42 @@ func adminOrgDashboardHandler(cfg *Config, tmpls *Templates, db *sql.DB, client 
 		// Fetched without the location filter so per-location event counts in
 		// the "assigned locations" section stay stable regardless of which
 		// location(s) the bottom list is currently filtered to.
-		allOrgEvents, _, err := client.GetAdminEventsWithTotal(r.Context(), token, baseParams)
+		// The rest of the page's lists don't depend on these events (#2425).
+		var (
+			allOrgEvents []Event
+			locs         []Location
+			dances       []Dance
+			allTags      []Tag
+			series       []EventSeries
+			allFS        []FetchSource
+		)
+		err = fetchParallel(
+			func() (err error) {
+				allOrgEvents, _, err = client.GetAdminEventsWithTotal(r.Context(), token, baseParams)
+				return err
+			},
+			func() (err error) {
+				locs, err = client.GetLocations(r.Context())
+				return optionalList("locations", err)
+			},
+			func() (err error) { dances, err = client.GetDances(r.Context()); return optionalList("dances", err) },
+			func() (err error) { allTags, err = client.GetTags(r.Context()); return optionalList("tags", err) },
+			func() (err error) {
+				series, err = client.GetSeriesList(r.Context(), token)
+				return optionalList("series", err)
+			},
+			func() (err error) {
+				if len(org.FetchSourceIDs) == 0 {
+					return nil
+				}
+				allFS, err = client.GetFetchSources(r.Context(), token)
+				return optionalList("feeds", err)
+			},
+		)
 		if err != nil {
 			http.Error(w, "could not load events", http.StatusBadGateway)
 			return
 		}
-
-		locs, _ := client.GetLocations(r.Context())
 
 		params := url.Values{}
 		for k, v := range baseParams {
@@ -169,44 +195,9 @@ func adminOrgDashboardHandler(cfg *Config, tmpls *Templates, db *sql.DB, client 
 			}
 		}
 
-		// type/dance are narrowed in-memory (mirroring adminEventsHandler,
-		// which has no matching API params for these either) since the API's
-		// applyEventFilters already covers the server-safe filters above.
-		if filterType != "" {
-			filtered := events[:0]
-			for _, e := range events {
-				var match bool
-				switch filterType {
-				case "ball":
-					match = slices.Contains(e.Tags, "bal-folk") || slices.Contains(e.Tags, "fest-noz")
-				case "workshop":
-					match = slices.Contains(e.Tags, "workshop") || slices.Contains(e.Tags, "dance-workshop") ||
-						slices.Contains(e.Tags, "musician-workshop") || slices.Contains(e.Tags, "music-course")
-				case "festival":
-					match = slices.Contains(e.Tags, "festival")
-				}
-				if match {
-					filtered = append(filtered, e)
-				}
-			}
-			events = filtered
-		}
-		if filterDance != "" {
-			filtered := events[:0]
-			for _, e := range events {
-				for _, d := range e.DanceNames {
-					if d == filterDance {
-						filtered = append(filtered, e)
-						break
-					}
-				}
-			}
-			events = filtered
-		}
-
-		dances, _ := client.GetDances(r.Context())
-		allTags, _ := client.GetTags(r.Context())
-		series, _ := client.GetSeriesList(r.Context(), token)
+		// type/dance are narrowed in-memory (as in adminEventsHandler; the
+		// API has no parameters for them).
+		events = adminEventFilter{Type: filterType, Dance: filterDance}.filterEvents(events)
 
 		// #2091: a building's count includes the events in its rooms.
 		locEventCounts := countEventsWithAncestors(allOrgEvents, locs)
@@ -247,11 +238,9 @@ func adminOrgDashboardHandler(cfg *Config, tmpls *Templates, db *sql.DB, client 
 			for _, id := range org.FetchSourceIDs {
 				wantFS[id] = true
 			}
-			if allFS, err := client.GetFetchSources(r.Context(), token); err == nil {
-				for _, fs := range allFS {
-					if wantFS[fs.ID] {
-						orgFetchSources = append(orgFetchSources, fs)
-					}
+			for _, fs := range allFS {
+				if wantFS[fs.ID] {
+					orgFetchSources = append(orgFetchSources, fs)
 				}
 			}
 		}
@@ -320,56 +309,7 @@ func adminLocationDashboardHandler(cfg *Config, tmpls *Templates, client *Dansal
 			return
 		}
 
-		var parent *Location
-		if loc.ParentID != nil {
-			if p, err := client.GetLocation(r.Context(), *loc.ParentID); err == nil {
-				parent = &p
-			}
-		}
-
 		token := getSessionToken(r)
-
-		orgs, _ := client.GetOrganizations(r.Context())
-		orgMap := make(map[int]string, len(orgs))
-		for _, o := range orgs {
-			orgMap[o.ID] = o.Name
-		}
-
-		// Determine which org to pre-assign for new events.
-		// Child rooms typically have no direct org associations; fall back to
-		// the parent building's orgs so the button is still shown.
-		effectiveOrgIDs := loc.OrganizationIDs
-		if len(effectiveOrgIDs) == 0 && parent != nil {
-			effectiveOrgIDs = parent.OrganizationIDs
-		}
-
-		var newEventOrgID int
-		var newEventOrgName string
-
-		if su.Role == "admin" {
-			if len(effectiveOrgIDs) > 0 {
-				newEventOrgID = effectiveOrgIDs[0]
-				newEventOrgName = orgMap[newEventOrgID]
-			}
-		} else {
-			userOrgIDs := getUserOrgIDs(r.Context(), client, su.ID, token)
-			locOrgSet := make(map[int]bool, len(effectiveOrgIDs))
-			for _, oid := range effectiveOrgIDs {
-				locOrgSet[oid] = true
-			}
-			for _, oid := range userOrgIDs {
-				if locOrgSet[oid] {
-					newEventOrgID = oid
-					newEventOrgName = orgMap[oid]
-					break
-				}
-			}
-			if newEventOrgID == 0 && len(userOrgIDs) > 0 {
-				newEventOrgID = userOrgIDs[0]
-				newEventOrgName = orgMap[newEventOrgID]
-			}
-		}
-
 		includePast := r.URL.Query().Get("include_past") == "1"
 		filterRoomID, _ := strconv.Atoi(r.URL.Query().Get("room_id"))
 
@@ -392,34 +332,104 @@ func adminLocationDashboardHandler(cfg *Config, tmpls *Templates, client *Dansal
 			params.Set("include_past", "true")
 		}
 
-		events, total, err := client.GetAdminEventsWithTotal(r.Context(), token, params)
+		// Everything below depends only on the location: load it together
+		// (#2425). Only the events are required.
+		var (
+			parent          *Location
+			orgs            []Organization
+			userOrgIDs      []int
+			events          []Event
+			total           int
+			locs            []Location
+			dances          []Dance
+			allTags         []Tag
+			series          []EventSeries
+			roomEventCounts map[int]int
+		)
+		err = fetchParallel(
+			func() (err error) {
+				events, total, err = client.GetAdminEventsWithTotal(r.Context(), token, params)
+				return err
+			},
+			func() error {
+				if loc.ParentID != nil {
+					if p, err := client.GetLocation(r.Context(), *loc.ParentID); err == nil {
+						parent = &p
+					} else {
+						optionalList("parent location", err)
+					}
+				}
+				return nil
+			},
+			func() (err error) {
+				orgs, err = client.GetOrganizations(r.Context())
+				return optionalList("organizations", err)
+			},
+			func() error {
+				if su.Role != "admin" {
+					userOrgIDs = getUserOrgIDs(r.Context(), client, su.ID, token)
+				}
+				return nil
+			},
+			func() (err error) {
+				locs, err = client.GetLocations(r.Context())
+				return optionalList("locations", err)
+			},
+			func() (err error) { dances, err = client.GetDances(r.Context()); return optionalList("dances", err) },
+			func() (err error) { allTags, err = client.GetTags(r.Context()); return optionalList("tags", err) },
+			func() (err error) {
+				series, err = client.GetSeriesList(r.Context(), token)
+				return optionalList("series", err)
+			},
+			func() (err error) {
+				if len(loc.Children) == 0 {
+					return nil
+				}
+				roomEventCounts, err = client.GetLocationEventCounts(r.Context(), token)
+				return optionalList("room event counts", err)
+			},
+		)
 		if err != nil {
 			http.Error(w, "could not load events", http.StatusBadGateway)
 			return
 		}
 
-		locs, err := client.GetLocations(r.Context())
-		if err != nil {
-			logging.Errorf("admin location: could not load locations: %v", err)
-		}
-		dances, err := client.GetDances(r.Context())
-		if err != nil {
-			logging.Errorf("admin location: could not load dances: %v", err)
-		}
-		allTags, err := client.GetTags(r.Context())
-		if err != nil {
-			logging.Errorf("admin location: could not load tags: %v", err)
-		}
-		series, err := client.GetSeriesList(r.Context(), token)
-		if err != nil {
-			logging.Errorf("admin location: could not load series: %v", err)
+		orgMap := make(map[int]string, len(orgs))
+		for _, o := range orgs {
+			orgMap[o.ID] = o.Name
 		}
 
-		var roomEventCounts map[int]int
-		if len(loc.Children) > 0 {
-			roomEventCounts, err = client.GetLocationEventCounts(r.Context(), token)
-			if err != nil {
-				logging.Errorf("admin location: could not load room event counts: %v", err)
+		// Determine which org to pre-assign for new events.
+		// Child rooms typically have no direct org associations; fall back to
+		// the parent building's orgs so the button is still shown.
+		effectiveOrgIDs := loc.OrganizationIDs
+		if len(effectiveOrgIDs) == 0 && parent != nil {
+			effectiveOrgIDs = parent.OrganizationIDs
+		}
+
+		var newEventOrgID int
+		var newEventOrgName string
+
+		if su.Role == "admin" {
+			if len(effectiveOrgIDs) > 0 {
+				newEventOrgID = effectiveOrgIDs[0]
+				newEventOrgName = orgMap[newEventOrgID]
+			}
+		} else {
+			locOrgSet := make(map[int]bool, len(effectiveOrgIDs))
+			for _, oid := range effectiveOrgIDs {
+				locOrgSet[oid] = true
+			}
+			for _, oid := range userOrgIDs {
+				if locOrgSet[oid] {
+					newEventOrgID = oid
+					newEventOrgName = orgMap[oid]
+					break
+				}
+			}
+			if newEventOrgID == 0 && len(userOrgIDs) > 0 {
+				newEventOrgID = userOrgIDs[0]
+				newEventOrgName = orgMap[newEventOrgID]
 			}
 		}
 
@@ -479,30 +489,14 @@ func adminInstructorDashboardHandler(cfg *Config, tmpls *Templates, db *sql.DB, 
 
 		token := getSessionToken(r)
 
-		orgs, _ := client.GetOrganizations(r.Context())
-		orgMap := make(map[int]string, len(orgs))
-		for _, o := range orgs {
-			orgMap[o.ID] = o.Name
-		}
-
-		includePast := r.URL.Query().Get("include_past") == "1"
-		params := url.Values{}
-		params.Set("instructor_id", strconv.Itoa(id))
-		params.Set("limit", "1000")
-		if includePast {
-			params.Set("include_past", "true")
-		}
-
-		events, total, err := client.GetAdminEventsWithTotal(r.Context(), token, params)
+		d, err := loadPersonDashboard(r, client, token, "instructor_id", id,
+			func() ([]EventSeries, error) { return client.GetSeriesListForInstructor(r.Context(), id, token) })
 		if err != nil {
 			http.Error(w, "could not load events", http.StatusBadGateway)
 			return
 		}
-
-		locs, _ := client.GetLocations(r.Context())
-		dances, _ := client.GetDances(r.Context())
-		allTags, _ := client.GetTags(r.Context())
-		series, _ := client.GetSeriesListForInstructor(r.Context(), id, token)
+		orgMap, events, total, locs, dances, allTags, series := d.orgMap, d.events, d.total, d.locs, d.dances, d.tags, d.series
+		includePast := r.URL.Query().Get("include_past") == "1"
 		templates, _ := listTemplatesForInstructor(db, id)
 
 		renderTemplate(w, tmpls.adminInstructorDashboard, tmplData(r, cfg, i18n, instructor.Name, AdminInstructorDashboardData{
@@ -552,30 +546,14 @@ func adminMusicianDashboardHandler(cfg *Config, tmpls *Templates, db *sql.DB, cl
 
 		token := getSessionToken(r)
 
-		orgs, _ := client.GetOrganizations(r.Context())
-		orgMap := make(map[int]string, len(orgs))
-		for _, o := range orgs {
-			orgMap[o.ID] = o.Name
-		}
-
-		includePast := r.URL.Query().Get("include_past") == "1"
-		params := url.Values{}
-		params.Set("musician_id", strconv.Itoa(id))
-		params.Set("limit", "1000")
-		if includePast {
-			params.Set("include_past", "true")
-		}
-
-		events, total, err := client.GetAdminEventsWithTotal(r.Context(), token, params)
+		d, err := loadPersonDashboard(r, client, token, "musician_id", id,
+			func() ([]EventSeries, error) { return client.GetSeriesListForMusician(r.Context(), id, token) })
 		if err != nil {
 			http.Error(w, "could not load events", http.StatusBadGateway)
 			return
 		}
-
-		locs, _ := client.GetLocations(r.Context())
-		dances, _ := client.GetDances(r.Context())
-		allTags, _ := client.GetTags(r.Context())
-		series, _ := client.GetSeriesListForMusician(r.Context(), id, token)
+		orgMap, events, total, locs, dances, allTags, series := d.orgMap, d.events, d.total, d.locs, d.dances, d.tags, d.series
+		includePast := r.URL.Query().Get("include_past") == "1"
 		templates, _ := listTemplatesForMusician(db, id)
 
 		renderTemplate(w, tmpls.adminMusicianDashboard, tmplData(r, cfg, i18n, musician.Bandname, AdminMusicianDashboardData{
@@ -672,4 +650,49 @@ func adminMusicianQuickCreateHandler(client *DansalClient) http.HandlerFunc {
 		w.WriteHeader(http.StatusCreated)
 		json.NewEncoder(w).Encode(map[string]any{"id": m.ID, "bandname": m.Bandname, "existing": false})
 	}
+}
+
+// personDashboard is what the musician and instructor dashboards list.
+type personDashboard struct {
+	orgMap map[int]string
+	events []Event
+	total  int
+	locs   []Location
+	dances []Dance
+	tags   []Tag
+	series []EventSeries
+}
+
+// loadPersonDashboard loads a musician's or instructor's events (by the API
+// filter param, e.g. "musician_id") together with the page's lists (#2425).
+// Only the events are required; a failed list is logged.
+func loadPersonDashboard(r *http.Request, client *DansalClient, token, param string, id int, seriesFn func() ([]EventSeries, error)) (personDashboard, error) {
+	ctx := r.Context()
+	params := url.Values{}
+	params.Set(param, strconv.Itoa(id))
+	params.Set("limit", "1000")
+	if r.URL.Query().Get("include_past") == "1" {
+		params.Set("include_past", "true")
+	}
+	var d personDashboard
+	var orgs []Organization
+	err := fetchParallel(
+		func() (err error) {
+			d.events, d.total, err = client.GetAdminEventsWithTotal(ctx, token, params)
+			return err
+		},
+		func() (err error) {
+			orgs, err = client.GetOrganizations(ctx)
+			return optionalList("organizations", err)
+		},
+		func() (err error) { d.locs, err = client.GetLocations(ctx); return optionalList("locations", err) },
+		func() (err error) { d.dances, err = client.GetDances(ctx); return optionalList("dances", err) },
+		func() (err error) { d.tags, err = client.GetTags(ctx); return optionalList("tags", err) },
+		func() (err error) { d.series, err = seriesFn(); return optionalList("series", err) },
+	)
+	d.orgMap = make(map[int]string, len(orgs))
+	for _, o := range orgs {
+		d.orgMap[o.ID] = o.Name
+	}
+	return d, err
 }

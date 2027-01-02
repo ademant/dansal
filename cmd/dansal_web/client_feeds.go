@@ -59,49 +59,53 @@ type KuferConfig struct {
 	SearchMethod string   `json:"search_method,omitempty"`
 }
 
-// FetchSourceOptions are CreateFetchSource's optional settings.
-type FetchSourceOptions struct {
-	PublishMode   string // #2026
-	MissingAction string // #2028
-	SitemapPath   string // #2391
+// NewFetchSource is the body of CreateFetchSource (#2419). Empty optional
+// fields are left out, so the API applies its defaults.
+type NewFetchSource struct {
+	URL            string   `json:"url"`
+	Type           string   `json:"type"`
+	Tags           []string `json:"tags"`
+	OrganizationID *int     `json:"organization_id,omitempty"`
+	PublishMode    string   `json:"publish_mode,omitempty"`   // #2026
+	MissingAction  string   `json:"missing_action,omitempty"` // #2028
+	SitemapPath    string   `json:"sitemap_path,omitempty"`   // #2391
 	// FetchIntervalHours (#2395); 0 = default.
-	FetchIntervalHours int
+	FetchIntervalHours int    `json:"fetch_interval_hours,omitempty"`
+	KuferConfig        string `json:"kufer_config,omitempty"`
+	// RobotsAck confirms a feed robots.txt disallows, with the reason.
+	RobotsAck       bool   `json:"robots_ack,omitempty"`
+	RobotsAckReason string `json:"-"`
+	// TemplateID: mode and data are sent only together with it.
+	TemplateID   *int   `json:"template_id,omitempty"`
+	TemplateMode string `json:"-"`
+	TemplateData string `json:"-"`
 }
 
-func (c *DansalClient) CreateFetchSource(ctx context.Context, rawURL, typ string, tags []string, orgID *int, templateID *int, templateMode, templateData string, kuferConfig string, opts FetchSourceOptions, robotsAck bool, robotsReason, token string) (int, error) {
-	payload := map[string]any{
-		"url":  rawURL,
-		"type": typ,
-		"tags": tags,
+// MarshalJSON adds the fields that only go with another one.
+func (n NewFetchSource) MarshalJSON() ([]byte, error) {
+	type plain NewFetchSource
+	out := struct {
+		plain
+		RobotsAckReason *string `json:"robots_ack_reason,omitempty"`
+		TemplateMode    *string `json:"template_mode,omitempty"`
+		TemplateData    *string `json:"template_data,omitempty"`
+	}{plain: plain(n)}
+	if n.RobotsAck {
+		out.RobotsAckReason = &n.RobotsAckReason
 	}
-	if opts.PublishMode != "" {
-		payload["publish_mode"] = opts.PublishMode
+	if n.TemplateID != nil {
+		out.TemplateMode, out.TemplateData = &n.TemplateMode, &n.TemplateData
 	}
-	if opts.MissingAction != "" {
-		payload["missing_action"] = opts.MissingAction
+	return json.Marshal(out)
+}
+
+// CreateFetchSource creates a feed source; the int is how many events the
+// API answered with.
+func (c *DansalClient) CreateFetchSource(ctx context.Context, src NewFetchSource, token string) (int, error) {
+	body, err := json.Marshal(src)
+	if err != nil {
+		return 0, err
 	}
-	if opts.SitemapPath != "" {
-		payload["sitemap_path"] = opts.SitemapPath
-	}
-	if opts.FetchIntervalHours > 0 {
-		payload["fetch_interval_hours"] = opts.FetchIntervalHours
-	}
-	if robotsAck {
-		payload["robots_ack"] = true
-		payload["robots_ack_reason"] = robotsReason
-	}
-	if orgID != nil {
-		payload["organization_id"] = *orgID
-	}
-	if templateID != nil {
-		payload["template_id"] = *templateID
-		payload["template_mode"] = templateMode
-		payload["template_data"] = templateData
-	}
-	if kuferConfig != "" {
-		payload["kufer_config"] = kuferConfig
-	}
-	body, _ := json.Marshal(payload)
 	var events []any
 	if err := c.do(ctx, http.MethodPost, "/api/v1/feeds", token, body, &events, http.StatusOK, http.StatusCreated); err != nil {
 		return 0, err

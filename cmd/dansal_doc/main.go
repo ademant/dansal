@@ -79,7 +79,7 @@ func sections(md goldmark.Markdown, body []byte) []Section {
 		if len(idStr) == 0 {
 			return ast.WalkSkipChildren, nil
 		}
-		out = append(out, Section{Level: h.Level, ID: string(idStr), Title: string(h.Text(body))})
+		out = append(out, Section{Level: h.Level, ID: string(idStr), Title: headingText(h, body)})
 		return ast.WalkSkipChildren, nil
 	})
 	return out
@@ -603,3 +603,26 @@ var pageTemplate = template.Must(template.New("page").Parse(`<!doctype html>
   <footer>&copy; {{.Year}} Dansal</footer>
 </body>
 </html>`))
+
+// headingText is the plain text of a heading: its text and code-span
+// segments, links and emphasis unwrapped (replaces the deprecated
+// ast.Node.Text, #2416).
+func headingText(h ast.Node, src []byte) string {
+	var b strings.Builder
+	ast.Walk(h, func(n ast.Node, entering bool) (ast.WalkStatus, error) {
+		if !entering {
+			return ast.WalkContinue, nil
+		}
+		switch t := n.(type) {
+		case *ast.Text:
+			b.Write(t.Segment.Value(src))
+			if t.SoftLineBreak() || t.HardLineBreak() {
+				b.WriteByte(' ')
+			}
+		case *ast.String:
+			b.Write(t.Value)
+		}
+		return ast.WalkContinue, nil
+	})
+	return b.String()
+}

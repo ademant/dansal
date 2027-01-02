@@ -32,6 +32,8 @@ Skip the discussion step only for obvious typos or single-line fixes, which may 
 
 **gofmt and doc comments**: `gofmt -w` converts straight quotes to curly quotes inside doc comments (comments immediately preceding a top-level declaration) — this is canonical Go 1.19+ formatting, not a mistake to undo. Run `gofmt -l <touched files>` after any refactor and `gofmt -w` to fix, same as `go vet`/`go test`.
 
+**staticcheck (#2416)**: CI runs a pinned staticcheck (`release.yml`, version also named in `staticcheck.conf`) and `go test -race`. Run `staticcheck ./...` before committing. To silence a finding on purpose use staticcheck's own `//lint:ignore <check> <reason>` on the line above (or `//lint:file-ignore`) — `//nolint` is golangci-lint syntax and does nothing here.
+
 ## Go version
 
 This project requires **Go 1.27+** (`go.mod` currently declares `go 1.27.5`; check it rather than trusting this line). Before running `make build`, verify:

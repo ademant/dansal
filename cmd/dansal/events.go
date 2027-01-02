@@ -2287,47 +2287,6 @@ func syncEventTags(q querier, eventID int, tags []string) error {
 	return batchInsertPairs(q, "event_tags", "event_id", "tag", eventID, clean)
 }
 
-// fetchEventLocation returns the primary location for an event as a full
-// Location object (including OrganizationIDs via location_organizations).
-func fetchEventLocation(eventID int) ([]Location, error) {
-	const sel = `SELECT l.id, l.location, COALESCE(l.short_name,''), COALESCE(l.address,''),
-		COALESCE(l.zipcode,''), COALESCE(l.town,''), COALESCE(l.country,''),
-		COALESCE(l.country_code,''), COALESCE(l.region,''), l.latitude,
-		l.longitude, COALESCE(l.internetsite,''), l.osm_id, COALESCE(l.osm_type,''),
-		COALESCE(l.geohash,''), COALESCE(l.wikidata_id,''), COALESCE(l.mb_place_id,''),
-		l.created_at, COALESCE(GROUP_CONCAT(lo.organization_id),'')
-		FROM locations l
-		LEFT JOIN location_organizations lo ON l.id=lo.location_id
-		JOIN events e ON l.id=e.location_id
-		WHERE e.id=? GROUP BY l.id`
-	var loc Location
-	var orgIDsStr string
-	var lat, lng sql.NullFloat64
-	err := db.QueryRow(sel, eventID).Scan(
-		&loc.ID, &loc.Location, &loc.ShortName, &loc.Address,
-		&loc.Zipcode, &loc.Town, &loc.Country, &loc.CountryCode, &loc.Region, &lat, &lng,
-		&loc.Internetsite, &loc.OsmID, &loc.OsmType,
-		&loc.Geohash, &loc.WikidataID, &loc.MBPlaceID,
-		&loc.CreatedAt, &orgIDsStr,
-	)
-	if err != nil {
-		return nil, err
-	}
-	if lat.Valid {
-		v := lat.Float64
-		loc.Latitude = &v
-	}
-	if lng.Valid {
-		v := lng.Float64
-		loc.Longitude = &v
-	}
-	if loc.Geohash == "" && loc.Latitude != nil && loc.Longitude != nil {
-		loc.Geohash = geohashEncode(*loc.Latitude, *loc.Longitude, 7)
-	}
-	loc.OrganizationIDs = parseOrgIDs(orgIDsStr)
-	return []Location{loc}, nil
-}
-
 // fetchEventLocations returns all locations assigned to an event via event_locations,
 // including the primary. Used by getEvent to populate Event.Locations.
 func fetchEventLocations(eventID int) ([]Location, error) {

@@ -17,8 +17,6 @@ const (
 	// photos, building site-plan images) and the public suggest-management
 	// form. Was hand-copied as a bare "32 << 20" literal at each call site.
 	maxEventImageMultipartSize = 32 << 20
-	// maxFeedBodySize caps fetched feed bodies in the enrich handler.
-	maxFeedBodySize = 8 << 20
 	// fdpMatchWindow is the ±3h start-time window for matching
 	// folkdance.page events against calendar events.
 	fdpMatchWindow = 3 * 3600

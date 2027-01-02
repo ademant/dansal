@@ -396,7 +396,6 @@ var (
 	errNotFound           = errors.New("not found")
 	errForbidden          = errors.New("forbidden")
 	errExpired            = errors.New("expired")
-	errInvalid            = errors.New("invalid")
 	errConflict           = errors.New("conflict")
 	errRateLimited        = errors.New("rate limit exceeded")
 	errServiceUnavailable = errors.New("service unavailable")

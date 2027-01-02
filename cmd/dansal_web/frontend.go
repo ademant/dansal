@@ -1,7 +1,6 @@
 package main
 
 import (
-	"compress/gzip"
 	"context"
 	"database/sql"
 	"embed"
@@ -676,25 +675,6 @@ func suggestAvailable(cfg *Config) bool {
 // can still accept passkey-only registrations.
 func registrationEnabled(_ *Config) bool {
 	return true
-}
-
-func svgHandler(data []byte) http.HandlerFunc {
-	return func(w http.ResponseWriter, r *http.Request) {
-		w.Header().Set("Vary", "Accept-Encoding")
-		w.Header().Set("Cache-Control", "public, max-age=86400")
-		w.Header().Set("Content-Type", "image/svg+xml")
-		// For embedded SVG fallback, prefer gzip when client accepts it and
-		// Save-Data isn't set. Serve on-the-fly gzip to avoid shipping a separate
-		// precompressed asset in the repo.
-		if !saveDataOn(r) && strings.Contains(r.Header.Get("Accept-Encoding"), "gzip") {
-			w.Header().Set("Content-Encoding", "gzip")
-			gw := gzip.NewWriter(w)
-			defer gw.Close()
-			gw.Write(data)
-			return
-		}
-		w.Write(data)
-	}
 }
 
 func dynamicSVGHandler(imagesDir, key string, fallback []byte) http.HandlerFunc {
@@ -1715,6 +1695,12 @@ func orgFrontendHandler(cfg *Config, tmpls *Templates, db *sql.DB, client *Dansa
 			}
 			if found {
 				actor, err = ensureActor(db, o.ID, slug)
+				// #2416: a failed actor creation is a server error, not a
+				// missing org.
+				if err != nil {
+					logHTTPError(w, r, err, "ensure actor", http.StatusInternalServerError)
+					return
+				}
 			}
 			if actor == nil {
 				// #1462: no live org claims this slug — it may be a renamed

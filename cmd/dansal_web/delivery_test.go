@@ -121,19 +121,6 @@ func decodeAPEvent(t *testing.T, obj any) APEvent {
 	return apev
 }
 
-func decodeActivity(t *testing.T, obj any) Activity {
-	t.Helper()
-	b, err := json.Marshal(obj)
-	if err != nil {
-		t.Fatalf("marshal Object: %v", err)
-	}
-	var act Activity
-	if err := json.Unmarshal(b, &act); err != nil {
-		t.Fatalf("unmarshal Activity: %v", err)
-	}
-	return act
-}
-
 func TestBuildCreateActivity_OrgAttribution(t *testing.T) {
 	cfg := testCfg()
 	act := buildCreateActivity(cfg, "myorg", testEvent())

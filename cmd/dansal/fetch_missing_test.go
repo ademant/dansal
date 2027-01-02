@@ -2,6 +2,7 @@ package main
 
 import (
 	"fmt"
+	"sync"
 	"testing"
 	"time"
 )
@@ -64,7 +65,10 @@ func TestMissingGuard(t *testing.T) {
 // cancel, guards and last_result, past events.
 func TestReconcileMissing(t *testing.T) {
 	setupDedupTestDB(t)
-	var notified [][]int
+	var (
+		notifiedMu sync.Mutex // #2416: flagged and cancelled notify from two goroutines
+		notified   [][]int
+	)
 	old := notifyMissingEvents
 	t.Cleanup(func() { notifyMissingEvents = old })
 	done := make(chan struct{}, 10)
@@ -73,7 +77,9 @@ func TestReconcileMissing(t *testing.T) {
 		for _, e := range evs {
 			ids = append(ids, e.ID)
 		}
+		notifiedMu.Lock()
 		notified = append(notified, ids)
+		notifiedMu.Unlock()
 		done <- struct{}{}
 	}
 	db.Exec(`INSERT INTO fetch_sources (id, url, type, tags) VALUES (9, 'https://folk.example/cal.ics', 'ical', '[]')`)
@@ -125,8 +131,11 @@ func TestReconcileMissing(t *testing.T) {
 	if _, handled, cancelled := state(all[1].ID); !handled || cancelled {
 		t.Errorf("run 2: handled=%v cancelled=%v", handled, cancelled)
 	}
-	if len(notified) != 1 || notified[0][0] != all[1].ID {
-		t.Errorf("notified %v", notified)
+	notifiedMu.Lock()
+	got := notified
+	notifiedMu.Unlock()
+	if len(got) != 1 || got[0][0] != all[1].ID {
+		t.Errorf("notified %v", got)
 	}
 	// Run 3: reappears → cleared.
 	reconcileMissing(src, all, ImportCounts{})

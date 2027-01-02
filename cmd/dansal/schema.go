@@ -85,14 +85,6 @@ func jsonKind(t reflect.Type) string {
 	}
 }
 
-// optionsSchema returns a public handler responding to OPTIONS with the JSON
-// schema of a zero value of T. Public and read-only: it describes the
-// request shape, not any data, so no auth is required.
-func optionsSchema[T any](w http.ResponseWriter, r *http.Request) {
-	var zero T
-	writeSchema(w, zero)
-}
-
 // SchemaRoute is one entry of the schema registry (#1383): a write route
 // path, the write methods it accepts, and the Go type of its JSON request
 // body. registerSchemaRoutes serves an OPTIONS responder for every entry.

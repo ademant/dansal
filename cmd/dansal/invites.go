@@ -114,19 +114,6 @@ func consumeInviteOrError(w http.ResponseWriter, tx *sql.Tx, inviteID int) bool 
 	return true
 }
 
-// roleRank returns a numeric rank for role comparison (higher = more privileged).
-func roleRank(role string) int {
-	switch role {
-	case RoleAdmin:
-		return 3
-	case RoleUser:
-		return 2
-	case RolePublisher:
-		return 1
-	}
-	return 0
-}
-
 type InviteLink struct {
 	ID         int    `json:"id"`
 	Token      string `json:"token"`

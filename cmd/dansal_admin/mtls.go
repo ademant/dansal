@@ -67,8 +67,9 @@ func readPassphrase(prompt string) ([]byte, error) {
 
 // writeEncryptedPEM encrypts data with AES-256-CBC under passphrase and writes
 // a PEM file with the standard Proc-Type/DEK-Info encryption headers.
-func writeEncryptedPEM(path, pemType string, data, passphrase []byte) error { //nolint:staticcheck
-	block, err := x509.EncryptPEMBlock(rand.Reader, pemType, data, passphrase, x509.PEMCipherAES256) //nolint:staticcheck
+func writeEncryptedPEM(path, pemType string, data, passphrase []byte) error {
+	//lint:ignore SA1019 existing encrypted ca.key files use RFC 1423 PEM encryption and the standard library has no replacement; the key never leaves the admin host
+	block, err := x509.EncryptPEMBlock(rand.Reader, pemType, data, passphrase, x509.PEMCipherAES256)
 	if err != nil {
 		return err
 	}
@@ -91,12 +92,14 @@ func loadCACert(dir string) (*x509.Certificate, *rsa.PrivateKey, error) {
 	}
 
 	keyDER := block.Bytes
-	if x509.IsEncryptedPEMBlock(block) { //nolint:staticcheck
+	//lint:ignore SA1019 existing encrypted ca.key files use RFC 1423 PEM encryption and the standard library has no replacement; the key never leaves the admin host
+	if x509.IsEncryptedPEMBlock(block) {
 		passphrase, err := readPassphrase("CA key passphrase: ")
 		if err != nil {
 			return nil, nil, fmt.Errorf("read passphrase: %w", err)
 		}
-		keyDER, err = x509.DecryptPEMBlock(block, passphrase) //nolint:staticcheck
+		//lint:ignore SA1019 existing encrypted ca.key files use RFC 1423 PEM encryption and the standard library has no replacement; the key never leaves the admin host
+		keyDER, err = x509.DecryptPEMBlock(block, passphrase)
 		if err != nil {
 			return nil, nil, fmt.Errorf("decrypt ca.key (wrong passphrase?): %w", err)
 		}

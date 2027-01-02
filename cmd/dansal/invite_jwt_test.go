@@ -1,6 +1,10 @@
 package main
 
 import (
+	"bytes"
+	"crypto/ecdsa"
+	"crypto/elliptic"
+	"crypto/rand"
 	"path/filepath"
 	"testing"
 	"time"
@@ -73,5 +77,23 @@ func TestInviteJWKSContainsCurrentKey(t *testing.T) {
 	}
 	if keys[0]["kid"] != inviteSigningKeyID {
 		t.Errorf("jwks kid = %v, want %v", keys[0]["kid"], inviteSigningKeyID)
+	}
+}
+
+// #2416: the coordinates come from PublicKey.Bytes now; they must equal the
+// old big.Int encoding, or kid and the published JWKS would change.
+func TestInviteKeyXYMatchesBigIntEncoding(t *testing.T) {
+	for range 20 {
+		key, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
+		if err != nil {
+			t.Fatal(err)
+		}
+		pub := &key.PublicKey
+		x, y := inviteKeyXY(pub)
+		//lint:ignore SA1019 the old encoding is what this test compares against
+		wantX, wantY := pub.X.FillBytes(make([]byte, 32)), pub.Y.FillBytes(make([]byte, 32))
+		if !bytes.Equal(x, wantX) || !bytes.Equal(y, wantY) {
+			t.Fatalf("x/y differ from the big.Int encoding")
+		}
 	}
 }

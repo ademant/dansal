@@ -122,25 +122,6 @@ type TagGroup struct {
 	Tags     []TagOption
 }
 
-func buildGroupedTags(tags []Tag, checked map[string]bool) []TagGroup {
-	order := []string{"format", "type", "level"}
-	byCategory := make(map[string][]TagOption)
-	for _, t := range tags {
-		byCategory[t.Category] = append(byCategory[t.Category], TagOption{
-			Slug:    t.Slug,
-			Name:    t.Name,
-			Checked: checked[t.Slug],
-		})
-	}
-	var groups []TagGroup
-	for _, cat := range order {
-		if opts, ok := byCategory[cat]; ok {
-			groups = append(groups, TagGroup{Category: cat, Tags: opts})
-		}
-	}
-	return groups
-}
-
 // AdminEventFormData backs the unified admin_event_form.html template used
 // by both the new-event and edit-event pages. IsNew gates the handful of
 // fields/sections that genuinely differ (Delete, series assign-vs-create,

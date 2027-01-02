@@ -45,3 +45,14 @@ func TestSectionsMatchRenderedAnchors(t *testing.T) {
 		}
 	}
 }
+
+// #2416: headingText replaced the deprecated ast.Node.Text; inline markup is
+// unwrapped to its text, as before.
+func TestSectionTitlesFromInlineMarkup(t *testing.T) {
+	md := goldmark.New(goldmark.WithParserOptions(parser.WithAutoHeadingID()))
+	body := []byte("## Mit **fett** und `code` und [Link](/x)\n\n### A *b* c\n")
+	got := sections(md, body)
+	if len(got) != 2 || got[0].Title != "Mit fett und code und Link" || got[1].Title != "A b c" {
+		t.Fatalf("titles: %+v", got)
+	}
+}

@@ -190,12 +190,14 @@ func registerPublicReadRoutes(smux routeMux) {
 	smux.Handle("GET /api/v1/locations/cities", optAuth(http.HandlerFunc(getCities)))
 	smux.Handle("GET /api/v1/locations/event-counts", auth(http.HandlerFunc(locationEventCounts)))
 	smux.Handle("GET /api/v1/locations/{id}", optAuth(http.HandlerFunc(getLocation)))
+	smux.Handle("GET /api/v1/locations/{id}/changes", auth(entityChangesHandler(entityLocation))) // #2438
 	smux.Handle("GET /api/v1/organizations", optAuth(http.HandlerFunc(getOrganizations)))
 	smux.Handle("GET /api/v1/organizations/stats", optAuth(http.HandlerFunc(getOrganizationStats)))
 	smux.Handle("GET /api/v1/organizations/members", auth(getOrganizationMembersBulk))
 	smux.Handle("GET /api/v1/organizations/{id}", optAuth(http.HandlerFunc(getOrganization)))
 	smux.Handle("GET /api/v1/musicians", optAuth(http.HandlerFunc(getMusicians)))
 	smux.Handle("GET /api/v1/musicians/{id}", optAuth(http.HandlerFunc(getMusician)))
+	smux.Handle("GET /api/v1/musicians/{id}/changes", auth(entityChangesHandler(entityMusician))) // #2438
 	smux.Handle("GET /api/v1/instructors", optAuth(http.HandlerFunc(getInstructors)))
 	smux.Handle("GET /api/v1/instructors/{id}", optAuth(http.HandlerFunc(getInstructor)))
 	smux.Handle("GET /api/v1/events/{id}/instructors", optAuth(http.HandlerFunc(getEventInstructors)))

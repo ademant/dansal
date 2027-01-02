@@ -36,6 +36,22 @@ func ensureLocationCreated(q querier, loc EventLocationRequest) (int64, bool, er
 		return 0, false, nil // #2003: a description hint never creates a venue
 	}
 	if matchedByOSM || err == nil {
+		// #2438: the feed's corrections are logged as "system".
+		err := trackEntityChange(q, entityLocation, int(id), systemActor, func() error {
+			ensureLocationBackfill(q, id, matchedByOSM, loc)
+			return nil
+		})
+		return id, false, err
+	}
+	if !errors.Is(err, sql.ErrNoRows) {
+		return 0, false, err
+	}
+	return insertImportedLocation(q, loc)
+}
+
+// ensureLocationBackfill is ensureLocation's update of a matched row.
+func ensureLocationBackfill(q querier, id int64, matchedByOSM bool, loc EventLocationRequest) {
+	{
 		// Update coordinates whenever the feed supplies them — not only when
 		// the DB has NULL. This lets corrected geodata flow in from the source.
 		if loc.Latitude != nil || loc.Longitude != nil {
@@ -65,11 +81,11 @@ func ensureLocationCreated(q querier, loc EventLocationRequest) (int64, bool, er
 			q.Exec("UPDATE locations SET osm_id=?, osm_type=? WHERE id=? AND osm_id IS NULL",
 				*loc.OsmID, loc.OsmType, id)
 		}
-		return id, false, nil
 	}
-	if !errors.Is(err, sql.ErrNoRows) {
-		return 0, false, err
-	}
+}
+
+// insertImportedLocation is ensureLocation's new venue.
+func insertImportedLocation(q querier, loc EventLocationRequest) (int64, bool, error) {
 	gh := ""
 	if loc.Latitude != nil && loc.Longitude != nil {
 		gh = geohashEncode(*loc.Latitude, *loc.Longitude, 7)
@@ -83,7 +99,10 @@ func ensureLocationCreated(q querier, loc EventLocationRequest) (int64, bool, er
 		return 0, false, err
 	}
 	newID, err := result.LastInsertId()
-	return newID, err == nil, err
+	if err != nil {
+		return 0, false, err
+	}
+	return newID, true, recordEntityCreated(q, entityLocation, int(newID), systemActor)
 }
 
 // findLocationID is ensureLocation's read-only lookup: the existing

@@ -68,8 +68,10 @@ var uploadMusicianImage = imageUploadHandler(imageUploadSpec{
 		}
 		return true
 	},
-	save:     func(id int, r io.Reader) error { return saveImageToDir(id, musicianImagesDir, r, true) },
-	cacheAdd: musicianImgCache.add,
+	save:        func(id int, r io.Reader) error { return saveImageToDir(id, musicianImagesDir, r, true) },
+	cacheAdd:    musicianImgCache.add,
+	changeType:  entityMusician,
+	changeField: "image",
 })
 
 // DELETE /api/v1/musician-images/{id}
@@ -93,5 +95,7 @@ func deleteMusicianImage(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	musicianImgCache.remove(id)
+	callerID, _ := callerFromRequest(r)
+	noteEntityImage(entityMusician, id, callerID, "image")
 	w.WriteHeader(http.StatusNoContent)
 }

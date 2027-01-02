@@ -8,6 +8,8 @@ import (
 	"net/http"
 	"strconv"
 	"strings"
+
+	"github.com/ademant/dansal/internal/logging"
 )
 
 type Musician struct {
@@ -381,31 +383,38 @@ func createMusician(w http.ResponseWriter, r *http.Request) {
 	musicians := make([]Musician, 0, len(reqs))
 	for i, req := range reqs {
 		req.Bandname = decodeHTMLEntities(req.Bandname)
-		m, err := scanMusician(db.QueryRow(
-			`INSERT INTO musicians (bandname, short_name, internetsite, description, mbid, wikidata_id, discogs_id, country, begin_year, biography, members_json, albums_json, mastodon, instagram, facebook, soundcloud, spotify, deezer, genre, email, created_by_id)
-			 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) RETURNING `+musicianCols,
-			req.Bandname, req.ShortName, req.Internetsite, req.Description, req.MBID,
-			req.WikidataID, req.DiscogsID, req.Country, req.BeginYear, req.Biography, req.MembersJSON, req.AlbumsJSON,
-			req.Mastodon, req.Instagram, req.Facebook, req.Soundcloud,
-			req.Spotify, req.Deezer, req.Genre, req.Email, callerID,
-		))
+		var m Musician
+		err := inTx(func(tx *sql.Tx) error {
+			actor := personActor(tx, callerID)
+			var err error
+			m, err = scanMusician(tx.QueryRow(
+				`INSERT INTO musicians (bandname, short_name, internetsite, description, mbid, wikidata_id, discogs_id, country, begin_year, biography, members_json, albums_json, mastodon, instagram, facebook, soundcloud, spotify, deezer, genre, email, created_by_id, updated_by, updated_by_id)
+				 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) RETURNING `+musicianCols,
+				req.Bandname, req.ShortName, req.Internetsite, req.Description, req.MBID,
+				req.WikidataID, req.DiscogsID, req.Country, req.BeginYear, req.Biography, req.MembersJSON, req.AlbumsJSON,
+				req.Mastodon, req.Instagram, req.Facebook, req.Soundcloud,
+				req.Spotify, req.Deezer, req.Genre, req.Email, callerID, actor.Name, actor.idArg(),
+			))
+			if err != nil {
+				return err
+			}
+			if reqs[i].Media != nil {
+				if err := replaceOwnerMedia(tx, ownerTypeMusician, m.ID, normalizedMedia[i]); err != nil {
+					return err
+				}
+				m.Media = normalizedMedia[i]
+			}
+			if reqs[i].Aliases != nil {
+				if err := replaceMusicianAliases(tx, m.ID, normalizedAliases[i]); err != nil {
+					return err
+				}
+				m.Aliases = normalizedAliases[i]
+			}
+			return recordEntityCreated(tx, entityMusician, m.ID, actor)
+		})
 		if err != nil {
 			writeInternalError(w, err)
 			return
-		}
-		if reqs[i].Media != nil {
-			if err := replaceOwnerMedia(db, ownerTypeMusician, m.ID, normalizedMedia[i]); err != nil {
-				writeInternalError(w, err)
-				return
-			}
-			m.Media = normalizedMedia[i]
-		}
-		if reqs[i].Aliases != nil {
-			if err := replaceMusicianAliases(db, m.ID, normalizedAliases[i]); err != nil {
-				writeInternalError(w, err)
-				return
-			}
-			m.Aliases = normalizedAliases[i]
 		}
 		musicians = append(musicians, m)
 	}
@@ -455,36 +464,35 @@ func updateMusician(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 
-	result, err := db.Exec(
-		`UPDATE musicians SET bandname=?, short_name=?, internetsite=?, description=?, mbid=?,
-		 wikidata_id=?, discogs_id=?, country=?, begin_year=?, biography=?, members_json=?, albums_json=?,
-		 mastodon=?, instagram=?, facebook=?, soundcloud=?, spotify=?, deezer=?, genre=?, email=?,
-		 image_ai_generated=?, updated_at=strftime('%s','now'), updated_by=? WHERE id=?`,
-		req.Bandname, req.ShortName, req.Internetsite, req.Description, req.MBID,
-		req.WikidataID, req.DiscogsID, req.Country, req.BeginYear, req.Biography, req.MembersJSON, req.AlbumsJSON,
-		req.Mastodon, req.Instagram, req.Facebook, req.Soundcloud,
-		req.Spotify, req.Deezer, req.Genre, req.Email, req.ImageAIGenerated, resolveDisplayName(callerID), id,
-	)
-	if err != nil {
-		writeInternalError(w, err)
-		return
-	}
-
-	rowsAffected, _ := result.RowsAffected()
-	if rowsAffected == 0 {
+	mid, _ := strconv.Atoi(id)
+	err := trackedWrite(entityMusician, mid, callerID, func(tx *sql.Tx) error {
+		result, err := tx.Exec(
+			`UPDATE musicians SET bandname=?, short_name=?, internetsite=?, description=?, mbid=?,
+			 wikidata_id=?, discogs_id=?, country=?, begin_year=?, biography=?, members_json=?, albums_json=?,
+			 mastodon=?, instagram=?, facebook=?, soundcloud=?, spotify=?, deezer=?, genre=?, email=?,
+			 image_ai_generated=?, updated_at=strftime('%s','now'), updated_by=?, updated_by_id=? WHERE id=?`,
+			req.Bandname, req.ShortName, req.Internetsite, req.Description, req.MBID,
+			req.WikidataID, req.DiscogsID, req.Country, req.BeginYear, req.Biography, req.MembersJSON, req.AlbumsJSON,
+			req.Mastodon, req.Instagram, req.Facebook, req.Soundcloud,
+			req.Spotify, req.Deezer, req.Genre, req.Email, req.ImageAIGenerated, personActor(tx, callerID).Name, personActor(tx, callerID).idArg(), id,
+		)
+		if err != nil {
+			return err
+		}
+		if n, _ := result.RowsAffected(); n == 0 {
+			return sql.ErrNoRows
+		}
+		if req.Media != nil {
+			if err := replaceOwnerMedia(tx, ownerTypeMusician, mid, newMedia); err != nil {
+				return err
+			}
+		}
+		return saveMusicianAliasesAfterWrite(tx, mid, req.Bandname, req.Aliases != nil, newAliases)
+	})
+	if errors.Is(err, sql.ErrNoRows) {
 		writeError(w, "Musician not found", http.StatusNotFound)
 		return
-	}
-
-	if req.Media != nil {
-		mid, _ := strconv.Atoi(id)
-		if err := replaceOwnerMedia(db, ownerTypeMusician, mid, newMedia); err != nil {
-			writeInternalError(w, err)
-			return
-		}
-	}
-	mid, _ := strconv.Atoi(id)
-	if err := saveMusicianAliasesAfterWrite(mid, req.Bandname, req.Aliases != nil, newAliases); err != nil {
+	} else if err != nil {
 		writeInternalError(w, err)
 		return
 	}
@@ -604,27 +612,26 @@ func patchMusician(w http.ResponseWriter, r *http.Request) {
 	}
 
 	callerID, _ := callerFromRequest(r)
-	if _, err := db.Exec(
-		`UPDATE musicians SET bandname=?, short_name=?, internetsite=?, description=?, mbid=?,
-		 wikidata_id=?, discogs_id=?, country=?, begin_year=?, biography=?, members_json=?, albums_json=?,
-		 mastodon=?, instagram=?, facebook=?, soundcloud=?, spotify=?, deezer=?, genre=?, email=?,
-		 image_ai_generated=?, updated_at=strftime('%s','now'), updated_by=? WHERE id=?`,
-		m.Bandname, m.ShortName, m.Internetsite, m.Description, m.MBID,
-		m.WikidataID, m.DiscogsID, m.Country, m.BeginYear, m.Biography, m.MembersJSON, m.AlbumsJSON,
-		m.Mastodon, m.Instagram, m.Facebook, m.Soundcloud,
-		m.Spotify, m.Deezer, m.Genre, m.Email, m.ImageAIGenerated, resolveDisplayName(callerID), id,
-	); err != nil {
-		writeInternalError(w, err)
-		return
-	}
-	if req.Media != nil {
-		mid, _ := strconv.Atoi(id)
-		if err := replaceOwnerMedia(db, ownerTypeMusician, mid, patchMedia); err != nil {
-			writeInternalError(w, err)
-			return
+	if err := trackedWrite(entityMusician, m.ID, callerID, func(tx *sql.Tx) error {
+		if _, err := tx.Exec(
+			`UPDATE musicians SET bandname=?, short_name=?, internetsite=?, description=?, mbid=?,
+			 wikidata_id=?, discogs_id=?, country=?, begin_year=?, biography=?, members_json=?, albums_json=?,
+			 mastodon=?, instagram=?, facebook=?, soundcloud=?, spotify=?, deezer=?, genre=?, email=?,
+			 image_ai_generated=?, updated_at=strftime('%s','now'), updated_by=?, updated_by_id=? WHERE id=?`,
+			m.Bandname, m.ShortName, m.Internetsite, m.Description, m.MBID,
+			m.WikidataID, m.DiscogsID, m.Country, m.BeginYear, m.Biography, m.MembersJSON, m.AlbumsJSON,
+			m.Mastodon, m.Instagram, m.Facebook, m.Soundcloud,
+			m.Spotify, m.Deezer, m.Genre, m.Email, m.ImageAIGenerated, personActor(tx, callerID).Name, personActor(tx, callerID).idArg(), m.ID,
+		); err != nil {
+			return err
 		}
-	}
-	if err := saveMusicianAliasesAfterWrite(m.ID, m.Bandname, req.Aliases != nil, patchAliases); err != nil {
+		if req.Media != nil {
+			if err := replaceOwnerMedia(tx, ownerTypeMusician, m.ID, patchMedia); err != nil {
+				return err
+			}
+		}
+		return saveMusicianAliasesAfterWrite(tx, m.ID, m.Bandname, req.Aliases != nil, patchAliases)
+	}); err != nil {
 		writeInternalError(w, err)
 		return
 	}
@@ -678,6 +685,9 @@ func deleteMusician(w http.ResponseWriter, r *http.Request) {
 	if mid, err := strconv.Atoi(id); err == nil {
 		deleteOwnerMedia(db, ownerTypeMusician, mid)
 		deleteOwnerGallery(db, ownerTypeMusician, mid)
+		if err := deleteEntityChanges(db, entityMusician, mid); err != nil { // #2438
+			logging.Errorf("deleteMusician %d: change log: %v", mid, err)
+		}
 	}
 
 	w.WriteHeader(http.StatusNoContent)

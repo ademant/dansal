@@ -119,7 +119,7 @@ func dynamicSVGHandler(imagesDir, key string, fallback []byte) http.HandlerFunc 
 // literal no longer dominates frontend.go (#1031).
 var tmplFuncMap = func() template.FuncMap {
 	m := template.FuncMap{}
-	for _, part := range []template.FuncMap{tmplFuncsTime, tmplFuncsLocation, tmplFuncsTags, tmplFuncsChat, tmplFuncsMisc} {
+	for _, part := range []template.FuncMap{tmplFuncsTime, tmplFuncsLocation, tmplFuncsTags, tmplFuncsChat, tmplFuncsMisc, tmplFuncsChanges} {
 		for k, v := range part {
 			// #1518: a name reused across two templatefuncs_*.go fragments
 			// would otherwise have the second silently win, hiding a

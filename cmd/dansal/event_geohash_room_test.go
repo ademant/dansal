@@ -44,7 +44,7 @@ func TestEventGeohashInheritsRoomCoordinates(t *testing.T) {
 
 	// The building moves (location edit path): the room's event follows.
 	lat, lon := 48.86, 2.35
-	if err := writeLocationFields(db, strconv.FormatInt(building, 10), locationUpdateFields{Location: "Haus", Latitude: &lat, Longitude: &lon}, "test"); err != nil {
+	if err := writeLocationFields(db, strconv.FormatInt(building, 10), locationUpdateFields{Location: "Haus", Latitude: &lat, Longitude: &lon}, changeActor{Name: "test"}); err != nil {
 		t.Fatalf("writeLocationFields: %v", err)
 	}
 	if got, want := eventGeohash(t, ev), geohashEncode(lat, lon, 7); got != want {
@@ -52,7 +52,7 @@ func TestEventGeohashInheritsRoomCoordinates(t *testing.T) {
 	}
 
 	// Coordinates removed: no stale geohash.
-	if err := writeLocationFields(db, strconv.FormatInt(building, 10), locationUpdateFields{Location: "Haus"}, "test"); err != nil {
+	if err := writeLocationFields(db, strconv.FormatInt(building, 10), locationUpdateFields{Location: "Haus"}, changeActor{Name: "test"}); err != nil {
 		t.Fatalf("writeLocationFields: %v", err)
 	}
 	if got := eventGeohash(t, ev); got != "" {

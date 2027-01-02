@@ -95,12 +95,12 @@ func loadAllMusicianAliases(q querier, only int) map[int][]string {
 // saveMusicianAliasesAfterWrite runs after a PUT/PATCH: replaces the variants
 // when the request carried them, and in any case drops a variant that is now
 // the musician's own name (a rename to a former variant).
-func saveMusicianAliasesAfterWrite(id int, bandname string, replace bool, aliases []string) error {
+func saveMusicianAliasesAfterWrite(q querier, id int, bandname string, replace bool, aliases []string) error {
 	if replace {
-		if err := replaceMusicianAliases(db, id, aliases); err != nil {
+		if err := replaceMusicianAliases(q, id, aliases); err != nil {
 			return err
 		}
 	}
-	_, err := db.Exec("DELETE FROM musician_aliases WHERE musician_id = ? AND alias = ? COLLATE NOCASE", id, strings.TrimSpace(bandname))
+	_, err := q.Exec("DELETE FROM musician_aliases WHERE musician_id = ? AND alias = ? COLLATE NOCASE", id, strings.TrimSpace(bandname))
 	return err
 }

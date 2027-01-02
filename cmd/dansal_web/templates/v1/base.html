@@ -347,6 +347,20 @@ var DANSAL_TILE_TOKEN="{{$.TileToken}}";
      details are missing (yellow). The wizard builds the same markup in JS. */}}
 {{define "fill-meter"}}{{with .F}}<div class="fill-indicator fill-{{.Level}}" data-fill-level="{{.Level}}"><meter class="fill-meter" min="0" max="100" value="{{.Percent}}" aria-label="{{$.S.T "fill_label"}}"></meter> <span class="fill-text">{{.Percent}}% · {{if eq .Level "green"}}{{$.S.T "fill_ok"}}{{else}}{{if eq .Level "red"}}{{$.S.T "fill_blocking"}}{{else}}{{$.S.T "fill_missing"}}{{end}} {{range $i, $k := .Notes}}{{if $i}}, {{end}}{{$.S.T $k}}{{end}}{{end}}</span></div>{{end}}{{end}}
 {{define "save-error-extra"}}{{with .D}} {{.}}{{end}}{{with .R}} <small class="form-error-ref">({{$.S.T "admin_save_error_ref"}}: {{.}})</small>{{end}}{{with .F}}<span hidden data-server-field="{{.}}" data-server-code="{{$.C}}" data-server-msg="{{if eq $.C "duplicate"}}{{$.S.T "form_field_duplicate"}}{{else if ne $.C "required"}}{{$.D}}{{end}}"></span>{{end}}{{end}}
+{{define "entity-history"}}{{$s := .S}}{{$kind := .L.Kind}}{{with .L}}
+<details class="entity-history" id="sec-history">
+  <summary>{{$s.T "chg_title"}}{{if .Total}} ({{.Total}}){{end}}</summary>
+  {{if .Entries}}
+  <ol class="eh-list">
+  {{range .Entries}}
+    <li><div class="eh-head">{{fmtUnix .ChangedAt}} · {{if .System}}{{$s.T "chg_system"}}{{else if .UserName}}{{.UserName}}{{else}}{{$s.T "chg_deleted_user"}}{{end}}</div>
+      <ul class="eh-fields">{{range .Changes}}<li><strong>{{changeFieldLabel $s $kind .Field}}</strong>{{if changeHasValues .}}: <del>{{changeValue .Old}}</del> → <ins>{{changeValue .New}}</ins>{{end}}</li>{{end}}</ul>
+    </li>
+  {{end}}
+  </ol>
+  {{if gt .Total (len .Entries)}}<p class="eh-more">{{$s.TF "chg_shown" (len .Entries) .Total}}</p>{{end}}
+  {{else}}<p class="empty-note">{{$s.T "chg_none"}}</p>{{end}}
+</details>{{end}}{{end}}
 {{define "event-attr-icons"}}
 {{- $ev := .Event}}{{$s := .Strings -}}
 {{- $ea := mergeAttrs (locAttrs $ev.Location) $ev.Attributes -}}

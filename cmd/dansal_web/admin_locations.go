@@ -45,6 +45,7 @@ type AdminLocationEditData struct {
 	ReturnURL             string
 	From                  string
 	Saved                 bool
+	History               EntityChangeLog // #2438: edit page GET only
 }
 
 // safeLocationsReturnURL validates that raw is a same-site path under
@@ -433,9 +434,13 @@ func adminLocationEditPageHandler(cfg *Config, tmpls *Templates, client *DansalC
 			}
 		}
 
+		var history EntityChangeLog
+		loc.UpdatedBy, history = loadEditHistory(r.Context(), client, "locations", id, getSessionToken(r))
+
 		title := i18n.T(r, "admin_edit")
 		flash := flashTake(r.URL.Query().Get("msg"))
 		renderTemplate(w, tmpls.adminLocationEdit, tmplData(r, cfg, i18n, title, AdminLocationEditData{
+			History:       history,
 			Location:      loc,
 			Parent:        parent,
 			ReadOnly:      readOnly,

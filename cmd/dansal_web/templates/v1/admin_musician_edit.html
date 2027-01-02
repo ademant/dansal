@@ -1,7 +1,7 @@
 {{template "base" .}}
 {{define "content"}}
 <h1>{{if .Data.IsNew}}{{.Strings.T "admin_new"}}{{else}}{{.Strings.T "admin_edit"}}{{with .Data.Musician.Bandname}} — {{.}}{{end}}{{end}}</h1>
-{{if .Data.Musician.UpdatedAt}}<p class="entity-meta"><strong>{{.Strings.T "last_updated_label"}}</strong> {{fmtUnix .Data.Musician.UpdatedAt}}</p>{{end}}
+{{if .Data.Musician.UpdatedAt}}<p class="entity-meta"><strong>{{.Strings.T "last_updated_label"}}</strong> {{fmtUnix .Data.Musician.UpdatedAt}}{{with .Data.Musician.UpdatedBy}} {{$.Strings.TF "last_updated_by" .}}{{end}}</p>{{end}}
 
 {{with .Data}}
 {{if .ErrorKey}}<p class="form-error" role="alert">{{$.Strings.T .ErrorKey}}{{template "save-error-extra" (dict "D" .ErrorDetail "R" .ErrorRef "F" .ErrorField "C" .ErrorCode "S" $.Strings)}}</p>{{end}}
@@ -238,6 +238,7 @@
   </section>
 
 </form>
+{{if .Musician.ID}}{{template "entity-history" (dict "L" .History "S" $.Strings)}}{{end}}
 </div>
 </div>
 

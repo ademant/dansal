@@ -41,6 +41,8 @@ func sweepRetentionData(now int64) {
 	// ever cleared via events' ON DELETE CASCADE — a long-lived recurring
 	// event's history grew unbounded.
 	db.Exec("DELETE FROM timetable_history WHERE changed_at < ?", retentionCutoff)
+	// #2438: venue/musician change log (editor names).
+	db.Exec("DELETE FROM entity_changes WHERE changed_at < ?", retentionCutoff)
 }
 
 func startTokenCleanup() {

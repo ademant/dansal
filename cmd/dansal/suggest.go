@@ -107,8 +107,10 @@ func findOrCreateMusicianID(q querier, name string) (int, error) {
 	if !errors.Is(err, sql.ErrNoRows) {
 		return 0, err
 	}
-	err = q.QueryRow("INSERT INTO musicians (bandname) VALUES (?) RETURNING id", name).Scan(&id)
-	return id, err
+	if err = q.QueryRow("INSERT INTO musicians (bandname) VALUES (?) RETURNING id", name).Scan(&id); err != nil {
+		return 0, err
+	}
+	return id, recordEntityCreated(q, entityMusician, id, systemActor) // #2438
 }
 
 // findOrCreateInstructorID mirrors findOrCreateMusicianID for instructors.

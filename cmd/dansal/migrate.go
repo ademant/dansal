@@ -2425,6 +2425,30 @@ func migrateDB() {
 	})
 	ensureEventLookupIndexes(db) // safety net
 
+	// v81 (#2438): change log of venues and musicians, and the editor's
+	// user ID next to the name (names change; an ID can be notified).
+	migrate(81, func(tx *sql.Tx) error {
+		if err := execAll(tx, entityChangesDDL); err != nil {
+			return err
+		}
+		for _, t := range updatedByIDTables {
+			if err := addColumn(tx, t, updatedByIDColumn); err != nil {
+				return err
+			}
+		}
+		return nil
+	})
+	{ // safety net: createTables may have pre-marked 81 on an old DB
+		if err := execAll(db, entityChangesDDL); err != nil {
+			logging.Errorf("migration 81: %v", err)
+		}
+		for _, t := range updatedByIDTables {
+			if err := addColumn(db, t, updatedByIDColumn); err != nil {
+				logging.Errorf("migration 81: %s: %v", t, err)
+			}
+		}
+	}
+
 	// #2189: keep this last — every block above has run by now.
 	if legacyMigrations {
 		convertLegacySchemaMigrations(slices.DeleteFunc(seenVersions, func(v int) bool { return slices.Contains(failed, v) }))
@@ -2622,3 +2646,8 @@ func ensureEventLookupIndexes(q querier) {
 		logging.Errorf("migration 80: duplicate_of_id index: %v", err)
 	}
 }
+
+// updatedByIDTables get updatedByIDColumn in migration 81 (#2438).
+var updatedByIDTables = []string{"locations", "musicians", "organizations"}
+
+const updatedByIDColumn = "updated_by_id INTEGER REFERENCES users(id) ON DELETE SET NULL"

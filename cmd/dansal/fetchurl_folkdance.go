@@ -145,7 +145,10 @@ func ensureMusician(q querier, bandname string) (int64, error) {
 	if err != nil {
 		return 0, err
 	}
-	return result.LastInsertId()
+	if id, err = result.LastInsertId(); err != nil {
+		return 0, err
+	}
+	return id, recordEntityCreated(q, entityMusician, int(id), systemActor) // #2438
 }
 
 // folkdanceEventToRequest converts a single folkdance.page event to an

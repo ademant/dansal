@@ -119,13 +119,24 @@ type galleryOwnerSpec struct {
 	label     string // "Musician" — used in "<label> not found"
 	table     string
 	roles     []string
+	// changeType: the entity_changes type ("gallery changed", #2438).
+	changeType string
+}
+
+// noteChange records a gallery change for entities with a change log.
+func (s galleryOwnerSpec) noteChange(r *http.Request, ownerID int) {
+	if s.changeType != "" {
+		callerID, _ := callerFromRequest(r)
+		noteEntityImage(s.changeType, ownerID, callerID, "gallery")
+	}
 }
 
 var musicianGallery = galleryOwnerSpec{
-	ownerType: ownerTypeMusician,
-	label:     "Musician",
-	table:     "musicians",
-	roles:     []string{RoleAdmin, RoleUser}, // same as the musician image (#1362)
+	ownerType:  ownerTypeMusician,
+	label:      "Musician",
+	table:      "musicians",
+	roles:      []string{RoleAdmin, RoleUser}, // same as the musician image (#1362)
+	changeType: entityMusician,
 }
 
 // owner resolves and checks the {id} path owner; writes the error response
@@ -222,6 +233,7 @@ func (s galleryOwnerSpec) upload(w http.ResponseWriter, r *http.Request) {
 	}
 	url := galleryImageURL(gid)
 	w.Header().Set("Location", url)
+	s.noteChange(r, ownerID)
 	writeJSONStatus(w, http.StatusCreated, GalleryImage{
 		ID: gid, Caption: caption, AIGenerated: ai, URL: url, ThumbURL: url + "?thumb=sq",
 	})
@@ -293,6 +305,7 @@ func (s galleryOwnerSpec) update(w http.ResponseWriter, r *http.Request) {
 	for _, id := range dropped {
 		removeGalleryFiles(id)
 	}
+	s.noteChange(r, ownerID)
 	writeJSON(w, nonNilGallery(loadOwnerGallery(db, s.ownerType, ownerID)))
 }
 
@@ -316,6 +329,7 @@ func (s galleryOwnerSpec) remove(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	removeGalleryFiles(gid)
+	s.noteChange(r, ownerID)
 	w.WriteHeader(http.StatusNoContent)
 }
 

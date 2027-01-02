@@ -417,13 +417,18 @@ func postEventVenueCheck(w http.ResponseWriter, r *http.Request) {
 			writeInternalError(w, err)
 			return
 		}
-		if err := mergeLocationInto(tx, keep, merge); err != nil {
+		callerID, _ := callerFromRequest(r)
+		actor := personActor(tx, callerID)
+		if err := mergeLocationInto(tx, keep, merge, actor); err != nil {
 			writeInternalError(w, err)
 			return
 		}
 		// The suggested spelling becomes an alias, so it is found next time.
 		if !strings.EqualFold(strings.TrimSpace(merge.Location), strings.TrimSpace(keep.Location)) && strings.TrimSpace(merge.Location) != "" {
-			if _, err := tx.Exec("INSERT OR IGNORE INTO location_aliases (location_id, alias) VALUES (?, ?)", keep.ID, strings.TrimSpace(merge.Location)); err != nil {
+			if err := trackEntityChange(tx, entityLocation, keep.ID, actor, func() error {
+				_, err := tx.Exec("INSERT OR IGNORE INTO location_aliases (location_id, alias) VALUES (?, ?)", keep.ID, strings.TrimSpace(merge.Location))
+				return err
+			}); err != nil {
 				writeInternalError(w, err)
 				return
 			}

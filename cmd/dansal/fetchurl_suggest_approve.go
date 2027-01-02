@@ -210,7 +210,10 @@ func approveFetchSuggestionHandler(w http.ResponseWriter, r *http.Request) {
 		} else {
 			continue
 		}
-		tx.Exec("INSERT OR IGNORE INTO location_aliases (location_id, alias) VALUES (?, ?)", locID, m.FeedName)
+		trackEntityChange(tx, entityLocation, int(locID), personActor(tx, callerID), func() error { // #2438
+			_, err := tx.Exec("INSERT OR IGNORE INTO location_aliases (location_id, alias) VALUES (?, ?)", locID, m.FeedName)
+			return err
+		})
 	}
 
 	if _, err := tx.Exec("UPDATE pending_fetch_suggestions SET status = 'approved' WHERE id = ?", id); err != nil {

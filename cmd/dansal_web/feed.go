@@ -151,7 +151,7 @@ func feedOrgHandler(cfg *Config, db *sql.DB, client *DansalClient, i18n *I18n) h
 	return func(w http.ResponseWriter, r *http.Request) {
 		slug := r.PathValue("slug")
 		actor, err := getActorBySlug(db, slug)
-		if err == sql.ErrNoRows {
+		if errors.Is(err, sql.ErrNoRows) {
 			http.NotFound(w, r)
 			return
 		} else if err != nil {

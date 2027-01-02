@@ -3,11 +3,13 @@ package main
 import (
 	"database/sql"
 	"encoding/json"
+	"errors"
 	"fmt"
-	"github.com/ademant/dansal/internal/logging"
 	"net/http"
 	"strings"
 	"time"
+
+	"github.com/ademant/dansal/internal/logging"
 )
 
 // telegramClient is package-level (like safeClient in fetchurl.go)
@@ -132,7 +134,7 @@ func telegramWebhookHandler(w http.ResponseWriter, r *http.Request) {
 		"SELECT id, user_id, channel, expires_at FROM verification_tokens WHERE token=? AND channel='telegram'",
 		sha256Hex(token),
 	).Scan(&tokenID, &userID, &channel, &expiresAt)
-	if err == sql.ErrNoRows {
+	if errors.Is(err, sql.ErrNoRows) {
 		// Not a user account token. Check contact board post tokens.
 		var postID int
 		var postExpires string
@@ -156,7 +158,7 @@ func telegramWebhookHandler(w http.ResponseWriter, r *http.Request) {
 			w.WriteHeader(http.StatusOK)
 			return
 		}
-		if err2 != nil && err2 != sql.ErrNoRows {
+		if err2 != nil && !errors.Is(err2, sql.ErrNoRows) {
 			logging.Errorf("telegram webhook: db error checking contact post: %v", err2)
 			w.WriteHeader(http.StatusOK)
 			return
@@ -169,7 +171,7 @@ func telegramWebhookHandler(w http.ResponseWriter, r *http.Request) {
 			"SELECT id, post_id, sender_email, sender_telegram, message, expires_at FROM contact_requests WHERE verify_token=?",
 			sha256Hex(token),
 		).Scan(&crID, &crPostID, &crExpires, &crSenderEmail, &crSenderTelegram, &crMessage)
-		if err3 == sql.ErrNoRows {
+		if errors.Is(err3, sql.ErrNoRows) {
 			go func() {
 				_ = sendTelegramMessage(chatIDStr, "This verification link is invalid or has already been used.")
 			}()
@@ -263,7 +265,7 @@ func sendTelegramMessageToUser(w http.ResponseWriter, r *http.Request) {
 
 	var chatID string
 	err := db.QueryRow("SELECT COALESCE(telegram_chat_id,'') FROM users WHERE id=?", id).Scan(&chatID)
-	if err == sql.ErrNoRows {
+	if errors.Is(err, sql.ErrNoRows) {
 		writeError(w, "user not found", http.StatusNotFound)
 		return
 	}

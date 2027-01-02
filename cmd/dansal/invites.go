@@ -5,10 +5,11 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"github.com/ademant/dansal/internal/logging"
 	"net/http"
 	"strings"
 	"time"
+
+	"github.com/ademant/dansal/internal/logging"
 )
 
 // inviteRecord holds the invite_links columns needed to validate and redeem
@@ -82,7 +83,7 @@ func loadValidInviteOrError(w http.ResponseWriter, token string) (inviteRecord, 
 	switch {
 	case err == nil:
 		return invite, true
-	case err == sql.ErrNoRows:
+	case errors.Is(err, sql.ErrNoRows):
 		writeErrorCode(w, "invite_not_found", "Invalid or expired invite link", http.StatusNotFound)
 	case err == errInviteUsed:
 		writeErrorCode(w, "invite_used", "Invite link already used", http.StatusGone)

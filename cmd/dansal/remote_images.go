@@ -2,6 +2,7 @@ package main
 
 import (
 	"database/sql"
+	"errors"
 	"fmt"
 	"net/http"
 	"net/url"
@@ -105,7 +106,7 @@ func adminRemoteImage(req adminRequest) adminResponse {
 		eventID, newEvent int
 	)
 	err := db.QueryRow("SELECT id, actor, url, event_id FROM event_remote_images WHERE note_id = ?", p.NoteID).Scan(&id, &oldActor, &oldURL, &oldEvent)
-	if err == sql.ErrNoRows {
+	if errors.Is(err, sql.ErrNoRows) {
 		existing = false
 	} else if err != nil {
 		return adminResponse{OK: false, Error: err.Error()}
@@ -216,7 +217,7 @@ func remoteImageActionHandler(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	var eventID int
-	if err := db.QueryRow("SELECT event_id FROM event_remote_images WHERE id = ?", id).Scan(&eventID); err == sql.ErrNoRows {
+	if err := db.QueryRow("SELECT event_id FROM event_remote_images WHERE id = ?", id).Scan(&eventID); errors.Is(err, sql.ErrNoRows) {
 		writeError(w, "Remote image not found", http.StatusNotFound)
 		return
 	} else if err != nil {

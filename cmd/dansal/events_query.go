@@ -1,6 +1,7 @@
 package main
 
 import (
+	"context"
 	"database/sql"
 	"encoding/json"
 	"errors"
@@ -13,6 +14,8 @@ import (
 	"time"
 
 	"github.com/ademant/dansal/internal/httpcond"
+	"github.com/ademant/dansal/internal/logging"
+	"github.com/ademant/dansal/internal/sqlitedb"
 )
 
 // SELECT used by all event list / single-event queries.
@@ -29,21 +32,13 @@ type scanner interface {
 // locations resolved (#2295). The buildings are looked up in one query after
 // rows is closed, never while it still holds its connection.
 func queryEvents(q querier, query string, args ...any) ([]Event, error) {
-	rows, err := q.Query(query, args...)
-	if err != nil {
-		return nil, err
-	}
-	var events []Event
-	for rows.Next() {
-		e, err := scanEventRow(rows)
-		if err != nil {
-			rows.Close()
-			return nil, err
-		}
-		events = append(events, e)
-	}
-	err = rows.Err()
-	rows.Close()
+	return queryEventsContext(context.Background(), q, query, args...)
+}
+
+// queryEventsContext is queryEvents that stops with ctx (#2420): a list
+// read for a request ends when the client goes away.
+func queryEventsContext(ctx context.Context, q querier, query string, args ...any) ([]Event, error) {
+	events, err := sqlitedb.QueryAll(ctx, q, func(rows *sql.Rows) (Event, error) { return scanEventRow(rows) }, query, args...)
 	if err != nil {
 		return nil, err
 	}
@@ -89,6 +84,9 @@ func resolveEventLocations(q querier, events []Event) {
 		if scanLocation(rows, &p) == nil {
 			parents[p.ID] = p
 		}
+	}
+	if err := rows.Err(); err != nil {
+		logging.Errorf("resolveEventLocations: %v", err)
 	}
 	rows.Close()
 	for _, e := range events {
@@ -629,6 +627,10 @@ func userOrgSet(userID int) map[int]bool {
 		rows.Scan(&id)
 		orgs[id] = true
 	}
+	if err := rows.Err(); err != nil {
+		logging.Errorf("userOrgSet: %v", err)
+		return nil
+	}
 	return orgs
 }
 
@@ -679,6 +681,9 @@ func fetchEventMusicians(eventID int) ([]Musician, error) {
 		m.ImageURL = musicianImageURL(m.ID)
 		musicians = append(musicians, m)
 	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
 	return musicians, nil
 }
 
@@ -722,6 +727,9 @@ func attachMusiciansToEvents(events []Event) {
 			events[i].Musicians = append(events[i].Musicians, m)
 		}
 	}
+	if err := rows.Err(); err != nil {
+		logging.Errorf("attachMusiciansToEvents: %v", err)
+	}
 }
 
 // attachInstructorsToEvents is attachMusiciansToEvents for instructors
@@ -756,6 +764,9 @@ func attachInstructorsToEvents(events []Event) {
 		if i, ok := idx[eventID]; ok {
 			events[i].Instructors = append(events[i].Instructors, in)
 		}
+	}
+	if err := rows.Err(); err != nil {
+		logging.Errorf("attachInstructorsToEvents: %v", err)
 	}
 }
 
@@ -978,7 +989,7 @@ func getEvents(w http.ResponseWriter, r *http.Request) {
 	query := eventListSelect + " " + where
 	applyListPagination(r, orderBy, &query, &args)
 
-	events, err := queryEvents(db, query, args...)
+	events, err := queryEventsContext(r.Context(), db, query, args...)
 	if err != nil {
 		writeInternalError(w, err)
 		return
@@ -1096,7 +1107,7 @@ func getEvent(w http.ResponseWriter, r *http.Request) {
 		query = eventListSelect + " WHERE e.id = ? AND e.is_published = 1"
 	}
 	event, err := scanOneEvent(db, db.QueryRow(query, id))
-	if err == sql.ErrNoRows {
+	if errors.Is(err, sql.ErrNoRows) {
 		// A row that exists but is hidden from this caller (an unpublished
 		// draft) is not gone: it may be published later, so answer 404, not
 		// 410, which would tell clients the id was deleted (#1634).

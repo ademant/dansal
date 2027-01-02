@@ -2,6 +2,7 @@ package main
 
 import (
 	"bytes"
+	"context"
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
@@ -16,6 +17,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/ademant/dansal/internal/bg"
 	"github.com/ademant/dansal/internal/logging"
 )
 
@@ -341,10 +343,8 @@ var mxState struct {
 }
 
 func runMatrixRooms() {
-	for {
-		runMatrixRoomsOnce(time.Now())
-		time.Sleep(matrixRoomsTick)
-	}
+	// #2420: recovers per pass, stops on shutdown.
+	bg.Loop("matrix rooms", matrixRoomsTick, true, func(context.Context) { runMatrixRoomsOnce(time.Now()) })
 }
 
 // runMatrixRoomsOnce does one reconcile pass; a no-op while the feature is

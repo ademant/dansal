@@ -1,11 +1,13 @@
 package main
 
 import (
+	"context"
 	"database/sql"
 	"errors"
 	"fmt"
 	"strings"
 
+	"github.com/ademant/dansal/internal/sqlitedb"
 	sqlite3 "github.com/mattn/go-sqlite3"
 )
 
@@ -78,7 +80,7 @@ func addOrgMember(exec querier, orgID, userID any) error {
 
 // eventOrgID looks up one event's organization_id. Returns sql.ErrNoRows
 // when the event doesn't exist, matching db.QueryRow's own contract, so
-// callers keep their existing `err == sql.ErrNoRows` / `err != nil`
+// callers keep their existing `errors.Is(err, sql.ErrNoRows)` / `err != nil`
 // branching unchanged — this only replaces the query+scan boilerplate.
 func eventOrgID(exec querier, id any) (sql.NullInt64, error) {
 	var orgID sql.NullInt64
@@ -184,4 +186,12 @@ func addColumn(q querier, table, ddl string) error {
 		return err
 	}
 	return execAll(q, "ALTER TABLE "+table+" ADD COLUMN "+ddl)
+}
+
+// queryInts returns the single integer column of every row (#2420); a read
+// error or an interrupted read is returned, never a shorter list.
+func queryInts(ctx context.Context, q sqlitedb.Querier, query string, args ...any) ([]int, error) {
+	return sqlitedb.QueryAll(ctx, q, func(rows *sql.Rows) (v int, err error) {
+		return v, rows.Scan(&v)
+	}, query, args...)
 }

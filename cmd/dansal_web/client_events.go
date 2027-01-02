@@ -486,7 +486,7 @@ func (c *DansalClient) GetEvents(ctx context.Context, after string) ([]Event, er
 	// The after=="" path goes through cached: fresh TTL is served from memory,
 	// stale values are kept on transient fetch errors, and the fetch itself
 	// uses a conditional GET so an unchanged server state costs no payload.
-	return cachedSlice(&c.mu, &c.eventsCache, eventsTTL, func() ([]Event, error) {
+	return cachedSlice(ctx, &c.mu, &c.eventsCache, eventsTTL, func(ctx context.Context) ([]Event, error) {
 		c.mu.Lock()
 		cachedETag := c.eventsCache.etag
 		c.mu.Unlock()
@@ -578,7 +578,7 @@ func (c *DansalClient) GetAllFutureEvents(ctx context.Context, extra url.Values)
 // table behind the list (#2421), so a 304 on the first page means nothing
 // changed on the other pages either, and the cached ones are reused.
 func (c *DansalClient) GetFutureEventsCached(ctx context.Context) ([]Event, error) {
-	return cachedSlice(&c.mu, &c.futureCache, eventsTTL, func() ([]Event, error) {
+	return cachedSlice(ctx, &c.mu, &c.futureCache, eventsTTL, func(ctx context.Context) ([]Event, error) {
 		c.mu.Lock()
 		cachedETag := c.futureCache.etag
 		hasVal := !c.futureCache.fetchedAt.IsZero()

@@ -2,6 +2,7 @@ package main
 
 import (
 	"database/sql"
+	"errors"
 	"fmt"
 	"net/http"
 	"strings"
@@ -58,7 +59,7 @@ func getOrgTelegram(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	s, _, err := loadOrgTelegram(id)
-	if err == sql.ErrNoRows {
+	if errors.Is(err, sql.ErrNoRows) {
 		writeError(w, "organization not found", http.StatusNotFound)
 		return
 	}
@@ -93,7 +94,7 @@ func putOrgTelegram(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	cur, name, err := loadOrgTelegram(id)
-	if err == sql.ErrNoRows {
+	if errors.Is(err, sql.ErrNoRows) {
 		writeError(w, "organization not found", http.StatusNotFound)
 		return
 	}

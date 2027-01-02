@@ -3,6 +3,7 @@ package main
 import (
 	"database/sql"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"net/http"
 	"regexp"
@@ -382,6 +383,9 @@ func similarLocations(name, street, town string) []Location {
 		}
 		result = append(result, loc)
 	}
+	if err := rows.Err(); err != nil {
+		logging.Errorf("similarLocations: %v", err)
+	}
 	return result
 }
 
@@ -529,7 +533,7 @@ func getLocations(w http.ResponseWriter, r *http.Request) {
 	writeTotalCountHeader(w, query, args)
 	applyListPagination(r, "l.location ASC", &query, &args)
 
-	rows, err := db.Query(query, args...)
+	rows, err := db.QueryContext(r.Context(), query, args...)
 	if err != nil {
 		writeInternalError(w, err)
 		return
@@ -556,6 +560,10 @@ func getLocations(w http.ResponseWriter, r *http.Request) {
 		}
 		locations = append(locations, location)
 	}
+	if err := rows.Err(); err != nil {
+		writeInternalError(w, err)
+		return
+	}
 
 	// Attach children (rooms) in a single batch query to avoid N+1, inheriting
 	// address/coordinates from the parent already loaded in this same result set.
@@ -566,9 +574,9 @@ func getLocations(w http.ResponseWriter, r *http.Request) {
 			byID[locations[i].ID] = &locations[i]
 			ids[i] = strconv.Itoa(locations[i].ID)
 		}
-		childRows, err := db.Query(`SELECT ` + locationCols + `
+		childRows, err := db.QueryContext(r.Context(), `SELECT `+locationCols+`
 			FROM locations l LEFT JOIN location_organizations lo ON l.id=lo.location_id
-			WHERE l.parent_id IN (` + strings.Join(ids, ",") + `) GROUP BY l.id ORDER BY l.parent_id, l.id`)
+			WHERE l.parent_id IN (`+strings.Join(ids, ",")+`) GROUP BY l.id ORDER BY l.parent_id, l.id`)
 		if err == nil {
 			for childRows.Next() {
 				var child Location
@@ -578,6 +586,10 @@ func getLocations(w http.ResponseWriter, r *http.Request) {
 						parent.Children = append(parent.Children, child)
 					}
 				}
+			}
+			if err := childRows.Err(); err != nil {
+				writeInternalError(w, err)
+				return
 			}
 			childRows.Close()
 		}
@@ -650,7 +662,7 @@ func createLocation(w http.ResponseWriter, r *http.Request) {
 		}
 		if req.ParentID != nil {
 			parentParentID, err := locationParentID(db, *req.ParentID)
-			if err == sql.ErrNoRows {
+			if errors.Is(err, sql.ErrNoRows) {
 				writeError(w, "parent_id not found", http.StatusBadRequest)
 				return
 			} else if err != nil {
@@ -827,6 +839,9 @@ func attachSitePlanData(loc *Location) {
 			loc.Children = append(loc.Children, child)
 		}
 	}
+	if err := rows.Err(); err != nil {
+		logging.Errorf("attachSitePlanData: %v", err)
+	}
 }
 
 // GET /api/v1/locations/{id} - Get a specific location
@@ -835,7 +850,7 @@ func getLocation(w http.ResponseWriter, r *http.Request) {
 
 	location, err := getLocationByID(db, id)
 
-	if err == sql.ErrNoRows {
+	if errors.Is(err, sql.ErrNoRows) {
 		if idWasAllocated("locations", id) {
 			writeError(w, "Location is gone", http.StatusGone)
 			return
@@ -859,6 +874,10 @@ func getLocation(w http.ResponseWriter, r *http.Request) {
 				inheritLocationFields(&child, &location)
 				location.Children = append(location.Children, child)
 			}
+		}
+		if err := childRows.Err(); err != nil {
+			writeInternalError(w, err)
+			return
 		}
 		childRows.Close()
 	}
@@ -972,7 +991,7 @@ func checkParentIDValid(w http.ResponseWriter, parentID *int, selfID int) bool {
 		return false
 	}
 	parentParentID, err := locationParentID(db, *parentID)
-	if err == sql.ErrNoRows {
+	if errors.Is(err, sql.ErrNoRows) {
 		writeError(w, "parent_id not found", http.StatusBadRequest)
 		return false
 	} else if err != nil {
@@ -1721,6 +1740,10 @@ func getLocationChildren(w http.ResponseWriter, r *http.Request) {
 				children = append(children, child)
 			}
 		}
+		if err := childRows.Err(); err != nil {
+			writeInternalError(w, err)
+			return
+		}
 		childRows.Close()
 	}
 
@@ -1796,6 +1819,10 @@ func locationEventCounts(w http.ResponseWriter, r *http.Request) {
 		if err := rows.Scan(&id, &n); err == nil {
 			counts[id] = n
 		}
+	}
+	if err := rows.Err(); err != nil {
+		writeInternalError(w, err)
+		return
 	}
 	writeJSON(w, counts)
 }

@@ -4,12 +4,14 @@ import (
 	"bytes"
 	"database/sql"
 	"encoding/json"
+	"errors"
 	"fmt"
-	"github.com/ademant/dansal/internal/logging"
 	"net/http"
 	"regexp"
 	"sort"
 	"time"
+
+	"github.com/ademant/dansal/internal/logging"
 )
 
 type TimetableEntry struct {
@@ -547,7 +549,7 @@ func updateTimetableEntry(w http.ResponseWriter, r *http.Request) {
 	var currentVersion int
 	var rowEventID int
 	err = tx.QueryRow("SELECT event_id, version FROM timetable_entries WHERE id = ?", entryID).Scan(&rowEventID, &currentVersion)
-	if err == sql.ErrNoRows || (err == nil && rowEventID != eventID) {
+	if errors.Is(err, sql.ErrNoRows) || (err == nil && rowEventID != eventID) {
 		writeError(w, "Timetable entry not found", http.StatusNotFound)
 		return
 	}
@@ -633,7 +635,7 @@ func deleteTimetableEntry(w http.ResponseWriter, r *http.Request) {
 	defer tx.Rollback()
 
 	rowEventID, err := timetableEntryEventID(tx, entryID)
-	if err == sql.ErrNoRows || (err == nil && rowEventID != eventID) {
+	if errors.Is(err, sql.ErrNoRows) || (err == nil && rowEventID != eventID) {
 		writeError(w, "Timetable entry not found", http.StatusNotFound)
 		return
 	}

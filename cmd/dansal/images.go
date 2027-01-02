@@ -7,7 +7,6 @@ import (
 	"encoding/base64"
 	"errors"
 	"fmt"
-	"github.com/ademant/dansal/internal/logging"
 	"image"
 	"image/draw"
 	_ "image/gif"
@@ -21,6 +20,8 @@ import (
 	"strconv"
 	"strings"
 	"time"
+
+	"github.com/ademant/dansal/internal/logging"
 
 	ics "github.com/arran4/golang-ical"
 	"github.com/gen2brain/gav1d/avif"
@@ -643,7 +644,7 @@ var uploadEventImage = imageUploadHandler(imageUploadSpec{
 	roles:     []string{RoleAdmin, RoleUser, RolePublisher},
 	checkAccess: func(w http.ResponseWriter, r *http.Request, callerID int, userRole string, id int) bool {
 		orgID, err := eventOrgID(db, id)
-		if err == sql.ErrNoRows {
+		if errors.Is(err, sql.ErrNoRows) {
 			writeError(w, "Event not found", http.StatusNotFound)
 			return false
 		} else if err != nil {

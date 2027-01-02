@@ -2,6 +2,7 @@ package main
 
 import (
 	"database/sql"
+	"errors"
 	"net/http"
 	"strconv"
 )
@@ -76,7 +77,7 @@ func getEntityRedirect(w http.ResponseWriter, r *http.Request) {
 		seen[current] = true
 		var next int
 		err := db.QueryRow("SELECT new_id FROM entity_redirects WHERE entity=? AND old_id=?", entity, current).Scan(&next)
-		if err == sql.ErrNoRows {
+		if errors.Is(err, sql.ErrNoRows) {
 			break
 		}
 		if err != nil {

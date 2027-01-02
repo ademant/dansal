@@ -340,7 +340,7 @@ func getGalleryImage(w http.ResponseWriter, r *http.Request) {
 	// failed cleanup must not stay reachable.
 	var exists int
 	if err := db.QueryRow("SELECT id FROM owner_gallery WHERE id = ?", idStr).Scan(&exists); err != nil {
-		if err == sql.ErrNoRows {
+		if errors.Is(err, sql.ErrNoRows) {
 			writeError(w, "Image not found", http.StatusNotFound)
 		} else {
 			writeInternalError(w, err)

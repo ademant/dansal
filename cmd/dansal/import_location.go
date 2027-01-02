@@ -2,6 +2,7 @@ package main
 
 import (
 	"database/sql"
+	"errors"
 	"strings"
 	"unicode"
 
@@ -31,7 +32,7 @@ func ensureLocationCreated(q querier, loc EventLocationRequest) (int64, bool, er
 	loc.Town = decodeHTMLEntities(loc.Town)
 	id, matchedByOSM, err := findLocationID(q, loc)
 
-	if !matchedByOSM && err == sql.ErrNoRows && loc.matchOnly {
+	if !matchedByOSM && errors.Is(err, sql.ErrNoRows) && loc.matchOnly {
 		return 0, false, nil // #2003: a description hint never creates a venue
 	}
 	if matchedByOSM || err == nil {
@@ -66,7 +67,7 @@ func ensureLocationCreated(q querier, loc EventLocationRequest) (int64, bool, er
 		}
 		return id, false, nil
 	}
-	if err != sql.ErrNoRows {
+	if !errors.Is(err, sql.ErrNoRows) {
 		return 0, false, err
 	}
 	gh := ""
@@ -98,7 +99,7 @@ func findLocationID(q querier, loc EventLocationRequest) (id int64, matchedByOSM
 	}
 	// Tier 2/3: name-based lookups.
 	err = q.QueryRow("SELECT id FROM locations WHERE location = ?", loc.Location).Scan(&id)
-	if err == sql.ErrNoRows && loc.Address != "" {
+	if errors.Is(err, sql.ErrNoRows) && loc.Address != "" {
 		// Gancio's iCal export stores LOCATION as "name - address". When the
 		// same data arrives via the JSON API (name and address separate), the
 		// exact lookup above misses. Try the composite format as a fallback so
@@ -107,7 +108,7 @@ func findLocationID(q querier, loc EventLocationRequest) (id int64, matchedByOSM
 		err = q.QueryRow("SELECT id FROM locations WHERE location = ?", composite).Scan(&id)
 	}
 	// Tier 4: alias lookup — feed may use a known alternate name for a venue.
-	if err == sql.ErrNoRows {
+	if errors.Is(err, sql.ErrNoRows) {
 		err = q.QueryRow("SELECT location_id FROM location_aliases WHERE alias=? LIMIT 1", loc.Location).Scan(&id)
 	}
 	return id, false, err

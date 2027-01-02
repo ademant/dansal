@@ -3,6 +3,7 @@ package main
 import (
 	"database/sql"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"net/http"
 	"net/url"
@@ -205,7 +206,7 @@ func upsertFetchSource(rawURL, typ string, tags []string, orgID *int, callerID i
 	tagsJSON, _ := json.Marshal(tags)
 	var id int64
 	err := db.QueryRow("SELECT id FROM fetch_sources WHERE url = ?", rawURL).Scan(&id)
-	if err == sql.ErrNoRows {
+	if errors.Is(err, sql.ErrNoRows) {
 		var orgVal any
 		if orgID != nil {
 			orgVal = *orgID

@@ -5,11 +5,12 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"github.com/ademant/dansal/internal/logging"
 	"net/http"
 	"sort"
 	"strings"
 	"time"
+
+	"github.com/ademant/dansal/internal/logging"
 )
 
 // suggestManageLookup resolves a suggestion_token to its event id, verifying
@@ -378,7 +379,7 @@ func handlePendingEdit(w http.ResponseWriter, r *http.Request, approve bool) {
 	var orgID sql.NullInt64
 	var pendingJSON sql.NullString
 	var suggesterEmail, eventTitle string
-	if err := db.QueryRow("SELECT organization_id, pending_edit_json, COALESCE(suggester_email,''), COALESCE(title,'') FROM events WHERE id=?", id).Scan(&orgID, &pendingJSON, &suggesterEmail, &eventTitle); err == sql.ErrNoRows {
+	if err := db.QueryRow("SELECT organization_id, pending_edit_json, COALESCE(suggester_email,''), COALESCE(title,'') FROM events WHERE id=?", id).Scan(&orgID, &pendingJSON, &suggesterEmail, &eventTitle); errors.Is(err, sql.ErrNoRows) {
 		writeError(w, "Event not found", http.StatusNotFound)
 		return
 	} else if err != nil {

@@ -7,8 +7,8 @@ import (
 	"database/sql"
 	"encoding/hex"
 	"encoding/json"
+	"errors"
 	"fmt"
-	"github.com/ademant/dansal/internal/logging"
 	"io"
 	"maps"
 	"net/http"
@@ -17,6 +17,8 @@ import (
 	"strconv"
 	"strings"
 	"time"
+
+	"github.com/ademant/dansal/internal/logging"
 
 	"github.com/ademant/dansal/internal/userexport"
 	"golang.org/x/crypto/bcrypt"
@@ -267,7 +269,7 @@ func getUser(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	user, err := scanUser(db.QueryRow("SELECT "+userSelectCols+" FROM users WHERE id = ?", targetID))
-	if err == sql.ErrNoRows {
+	if errors.Is(err, sql.ErrNoRows) {
 		writeError(w, "User not found", http.StatusNotFound)
 		return
 	}
@@ -565,7 +567,7 @@ func resendInvite(w http.ResponseWriter, r *http.Request) {
 	if err := db.QueryRow(
 		"SELECT preset_email, role, org_id FROM invite_links WHERE id=? AND preset_email IS NOT NULL AND preset_email != '' AND used_at IS NULL",
 		id,
-	).Scan(&presetEmail, &roleVal, &orgID); err == sql.ErrNoRows {
+	).Scan(&presetEmail, &roleVal, &orgID); errors.Is(err, sql.ErrNoRows) {
 		writeError(w, "pending invite not found", http.StatusNotFound)
 		return
 	} else if err != nil {

@@ -16,9 +16,11 @@ import (
 	"fmt"
 	"net/http"
 	"net/http/httptest"
+	"path/filepath"
 	"testing"
 	"time"
 
+	"github.com/ademant/dansal/internal/sqlitedb"
 	_ "github.com/mattn/go-sqlite3"
 )
 
@@ -387,4 +389,37 @@ func BenchmarkParseRSSBody_Atom(b *testing.B) {
 		}
 	}
 	reportEventsPerSec(b, 2)
+}
+
+// BenchmarkGetEventByID compares a single-event read with go-sqlite3's
+// statement cache off and on (#2423) on a file DB with 1000 events.
+func BenchmarkGetEventByID(b *testing.B) {
+	for _, cache := range []int{0, apiStmtCacheSize} {
+		b.Run(fmt.Sprintf("stmt_cache=%d", cache), func(b *testing.B) {
+			conn, err := sqlitedb.Open(filepath.Join(b.TempDir(), "bench.db"), sqlitedb.Options{MaxOpen: 4, StmtCache: cache})
+			if err != nil {
+				b.Fatal(err)
+			}
+			defer conn.Close()
+			old := db
+			db = conn
+			b.Cleanup(func() { db = old })
+			if err := createTables(); err != nil {
+				b.Fatal(err)
+			}
+			const start = int64(1_800_000_000)
+			for i := range 1000 {
+				if _, _, _, err := insertEvent(db, EventInput{Title: fmt.Sprintf("Bal %d", i), StartTime: start + int64(i)*7200,
+					EndTime: start + int64(i)*7200 + 3600, IsPublished: true}); err != nil {
+					b.Fatal(err)
+				}
+			}
+			b.ResetTimer()
+			for i := 0; b.Loop(); i++ {
+				if _, err := getEventByID(db, 1+i%1000); err != nil {
+					b.Fatal(err)
+				}
+			}
+		})
+	}
 }

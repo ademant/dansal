@@ -202,7 +202,7 @@ func getEventsICS(w http.ResponseWriter, r *http.Request) {
 
 	query += " ORDER BY e.start_time ASC"
 
-	events, err := queryEvents(db, query, args...)
+	events, err := queryEventsContext(r.Context(), db, query, args...)
 	if err != nil {
 		writeInternalError(w, err)
 		return
@@ -259,7 +259,7 @@ func getEventsByTagICS(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	query := eventListSelect + " WHERE e.is_published = 1 AND e.start_time >= ? AND EXISTS (SELECT 1 FROM event_tags et WHERE et.event_id = e.id AND et.tag = ?) ORDER BY e.start_time ASC"
-	events, err := queryEvents(db, query, now, tag)
+	events, err := queryEventsContext(r.Context(), db, query, now, tag)
 	if err != nil {
 		writeInternalError(w, err)
 		return
@@ -285,7 +285,7 @@ func getEventsByTownICS(w http.ResponseWriter, r *http.Request) {
 	}
 	// #2175: a room's events count for the building's town.
 	query := eventListSelect + ` WHERE e.is_published = 1 AND e.start_time >= ? AND ` + evTownSQL + ` LIKE ? ESCAPE '\' ORDER BY e.start_time ASC`
-	events, err := queryEvents(db, query, now, escapedTown)
+	events, err := queryEventsContext(r.Context(), db, query, now, escapedTown)
 	if err != nil {
 		writeInternalError(w, err)
 		return

@@ -15,6 +15,7 @@ import (
 	"time"
 
 	"github.com/ademant/dansal/internal/logging"
+	"github.com/ademant/dansal/internal/sqlitedb"
 	sqlite3 "github.com/mattn/go-sqlite3"
 )
 
@@ -335,5 +336,5 @@ func (s *trackedStmt) ExecContext(ctx context.Context, args []driver.NamedValue)
 }
 
 func init() {
-	sql.Register(trackedDriverName, &trackDriver{inner: &sqlite3.SQLiteDriver{}})
+	sql.Register(trackedDriverName, &trackDriver{inner: sqlitedb.NewDriver()})
 }

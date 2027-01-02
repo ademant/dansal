@@ -16,6 +16,7 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/ademant/dansal/internal/bg"
 	"github.com/ademant/dansal/internal/logging"
 
 	"github.com/ademant/dansal/internal/instance"
@@ -242,6 +243,11 @@ func main() {
 	defer cancel()
 	if err := srv.Shutdown(shutCtx); err != nil {
 		logging.Errorf("web server shutdown error: %v", err)
+	}
+	// #2420/#2429: background work ends before web.db closes.
+	bg.Shutdown(shutCtx)
+	if err := db.Close(); err != nil {
+		logging.Errorf("close web.db: %v", err)
 	}
 	logging.Infof("web server stopped")
 }

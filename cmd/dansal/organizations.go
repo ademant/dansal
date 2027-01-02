@@ -139,7 +139,7 @@ func ensureOrgFromOrganizer(q querier, vevent *ics.VEvent) (*int, error) {
 
 	var id int
 	err := q.QueryRow("SELECT id FROM organizations WHERE name = ?", name).Scan(&id)
-	if err == sql.ErrNoRows {
+	if errors.Is(err, sql.ErrNoRows) {
 		err = q.QueryRow(
 			"INSERT INTO organizations (name) VALUES (?) RETURNING id", name,
 		).Scan(&id)
@@ -160,7 +160,7 @@ func ensureOrgByName(name string) *int {
 	}
 	var id int
 	err := db.QueryRow("SELECT id FROM organizations WHERE name = ?", name).Scan(&id)
-	if err == sql.ErrNoRows {
+	if errors.Is(err, sql.ErrNoRows) {
 		err = db.QueryRow("INSERT INTO organizations (name) VALUES (?) RETURNING id", name).Scan(&id)
 	}
 	if err != nil {
@@ -243,6 +243,10 @@ func getOrganizationStats(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		result = append(result, s)
+	}
+	if err := rows.Err(); err != nil {
+		writeInternalError(w, err)
+		return
 	}
 	json.NewEncoder(w).Encode(result)
 }
@@ -330,6 +334,10 @@ func getOrganizations(w http.ResponseWriter, r *http.Request) {
 		}
 		orgs = append(orgs, o)
 	}
+	if err := rows.Err(); err != nil {
+		writeInternalError(w, err)
+		return
+	}
 
 	// #1163: populate FetchSourceIDs here too, not just in getOrganization —
 	// DansalClient.GetOrganization(id) prefers a match from this list
@@ -354,6 +362,10 @@ func getOrganizations(w http.ResponseWriter, r *http.Request) {
 				if rows2.Scan(&orgID, &fsID) == nil {
 					byOrg[orgID] = append(byOrg[orgID], fsID)
 				}
+			}
+			if err := rows2.Err(); err != nil {
+				writeInternalError(w, err)
+				return
 			}
 			rows2.Close()
 		}
@@ -506,6 +518,10 @@ func getOrganization(w http.ResponseWriter, r *http.Request) {
 			if rows.Scan(&fsID) == nil {
 				o.FetchSourceIDs = append(o.FetchSourceIDs, fsID)
 			}
+		}
+		if err := rows.Err(); err != nil {
+			writeInternalError(w, err)
+			return
 		}
 	}
 	o.setOrgHome(loadOrgHomes(db)[o.ID])
@@ -835,6 +851,10 @@ func getOrganizationMembersBulk(w http.ResponseWriter, r *http.Request) {
 			memberRows.Scan(&oid)
 			allowed[oid] = true
 		}
+		if err := memberRows.Err(); err != nil {
+			writeInternalError(w, err)
+			return
+		}
 		memberRows.Close()
 		for id := range requested {
 			if !allowed[id] {
@@ -874,6 +894,10 @@ func getOrganizationMembersBulk(w http.ResponseWriter, r *http.Request) {
 		}
 		result[m.OrganizationID] = append(result[m.OrganizationID], m)
 	}
+	if err := rows.Err(); err != nil {
+		writeInternalError(w, err)
+		return
+	}
 	json.NewEncoder(w).Encode(result)
 }
 
@@ -899,6 +923,10 @@ func getOrganizationMembers(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		members = append(members, m)
+	}
+	if err := rows.Err(); err != nil {
+		writeInternalError(w, err)
+		return
 	}
 	json.NewEncoder(w).Encode(members)
 }

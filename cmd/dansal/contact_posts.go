@@ -3,6 +3,7 @@ package main
 import (
 	"database/sql"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"net/http"
 	"strconv"
@@ -362,7 +363,7 @@ func createContactPost(w http.ResponseWriter, r *http.Request) {
 
 	// Check event exists.
 	var dummy int
-	if err := db.QueryRow("SELECT id FROM events WHERE id=?", eventID).Scan(&dummy); err == sql.ErrNoRows {
+	if err := db.QueryRow("SELECT id FROM events WHERE id=?", eventID).Scan(&dummy); errors.Is(err, sql.ErrNoRows) {
 		writeError(w, "event not found", http.StatusNotFound)
 		return
 	}

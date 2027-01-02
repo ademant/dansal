@@ -2,6 +2,7 @@ package main
 
 import (
 	"database/sql"
+	"errors"
 	"fmt"
 	"net/http"
 )
@@ -87,7 +88,7 @@ func rejectEventHandler(w http.ResponseWriter, r *http.Request) {
 	callerID, _ := callerFromRequest(r)
 	var wasPublished, wasCancelled bool
 	err := db.QueryRow("SELECT is_published, is_cancelled FROM events WHERE id = ?", id).Scan(&wasPublished, &wasCancelled)
-	if err == sql.ErrNoRows {
+	if errors.Is(err, sql.ErrNoRows) {
 		writeError(w, "Event not found", http.StatusNotFound)
 		return
 	} else if err != nil {

@@ -3,10 +3,12 @@ package main
 import (
 	"database/sql"
 	"encoding/json"
-	"github.com/ademant/dansal/internal/logging"
 	"net/http"
 	"sort"
 	"time"
+
+	"github.com/ademant/dansal/internal/logging"
+	"github.com/ademant/dansal/internal/sqlitedb"
 )
 
 // botCat defines the stacking order (bottom → top) and colours for the traffic chart.
@@ -168,7 +170,7 @@ type BotStatsPageData struct {
 // openReadonlyDB opens an SQLite database read-only with a busy timeout.
 // immutable=1 is intentionally not used (see #996).
 func openReadonlyDB(path string) (*sql.DB, error) {
-	return sql.Open("sqlite3", "file:"+path+"?mode=ro&_busy_timeout=5000")
+	return sqlitedb.Open(path, sqlitedb.Options{ReadOnly: true})
 }
 
 func loadBotStatsDB(dbPath string) ([]botStatDay, []userStatDay, []searchEngineTotal, error) {

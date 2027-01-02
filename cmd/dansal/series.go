@@ -3,12 +3,14 @@ package main
 import (
 	"database/sql"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"net/http"
 	"strconv"
 	"strings"
 	"time"
 
+	"github.com/ademant/dansal/internal/sqlitedb"
 	"github.com/ademant/dansal/internal/strutil"
 )
 
@@ -237,6 +239,9 @@ func loadSeriesEvents(seriesID int) ([]SeriesEvent, error) {
 		se.EndTime = epochToLocal(endEpoch)
 		events = append(events, se)
 	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
 	return events, nil
 }
 
@@ -250,7 +255,7 @@ func checkSeriesAccess(w http.ResponseWriter, r *http.Request) (series EventSeri
 	}
 	row := db.QueryRow("SELECT "+seriesSelectCols+" FROM event_series WHERE id=?", id)
 	series, err = scanSeries(row)
-	if err == sql.ErrNoRows {
+	if errors.Is(err, sql.ErrNoRows) {
 		http.NotFound(w, r)
 		return
 	}
@@ -364,6 +369,10 @@ func getSeries(w http.ResponseWriter, r *http.Request) {
 		}
 		s.EventCount = eventCount
 		result = append(result, s)
+	}
+	if err := rows.Err(); err != nil {
+		writeInternalError(w, err)
+		return
 	}
 	writeJSON(w, result)
 }
@@ -606,18 +615,11 @@ func applySeriesEventsHandler(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	rows, err := db.Query("SELECT id FROM events WHERE series_id=?", series.ID)
+	eventIDs, err := queryInts(r.Context(), db, "SELECT id FROM events WHERE series_id=?", series.ID)
 	if err != nil {
 		writeInternalError(w, err)
 		return
 	}
-	var eventIDs []int
-	for rows.Next() {
-		var id int
-		rows.Scan(&id)
-		eventIDs = append(eventIDs, id)
-	}
-	rows.Close()
 
 	if len(eventIDs) == 0 {
 		w.WriteHeader(http.StatusNoContent)
@@ -903,7 +905,7 @@ func getSeriesByToken(w http.ResponseWriter, r *http.Request) {
 	tok := r.PathValue("token")
 	row := db.QueryRow("SELECT "+seriesSelectCols+" FROM event_series WHERE invite_token=?", tok)
 	s, err := scanSeries(row)
-	if err == sql.ErrNoRows {
+	if errors.Is(err, sql.ErrNoRows) {
 		http.NotFound(w, r)
 		return
 	}
@@ -1023,19 +1025,22 @@ func updateSeriesDescriptions(w http.ResponseWriter, r *http.Request) {
 	}
 	eventSeriesID := map[int]int64{} // event id -> series_id; absent/0 means "not this series"
 	if len(ids) > 0 {
-		rows, err := db.Query("SELECT id, series_id FROM events WHERE id IN ("+sqlPlaceholders(len(ids))+")", ids...)
+		type idSeries struct {
+			id  int
+			sid sql.NullInt64
+		}
+		found, err := sqlitedb.QueryAll(r.Context(), db, func(rows *sql.Rows) (v idSeries, err error) {
+			return v, rows.Scan(&v.id, &v.sid)
+		}, "SELECT id, series_id FROM events WHERE id IN ("+sqlPlaceholders(len(ids))+")", ids...)
 		if err != nil {
 			writeInternalError(w, err)
 			return
 		}
-		for rows.Next() {
-			var id int
-			var sid sql.NullInt64
-			if rows.Scan(&id, &sid) == nil && sid.Valid {
-				eventSeriesID[id] = sid.Int64
+		for _, v := range found {
+			if v.sid.Valid {
+				eventSeriesID[v.id] = v.sid.Int64
 			}
 		}
-		rows.Close()
 	}
 	for _, u := range req.Updates {
 		// Verify the event belongs to this series before updating.
@@ -1077,25 +1082,25 @@ func assignSeriesEvents(w http.ResponseWriter, r *http.Request) {
 		args[i] = id
 	}
 	eventOrgID := map[int]*int{} // event id -> organization_id (nil entry means NULL; absent means the event doesn't exist)
-	rows, err := db.Query("SELECT id, organization_id FROM events WHERE id IN ("+sqlPlaceholders(len(req.IDs))+")", args...)
+	type idOrg struct {
+		id  int
+		org sql.NullInt64
+	}
+	found, err := sqlitedb.QueryAll(r.Context(), db, func(rows *sql.Rows) (v idOrg, err error) {
+		return v, rows.Scan(&v.id, &v.org)
+	}, "SELECT id, organization_id FROM events WHERE id IN ("+sqlPlaceholders(len(req.IDs))+")", args...)
 	if err != nil {
 		writeInternalError(w, err)
 		return
 	}
-	for rows.Next() {
-		var id int
-		var tmp sql.NullInt64
-		if rows.Scan(&id, &tmp) != nil {
-			continue
-		}
-		if tmp.Valid {
-			v := int(tmp.Int64)
-			eventOrgID[id] = &v
+	for _, f := range found {
+		if f.org.Valid {
+			v := int(f.org.Int64)
+			eventOrgID[f.id] = &v
 		} else {
-			eventOrgID[id] = nil
+			eventOrgID[f.id] = nil
 		}
 	}
-	rows.Close()
 	for _, id := range req.IDs {
 		evOrgID, found := eventOrgID[id]
 		if !found {

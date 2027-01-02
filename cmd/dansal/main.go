@@ -14,8 +14,10 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/ademant/dansal/internal/bg"
 	"github.com/ademant/dansal/internal/instance"
 	"github.com/ademant/dansal/internal/logging"
+	"github.com/ademant/dansal/internal/sqlitedb"
 	_ "github.com/mattn/go-sqlite3"
 )
 
@@ -119,23 +121,21 @@ func main() {
 	}
 	initSigningKey()
 
-	dsn := fmt.Sprintf("%s?_journal_mode=WAL&_synchronous=NORMAL&_busy_timeout=5000&_txlock=immediate&_foreign_keys=ON&_cache_size=-8000&_temp_store=memory&_mmap_size=134217728",
-		conf().Server.DBPath)
 	// #1732: at debug level open through the tracking driver, which records
 	// where each open result set and transaction was started (dbtrack.go).
-	driverName := "sqlite3"
+	// #2429: shared settings (internal/sqlitedb); #2423: statement cache,
+	// so eventListSelect isn't compiled again on every call.
+	opts := sqlitedb.Options{
+		MaxOpen:   conf().Server.DBMaxConns,
+		MaxIdle:   max(1, conf().Server.DBMaxConns/2),
+		StmtCache: apiStmtCacheSize,
+	}
 	if logging.Debugging() {
-		driverName = trackedDriverName
+		opts.Driver = trackedDriverName
 		trackingDB = true
 	}
-	db, err = sql.Open(driverName, dsn)
+	db, err = sqlitedb.Open(conf().Server.DBPath, opts)
 	if err != nil {
-		log.Fatal(err)
-	}
-	db.SetMaxOpenConns(conf().Server.DBMaxConns)
-	db.SetMaxIdleConns(max(1, conf().Server.DBMaxConns/2))
-	db.SetConnMaxLifetime(time.Hour)
-	if err = db.Ping(); err != nil {
 		log.Fatal(err)
 	}
 	if err = createTables(); err != nil {
@@ -181,8 +181,8 @@ func main() {
 	adminLn := startAdminSocket(conf().Server.AdminSocket)
 	startMetricsServer()
 	go runHeartbeat()
-	go runTelegramChannels() // #1944, #1945: no-op until a group is configured
-	go runMatrixRooms()      // #2136: no-op until matrix_event_rooms is on
+	runTelegramChannels() // #1944, #1945: no-op until a group is configured
+	runMatrixRooms()      // #2136: no-op until matrix_event_rooms is on
 
 	listenAddr := getListenAddr()
 	logging.Infof("dansal %s (built %s) starting on %s", Version, BuildTime, listenAddr)
@@ -234,5 +234,16 @@ func main() {
 	if err := srv.Shutdown(ctx); err != nil {
 		logging.Errorf("Shutdown error: %v", err)
 	}
+	// #2420/#2429: background work ends before the database closes.
+	bg.Shutdown(ctx)
+	if err := db.Close(); err != nil {
+		logging.Errorf("close database: %v", err)
+	}
 	logging.Infof("Server stopped")
 }
+
+// apiStmtCacheSize is go-sqlite3's prepared-statement cache per pool
+// connection (#2423): a single-event read went 0.64 → 0.12 ms, since the
+// long eventListSelect is no longer compiled on every call. Memory is
+// about this × db_max_conns statements; only constant SQL text benefits.
+const apiStmtCacheSize = 64

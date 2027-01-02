@@ -1085,7 +1085,6 @@ func migrateDB() {
 	seedDefaultTags(db, tagsFile)
 	// Index for location_organizations(location_id), used by syncLocationOrgs
 	// deletes and location merge/lookup queries.
-	db.Exec("CREATE INDEX IF NOT EXISTS idx_location_organizations_location_id ON location_organizations(location_id)")
 	// Index for the display_name fallback lookup in login(), hit on every
 	// login attempt whose email doesn't match any user.
 	db.Exec("CREATE INDEX IF NOT EXISTS idx_users_display_name_nocase ON users(display_name COLLATE NOCASE)")
@@ -1195,7 +1194,6 @@ func migrateDB() {
 	db.Exec("CREATE INDEX IF NOT EXISTS idx_timetable_entries_instructor_id   ON timetable_entries(instructor_id)")
 	db.Exec("CREATE INDEX IF NOT EXISTS idx_event_locations_location_id       ON event_locations(location_id)")
 	db.Exec("CREATE INDEX IF NOT EXISTS idx_event_dances_dance_id             ON event_dances(dance_id)")
-	db.Exec("CREATE INDEX IF NOT EXISTS idx_event_instructors_event_id        ON event_instructors(event_id)")
 	db.Exec("CREATE INDEX IF NOT EXISTS idx_event_instructors_instructor_id   ON event_instructors(instructor_id)")
 	db.Exec("CREATE INDEX IF NOT EXISTS idx_musicians_created_by_id           ON musicians(created_by_id)")
 	db.Exec("CREATE INDEX IF NOT EXISTS idx_instructors_created_by_id         ON instructors(created_by_id)")
@@ -1203,7 +1201,6 @@ func migrateDB() {
 	db.Exec("CREATE INDEX IF NOT EXISTS idx_pending_registrations_org_id      ON pending_registrations(org_id)")
 	db.Exec("CREATE INDEX IF NOT EXISTS idx_pending_registrations_user_id     ON pending_registrations(user_id)")
 	db.Exec("CREATE INDEX IF NOT EXISTS idx_fetch_sources_organization_id     ON fetch_sources(organization_id)")
-	db.Exec("CREATE INDEX IF NOT EXISTS idx_fetch_source_dances_source_id     ON fetch_source_dances(fetch_source_id)")
 	db.Exec("CREATE INDEX IF NOT EXISTS idx_fetch_source_dances_dance_id      ON fetch_source_dances(dance_id)")
 
 	// #603: replace non-selective (is_published, start_time) index with a partial
@@ -2413,6 +2410,21 @@ func migrateDB() {
 		logging.Errorf("migration: hashStoredTokens, retried at the next start: %v", err)
 	}
 
+	// v80 (#2431): partial indexes for the suggestion-token lookup and the
+	// ON DELETE SET NULL of duplicate_of_id (each event delete scanned
+	// events); three indexes a primary key's leading column already covers
+	// go. After hashStoredTokens: the index covers the final values.
+	migrate(80, func(tx *sql.Tx) error {
+		return execAll(tx,
+			"UPDATE events SET suggestion_token = NULL WHERE suggestion_token = ''",
+			"DROP INDEX IF EXISTS idx_events_suggestion_token",
+			"DROP INDEX IF EXISTS idx_location_organizations_location_id",
+			"DROP INDEX IF EXISTS idx_fetch_source_dances_source_id",
+			"DROP INDEX IF EXISTS idx_event_instructors_event_id",
+		)
+	})
+	ensureEventLookupIndexes(db) // safety net
+
 	// #2189: keep this last — every block above has run by now.
 	if legacyMigrations {
 		convertLegacySchemaMigrations(slices.DeleteFunc(seenVersions, func(v int) bool { return slices.Contains(failed, v) }))
@@ -2590,5 +2602,23 @@ func logUnmappedCountries() {
 	}
 	if len(unknown) > 0 {
 		logging.Warnf("%d location(s) have unmapped country values (fix via admin UI): %v", len(unknown), unknown)
+	}
+}
+
+// ensureEventLookupIndexes creates the v80 indexes (#2431). The lookups are
+// "suggestion_token = ?" and "duplicate_of_id = ?", which imply the IS NOT
+// NULL of the partial indexes, so the planner can use them. Duplicate
+// tokens (never expected: they are hashes of random values) get a plain
+// index instead of failing the start.
+func ensureEventLookupIndexes(q querier) {
+	if _, err := q.Exec(`CREATE UNIQUE INDEX IF NOT EXISTS idx_events_suggestion_token_u
+		ON events(suggestion_token) WHERE suggestion_token IS NOT NULL`); err != nil {
+		logging.Errorf("migration 80: unique suggestion_token index: %v — using a plain one", err)
+		q.Exec(`CREATE INDEX IF NOT EXISTS idx_events_suggestion_token_p
+			ON events(suggestion_token) WHERE suggestion_token IS NOT NULL`)
+	}
+	if _, err := q.Exec(`CREATE INDEX IF NOT EXISTS idx_events_duplicate_of_id
+		ON events(duplicate_of_id) WHERE duplicate_of_id IS NOT NULL`); err != nil {
+		logging.Errorf("migration 80: duplicate_of_id index: %v", err)
 	}
 }

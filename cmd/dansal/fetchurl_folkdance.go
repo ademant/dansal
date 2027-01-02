@@ -5,6 +5,7 @@ import (
 	"context"
 	"database/sql"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"net/url"
@@ -137,7 +138,7 @@ func ensureMusician(q querier, bandname string) (int64, error) {
 	if err == nil {
 		return id, nil
 	}
-	if err != sql.ErrNoRows {
+	if !errors.Is(err, sql.ErrNoRows) {
 		return 0, err
 	}
 	result, err := q.Exec("INSERT INTO musicians (bandname) VALUES (?)", bandname)

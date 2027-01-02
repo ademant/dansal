@@ -6,9 +6,11 @@ import (
 	"database/sql"
 	"encoding/hex"
 	"encoding/json"
-	"github.com/ademant/dansal/internal/logging"
+	"errors"
 	"strconv"
 	"time"
+
+	"github.com/ademant/dansal/internal/logging"
 )
 
 // Server-side watchlists (#1554). A visitor's list can be saved under a random
@@ -53,7 +55,7 @@ func saveWatchlistForUUID(db *sql.DB, uuidHash, keyHash, idsJSON string) error {
 func updateWatchlistByKey(db *sql.DB, uuidHash, keyHash, idsJSON string) (bool, error) {
 	var oldIDs, oldRecent string
 	err := db.QueryRow("SELECT ids_json, recent_json FROM watchlists WHERE uuid_hash = ? AND key_hash = ?", uuidHash, keyHash).Scan(&oldIDs, &oldRecent)
-	if err == sql.ErrNoRows {
+	if errors.Is(err, sql.ErrNoRows) {
 		return false, nil
 	} else if err != nil {
 		return false, err

@@ -11,6 +11,7 @@ package main
 
 import (
 	"database/sql"
+	"errors"
 	"math"
 	"net/http"
 	"slices"
@@ -319,7 +320,7 @@ func getEventVenueCheck(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	locID, orgID, isNew, err := eventNewVenue(db, eventID)
-	if err == sql.ErrNoRows {
+	if errors.Is(err, sql.ErrNoRows) {
 		writeError(w, "Event not found", http.StatusNotFound)
 		return
 	} else if err != nil {
@@ -386,7 +387,7 @@ func postEventVenueCheck(w http.ResponseWriter, r *http.Request) {
 	}
 	defer tx.Rollback()
 	locID, orgID, isNew, err := eventNewVenue(tx, eventID)
-	if err == sql.ErrNoRows {
+	if errors.Is(err, sql.ErrNoRows) {
 		writeError(w, "Event not found", http.StatusNotFound)
 		return
 	} else if err != nil {

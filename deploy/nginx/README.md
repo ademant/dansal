@@ -273,7 +273,8 @@ The configuration uses two server blocks:
 1. **HTTP/3 server** (`listen 443 quic`):
    - Handles modern clients that support HTTP/3
    - Requires TLS 1.3
-   - Uses `reuseport` for better performance
+   - Plain `listen 443 quic`: the `reuseport` that HTTP/3 needs is in the
+     host-wide `00-quic.conf` (see "HTTP/3 host setup" below)
    - Advertises HTTP/3 via `Alt-Svc` header
 
 2. **HTTP/2 server** (`listen 443 ssl http2`):
@@ -477,7 +478,8 @@ then `sudo nginx -t && sudo systemctl reload nginx`.
 
 - **HSTS**: Enforced with 2-year max-age
 - **TLS**: TLS 1.2+ (TLS 1.3 required for HTTP/3), explicit AEAD-only cipher
-  list for the TLS 1.2 fallback, OCSP stapling, session tickets disabled
+  list for the TLS 1.2 fallback, session tickets disabled. No OCSP stapling:
+  Let's Encrypt certificates carry no OCSP URL any more (#2444)
 - **Headers**: XSS protection, frame options, referrer policy
 - **Proxy headers**: Proper forwarding of client IP and protocol
 
@@ -507,8 +509,33 @@ regenerates its own config file — only one `default_server` per
 listen address/port is allowed, so it can't live in the per-instance
 template. Run it once on the host, before or after deploying instances.
 
-If HTTP/3 is enabled, uncomment the `listen 443 quic default_server;` block
-in `00-default-catchall.conf`.
+The QUIC default server is not in this file; it is in `00-quic.conf`
+(next section).
+
+### HTTP/3 host setup (one-time, global, #2444)
+
+`reuseport` is **required** for HTTP/3 with more than one nginx worker, not
+just a performance hint: without it all workers share one UDP socket and a
+QUIC connection's packets reach the wrong worker. Measured with 4 workers:
+about half of the `curl --http3-only` requests failed without it, all
+succeeded with it after a full restart.
+
+nginx accepts `reuseport` only once per address:port, so it cannot go into
+the per-instance templates. `deploy/nginx/00-quic.conf` holds it, on a
+`default_server` that refuses unknown SNI (`ssl_reject_handshake on`), plus
+`quic_host_key` (without a fixed key, address validation tokens become
+invalid on every reload):
+
+```bash
+sudo make deploy-nginx-quic      # creates /etc/nginx/quic_host.key if missing, nginx -t, no restart
+sudo systemctl restart nginx     # required: a reload does not rebind the sockets (short interruption of all sites)
+for i in $(seq 20); do curl -s -o /dev/null -w '%{http_code}\n' --http3-only https://your-domain/; done | sort | uniq -c
+```
+
+Then check from outside, e.g. http3check.net. The target replaces an
+installed `00-default-catchall.conf` whose QUIC block was uncommented (it
+would be a second QUIC default server) and keeps the old file as
+`.bak-quic`. Optional: `quic_gso on;` in busy server blocks (kernel UDP GSO).
 
 ## Troubleshooting
 
@@ -533,6 +560,12 @@ sudo journalctl -u nginx -f
 ```bash
 sudo tcpdump -i any udp port 443 -n
 ```
+
+5. Works only sometimes (e.g. 12 of 20 `curl --http3-only` succeed): the
+   listen socket lacks `reuseport`, or nginx was only reloaded after adding
+   it. Check `ss -ulpn 'sport = :443'`: with `reuseport` there is one socket
+   per worker. Fix: `sudo make deploy-nginx-quic`, then
+   `sudo systemctl restart nginx` (#2444).
 
 ### Version Compatibility Issues
 

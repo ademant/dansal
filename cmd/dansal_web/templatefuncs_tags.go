@@ -168,7 +168,7 @@ func homeGroupsJSON(strs I18nStrings, tagMap map[string]Tag) template.JS {
 	groups := homeGroups(strs, tagMap)
 	out := make([]homeGroupsJSONEntry, 0, len(groups))
 	for _, g := range groups {
-		out = append(out, homeGroupsJSONEntry{Key: g.Key, Emoji: g.Emoji, Color: g.Color, Label: g.Label, Members: g.Members})
+		out = append(out, homeGroupsJSONEntry(g))
 	}
 	b, err := json.Marshal(out)
 	if err != nil {

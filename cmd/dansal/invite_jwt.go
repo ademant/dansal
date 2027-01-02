@@ -89,11 +89,24 @@ func loadOrGenerateInviteSigningKey() error {
 // inviteKeyID derives a stable, non-secret identifier for a public key so
 // JWKS consumers and JWT "kid" headers can refer to it consistently.
 func inviteKeyID(pub *ecdsa.PublicKey) string {
-	byteLen := (pub.Curve.Params().BitSize + 7) / 8
+	x, y := inviteKeyXY(pub)
 	sum := sha256.New()
-	sum.Write(pub.X.FillBytes(make([]byte, byteLen)))
-	sum.Write(pub.Y.FillBytes(make([]byte, byteLen)))
+	sum.Write(x)
+	sum.Write(y)
 	return base64.RawURLEncoding.EncodeToString(sum.Sum(nil)[:8])
+}
+
+// inviteKeyXY returns the fixed-length big-endian X and Y coordinates, taken
+// from the uncompressed point encoding (0x04 || X || Y) instead of the
+// deprecated big.Int fields (#2416). Same bytes as before, so kid and JWKS
+// stay unchanged.
+func inviteKeyXY(pub *ecdsa.PublicKey) (x, y []byte) {
+	b, err := pub.Bytes()
+	if err != nil || len(b) < 3 || b[0] != 4 {
+		return nil, nil
+	}
+	n := (len(b) - 1) / 2
+	return b[1 : 1+n], b[1+n:]
 }
 
 // signInviteJWT creates a compact ES256-signed JWT for an invite link.
@@ -145,10 +158,7 @@ func verifyInviteJWT(tokenString, wantTokenType string) (*inviteJWTClaims, error
 // key, published at GET /.well-known/jwks.json so clients can validate
 // invite JWTs without calling the server.
 func inviteJWKS() map[string]any {
-	pub := inviteSigningKey.PublicKey
-	byteLen := (pub.Curve.Params().BitSize + 7) / 8
-	xBytes := pub.X.FillBytes(make([]byte, byteLen))
-	yBytes := pub.Y.FillBytes(make([]byte, byteLen))
+	xBytes, yBytes := inviteKeyXY(&inviteSigningKey.PublicKey)
 	return map[string]any{
 		"keys": []map[string]any{
 			{

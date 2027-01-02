@@ -790,11 +790,6 @@ func tagJSONFeedHandler(cfg *Config, client *DansalClient, i18n *I18n) http.Hand
 	}
 }
 
-// feedURL builds the canonical feed URL for a given path and format extension.
-func feedURL(cfg *Config, path, format string) string {
-	return "https://" + cfg.Domain + path + "/events." + format
-}
-
 // feedRouter is an HTTP middleware that intercepts GET and HEAD requests whose
 // paths match feed or ICS URL patterns that Go's net/http ServeMux rejects at
 // startup because the wildcard is not the whole path segment (e.g. "{id}.ics",

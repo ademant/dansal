@@ -576,12 +576,3 @@ func adminEnrichAliasDeleteHandler(db *sql.DB) http.HandlerFunc {
 		http.Redirect(w, r, "/admin/enrich", http.StatusSeeOther)
 	}
 }
-
-// urlValues builds a url.Values from alternating key/value strings.
-func urlValues(pairs ...string) map[string][]string {
-	m := make(map[string][]string, len(pairs)/2)
-	for i := 0; i+1 < len(pairs); i += 2 {
-		m[pairs[i]] = []string{pairs[i+1]}
-	}
-	return m
-}

@@ -205,7 +205,8 @@ func (c *trackedConn) Prepare(query string) (driver.Stmt, error) {
 }
 
 func (c *trackedConn) Begin() (driver.Tx, error) {
-	tx, err := c.Conn.Begin() //nolint:staticcheck // driver.Conn fallback
+	//lint:ignore SA1019 wrapper must forward the legacy driver.Conn method; database/sql calls it only when the driver lacks BeginTx
+	tx, err := c.Conn.Begin()
 	if err != nil {
 		return nil, err
 	}
@@ -305,7 +306,8 @@ type trackedStmt struct {
 }
 
 func (s *trackedStmt) Query(args []driver.Value) (driver.Rows, error) {
-	rows, err := s.Stmt.Query(args) //nolint:staticcheck // driver.Stmt fallback
+	//lint:ignore SA1019 wrapper must forward the legacy driver.Stmt method; database/sql calls it only when the driver lacks QueryContext
+	rows, err := s.Stmt.Query(args)
 	if err != nil {
 		return nil, err
 	}

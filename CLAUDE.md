@@ -32,6 +32,8 @@ Skip the discussion step only for obvious typos or single-line fixes, which may 
 
 **gofmt and doc comments**: `gofmt -w` converts straight quotes to curly quotes inside doc comments (comments immediately preceding a top-level declaration) — this is canonical Go 1.19+ formatting, not a mistake to undo. Run `gofmt -l <touched files>` after any refactor and `gofmt -w` to fix, same as `go vet`/`go test`.
 
+**staticcheck (#2416)**: CI runs a pinned staticcheck (`release.yml`, version also named in `staticcheck.conf`) and `go test -race`. Run `staticcheck ./...` before committing. To silence a finding on purpose use staticcheck's own `//lint:ignore <check> <reason>` on the line above (or `//lint:file-ignore`) — `//nolint` is golangci-lint syntax and does nothing here.
+
 ## Go version
 
 This project requires **Go 1.27+** (`go.mod` currently declares `go 1.27.5`; check it rather than trusting this line). Before running `make build`, verify:
@@ -112,10 +114,10 @@ Do **not** run `go build ./cmd/...` and install manually — always use `make bu
 - **API config**: read `conf()` (once, if several values must match), change only through `updateConf`; never modify a published `*Config`. Time zone: `instanceLoc()`. Limiters that a reload replaces: `liveLimiter` / `initLimiters` (#2414, `runtime_config.go`)
 - **Names of people** (`changed_by`, `updated_by`, suggester) only with a login: a handler answering anonymous requests passes its result through `hidePeople` (`personal_fields.go`, #2437)
 - **Write routes** need an org check; `TestWriteRoutesKeepForeignData` calls each as a stranger (#2435). Transactions: `inTx`; inside, every read through `tx`
-- **DB migrations**: append a versioned `migrate(N, func(tx) error {…})` block plus safety net at the end of `migrateDB()` in `cmd/dansal/main.go`; also update `createTables()` for fresh installs (see the `db-migration` skill)
+- **DB migrations**: append a versioned `migrate(N, func(tx) error {…})` block plus safety net at the end of `migrateDB()` in `cmd/dansal/migrate.go`; also update `createTables()` for fresh installs (see the `db-migration` skill)
 - **Maps**: always use `attachTileLayer(map)` from `static/base.js` — never call `L.tileLayer` directly
 - **Email, Telegram, Matrix**: always send in a goroutine — never block the HTTP handler
-- **New/changed API routes**: add or update the operation in `cmd/dansal/openapi.yaml` (OpenAPI 3.1, hand-maintained, served at `GET /api/v1/openapi.yaml`). Routes are registered in `registerAPIRoutes` (`cmd/dansal/main.go`); `TestOpenAPICoversEveryRoute` fails when spec and registrations differ, and `TestOpenAPIDeprecatedMatchesAliases` when a `deprecatedAlias` route isn't `deprecated: true` (#1970)
+- **New/changed API routes**: add or update the operation in `cmd/dansal/openapi.yaml` (OpenAPI 3.1, hand-maintained, served at `GET /api/v1/openapi.yaml`). Routes are registered in `registerAPIRoutes` (`cmd/dansal/routes.go`); `TestOpenAPICoversEveryRoute` fails when spec and registrations differ, and `TestOpenAPIDeprecatedMatchesAliases` when a `deprecatedAlias` route isn't `deprecated: true` (#1970)
 - **New i18n strings**: add to all 12 language sections in `i18n.yaml` (`br`, `ca`, `cs`, `de`, `en`, `es`, `fr`, `it`, `nl`, `pl`, `pt`, `uk`)
 
 ## SQLite rules (tables, indexes, queries)
@@ -156,7 +158,7 @@ For table population (e.g. seed data), use a COUNT-based check:
 
 ## Event deduplication (5 tiers)
 
-`previewDuplicateStatus()` in `cmd/dansal/preview.go` and `insertEvent()` in `cmd/dansal/events.go` both delegate to a single shared finder, `findExistingEvent(q querier, title, url string, startTime *int64, locationID int64, uid string, fetchSourceID int) (ExistingEvent, DuplicateTier, error)` in `cmd/dansal/dedup.go`. Before this existed, the two callers hand-copied the SQL and had already drifted — don't reintroduce a second copy of the tier logic in either caller; add new tiers to `findExistingEvent` only. `startTime` is a pointer because `previewDuplicateStatus` may have an unparseable date string (nil skips all tiers but UID); `insertEvent` always passes a non-nil pointer. `dedup_test.go` asserts both callers agree tier-by-tier — extend it when adding a tier.
+`previewDuplicateStatus()` in `cmd/dansal/preview.go` and `insertEvent()` in `cmd/dansal/events_insert.go` both delegate to a single shared finder, `findExistingEvent(q querier, title, url string, startTime *int64, locationID int64, uid string, fetchSourceID int) (ExistingEvent, DuplicateTier, error)` in `cmd/dansal/dedup.go`. Before this existed, the two callers hand-copied the SQL and had already drifted — don't reintroduce a second copy of the tier logic in either caller; add new tiers to `findExistingEvent` only. `startTime` is a pointer because `previewDuplicateStatus` may have an unparseable date string (nil skips all tiers but UID); `insertEvent` always passes a non-nil pointer. `dedup_test.go` asserts both callers agree tier-by-tier — extend it when adding a tier.
 
 The hierarchy (`DuplicateTier` enum: `TierNone`, `TierUID`, `TierURL`, `TierLocation`, `TierTitle`, `TierFuzzyReview`):
 
@@ -187,7 +189,7 @@ Tier 4 fires as a fallback when tiers 1–3 all miss. This catches: (a) feeds us
 
 ## Event org access-control helpers
 
-`cmd/dansal/events.go` has two shared helpers used everywhere an event/timetable/image/registration handler needs to check the caller belongs to the relevant organization — don't reintroduce a hand-rolled `!orgID.Valid || !isOrgMember(...)` check:
+`cmd/dansal/events_write.go` has two shared helpers used everywhere an event/timetable/image/registration handler needs to check the caller belongs to the relevant organization — don't reintroduce a hand-rolled `!orgID.Valid || !isOrgMember(...)` check:
 
 - `requireExistingOrgMember(w, callerID int, existingOrgID sql.NullInt64) bool` — single check, writes 403 and returns false on failure. Used in `deleteEvent`, `cancelEvent`, approve-for-publish, `images.go`, `register.go`, `suggest_manage.go`.
 - `requireEventOrg(w, role string, callerID int, existingOrgID sql.NullInt64, targetOrgID *int, requireTarget bool) bool` — covers the PUT vs PATCH asymmetry: admin is unrestricted; publisher/user must belong to the event's *existing* org, and (only when `requireTarget` is true) must also belong to the *target* org being moved to. `updateEvent` (PUT) passes `requireTarget = userRole != RolePublisher`; `patchEvent` always passes `true` since it resolves the target org from the existing one when the request omits `organization_id`. `timetableAuthCheck` calls it with `targetOrgID = nil, requireTarget = false` (no target org concept for timetable edits).
@@ -198,7 +200,7 @@ Tier 4 fires as a fallback when tiers 1–3 all miss. This catches: (a) feeds us
 
 `event_series.cadence` (`TEXT NOT NULL DEFAULT ''`) is a single free-text, human-readable description of how often a series recurs (e.g. "every 2nd + 4th Thursday, except holidays"), shown to visitors. **It's disclosure-only — there is no RRULE engine and it never generates occurrences.** Instance create/edit/cancel via the existing `addSeriesDate`/`assignSeriesEvents`/event-delete flow remains the actual mechanism; this is exactly what makes an exception like "except holidays" correct by construction — the org simply doesn't create (or cancels) that one instance, rather than the system needing to know about holiday calendars.
 
-`Event.SeriesCadence` (`cmd/dansal`, mirrored in `cmd/dansal_web/dansal.go`) denormalizes `event_series.cadence` onto every event of that series via a scalar subquery in `eventListSelect`, the same pattern `SeriesImageURL`/`SeriesImageAIGenerated` already use — so `event.html` and the org page can show it without a separate series lookup. The org page's recurring-events section (`OrgData.RecurringSeries`, built by `recurringSeriesFromEvents` in `frontend.go`) derives its list from the org's already-loaded *upcoming* events rather than a dedicated API call: since `GetAllEventsByOrg` only returns published events and `upcoming` is by definition still in the future, "cadence set AND at least one published event" holds by construction rather than needing to be checked separately. That function also relies on `upcoming` being chronologically ordered (`e.start_time ASC`, guaranteed server-side) to pick each series' *soonest* occurrence as the link target.
+`Event.SeriesCadence` (`cmd/dansal`, mirrored in `cmd/dansal_web/client_events.go`) denormalizes `event_series.cadence` onto every event of that series via a scalar subquery in `eventListSelect`, the same pattern `SeriesImageURL`/`SeriesImageAIGenerated` already use — so `event.html` and the org page can show it without a separate series lookup. The org page's recurring-events section (`OrgData.RecurringSeries`, built by `recurringSeriesFromEvents` in `page_org.go`) derives its list from the org's already-loaded *upcoming* events rather than a dedicated API call: since `GetAllEventsByOrg` only returns published events and `upcoming` is by definition still in the future, "cadence set AND at least one published event" holds by construction rather than needing to be checked separately. That function also relies on `upcoming` being chronologically ordered (`e.start_time ASC`, guaranteed server-side) to pick each series' *soonest* occurrence as the link target.
 
 ## Telegram group announcements (#1944, #1945)
 
@@ -268,7 +270,7 @@ The `location_aliases` table (`location_id`, `alias`; replaced the old `location
 
 ## Index page data flow
 
-`indexHandler` (`cmd/dansal_web/frontend.go`) fetches events **once** via `client.GetEvents` (up to 100 future published events) and passes the same slice to the template. The template renders three views from that single dataset:
+`indexHandler` (`cmd/dansal_web/page_home.go`) fetches events **once** via `client.GetEvents` (up to 100 future published events) and passes the same slice to the template. The template renders three views from that single dataset:
 
 - **Map**: `eventsGeoJSON` projects events to a compact JSON blob (only fields needed for map popups, short key names). Events without coordinates are excluded.
 - **Weekly table** and **future list**: server-rendered `<li>` elements with `data-*` attributes; JS filters/arranges client-side.
@@ -282,7 +284,7 @@ The full `Event` struct (with all API fields) is never sent to the browser — `
 - Page descriptions: build from page facts, then `padDescription(desc, facts…, strs.T("seo_tail_<type>"))` (`entity_seo.go`) so short ones reach `metaDescMinLen`; never print a zero count. Dance styles of a town/venue: `danceStyles` (upcoming first, past fallback); display names only via `danceDisplayName` (`dance_style_<slug>` i18n for shipped styles).
 - Dance-style pages use `dances.slug` (API, set on create, kept on rename) and `event_count`/`upcoming_count` from `GET /api/v1/dances`.
 
-## DansalClient (cmd/dansal_web/dansal.go)
+## DansalClient (cmd/dansal_web/client*.go)
 
 `DansalClient` proxies the REST API for the web frontend.
 

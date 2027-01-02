@@ -13,7 +13,7 @@ SYSTEMDDIR := /etc/systemd/system
 
 .PHONY: build build-dansal build-dansal_web build-dansal_admin build-dansal_webmin build-dansal_doc \
         run fmt vet vulncheck bench stress k6-install test-deps e2e-up e2e-down e2e-status e2e-run e2e-test e2e-smoke e2e-smoke-ladybird clean install install-web install-webmin install-doc install-units setup-instance \
-        update check-config deb deploy-nginx deploy-nginx-webmin deploy-nginx-doc deploy-nginx-default install-nginx-brotli deploy-fail2ban deploy-logrotate deploy-full \
+        update check-config deb deploy-nginx deploy-nginx-webmin deploy-nginx-doc deploy-nginx-default deploy-nginx-quic install-nginx-brotli deploy-fail2ban deploy-logrotate deploy-full \
         wp-zip deploy-wp rollback list
 
 # ROLLBACK_VERSION only takes VERSION into account when it was actually passed
@@ -649,6 +649,39 @@ deploy-nginx-default:
 	nginx -t || { rm -f /etc/nginx/conf.d/00-default-catchall.conf; exit 1; }
 	systemctl reload nginx
 	echo "Deployed /etc/nginx/conf.d/00-default-catchall.conf"
+
+# Host-wide HTTP/3 settings (#2444): the one `listen 443 quic reuseport
+# default_server` and quic_host_key. Once per host. Creates the key if
+# missing, checks with nginx -t, does NOT restart: reuseport only takes
+# effect after `systemctl restart nginx`, which briefly interrupts every site.
+# An installed catch-all whose QUIC block was uncommented would be a second
+# QUIC default_server, so it is replaced by the current one (no QUIC block).
+# Usage: sudo make deploy-nginx-quic
+.ONESHELL:
+deploy-nginx-quic:
+	@[ "$(shell id -u)" = "0" ] || { echo "deploy-nginx-quic requires root"; exit 1; }
+	set -e
+	install -d -m 755 /etc/nginx/conf.d
+	if [ ! -s /etc/nginx/quic_host.key ]; then
+		( umask 077; openssl rand -out /etc/nginx/quic_host.key 80 )
+		echo "Created /etc/nginx/quic_host.key"
+	fi
+	catchall=/etc/nginx/conf.d/00-default-catchall.conf
+	if [ -f $$catchall ] && grep -Eq '^[[:space:]]*listen[^#]*quic[^#]*default_server' $$catchall; then
+		cp -p $$catchall $$catchall.bak-quic
+		install -m 644 deploy/nginx/00-default-catchall.conf $$catchall
+		echo "Replaced $$catchall (its QUIC block moves to 00-quic.conf); old copy: $$catchall.bak-quic"
+	fi
+	install -m 644 deploy/nginx/00-quic.conf /etc/nginx/conf.d/00-quic.conf
+	if ! nginx -t; then
+		rm -f /etc/nginx/conf.d/00-quic.conf
+		[ ! -f $$catchall.bak-quic ] || mv $$catchall.bak-quic $$catchall
+		echo "nginx -t failed, 00-quic.conf taken out again. A site with its own 'reuseport' or 'quic default_server' on 443 must drop it first."
+		exit 1
+	fi
+	echo "Deployed /etc/nginx/conf.d/00-quic.conf. nginx NOT restarted."
+	echo "Activate: sudo systemctl restart nginx  (short interruption of all sites)"
+	echo "Check: 20x curl --http3-only https://<domain>/  -> all 200; plus http3check.net"
 
 # Deploy fail2ban filter + jail for a specific instance (#1482): every
 # dansal/dansal-web unit is a systemd template (dansal@<instance>.service),

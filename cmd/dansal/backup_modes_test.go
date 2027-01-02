@@ -1,3 +1,5 @@
+//lint:file-ignore SA1019 X25519 and SSH recipients on purpose: archives must stay decryptable with Debian's age 1.2.1, which has no post-quantum keys
+
 package main
 
 import (

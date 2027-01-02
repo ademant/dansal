@@ -48,28 +48,6 @@ func contactPostImagesForPost(postID int) []map[string]any {
 	return imgs
 }
 
-// contactPostImageURLsForPost returns only the URLs for all images of postID.
-// Used when building the public ContactPost JSON (no need to expose IDs).
-func contactPostImageURLsForPost(postID int) []string {
-	rows, err := db.Query(
-		"SELECT id FROM contact_post_images WHERE contact_post_id=? ORDER BY id",
-		postID,
-	)
-	if err != nil {
-		return nil
-	}
-	defer rows.Close()
-	var urls []string
-	for rows.Next() {
-		var id int
-		if err := rows.Scan(&id); err != nil {
-			continue
-		}
-		urls = append(urls, contactPostImageURL(id))
-	}
-	return urls
-}
-
 // deleteContactPostImageFiles removes all image files on disk for postID.
 // Called during post deletion; DB rows are cleaned up by ON DELETE CASCADE.
 // No-ops when config is nil or ImagesDir is unset (e.g. in tests).

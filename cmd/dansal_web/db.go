@@ -1568,28 +1568,6 @@ func listPinnedTemplateIDs(db *sql.DB, userID int) (map[int]bool, error) {
 	return ids, nil
 }
 
-// listPinnedTemplates returns the caller's pinned templates, restricted to
-// ones they still have access to (own or org member) — a pin to a template
-// whose org access was later revoked silently drops off the dashboard rather
-// than erroring.
-func listPinnedTemplates(db *sql.DB, userID int, orgIDs []int) ([]EventTemplate, error) {
-	accessible, err := listTemplates(db, userID, orgIDs)
-	if err != nil {
-		return nil, err
-	}
-	pinned, err := listPinnedTemplateIDs(db, userID)
-	if err != nil {
-		return nil, err
-	}
-	var out []EventTemplate
-	for _, t := range accessible {
-		if pinned[t.ID] {
-			out = append(out, t)
-		}
-	}
-	return out, nil
-}
-
 // DeliveryFailure holds a record of a failed ActivityPub inbox POST for retry.
 type DeliveryFailure struct {
 	ActivityID   string

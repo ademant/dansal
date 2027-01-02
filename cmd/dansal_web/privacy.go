@@ -8,15 +8,7 @@ import (
 // doNotTrack returns true when the request signals the user doesn't want tracking.
 // Checks DNT and Sec-GPC headers.
 func doNotTrack(r *http.Request) bool {
-	dnt := r.Header.Get("DNT")
-	if dnt == "1" || strings.ToLower(dnt) == "1" {
-		return true
-	}
-	gpc := r.Header.Get("Sec-GPC")
-	if gpc == "1" {
-		return true
-	}
-	return false
+	return r.Header.Get("DNT") == "1" || r.Header.Get("Sec-GPC") == "1"
 }
 
 // saveDataOn returns true if the client requested reduced data usage.

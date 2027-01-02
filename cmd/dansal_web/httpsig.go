@@ -343,7 +343,7 @@ func VerifyRequest(r *http.Request, pubKeyPEM string) error {
 			// Go's HTTP server moves Host out of r.Header into r.Host.
 			val = r.Host
 		default:
-			val = r.Header.Get(http.CanonicalHeaderKey(h))
+			val = r.Header.Get(h)
 		}
 		parts = append(parts, fmt.Sprintf("%s: %s", h, val))
 	}

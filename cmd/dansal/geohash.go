@@ -90,12 +90,6 @@ func indexInBase32(c byte) int {
 	return -1
 }
 
-// geohashDecode returns the centre lat/lng of a geohash.
-func geohashDecode(hash string) (lat, lng float64) {
-	minLat, maxLat, minLng, maxLng := geohashBBox(hash)
-	return (minLat + maxLat) / 2, (minLng + maxLng) / 2
-}
-
 // geohashRadiusToBBox converts a centre point + radius (km) to a bounding box.
 func geohashRadiusToBBox(lat, lng, radiusKm float64) (minLat, maxLat, minLng, maxLng float64) {
 	dLat := radiusKm / 111.0

@@ -39,11 +39,14 @@ IMPLEMENT
 - Relevant skills: add-i18n (12 langs), db-migration (smoke test), admin-ui, event-import, e2e-testing.
 - JSON-LD `"description"` from user markdown → `plainTextDesc` (meta.go; decodes entities before stripping md). Postal addresses in JSON-LD → also `<address>` in body (CSS reset `font-style:normal;display:block`).
 - Template/form/API-contract change → verify on a scratch instance with Playwright desktop+mobile (e2e-testing skill); add/extend a spec.
+- Code touching config, caches, limiters or goroutines: also `go test -race -run <affected tests>`.
 - Done = `go build ./... && go vet ./... && go test ./...` + `gofmt -l <touched files>` clean (pre-existing offenders: `actor_test.go`, `event_decline_test.go`, `social_links_test.go` — ignore).
 
 BRANCH / PR (how the user works)
 - "implement …": `git switch main && git pull --prune && git switch -c <type>/<topic>` (e.g. `feat/stage-25`, `fix/ci-login-limit-2128`); one commit for the batch; don't push.
 - "push and open pr": `git push -u origin <branch>` + `gh pr create --base main`; body = Summary bullets, Test plan checkboxes (unchecked = still open, e.g. needs full E2E/device), one `Closes #N` line each, attribution line from the system instructions.
+- Several phases in a row ("each phase on one branch"): stack each branch on the previous one; PR body names the PR it follows. Issues close when the commits reach main. Merge in order.
+- Fix of a security hole that is not deployed yet: neutral wording in commit, PR and issue (repo is public).
 - "pr merged and branch removed": `gh pr view <n> --json state` = MERGED → `git switch main && git pull --prune && git branch -D <branch>` → check each issue closed.
 - CI-only changes (workflows, e2e specs) can't be fully verified by the PR's smoke run: say so, name the run that proves it.
 - "PR has failing <check>": `gh pr checks <n>`; a failing `CodeQL` with passing `Analyze (*)` = new alerts on changed lines → `gh api repos/ademant/dansal/check-runs/<id>/annotations` (id from the checks URL). Fix on the PR branch, commit (no issue: follow-up of the PR), push, wait for the check to go green and report.

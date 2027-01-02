@@ -14,7 +14,8 @@ TABLE
 - Times: INTEGER unix seconds (`*_at`); no new `DATETIME`/`CURRENT_TIMESTAMP` columns (legacy `created_at` is text; don't mix in comparisons). Flags: `INTEGER NOT NULL DEFAULT 0`. Text: `NOT NULL DEFAULT ''` unless NULL means something. Small fixed enum: CHECK (widening = Shape C); open vocabulary: validate in Go.
 - Every `*_id`: `REFERENCES … ON DELETE CASCADE|SET NULL`. If impossible (other DB, polymorphic, row must outlive the parent), say why in a DDL comment and delete explicitly.
 - `events` has 66 columns: a group of optional fields → own table keyed by event_id, not more columns.
-- Bearer tokens (link/session/API): store `sha256Hex(token)`, UNIQUE, look up by hash, never raw (#2432).
+- Bearer tokens (link/session/API): store `sha256Hex(token)`, UNIQUE, look up by hash, never raw; add the column to `hashedTokenColumns` (`token_hash.go`) (#2432).
+- Who edited/sent a row (`updated_by`, `changed_by`, e-mail): only for signed-in callers, via `hidePeople` (#2437).
 - Personal data: cover `dansal_admin` export-user / export-user-by-email + erasure; secrets also in the stripped backup (#2428).
 - Growing table (logs, caches, inbox, tokens): retention from day one — API `startTokenCleanup`/`sweepRetentionData`, web.db `startDataRetentionSweep` (`db.go`).
 - Table feeds a list payload → add to `versionedTables` (`list_etag.go`) and to that list's `checkListETag` tables, else clients keep stale 304s (#2421).
@@ -27,6 +28,7 @@ QUERY
 - No joined `(SELECT … GROUP BY …)` over a whole table in `eventListSelect` or other per-row reads: it is materialized for all rows even for one event (12 ms vs 0.3 ms). Use a correlated scalar subquery on an indexed key, or a second batch query by IDs (`attachMusiciansToEvents`).
 - Column bare on one side: `start_time > ?-w AND start_time < ?+w`, not `ABS(start_time-?) < w`.
 - No query per row in a loop (N+1); no query while a `rows` of the same pool is open (#2295).
+- Several writes, or a read a write depends on: `inTx` (`dbhelpers.go`), every read inside through `tx` (the API's `db.Begin` takes the write lock; a read through `db` sees the old state). FK error → `isForeignKeyErr` → 400.
 - Transactions: short, no network/mail inside; web.db read-then-write needs BEGIN IMMEDIATE (#2429).
 - Check new/changed hot queries on seeded data (20k events incl. join tables) after `ANALYZE`: `EXPLAIN QUERY PLAN` without unexpected `SCAN <big table>`, `MATERIALIZE`; benchmark in `bench_test.go`.
 DSN
@@ -47,7 +49,7 @@ db.Exec("CREATE INDEX IF NOT EXISTS idx_t_c ON t(c)") // indexes HERE, never in 
 + add column to `createTables()` CREATE TABLE + `INSERT OR IGNORE INTO schema_migrations(version) VALUES(N)` in its catch-all.
 
 RULES
-- Next N = current max `applied(…)` + 1. NEVER edit an existing block (already applied on prod → never reruns).
+- Next N = highest number in any `applied(N)` / `migrate(N, …)` + 1. NEVER edit an existing block (already applied on prod → never reruns).
 - New code never uses `if !applied(N) {…; mark(N)}` (marks after errors too); the old blocks that do only add columns/tables.
 - A backfill over user data must not fail on one bad row (`json_valid`, existing parent), else it is retried forever.
 - Duplicate CREATE INDEX errors → always `IF NOT EXISTS`.

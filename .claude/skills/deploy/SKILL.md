@@ -15,11 +15,13 @@ go version                         # >= go.mod's `go` line (currently 1.27.x); n
 make build                         # as user; builds cmd/{dansal,dansal_web,dansal_admin,dansal_webmin,dansal_doc}
 sudo -n make deploy INSTANCE=dev   # root; installs units, wiki, binaries, restarts
 sudo -n make list INSTANCE=dev
-sudo -n make rollback INSTANCE=dev [VERSION=<v>]   # VERSION → ROLLBACK_VERSION; omitted = previous
+sudo -n make rollback INSTANCE=dev [VERSION=<v>]   # VERSION → ROLLBACK_VERSION; omitted = previous; to a version before #2432: see below
 sudo -n make deploy-nginx INSTANCE=<i>             # vhost + 00-dansal-log-formats.conf; deploy-full = deploy + deploy-nginx
 make check-config                  # packaging configs vs live /etc
 ```
 - `sudo -n` works non-interactively on this host. If sudo prompts ("a terminal is required"), hand the command to the user (`! sudo make deploy INSTANCE=dev`) and continue other work.
+- Rollback across #2432 (link tokens stored as hashes): suggestion/board/booking/verification links sent before stop working in the old binary; tell the user first. They work again after upgrading.
+- After a deploy check the API log for `retried at the next start` (a migration failed and is not marked, #2415).
 - Auto-mode may block prod changes (deploy, nginx reload, /etc edits) as "Production Deploy": don't retry or work around; give the user the exact command.
 - `go` missing: user-local tarball from go.dev/dl (sha256 from `?mode=json&include=all`) into `~/goX/`, add to PATH. No root needed.
 

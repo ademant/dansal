@@ -7,13 +7,14 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"github.com/ademant/dansal/internal/logging"
 	"io"
 	"net/http"
 	"runtime/debug"
 	"slices"
 	"strconv"
 	"strings"
+
+	"github.com/ademant/dansal/internal/logging"
 )
 
 // writeError answers with a JSON error. Server errors are logged once by
@@ -73,6 +74,43 @@ func writeFieldErr(w http.ResponseWriter, err error) bool {
 	}
 	writeFieldError(w, fe.Field, fe.Code, fe.Msg, http.StatusBadRequest)
 	return true
+}
+
+// httpRefusal is an error that carries its own answer: status and JSON body
+// (#2418). Helpers that refuse with different statuses return one; the
+// handler writes it with writeRefusal.
+type httpRefusal struct {
+	Status int
+	Body   any
+}
+
+// refusal is the plain {"error": msg} answer with status.
+func refusal(status int, msg string) *httpRefusal {
+	return &httpRefusal{Status: status, Body: map[string]string{"error": msg}}
+}
+
+func (e *httpRefusal) Error() string { return fmt.Sprintf("HTTP %d: %v", e.Status, e.Body) }
+
+// writeRefusal answers err: an *httpRefusal with its own status and body, a
+// *fieldError with 400 naming the field, anything else as an internal error.
+func writeRefusal(w http.ResponseWriter, err error) {
+	var hr *httpRefusal
+	if errors.As(err, &hr) {
+		writeJSONStatus(w, hr.Status, hr.Body)
+		return
+	}
+	if writeFieldErr(w, err) {
+		return
+	}
+	writeInternalError(w, err)
+}
+
+// writeBadRequest answers a validation error with 400: a *fieldError names
+// the field, any other error is a plain message (#2418).
+func writeBadRequest(w http.ResponseWriter, err error) {
+	if !writeFieldErr(w, err) {
+		writeError(w, err.Error(), http.StatusBadRequest)
+	}
 }
 
 // timeFieldError is the fieldError for an empty or unreadable time value.

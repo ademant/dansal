@@ -4,12 +4,13 @@ import (
 	"database/sql"
 	"encoding/json"
 	"fmt"
-	"github.com/ademant/dansal/internal/logging"
 	"io"
 	"net/http"
 	"net/url"
 	"strings"
 	"time"
+
+	"github.com/ademant/dansal/internal/logging"
 )
 
 var (
@@ -242,36 +243,102 @@ func suggestHandler(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	if req.Title == "" || (req.StartTime == "" && len(req.Dates) == 0) {
-		writeError(w, "title and start_time are required", http.StatusBadRequest)
-		return
-	}
-
 	smtpConfigured := smtpEnabled()
 	// #2381: a clone from an expired link may skip the email.
 	cloneOfID, cloneOK := suggestCloneSource(db, req.CloneOf)
 	skipEmail := cloneOK && cloneSkipsEmail(db, cloneOfID, time.Now())
-	if smtpConfigured && req.Email == "" && !skipEmail {
-		writeError(w, "email is required", http.StatusBadRequest)
+	// #1468/#2382: the per-address cap is checked after the insert, once the
+	// venue is known (loadSuggestBuckets in insertSuggestion).
+	capApplies := smtpConfigured && req.Email != ""
+
+	spans, err := validateSuggestion(&req, smtpConfigured && !skipEmail, capApplies)
+	if err != nil {
+		writeRefusal(w, err)
 		return
 	}
-	// #1468/#2382: the per-address cap is checked after the insert, once the
-	// venue is known (loadSuggestBuckets below).
-	capApplies := smtpConfigured && req.Email != ""
+
+	// #2379: "api" wins when both apply — the mailbox proves nothing then.
+	sendManageMail := smtpConfigured && req.Email != ""
+	in := suggestInsert{capApplies: capApplies}
+	if authenticated {
+		in.tokenVia = suggestionTokenViaAPI
+	} else if sendManageMail {
+		in.tokenVia = suggestionTokenViaEmail
+	}
+	if cloneOK {
+		in.cloneOf = cloneOfID
+	}
+
+	tx, err := db.Begin()
+	if err != nil {
+		writeError(w, "db error", http.StatusInternalServerError)
+		return
+	}
+	defer tx.Rollback()
+
+	out, err := insertSuggestion(tx, &req, spans, in)
+	if err != nil {
+		writeRefusal(w, err)
+		return
+	}
+	if err := tx.Commit(); err != nil {
+		writeError(w, "db error", http.StatusInternalServerError)
+		return
+	}
+
+	notifySuggestion(buildBaseURL(r), &req, spans, out.tokens, sendManageMail)
+
+	// Return the standing manage tokens only to an authenticated submitter,
+	// who can attach an event image right away (#1050). Everyone else
+	// receives them via the edit-link email only (#2379).
+	resp := SuggestResponse{Count: len(out.ids)}
+	if authenticated {
+		resp.Token = out.tokens[0]
+		if len(out.tokens) > 1 {
+			resp.Tokens = out.tokens
+		}
+	}
+	// #1468: "remaining" (and the cap itself, "limit") are only meaningful
+	// when the per-address cap actually applies -- omitted otherwise (no
+	// email, or SMTP not configured) so the done page shows no hint at all
+	// rather than a nonsensical one.
 	if capApplies {
+		limit := conf().Server.MaxOpenTokensPerAddress
+		remaining := max(limit-out.buckets.Count, 0)
+		resp.Remaining = &remaining
+		resp.Limit = &limit
+		if perVenue := conf().Server.MaxOpenSuggestionsPerVenue; perVenue > 0 {
+			left := max(perVenue-out.buckets.InBucket, 0)
+			resp.VenueRemaining = &left
+			resp.VenueLimit = &perVenue
+		}
+	}
+	writeJSONStatus(w, http.StatusAccepted, resp)
+}
+
+// validateSuggestion checks and normalises a suggestion before anything is
+// stored (#2418): required fields, email, links, sanitised text, the dates
+// (#1411, #2383), type tags and the timetable. needEmail: SMTP is on and
+// the send may not skip the email; checkEmail: the address will count
+// towards the per-address cap. Errors are *httpRefusal or *fieldError.
+func validateSuggestion(req *SuggestRequest, needEmail, checkEmail bool) ([]suggestSpan, error) {
+	if req.Title == "" || (req.StartTime == "" && len(req.Dates) == 0) {
+		return nil, refusal(http.StatusBadRequest, "title and start_time are required")
+	}
+	if needEmail && req.Email == "" {
+		return nil, refusal(http.StatusBadRequest, "email is required")
+	}
+	if checkEmail {
 		if !isValidEmail(req.Email) {
-			writeError(w, "invalid email address", http.StatusBadRequest)
-			return
+			return nil, refusal(http.StatusBadRequest, "invalid email address")
 		}
 		if looksLikeGmailDotSpam(req.Email) {
-			writeError(w, "invalid email address", http.StatusUnprocessableEntity)
-			return
+			return nil, refusal(http.StatusUnprocessableEntity, "invalid email address")
 		}
 	}
 
 	if containsLink(req.Title) || containsLink(req.Description) {
-		writeError(w, "links are not allowed in title or description", http.StatusBadRequest)
-		return
+		return nil, refusal(http.StatusBadRequest, "links are not allowed in title or description")
 	}
 	// #1447, compliance G10: anonymous, unauthenticated free text — the
 	// containsLink check above already ran on the raw text (catching a URL
@@ -283,56 +350,51 @@ func suggestHandler(w http.ResponseWriter, r *http.Request) {
 	// #1411: a suggested event is, by definition, something that hasn't
 	// happened yet; #2383: every date of a send is checked, and a refusal
 	// names the date.
-	spans, ferr := parseSuggestSpans(req, startOfTodayUnix())
+	spans, ferr := parseSuggestSpans(*req, startOfTodayUnix())
 	if ferr != nil {
-		writeFieldError(w, ferr.Field, ferr.Code, ferr.Msg, http.StatusBadRequest)
-		return
+		return nil, ferr
 	}
 
 	// Derive has_ball/workshop/festival from tags (and vice versa) so both
 	// sources of truth stay in sync before writing to the DB.
-	{
-		w := EventWriteRequest{
-			HasBall: req.HasBall, HasWorkshop: req.HasWorkshop, HasFestival: req.HasFestival,
-			Tags: req.Tags,
-		}
-		syncEventTypeTags(&w)
-		req.HasBall, req.HasWorkshop, req.HasFestival, req.Tags = w.HasBall, w.HasWorkshop, w.HasFestival, w.Tags
+	tw := EventWriteRequest{
+		HasBall: req.HasBall, HasWorkshop: req.HasWorkshop, HasFestival: req.HasFestival,
+		Tags: req.Tags,
 	}
-
-	// #2379: "api" wins when both apply — the mailbox proves nothing then.
-	sendManageMail := smtpConfigured && req.Email != ""
-	tokenVia := ""
-	if authenticated {
-		tokenVia = suggestionTokenViaAPI
-	} else if sendManageMail {
-		tokenVia = suggestionTokenViaEmail
-	}
-
-	var pricingArg any
-	if req.Pricing != nil {
-		if b, err := json.Marshal(req.Pricing); err == nil {
-			pricingArg = string(b)
-		}
-	}
+	syncEventTypeTags(&tw)
+	req.HasBall, req.HasWorkshop, req.HasFestival, req.Tags = tw.HasBall, tw.HasWorkshop, tw.HasFestival, tw.Tags
 
 	req.Timetable = dropBlankTimetableRows(req.Timetable)
 	if err := validateTimetableRequests(req.Timetable); err != nil {
-		writeError(w, "timetable: "+err.Error(), http.StatusBadRequest)
-		return
+		return nil, refusal(http.StatusBadRequest, "timetable: "+err.Error())
 	}
+	return spans, nil
+}
 
-	tx, err := db.Begin()
-	if err != nil {
-		writeError(w, "db error", http.StatusInternalServerError)
-		return
-	}
-	defer tx.Rollback()
+// suggestInsert is what insertSuggestion needs besides the request.
+type suggestInsert struct {
+	tokenVia   string
+	cloneOf    int // 0 = none
+	capApplies bool
+}
 
+// suggestInserted is what insertSuggestion stored.
+type suggestInserted struct {
+	ids     []int
+	tokens  []string
+	buckets suggestBuckets
+}
+
+// insertSuggestion stores one unpublished event per date inside tx (#2418):
+// location, rows with their manage tokens, the date group, the per-address
+// cap, people, dances, tags and the timetable. A refusal returns before the
+// caller commits, so nothing of the send is stored. Errors are
+// *httpRefusal or internal.
+func insertSuggestion(tx *sql.Tx, req *SuggestRequest, spans []suggestSpan, in suggestInsert) (suggestInserted, error) {
+	var out suggestInserted
 	locID, locCreated, err := ensureLocationCreated(tx, req.Location)
 	if err != nil {
-		writeError(w, "location: "+err.Error(), http.StatusBadRequest)
-		return
+		return out, refusal(http.StatusBadRequest, "location: "+err.Error())
 	}
 	// #2204: a venue this suggestion created is flagged for the approval
 	// form — on every date of the send, so one answer clears them all.
@@ -350,8 +412,14 @@ func suggestHandler(w http.ResponseWriter, r *http.Request) {
 		locIDArg = locID
 	}
 	var cloneOfArg any
-	if cloneOK {
-		cloneOfArg = cloneOfID
+	if in.cloneOf != 0 {
+		cloneOfArg = in.cloneOf
+	}
+	var pricingArg any
+	if req.Pricing != nil {
+		if b, err := json.Marshal(req.Pricing); err == nil {
+			pricingArg = string(b)
+		}
 	}
 
 	// #1272: email confirmation is no longer a gate on anything — every
@@ -387,7 +455,7 @@ func suggestHandler(w http.ResponseWriter, r *http.Request) {
 				req.HasBall, req.HasWorkshop, req.HasFestival, req.IsCancelled, boolToInt(req.NoLiveMusic), req.WorkshopDifficulty,
 				urlVal(req.URL), req.Food, req.Drink, pricingArg, req.ContactName, req.ContactEmail,
 				req.Email, req.SuggesterName, sha256Hex(token), expiry, emailVerified, shortCode,
-				suggestedLocArg, tokenVia, cloneOfArg,
+				suggestedLocArg, in.tokenVia, cloneOfArg,
 			)
 			if insertErr == nil {
 				id, _ := res.LastInsertId()
@@ -399,25 +467,23 @@ func suggestHandler(w http.ResponseWriter, r *http.Request) {
 		}
 		return 0, "", insertErr
 	}
-	ids := make([]int, 0, len(spans))
-	tokens := make([]string, 0, len(spans))
+	out.ids = make([]int, 0, len(spans))
+	out.tokens = make([]string, 0, len(spans))
 	for _, sp := range spans {
 		id, token, err := insertOne(sp)
 		if err != nil {
-			writeError(w, "db error: "+err.Error(), http.StatusInternalServerError)
-			return
+			return out, refusal(http.StatusInternalServerError, "db error: "+err.Error())
 		}
-		ids = append(ids, id)
-		tokens = append(tokens, token)
+		out.ids = append(out.ids, id)
+		out.tokens = append(out.tokens, token)
 		// #2365: the geohash cell the duplicate check and the venue buckets
 		// compare (it was never set for suggestions).
 		syncEventLocationGeohash(tx, id)
 	}
 	// #2383: the dates of one send form a group (the first event's id).
-	if len(ids) > 1 {
-		if err := setSuggestionGroup(tx, ids); err != nil {
-			writeInternalError(w, err)
-			return
+	if len(out.ids) > 1 {
+		if err := setSuggestionGroup(tx, out.ids); err != nil {
+			return out, err
 		}
 	}
 
@@ -427,12 +493,10 @@ func suggestHandler(w http.ResponseWriter, r *http.Request) {
 	// max_open_suggestions_per_venue at each — every date counts (#2383).
 	// A refusal returns before the commit, so nothing of the send is stored
 	// (a venue it created neither).
-	var buckets suggestBuckets
-	if capApplies {
-		b, err := loadSuggestBuckets(tx, req.Email, ids...)
+	if in.capApplies {
+		b, err := loadSuggestBuckets(tx, req.Email, out.ids...)
 		if err != nil {
-			writeInternalError(w, err)
-			return
+			return out, err
 		}
 		perVenue := conf().Server.MaxOpenSuggestionsPerVenue
 		if code, msg := b.refusal(conf().Server.MaxOpenTokensPerAddress, perVenue); code != "" {
@@ -440,10 +504,9 @@ func suggestHandler(w http.ResponseWriter, r *http.Request) {
 			if code == errCodeSuggestVenueFull && b.New > 1 {
 				body["venue_remaining"] = b.VenueAllowed(perVenue)
 			}
-			writeJSONStatus(w, http.StatusTooManyRequests, body)
-			return
+			return out, &httpRefusal{Status: http.StatusTooManyRequests, Body: body}
 		}
-		buckets = b
+		out.buckets = b
 	}
 
 	musicianIDs := make([]int, 0, len(req.Musicians))
@@ -458,81 +521,50 @@ func suggestHandler(w http.ResponseWriter, r *http.Request) {
 			instructorIDs = append(instructorIDs, id)
 		}
 	}
-	for i, id := range ids {
+	for i, id := range out.ids {
 		syncEventTags(tx, id, req.Tags)
 		for _, danceID := range req.DanceIDs {
 			insertJunctionRow(tx, "event_dances", "event_id", "dance_id", int64(id), danceID)
 		}
 		if err := batchInsertPairs(tx, "event_musicians", "event_id", "musician_id", id, musicianIDs); err != nil {
-			writeError(w, "db error: "+err.Error(), http.StatusInternalServerError)
-			return
+			return out, refusal(http.StatusInternalServerError, "db error: "+err.Error())
 		}
 		if err := batchInsertPairs(tx, "event_instructors", "event_id", "instructor_id", id, instructorIDs); err != nil {
-			writeError(w, "db error: "+err.Error(), http.StatusInternalServerError)
-			return
+			return out, refusal(http.StatusInternalServerError, "db error: "+err.Error())
 		}
 		// A timetable day moves with its date (#2383).
 		shift := localDayOffset(spans[0].Start, spans[i].Start)
 		for _, ttReq := range req.Timetable {
 			ttReq.EntryDate = shiftEntryDate(ttReq.EntryDate, shift)
 			if _, err := insertEntry(tx, id, ttReq); err != nil {
-				writeError(w, "timetable: "+err.Error(), http.StatusInternalServerError)
-				return
+				return out, refusal(http.StatusInternalServerError, "timetable: "+err.Error())
 			}
 		}
 		// #2365: flag a possibly already listed event — each date on its own.
 		flagSimilarSuggestion(tx, id)
 	}
+	return out, nil
+}
 
-	if err := tx.Commit(); err != nil {
-		writeError(w, "db error", http.StatusInternalServerError)
-		return
-	}
-
-	// #1272: one path for everyone — send the edit-link mail (when SMTP is
-	// configured) and notify admins immediately; one of each per send, with
-	// every date and its link (#2383).
+// notifySuggestion sends, after the commit, the edit-link mail (when SMTP is
+// configured and an address was given) and notifies the admins — one of
+// each per send, with every date and its link (#1272, #2383). Both in
+// goroutines.
+func notifySuggestion(base string, req *SuggestRequest, spans []suggestSpan, tokens []string, sendManageMail bool) {
 	if sendManageMail {
-		base := buildBaseURL(r)
 		subject := "Your event suggestion"
 		if req.Title != "" {
 			subject = fmt.Sprintf("Your event suggestion: %s", req.Title)
 		}
 		msg := suggestManageMailBody(base, spans, tokens)
+		to := req.Email
 		go func() {
-			if _, err := SendEmail(req.Email, subject, msg, false); err != nil {
+			if _, err := SendEmail(to, subject, msg, false); err != nil {
 				logging.Errorf("suggest: send manage email: %v", err)
 			}
 		}()
 	}
 	go notifyAdminsSuggestion(req.Title, suggestDatesLabel(spans))
-
-	// Return the standing manage tokens only to an authenticated submitter,
-	// who can attach an event image right away (#1050). Everyone else
-	// receives them via the edit-link email only (#2379).
-	resp := SuggestResponse{Count: len(ids)}
-	if authenticated {
-		resp.Token = tokens[0]
-		if len(tokens) > 1 {
-			resp.Tokens = tokens
-		}
-	}
-	// #1468: "remaining" (and the cap itself, "limit") are only meaningful
-	// when the per-address cap actually applies -- omitted otherwise (no
-	// email, or SMTP not configured) so the done page shows no hint at all
-	// rather than a nonsensical one.
-	if capApplies {
-		limit := conf().Server.MaxOpenTokensPerAddress
-		remaining := max(limit-buckets.Count, 0)
-		resp.Remaining = &remaining
-		resp.Limit = &limit
-		if perVenue := conf().Server.MaxOpenSuggestionsPerVenue; perVenue > 0 {
-			left := max(perVenue-buckets.InBucket, 0)
-			resp.VenueRemaining = &left
-			resp.VenueLimit = &perVenue
-		}
-	}
-	writeJSONStatus(w, http.StatusAccepted, resp)
 }
 
 // POST /api/v1/events/suggest/verify ({"token": …} or Bearer) — legacy

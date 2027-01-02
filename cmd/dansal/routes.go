@@ -21,11 +21,29 @@ func registerAPIRoutes(smux routeMux) {
 	// come from the registry in schema.go (#1383).
 	registerSchemaRoutes(smux)
 
-	// auth wraps a handler with TokenMiddleware (requires valid session token).
-	auth := func(h http.HandlerFunc) http.Handler { return TokenMiddleware(http.HandlerFunc(h)) }
-	// optAuth enriches the response when a token is present but does not require one.
-	optAuth := OptionalTokenMiddleware
+	registerInfoRoutes(smux)
+	registerAuthRoutes(smux)
+	registerBoardRoutes(smux)
+	registerPublicReadRoutes(smux)
+	registerSuggestRoutes(smux)
+	registerEventRoutes(smux)
+	registerLocationRoutes(smux)
+	registerDirectoryRoutes(smux)
+	registerImageRoutes(smux)
+	registerUserRoutes(smux)
+	registerSeriesRoutes(smux)
+	registerOrgRoutes(smux)
+	registerFeedRoutes(smux)
+}
 
+// tokenAuth wraps a handler with TokenMiddleware (requires a valid session
+// token). The area functions bind it as auth, optAuth as OptionalTokenMiddleware
+// (enriches the response when a token is present but does not require one);
+// openapi_test.go reads those two names.
+func tokenAuth(h http.HandlerFunc) http.Handler { return TokenMiddleware(http.HandlerFunc(h)) }
+
+// registerInfoRoutes registers public service info: info, health, OpenAPI, JWKS.
+func registerInfoRoutes(smux routeMux) {
 	// Info endpoint (public)
 	smux.HandleFunc("GET /api/v1/info", getInfo)
 
@@ -41,6 +59,12 @@ func registerAPIRoutes(smux routeMux) {
 		w.Header().Set("Cache-Control", "public, max-age=3600")
 		json.NewEncoder(w).Encode(inviteJWKS())
 	})
+}
+
+// registerAuthRoutes registers login, verification, OIDC, the Telegram webhook and self-registration.
+func registerAuthRoutes(smux routeMux) {
+	auth := tokenAuth
+	optAuth := OptionalTokenMiddleware
 
 	// Authentication endpoints (no token required)
 	// Only POST: login mutates server state (it creates a session and returns a
@@ -86,6 +110,28 @@ func registerAPIRoutes(smux routeMux) {
 	// Telegram bot webhook (public, called by Telegram servers)
 	smux.HandleFunc("POST /telegram/webhook", telegramWebhookHandler)
 
+	// Self-registration endpoints
+	smux.HandleFunc("POST /api/v1/register", registerHandler)
+	smux.HandleFunc("GET /api/v1/register/status/{id}", registerStatusHandler)
+	smux.HandleFunc("POST /api/v1/register/resend/{token}", registerResendHandler)
+	smux.HandleFunc("DELETE /api/v1/register/{token}", registerCancelHandler)
+	smux.HandleFunc("GET /api/v1/register/verify/email/{token}", deprecatedAlias("/api/v1/register/verify/email", verifyEmailRegHandler)) // deprecated (#1968)
+	smux.HandleFunc("POST /api/v1/register/verify/email", verifyEmailRegHandler)
+	smux.HandleFunc("POST /api/v1/register/passkey/begin", webauthnRegBegin)
+	smux.HandleFunc("POST /api/v1/register/passkey/finish", webauthnRegFinish)
+	smux.HandleFunc("POST /api/v1/register/password", registerPasswordHandler)
+	smux.Handle("GET /api/v1/pending-registrations", auth(listPendingRegsHandler))
+	smux.Handle("GET /api/v1/pending-registrations/count", auth(pendingRegCountHandler))
+	smux.Handle("GET /api/v1/dashboard/attention", auth(dashboardAttentionHandler))
+	smux.Handle("POST /api/v1/pending-registrations/{id}/approve", auth(approveRegHandler))
+	smux.Handle("DELETE /api/v1/pending-registrations/{id}", auth(rejectRegHandler))
+}
+
+// registerBoardRoutes registers bulletin board and bookings, public and protected.
+func registerBoardRoutes(smux routeMux) {
+	auth := tokenAuth
+	optAuth := OptionalTokenMiddleware
+
 	// Contact board — public reads and post actions
 	smux.HandleFunc("GET /api/v1/contact-posts", listAllContactPosts)
 	smux.HandleFunc("GET /api/v1/events/{id}/contact-posts", listContactPosts)
@@ -116,6 +162,20 @@ func registerAPIRoutes(smux routeMux) {
 	smux.HandleFunc("POST /api/v1/events/{id}/bookings", createBooking)
 	smux.HandleFunc("GET /api/v1/bookings/verify/{token}", deprecatedAlias("/api/v1/bookings/verify", verifyBooking)) // deprecated (#1968)
 	smux.HandleFunc("POST /api/v1/bookings/verify", verifyBooking)
+
+	// Contact board — protected delete
+	smux.Handle("DELETE /api/v1/contact-posts/{id}", auth(deleteContactPost))
+
+	// Bookings — protected management
+	smux.Handle("GET /api/v1/bookings/checkin/{qr_token}", auth(checkinBooking))
+	smux.Handle("PATCH /api/v1/bookings/{id}/status", auth(updateBookingStatus))
+	smux.Handle("DELETE /api/v1/bookings/{id}", auth(deleteBooking))
+}
+
+// registerPublicReadRoutes registers public reads (optAuth enriches the answer for a valid token).
+func registerPublicReadRoutes(smux routeMux) {
+	auth := tokenAuth
+	optAuth := OptionalTokenMiddleware
 
 	// Public reads — OptionalTokenMiddleware enriches the response when a valid
 	// token is present (e.g. editable flag, unpublished events).
@@ -158,7 +218,10 @@ func registerAPIRoutes(smux routeMux) {
 	smux.HandleFunc("GET /api/v1/events/{id}/social/{file}", getEventSocialImage) // #2036
 	// optAuth: an org member's token unlocks ?qr_url=/?more_text= (#2101).
 	smux.Handle("GET /api/v1/organizations/{id}/social/{file}", optAuth(http.HandlerFunc(getOrgSocialImage))) // #2036
+}
 
+// registerSuggestRoutes registers anonymous event suggestions.
+func registerSuggestRoutes(smux routeMux) {
 	// Anonymous suggestion endpoints
 	smux.HandleFunc("POST /api/v1/events/suggest-preview", suggestPreviewHandler)
 	smux.HandleFunc("POST /api/v1/events/suggest", suggestHandler)
@@ -168,22 +231,12 @@ func registerAPIRoutes(smux routeMux) {
 	smux.HandleFunc("GET /api/v1/events/suggest/manage/{token}", getSuggestManageEvent)
 	smux.HandleFunc("PATCH /api/v1/events/suggest/manage/{token}", patchSuggestManageEvent)
 	smux.HandleFunc("POST /api/v1/events/suggest/manage/{token}/image", postSuggestManageImage)
+}
 
-	// Self-registration endpoints
-	smux.HandleFunc("POST /api/v1/register", registerHandler)
-	smux.HandleFunc("GET /api/v1/register/status/{id}", registerStatusHandler)
-	smux.HandleFunc("POST /api/v1/register/resend/{token}", registerResendHandler)
-	smux.HandleFunc("DELETE /api/v1/register/{token}", registerCancelHandler)
-	smux.HandleFunc("GET /api/v1/register/verify/email/{token}", deprecatedAlias("/api/v1/register/verify/email", verifyEmailRegHandler)) // deprecated (#1968)
-	smux.HandleFunc("POST /api/v1/register/verify/email", verifyEmailRegHandler)
-	smux.HandleFunc("POST /api/v1/register/passkey/begin", webauthnRegBegin)
-	smux.HandleFunc("POST /api/v1/register/passkey/finish", webauthnRegFinish)
-	smux.HandleFunc("POST /api/v1/register/password", registerPasswordHandler)
-	smux.Handle("GET /api/v1/pending-registrations", auth(listPendingRegsHandler))
-	smux.Handle("GET /api/v1/pending-registrations/count", auth(pendingRegCountHandler))
-	smux.Handle("GET /api/v1/dashboard/attention", auth(dashboardAttentionHandler))
-	smux.Handle("POST /api/v1/pending-registrations/{id}/approve", auth(approveRegHandler))
-	smux.Handle("DELETE /api/v1/pending-registrations/{id}", auth(rejectRegHandler))
+// registerEventRoutes registers protected event writes, syndication and event sub-resources.
+func registerEventRoutes(smux routeMux) {
+	auth := tokenAuth
+	optAuth := OptionalTokenMiddleware
 
 	// Protected event writes
 	smux.Handle("POST /api/v1/events/preview", auth(previewEventsHandler))
@@ -245,6 +298,12 @@ func registerAPIRoutes(smux routeMux) {
 	smux.Handle("DELETE /api/v1/events/{id}/instructors/{instructor_id}", auth(http.HandlerFunc(removeEventJoinRow("instructor_id", "event_instructors"))))
 	smux.Handle("PUT /api/v1/events/{id}/dances/{dance_id}", auth(http.HandlerFunc(addEventJoinRow("dance_id", "dances", "Dance", "event_dances"))))
 	smux.Handle("DELETE /api/v1/events/{id}/dances/{dance_id}", auth(http.HandlerFunc(removeEventJoinRow("dance_id", "event_dances"))))
+}
+
+// registerLocationRoutes registers protected location writes.
+func registerLocationRoutes(smux routeMux) {
+	auth := tokenAuth
+	optAuth := OptionalTokenMiddleware
 
 	// Protected location writes
 	smux.Handle("POST /api/v1/locations", auth(accountMutationLimit(createLocation)))
@@ -264,6 +323,11 @@ func registerAPIRoutes(smux routeMux) {
 	smux.Handle("DELETE /api/v1/locations/{id}/site-plan", auth(deleteLocationSitePlan))
 	smux.HandleFunc("GET /api/v1/location-images/{id}", getLocationImage)
 	smux.Handle("DELETE /api/v1/locations/{id}", auth(deleteLocation))
+}
+
+// registerDirectoryRoutes registers dances, musicians and instructors.
+func registerDirectoryRoutes(smux routeMux) {
+	auth := tokenAuth
 
 	// Dance endpoints (protected writes)
 	smux.Handle("POST /api/v1/dances", auth(createDance))
@@ -284,6 +348,11 @@ func registerAPIRoutes(smux routeMux) {
 	smux.Handle("PATCH /api/v1/instructors/{id}", auth(accountMutationLimit(patchInstructor)))
 	smux.Handle("DELETE /api/v1/instructors/{id}", auth(deleteInstructor))
 	smux.Handle("PUT /api/v1/events/{id}/instructors", auth(setEventInstructors))
+}
+
+// registerImageRoutes registers event, entity and avatar images.
+func registerImageRoutes(smux routeMux) {
+	auth := tokenAuth
 
 	// Protected image writes
 	smux.Handle("POST /api/v1/events/{event_id}/image", auth(uploadEventImage))
@@ -318,6 +387,11 @@ func registerAPIRoutes(smux routeMux) {
 	smux.Handle("POST /api/v1/instructor-avatars/{id}", auth(deprecatedAlias("/api/v1/instructors/{id}/avatar", avatarUploadHandler(instructorAvatars, "instructors", "instructor", func(_, _ int) bool { return false })))) // deprecated (#1384)
 	smux.Handle("DELETE /api/v1/instructors/{id}/avatar", auth(avatarDeleteHandler(instructorAvatars, "instructor", func(_, _ int) bool { return false })))
 	smux.Handle("DELETE /api/v1/instructor-avatars/{id}", auth(deprecatedAlias("/api/v1/instructors/{id}/avatar", avatarDeleteHandler(instructorAvatars, "instructor", func(_, _ int) bool { return false })))) // deprecated (#1384)
+}
+
+// registerUserRoutes registers the caller's account, users, API keys, publishers, invites and sessions.
+func registerUserRoutes(smux routeMux) {
+	auth := tokenAuth
 
 	// User endpoints (protected). create-user, delete-user, and set-password
 	// are intentionally CLI-only (dansal_admin) — not exposed via this API.
@@ -360,13 +434,45 @@ func registerAPIRoutes(smux routeMux) {
 	smux.Handle("POST /api/v1/users/{id}/magic-link", auth(generateAdminMagicLink))
 	smux.Handle("POST /api/v1/users/{id}/telegram/message", auth(sendTelegramMessageToUser))
 
-	// Contact board — protected delete
-	smux.Handle("DELETE /api/v1/contact-posts/{id}", auth(deleteContactPost))
+	// API key endpoints (protected)
+	smux.Handle("GET /api/v1/apikeys", auth(listAPIKeys))
+	smux.Handle("POST /api/v1/apikeys", auth(createAPIKey))
+	smux.Handle("DELETE /api/v1/apikeys/{id}", auth(deleteAPIKey))
+	// Not wrapped in auth(): renewAPIKey looks up the api_keys row directly
+	// (needs its id/expires_at/created_at, which resolveCaller doesn't expose)
+	// rather than going through the generic session/API-key resolver.
+	smux.Handle("POST /api/v1/apikeys/renew", http.HandlerFunc(renewAPIKey))
+	// Not wrapped in auth(): revokeCurrentAPIKey authenticates by the presented
+	// key itself (self-revoke), same reasoning as renewAPIKey above.
+	smux.Handle("DELETE /api/v1/apikeys/current", http.HandlerFunc(revokeCurrentAPIKey))
+	// #1366: same self-authenticated-by-presenting-the-key shape as renewAPIKey.
+	smux.Handle("POST /api/v1/apikeys/rotate-signing-secret", http.HandlerFunc(rotateSigningSecret))
+	smux.Handle("POST /api/v1/publishers", auth(createPublisher))
+	smux.Handle("POST /api/v1/publishers/token", auth(publisherToken))
+	smux.Handle("POST /api/v1/publishers/{id}/regenerate-key", auth(regeneratePublisherKey))
+	// #1370: publisher webhook subscriptions.
+	smux.Handle("GET /api/v1/publishers/{id}/webhooks", auth(listPublisherWebhooks))
+	smux.Handle("POST /api/v1/publishers/{id}/webhooks", auth(accountMutationLimit(createPublisherWebhook)))
+	smux.Handle("PATCH /api/v1/publishers/{id}/webhooks/{webhook_id}", auth(accountMutationLimit(patchPublisherWebhook)))
+	smux.Handle("DELETE /api/v1/publishers/{id}/webhooks/{webhook_id}", auth(accountMutationLimit(deletePublisherWebhook)))
+	smux.Handle("POST /api/v1/publishers/{id}/webhooks/{webhook_id}/test", auth(accountMutationLimit(testPublisherWebhook)))
+	smux.Handle("POST /api/v1/publishers/{id}/reconnect-invite", auth(createPublisherReconnectInvite))
+	smux.Handle("DELETE /api/v1/publishers/{id}", auth(deletePublisher))
 
-	// Bookings — protected management
-	smux.Handle("GET /api/v1/bookings/checkin/{qr_token}", auth(checkinBooking))
-	smux.Handle("PATCH /api/v1/bookings/{id}/status", auth(updateBookingStatus))
-	smux.Handle("DELETE /api/v1/bookings/{id}", auth(deleteBooking))
+	// Invite management (protected)
+	smux.Handle("GET /api/v1/invites", auth(listInvites))
+	smux.Handle("POST /api/v1/invites", auth(createInvite))
+	smux.Handle("DELETE /api/v1/invites/{token}", auth(revokeInvite))
+
+	// Session endpoints (protected)
+	smux.Handle("GET /api/v1/sessions", auth(getSessions))
+	smux.Handle("DELETE /api/v1/sessions/{id}", auth(deleteSession))
+	smux.Handle("POST /api/v1/sessions/revoke-others", auth(revokeOtherSessions))
+}
+
+// registerSeriesRoutes registers event series.
+func registerSeriesRoutes(smux routeMux) {
+	auth := tokenAuth
 
 	// Event series endpoints
 	smux.Handle("GET /api/v1/series", auth(getSeries))
@@ -392,6 +498,11 @@ func registerAPIRoutes(smux routeMux) {
 	smux.Handle("POST /api/v1/series-images/{id}", auth(deprecatedAlias("/api/v1/series/{id}/image", uploadSeriesImage))) // deprecated (#1384)
 	smux.Handle("DELETE /api/v1/series/{id}/image", auth(http.HandlerFunc(deleteSeriesImage)))
 	smux.Handle("DELETE /api/v1/series-images/{id}", auth(deprecatedAlias("/api/v1/series/{id}/image", http.HandlerFunc(deleteSeriesImage)))) // deprecated (#1384)
+}
+
+// registerOrgRoutes registers organization writes.
+func registerOrgRoutes(smux routeMux) {
+	auth := tokenAuth
 
 	// Organization writes (protected)
 	smux.Handle("POST /api/v1/organizations", auth(accountMutationLimit(createOrganization)))
@@ -406,6 +517,11 @@ func registerAPIRoutes(smux routeMux) {
 	smux.Handle("PUT /api/v1/organizations/{id}/syndication", auth(http.HandlerFunc(putSyndicationConfig)))
 	smux.Handle("GET /api/v1/organizations/{id}/telegram", auth(http.HandlerFunc(getOrgTelegram)))                       // #1945
 	smux.Handle("PUT /api/v1/organizations/{id}/telegram", auth(accountMutationLimit(http.HandlerFunc(putOrgTelegram)))) // #1945
+}
+
+// registerFeedRoutes registers fetch sources and feed suggestions.
+func registerFeedRoutes(smux routeMux) {
+	auth := tokenAuth
 
 	// Fetch URL endpoints (protected)
 	smux.Handle("GET /api/v1/feeds", auth(getFetchSources))
@@ -443,39 +559,4 @@ func registerAPIRoutes(smux routeMux) {
 	smux.Handle("POST /api/v1/fetchurl-suggestions/{id}/approve", auth(deprecatedAlias("/api/v1/feeds/suggestions/{id}/approve", approveFetchSuggestionHandler))) // deprecated (#1384)
 	smux.Handle("POST /api/v1/feeds/suggestions/{id}/reject", auth(rejectFetchSuggestionHandler))
 	smux.Handle("POST /api/v1/fetchurl-suggestions/{id}/reject", auth(deprecatedAlias("/api/v1/feeds/suggestions/{id}/reject", rejectFetchSuggestionHandler))) // deprecated (#1384)
-
-	// API key endpoints (protected)
-	smux.Handle("GET /api/v1/apikeys", auth(listAPIKeys))
-	smux.Handle("POST /api/v1/apikeys", auth(createAPIKey))
-	smux.Handle("DELETE /api/v1/apikeys/{id}", auth(deleteAPIKey))
-	// Not wrapped in auth(): renewAPIKey looks up the api_keys row directly
-	// (needs its id/expires_at/created_at, which resolveCaller doesn't expose)
-	// rather than going through the generic session/API-key resolver.
-	smux.Handle("POST /api/v1/apikeys/renew", http.HandlerFunc(renewAPIKey))
-	// Not wrapped in auth(): revokeCurrentAPIKey authenticates by the presented
-	// key itself (self-revoke), same reasoning as renewAPIKey above.
-	smux.Handle("DELETE /api/v1/apikeys/current", http.HandlerFunc(revokeCurrentAPIKey))
-	// #1366: same self-authenticated-by-presenting-the-key shape as renewAPIKey.
-	smux.Handle("POST /api/v1/apikeys/rotate-signing-secret", http.HandlerFunc(rotateSigningSecret))
-	smux.Handle("POST /api/v1/publishers", auth(createPublisher))
-	smux.Handle("POST /api/v1/publishers/token", auth(publisherToken))
-	smux.Handle("POST /api/v1/publishers/{id}/regenerate-key", auth(regeneratePublisherKey))
-	// #1370: publisher webhook subscriptions.
-	smux.Handle("GET /api/v1/publishers/{id}/webhooks", auth(listPublisherWebhooks))
-	smux.Handle("POST /api/v1/publishers/{id}/webhooks", auth(accountMutationLimit(createPublisherWebhook)))
-	smux.Handle("PATCH /api/v1/publishers/{id}/webhooks/{webhook_id}", auth(accountMutationLimit(patchPublisherWebhook)))
-	smux.Handle("DELETE /api/v1/publishers/{id}/webhooks/{webhook_id}", auth(accountMutationLimit(deletePublisherWebhook)))
-	smux.Handle("POST /api/v1/publishers/{id}/webhooks/{webhook_id}/test", auth(accountMutationLimit(testPublisherWebhook)))
-	smux.Handle("POST /api/v1/publishers/{id}/reconnect-invite", auth(createPublisherReconnectInvite))
-	smux.Handle("DELETE /api/v1/publishers/{id}", auth(deletePublisher))
-
-	// Invite management (protected)
-	smux.Handle("GET /api/v1/invites", auth(listInvites))
-	smux.Handle("POST /api/v1/invites", auth(createInvite))
-	smux.Handle("DELETE /api/v1/invites/{token}", auth(revokeInvite))
-
-	// Session endpoints (protected)
-	smux.Handle("GET /api/v1/sessions", auth(getSessions))
-	smux.Handle("DELETE /api/v1/sessions/{id}", auth(deleteSession))
-	smux.Handle("POST /api/v1/sessions/revoke-others", auth(revokeOtherSessions))
 }

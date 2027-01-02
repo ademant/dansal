@@ -4,11 +4,12 @@ import (
 	"database/sql"
 	"encoding/json"
 	"fmt"
-	"github.com/ademant/dansal/internal/logging"
 	"net/http"
 	"strconv"
 	"strings"
 	"time"
+
+	"github.com/ademant/dansal/internal/logging"
 )
 
 type ContactPost struct {
@@ -371,40 +372,10 @@ func createContactPost(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	req.Type = strings.TrimSpace(req.Type)
-	req.City = strings.TrimSpace(req.City)
-	req.Nickname = strings.TrimSpace(req.Nickname)
-	req.Email = strings.TrimSpace(req.Email)
-	req.Telegram = strings.TrimPrefix(strings.TrimSpace(req.Telegram), "@")
-
-	if req.Type == "" {
-		writeFieldError(w, "type", fieldRequired, "type is required", http.StatusBadRequest)
+	normalizeBoardPost(&req)
+	if err := validateBoardPost(&req); err != nil {
+		writeRefusal(w, err)
 		return
-	}
-	if !validContactPostTypes[req.Type] {
-		writeError(w, "invalid type", http.StatusBadRequest)
-		return
-	}
-	if cityRequiredTypes[req.Type] && req.City == "" {
-		writeFieldError(w, "city", fieldRequired, "city is required for this post type", http.StatusBadRequest)
-		return
-	}
-	// ticket_*, lost_item, found_item: ignore osm_id/lat/lon and clear city
-	if !cityRequiredTypes[req.Type] {
-		req.City = ""
-		req.OsmID = nil
-		req.Lat = nil
-		req.Lon = nil
-	}
-	if containsLink(req.Message) {
-		writeError(w, "message must not contain links", http.StatusBadRequest)
-		return
-	}
-	// lost/found have no meaningful person count; normalize to 1
-	if lostFoundTypes[req.Type] {
-		req.Persons = 1
-	} else if req.Persons < 1 {
-		req.Persons = 1
 	}
 
 	// Check whether the caller is a logged-in user (#385).
@@ -486,155 +457,169 @@ func createContactPost(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	var userIDArg any
-	if callerID > 0 {
-		userIDArg = callerID
-	}
-
-	var osmIDArg, latArg, lonArg any
-	if req.OsmID != nil {
-		osmIDArg = *req.OsmID
-	}
-	if req.Lat != nil {
-		latArg = *req.Lat
-	}
-	if req.Lon != nil {
-		lonArg = *req.Lon
-	}
-
-	if callerID > 0 {
-		// Logged-in: immediately verified, no email.
-		result, err := db.Exec(
-			`INSERT INTO contact_posts (event_id, type, city, osm_id, lat, lon, persons, message, nickname, email, telegram_username, manage_token, email_verified, user_id, expires_at)
-			 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1, ?, ?)`,
-			eventID, req.Type, req.City, osmIDArg, latArg, lonArg, req.Persons, req.Message, req.Nickname, req.Email, req.Telegram,
-			sha256Hex(manageToken), userIDArg, expiresAt.Unix(),
-		)
-		if err != nil {
-			writeError(w, "failed to create post", http.StatusInternalServerError)
-			return
-		}
-		id, _ := result.LastInsertId()
-		logging.Infof("contact_posts: logged-in user %d created verified post %d", callerID, id)
-		base := buildBaseURL(r)
-		w.WriteHeader(http.StatusCreated)
-		json.NewEncoder(w).Encode(map[string]any{
-			"id":         id,
-			"message":    "Post created.",
-			"manage_url": base + "/contact-posts/manage/" + manageToken,
-			"first_post": isFirstLiveBoardPost(eventID, int(id)),
-		})
-		return
-	}
-
-	if bsOk && bsEmail != "" {
-		// Board session shortcut (#1047): skip email verification, create immediately.
-		var bsIDArg any
-		if bsID > 0 {
-			bsIDArg = bsID
-		}
-		result, err := db.Exec(
-			`INSERT INTO contact_posts (event_id, type, city, osm_id, lat, lon, persons, message, nickname, email, telegram_username, manage_token, email_verified, board_session_id, expires_at)
-			 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1, ?, ?)`,
-			eventID, req.Type, req.City, osmIDArg, latArg, lonArg, req.Persons, req.Message, req.Nickname, req.Email, req.Telegram,
-			sha256Hex(manageToken), bsIDArg, expiresAt.Unix(),
-		)
-		if err != nil {
-			writeError(w, "failed to create post", http.StatusInternalServerError)
-			return
-		}
-		id, _ := result.LastInsertId()
-		logging.Infof("contact_posts: board-session post %d created verified (session %d)", id, bsID)
-		base := buildBaseURL(r)
-		w.WriteHeader(http.StatusCreated)
-		json.NewEncoder(w).Encode(map[string]any{
-			"id":         id,
-			"message":    "Post created.",
-			"manage_url": base + "/contact-posts/manage/" + manageToken,
-			"first_post": isFirstLiveBoardPost(eventID, int(id)),
-		})
-		return
-	}
-
-	// In open-posting mode posts are immediately visible; otherwise email/Telegram
-	// verification is required before the post appears.
+	manageURL := buildBaseURL(r) + "/contact-posts/manage/" + manageToken
+	row := boardPostRow{EventID: eventID, Req: &req, ManageHash: sha256Hex(manageToken), ExpiresAt: expiresAt}
 	openPosting := conf().Server.BoardOpenPosting
-	initialVerified := 0
-	if openPosting {
-		initialVerified = 1
+	switch {
+	case callerID > 0:
+		// Logged-in: immediately verified, no email.
+		row.Verified, row.UserID = true, callerID
+	case bsOk && bsEmail != "":
+		// Board session shortcut (#1047): skip email verification, create immediately.
+		row.Verified, row.BoardSessionID = true, bsID
+	default:
+		// In open-posting mode posts are immediately visible; otherwise
+		// email/Telegram verification is required before the post appears.
+		row.Verified = openPosting
 	}
-
-	result, err := db.Exec(
-		`INSERT INTO contact_posts (event_id, type, city, osm_id, lat, lon, persons, message, nickname, email, telegram_username, manage_token, email_verified, expires_at)
-		 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-		eventID, req.Type, req.City, osmIDArg, latArg, lonArg, req.Persons, req.Message, req.Nickname, req.Email, req.Telegram,
-		sha256Hex(manageToken), initialVerified, expiresAt.Unix(),
-	)
+	id, err := insertBoardPost(row)
 	if err != nil {
 		writeError(w, "failed to create post", http.StatusInternalServerError)
 		return
 	}
-	id, _ := result.LastInsertId()
 
-	base := buildBaseURL(r)
-	manageURL := base + "/contact-posts/manage/" + manageToken
-
-	if useTelegram {
-		if openPosting {
-			// Post is already live; send manage link only.
-			logging.Infof("contact_posts: anonymous open-posting created post %d", id)
-			w.WriteHeader(http.StatusCreated)
-			json.NewEncoder(w).Encode(map[string]any{
-				"id":         id,
-				"message":    "Post created.",
-				"manage_url": manageURL,
-				"first_post": isFirstLiveBoardPost(eventID, int(id)),
-			})
-		} else {
-			// Telegram bot verifies via /start manage_token.
-			botURL := "https://t.me/" + conf().Server.TelegramBotName + "?start=" + manageToken
-			w.WriteHeader(http.StatusCreated)
-			json.NewEncoder(w).Encode(map[string]any{
-				"id":                  id,
-				"message":             "Open the Telegram bot to confirm your post.",
-				"telegram_verify_url": botURL,
-			})
-		}
-		return
+	created := func(body map[string]any) {
+		w.WriteHeader(http.StatusCreated)
+		json.NewEncoder(w).Encode(body)
 	}
+	live := func() {
+		created(map[string]any{
+			"id":         id,
+			"message":    "Post created.",
+			"manage_url": manageURL,
+			"first_post": isFirstLiveBoardPost(eventID, int(id)),
+		})
+	}
+	switch {
+	case callerID > 0:
+		logging.Infof("contact_posts: logged-in user %d created verified post %d", callerID, id)
+		live()
+	case bsOk && bsEmail != "":
+		logging.Infof("contact_posts: board-session post %d created verified (session %d)", id, bsID)
+		live()
+	case useTelegram && openPosting:
+		// Post is already live; send manage link only.
+		logging.Infof("contact_posts: anonymous open-posting created post %d", id)
+		live()
+	case useTelegram:
+		// Telegram bot verifies via /start manage_token.
+		created(map[string]any{
+			"id":                  id,
+			"message":             "Open the Telegram bot to confirm your post.",
+			"telegram_verify_url": "https://t.me/" + conf().Server.TelegramBotName + "?start=" + manageToken,
+		})
+	default:
+		sendBoardPostMail(id, req.Email, req.Nickname, manageURL, expiresAt, openPosting)
+		msg := "A confirmation email has been sent. Your post will appear once verified."
+		if openPosting {
+			msg = "Post created."
+		}
+		created(map[string]any{"id": id, "message": msg})
+	}
+}
 
-	var emailSubject, emailBody string
+// normalizeBoardPost trims the request and drops what its type doesn't use
+// (#2418): only ride/sleep types carry a place; lost/found count one person.
+func normalizeBoardPost(req *ContactPostCreateRequest) {
+	req.Type = strings.TrimSpace(req.Type)
+	req.City = strings.TrimSpace(req.City)
+	req.Nickname = strings.TrimSpace(req.Nickname)
+	req.Email = strings.TrimSpace(req.Email)
+	req.Telegram = strings.TrimPrefix(strings.TrimSpace(req.Telegram), "@")
+	// ticket_*, lost_item, found_item: ignore osm_id/lat/lon and clear city.
+	// The city of a type that needs one is checked before (validateBoardPost
+	// reads it after this, and these types keep it).
+	if !cityRequiredTypes[req.Type] {
+		req.City = ""
+		req.OsmID = nil
+		req.Lat = nil
+		req.Lon = nil
+	}
+	// lost/found have no meaningful person count; normalize to 1
+	if lostFoundTypes[req.Type] || req.Persons < 1 {
+		req.Persons = 1
+	}
+}
+
+// validateBoardPost checks what the request alone decides (#2418). Errors
+// are *fieldError or *httpRefusal.
+func validateBoardPost(req *ContactPostCreateRequest) error {
+	if req.Type == "" {
+		return &fieldError{Field: "type", Code: fieldRequired, Msg: "type is required"}
+	}
+	if !validContactPostTypes[req.Type] {
+		return refusal(http.StatusBadRequest, "invalid type")
+	}
+	if cityRequiredTypes[req.Type] && req.City == "" {
+		return &fieldError{Field: "city", Code: fieldRequired, Msg: "city is required for this post type"}
+	}
+	if containsLink(req.Message) {
+		return refusal(http.StatusBadRequest, "message must not contain links")
+	}
+	return nil
+}
+
+// boardPostRow is one new contact_posts row.
+type boardPostRow struct {
+	EventID        int
+	Req            *ContactPostCreateRequest
+	ManageHash     string
+	Verified       bool
+	UserID         int // 0 = anonymous
+	BoardSessionID int // 0 = none
+	ExpiresAt      time.Time
+}
+
+// insertBoardPost stores a new post: one INSERT for logged-in, board-session
+// and anonymous posters (#2418).
+func insertBoardPost(p boardPostRow) (int64, error) {
+	nullID := func(v int) any {
+		if v > 0 {
+			return v
+		}
+		return nil
+	}
+	var osmIDArg, latArg, lonArg any
+	if p.Req.OsmID != nil {
+		osmIDArg = *p.Req.OsmID
+	}
+	if p.Req.Lat != nil {
+		latArg = *p.Req.Lat
+	}
+	if p.Req.Lon != nil {
+		lonArg = *p.Req.Lon
+	}
+	res, err := db.Exec(
+		`INSERT INTO contact_posts (event_id, type, city, osm_id, lat, lon, persons, message, nickname, email, telegram_username, manage_token, email_verified, user_id, board_session_id, expires_at)
+		 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+		p.EventID, p.Req.Type, p.Req.City, osmIDArg, latArg, lonArg, p.Req.Persons, p.Req.Message, p.Req.Nickname, p.Req.Email, p.Req.Telegram,
+		p.ManageHash, boolToInt(p.Verified), nullID(p.UserID), nullID(p.BoardSessionID), p.ExpiresAt.Unix(),
+	)
+	if err != nil {
+		return 0, err
+	}
+	return res.LastInsertId()
+}
+
+// sendBoardPostMail sends an anonymous poster the manage link, in a goroutine.
+func sendBoardPostMail(id int64, to, nickname, manageURL string, expiresAt time.Time, openPosting bool) {
+	subject := "Your contact board post"
+	body := fmt.Sprintf(
+		"Hello %s,\n\nYour board post is live once confirmed. Use this link to verify, edit, or remove it at any time:\n\n%s\n\nThe link is valid until %s.\n",
+		nickname, manageURL, expiresAt.Format("2006-01-02"),
+	)
 	if openPosting {
-		emailSubject = "Your contact board post is live"
-		emailBody = fmt.Sprintf(
+		subject = "Your contact board post is live"
+		body = fmt.Sprintf(
 			"Hello %s,\n\nYour board post is live. Use this link to edit or remove it at any time:\n\n%s\n\nThe link is valid until %s.\n",
-			req.Nickname, manageURL, expiresAt.Format("2006-01-02"),
-		)
-	} else {
-		emailSubject = "Your contact board post"
-		emailBody = fmt.Sprintf(
-			"Hello %s,\n\nYour board post is live once confirmed. Use this link to verify, edit, or remove it at any time:\n\n%s\n\nThe link is valid until %s.\n",
-			req.Nickname, manageURL, expiresAt.Format("2006-01-02"),
+			nickname, manageURL, expiresAt.Format("2006-01-02"),
 		)
 	}
 	go func() {
-		if _, err := SendEmail(req.Email, emailSubject, emailBody, false); err != nil {
+		if _, err := SendEmail(to, subject, body, false); err != nil {
 			logging.Errorf("contact_posts: manage email failed for post %d: %v", id, err)
 		}
 	}()
-
-	w.WriteHeader(http.StatusCreated)
-	if openPosting {
-		json.NewEncoder(w).Encode(map[string]any{
-			"id":      id,
-			"message": "Post created.",
-		})
-	} else {
-		json.NewEncoder(w).Encode(map[string]any{
-			"id":      id,
-			"message": "A confirmation email has been sent. Your post will appear once verified.",
-		})
-	}
 }
 
 // GET /api/v1/contact-posts/manage/{token}

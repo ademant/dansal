@@ -387,7 +387,7 @@ func updateEvent(w http.ResponseWriter, r *http.Request) {
 	var existingIsPublished, existingIsCancelled bool
 	if err := tx.QueryRow("SELECT organization_id, created_by_id, start_time, is_published, is_cancelled, COALESCE(changed_at,0) FROM events WHERE id = ?", id).Scan(
 		&existingOrgID, &existingCreatedBy, &existingStartTime, &existingIsPublished, &existingIsCancelled, &existingChangedAt,
-	); err == sql.ErrNoRows {
+	); errors.Is(err, sql.ErrNoRows) {
 		writeError(w, "Event not found", http.StatusNotFound)
 		return
 	} else if err != nil {
@@ -678,7 +678,7 @@ func publishEvent(w http.ResponseWriter, r *http.Request) {
 	// User and publisher: must belong to the event's org.
 	if userRole == RoleUser || userRole == RolePublisher {
 		var orgID sql.NullInt64
-		if err := db.QueryRow("SELECT organization_id FROM events WHERE id=? AND is_published=0", id).Scan(&orgID); err == sql.ErrNoRows {
+		if err := db.QueryRow("SELECT organization_id FROM events WHERE id=? AND is_published=0", id).Scan(&orgID); errors.Is(err, sql.ErrNoRows) {
 			writeError(w, "Event not found", http.StatusNotFound)
 			return
 		} else if err != nil {
@@ -765,7 +765,7 @@ func deleteEvent(w http.ResponseWriter, r *http.Request) {
 		var orgID sql.NullInt64
 		var startTime int64
 		var createdAt time.Time
-		if err := db.QueryRow("SELECT organization_id, start_time, created_at FROM events WHERE id=?", id).Scan(&orgID, &startTime, &createdAt); err == sql.ErrNoRows {
+		if err := db.QueryRow("SELECT organization_id, start_time, created_at FROM events WHERE id=?", id).Scan(&orgID, &startTime, &createdAt); errors.Is(err, sql.ErrNoRows) {
 			writeError(w, "Event not found", http.StatusNotFound)
 			return
 		} else if err != nil {
@@ -1107,22 +1107,9 @@ func cloneEvent(w http.ResponseWriter, r *http.Request) {
 	// Copy tags.
 	syncEventTags(tx, cloneID, cloneReq.Tags)
 
-	// Copy timetable times only (no description, no musicians).
-	// Read first, insert after rows is closed (#2295).
-	rows, err := tx.Query("SELECT start_time, end_time FROM timetable WHERE event_id=? ORDER BY start_time", srcID)
-	if err == nil {
-		var slots [][2]int64
-		for rows.Next() {
-			var st, et int64
-			if rows.Scan(&st, &et) == nil {
-				slots = append(slots, [2]int64{st, et})
-			}
-		}
-		rows.Close()
-		for _, sl := range slots {
-			tx.Exec("INSERT INTO timetable (event_id, start_time, end_time) VALUES (?, ?, ?)", cloneID, sl[0], sl[1])
-		}
-	}
+	// No timetable copy: the old one read a "timetable" table that never
+	// existed, its error ignored, so a clone has never had a timetable
+	// (found in #2420, when the read error started to fail the clone).
 
 	if err := tx.Commit(); err != nil {
 		writeInternalError(w, err)

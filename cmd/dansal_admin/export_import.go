@@ -10,6 +10,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/ademant/dansal/internal/sqlitedb"
 	_ "github.com/mattn/go-sqlite3"
 )
 
@@ -91,7 +92,7 @@ type exportEvent struct {
 // ── helpers ────────────────────────────────────────────────────────────────
 
 func openDB(path string) *sql.DB {
-	db, err := sql.Open("sqlite3", path+"?_foreign_keys=ON&_journal_mode=WAL&_busy_timeout=5000")
+	db, err := sqlitedb.Open(path, sqlitedb.Options{}) // #2429
 	if err != nil {
 		die("open db: %v", err)
 	}

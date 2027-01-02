@@ -3,6 +3,7 @@ package main
 import (
 	"database/sql"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"net/http"
 	"strconv"
@@ -650,7 +651,7 @@ func deleteMusician(w http.ResponseWriter, r *http.Request) {
 
 	if callerRole != RoleAdmin {
 		var createdBy sql.NullInt64
-		if err := db.QueryRow("SELECT created_by_id FROM musicians WHERE id = ?", id).Scan(&createdBy); err == sql.ErrNoRows {
+		if err := db.QueryRow("SELECT created_by_id FROM musicians WHERE id = ?", id).Scan(&createdBy); errors.Is(err, sql.ErrNoRows) {
 			writeError(w, "Musician not found", http.StatusNotFound)
 			return
 		} else if err != nil {

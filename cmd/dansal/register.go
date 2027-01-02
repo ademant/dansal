@@ -4,13 +4,15 @@ import (
 	"crypto/subtle"
 	"database/sql"
 	"encoding/json"
+	"errors"
 	"fmt"
-	"github.com/ademant/dansal/internal/logging"
-	"github.com/ademant/dansal/internal/weburl"
 	"net/http"
 	"strconv"
 	"strings"
 	"time"
+
+	"github.com/ademant/dansal/internal/logging"
+	"github.com/ademant/dansal/internal/weburl"
 )
 
 var registerRateLimiter liveLimiter
@@ -432,7 +434,7 @@ func registerCancelHandler(w http.ResponseWriter, r *http.Request) {
 	err := db.QueryRow(
 		"SELECT id, approved, user_id FROM pending_registrations WHERE verification_token=?", sha256Hex(token),
 	).Scan(&id, &approved, &userID)
-	if err == sql.ErrNoRows {
+	if errors.Is(err, sql.ErrNoRows) {
 		w.WriteHeader(http.StatusNoContent)
 		return
 	}

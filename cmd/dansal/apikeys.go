@@ -4,6 +4,7 @@ import (
 	"crypto/rand"
 	"database/sql"
 	"encoding/base64"
+	"errors"
 	"fmt"
 	"net/http"
 	"strconv"
@@ -74,7 +75,7 @@ func validateAPIKey(key string) (int, string, int, error) {
 		hashAPIKey(key),
 	).Scan(&userID, &userRole, &apiKeyID, &expiresAt)
 
-	if err == sql.ErrNoRows {
+	if errors.Is(err, sql.ErrNoRows) {
 		return 0, "", 0, fmt.Errorf("invalid api key")
 	}
 	if err != nil {
@@ -261,7 +262,7 @@ func renewAPIKey(w http.ResponseWriter, r *http.Request) {
 		"SELECT api_keys.id, api_keys.user_id, api_keys.name, api_keys.created_at, api_keys.expires_at, api_keys.signing_secret_enc, api_keys.require_signature FROM api_keys JOIN users ON api_keys.user_id = users.id WHERE api_keys.api_key = ? AND users.disabled = 0",
 		hashAPIKey(presentedKey),
 	).Scan(&keyID, &userID, &name, &createdAtStr, &expiresAt, &signingSecretEnc, &requireSignature)
-	if err == sql.ErrNoRows {
+	if errors.Is(err, sql.ErrNoRows) {
 		writeError(w, "Invalid or expired credentials", http.StatusUnauthorized)
 		return
 	}
@@ -373,7 +374,7 @@ func rotateSigningSecret(w http.ResponseWriter, r *http.Request) {
 		"SELECT api_keys.id FROM api_keys JOIN users ON api_keys.user_id = users.id WHERE api_keys.api_key = ? AND users.disabled = 0",
 		hashAPIKey(presentedKey),
 	).Scan(&keyID)
-	if err == sql.ErrNoRows {
+	if errors.Is(err, sql.ErrNoRows) {
 		writeError(w, "Invalid or expired credentials", http.StatusUnauthorized)
 		return
 	}
@@ -418,7 +419,7 @@ func revokeCurrentAPIKey(w http.ResponseWriter, r *http.Request) {
 		"SELECT api_keys.id FROM api_keys JOIN users ON api_keys.user_id = users.id WHERE api_keys.api_key = ? AND users.disabled = 0",
 		hashAPIKey(presentedKey),
 	).Scan(&keyID)
-	if err == sql.ErrNoRows {
+	if errors.Is(err, sql.ErrNoRows) {
 		writeError(w, "Invalid or expired credentials", http.StatusUnauthorized)
 		return
 	}

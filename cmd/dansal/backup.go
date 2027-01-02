@@ -7,13 +7,15 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
-	"github.com/ademant/dansal/internal/logging"
 	"io"
 	"os"
 	"path/filepath"
 	"sort"
 	"strings"
 	"time"
+
+	"github.com/ademant/dansal/internal/bg"
+	"github.com/ademant/dansal/internal/logging"
 
 	"github.com/ademant/dansal/internal/backuparchive"
 	"github.com/ademant/dansal/internal/backupcrypt"
@@ -796,20 +798,16 @@ func startScheduledBackup() {
 		return
 	}
 	interval := time.Duration(conf().Server.BackupIntervalHours) * time.Hour
-	go func() {
-		ticker := time.NewTicker(interval)
-		defer ticker.Stop()
-		for range ticker.C {
-			resp := createModeBackup(modeBackupOpts{})
-			if resp.OK {
-				if r, ok := resp.Data.(backupResult); ok {
-					logging.Infof("scheduled backup: %s (%s)", r.Path, fmtSize(r.Size))
-				}
-			} else {
-				logging.Errorf("scheduled backup failed: %s", resp.Error)
+	bg.Loop("scheduled backup", interval, false, func(context.Context) {
+		resp := createModeBackup(modeBackupOpts{})
+		if resp.OK {
+			if r, ok := resp.Data.(backupResult); ok {
+				logging.Infof("scheduled backup: %s (%s)", r.Path, fmtSize(r.Size))
 			}
+		} else {
+			logging.Errorf("scheduled backup failed: %s", resp.Error)
 		}
-	}()
+	})
 }
 
 func fmtSize(b int64) string {

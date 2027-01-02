@@ -2,6 +2,7 @@ package main
 
 import (
 	"database/sql"
+	"errors"
 	"net/http"
 	"net/url"
 	"time"
@@ -107,7 +108,7 @@ func orgFrontendHandler(cfg *Config, tmpls *Templates, db *sql.DB, client *Dansa
 		}
 
 		actor, err := getActorBySlug(db, slug)
-		if err == sql.ErrNoRows {
+		if errors.Is(err, sql.ErrNoRows) {
 			o, found, oErr := client.OrgBySlug(r.Context(), slug)
 			if oErr != nil {
 				logHTTPError(w, r, oErr, "upstream error", http.StatusBadGateway)
@@ -333,7 +334,7 @@ func apActorHandler(cfg *Config, db *sql.DB, client *DansalClient) http.HandlerF
 			return
 		}
 		actor, err := getActorBySlug(db, slug)
-		if err == sql.ErrNoRows {
+		if errors.Is(err, sql.ErrNoRows) {
 			if slug == "relay" {
 				writeJSONError(w, r, http.StatusNotFound, "actor not found")
 				return

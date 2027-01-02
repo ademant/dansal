@@ -7,9 +7,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"github.com/ademant/dansal/internal/logging"
-	"github.com/ademant/dansal/internal/strutil"
-	"github.com/ademant/dansal/internal/weburl"
 	"html"
 	"io"
 	"net/http"
@@ -17,6 +14,10 @@ import (
 	"strconv"
 	"strings"
 	"time"
+
+	"github.com/ademant/dansal/internal/logging"
+	"github.com/ademant/dansal/internal/strutil"
+	"github.com/ademant/dansal/internal/weburl"
 
 	"github.com/ademant/dansal/internal/netutil"
 )
@@ -399,7 +400,7 @@ func webfingerHandler(cfg *Config, db *sql.DB, client *DansalClient) http.Handle
 			}
 		}
 		actor, err := getActorBySlug(db, slug)
-		if err == sql.ErrNoRows {
+		if errors.Is(err, sql.ErrNoRows) {
 			if slug == "relay" {
 				writeJSONError(w, r, http.StatusNotFound, "user not found")
 				return
@@ -646,7 +647,7 @@ func outboxHandler(cfg *Config, db *sql.DB, client *DansalClient) http.HandlerFu
 	return func(w http.ResponseWriter, r *http.Request) {
 		slug := r.PathValue("name")
 		actor, err := getActorBySlug(db, slug)
-		if err == sql.ErrNoRows {
+		if errors.Is(err, sql.ErrNoRows) {
 			writeJSONError(w, r, http.StatusNotFound, "actor not found")
 			return
 		} else if err != nil {
@@ -673,7 +674,7 @@ func followersHandler(cfg *Config, db *sql.DB) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		slug := r.PathValue("name")
 		actor, err := getActorBySlug(db, slug)
-		if err == sql.ErrNoRows {
+		if errors.Is(err, sql.ErrNoRows) {
 			writeJSONError(w, r, http.StatusNotFound, "actor not found")
 			return
 		} else if err != nil {
@@ -710,7 +711,7 @@ func followingHandler(cfg *Config, db *sql.DB) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		slug := r.PathValue("name")
 		actor, err := getActorBySlug(db, slug)
-		if err == sql.ErrNoRows {
+		if errors.Is(err, sql.ErrNoRows) {
 			writeJSONError(w, r, http.StatusNotFound, "actor not found")
 			return
 		} else if err != nil {
@@ -735,7 +736,7 @@ func inboxHandler(cfg *Config, db *sql.DB, client *DansalClient) http.HandlerFun
 	return func(w http.ResponseWriter, r *http.Request) {
 		slug := r.PathValue("name")
 		actor, err := getActorBySlug(db, slug)
-		if err == sql.ErrNoRows {
+		if errors.Is(err, sql.ErrNoRows) {
 			writeJSONError(w, r, http.StatusNotFound, "actor not found")
 			return
 		} else if err != nil {
@@ -1046,7 +1047,7 @@ func processInboxActivity(w http.ResponseWriter, r *http.Request, cfg *Config, d
 				w.WriteHeader(http.StatusAccepted)
 				return
 			}
-		} else if err != sql.ErrNoRows {
+		} else if !errors.Is(err, sql.ErrNoRows) {
 			logging.Errorf("inbox: check event actor for %s: %v", fe.APID, err)
 		}
 		if err := upsertFederatedEvent(db, fe); err != nil {
@@ -1072,7 +1073,7 @@ func processInboxActivity(w http.ResponseWriter, r *http.Request, cfg *Config, d
 				if err := deleteFederatedEvent(db, apID); err != nil {
 					logging.Errorf("inbox: delete federated event %s: %v", apID, err)
 				}
-			} else if err != sql.ErrNoRows {
+			} else if !errors.Is(err, sql.ErrNoRows) {
 				logging.Errorf("inbox: check event actor for delete %s: %v", apID, err)
 			}
 			// ErrNoRows: event not in DB, nothing to do.

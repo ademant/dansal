@@ -1,6 +1,7 @@
 package main
 
 import (
+	"context"
 	"crypto/rand"
 	"database/sql"
 	"encoding/json"
@@ -521,21 +522,13 @@ func syncEventLocationGeohash(q querier, eventID int) {
 // locationID or in one of its rooms (#2187). Call it after a location's
 // coordinates or parent changed, or after events were moved onto it.
 func syncLocationEventsGeohash(q querier, locationID int) {
-	rows, err := q.Query(
+	ids, err := queryInts(context.Background(), q,
 		`SELECT e.id FROM events e JOIN locations l ON e.location_id = l.id
 		 WHERE l.id = ? OR l.parent_id = ?`, locationID, locationID)
 	if err != nil {
 		logging.Errorf("syncLocationEventsGeohash %d: %v", locationID, err)
 		return
 	}
-	var ids []int
-	for rows.Next() {
-		var id int
-		if rows.Scan(&id) == nil {
-			ids = append(ids, id)
-		}
-	}
-	rows.Close()
 	for _, id := range ids {
 		syncEventLocationGeohash(q, id)
 	}

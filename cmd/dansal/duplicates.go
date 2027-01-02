@@ -3,6 +3,7 @@ package main
 import (
 	"database/sql"
 	"encoding/json"
+	"errors"
 	"net/http"
 	"slices"
 	"strings"
@@ -128,7 +129,7 @@ func checkDuplicates(q querier, id int) (DuplicateCheck, error) {
 			if res.Reasons == nil {
 				res.Reasons = []string{}
 			}
-		} else if err != sql.ErrNoRows {
+		} else if !errors.Is(err, sql.ErrNoRows) {
 			return DuplicateCheck{}, err
 		} else {
 			res.PartnerID = 0 // partner deleted meanwhile

@@ -18,6 +18,7 @@ package main
 import (
 	"context"
 	"database/sql"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
@@ -37,7 +38,7 @@ func recheckEventSource(w http.ResponseWriter, r *http.Request) {
 	var fetchSourceID int
 	var isPublished bool
 	if err := db.QueryRow("SELECT organization_id, COALESCE(source,''), COALESCE(uid,''), COALESCE(url,''), COALESCE(fetch_source_id,0), is_published FROM events WHERE id=?", id).
-		Scan(&orgID, &source, &uidStr, &evURL, &fetchSourceID, &isPublished); err == sql.ErrNoRows {
+		Scan(&orgID, &source, &uidStr, &evURL, &fetchSourceID, &isPublished); errors.Is(err, sql.ErrNoRows) {
 		writeError(w, "Event not found", http.StatusNotFound)
 		return
 	} else if err != nil {

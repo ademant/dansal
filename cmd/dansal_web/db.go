@@ -1,11 +1,17 @@
 package main
 
 import (
+	"context"
 	"database/sql"
-	"github.com/ademant/dansal/internal/logging"
+	"errors"
 	"log"
+	"strconv"
 	"strings"
 	"time"
+
+	"github.com/ademant/dansal/internal/bg"
+	"github.com/ademant/dansal/internal/logging"
+	"github.com/ademant/dansal/internal/sqlitedb"
 
 	_ "github.com/mattn/go-sqlite3"
 
@@ -19,13 +25,12 @@ func migrationApplied(db *sql.DB, version int) bool {
 }
 
 func initDB(path string) *sql.DB {
-	db, err := sql.Open("sqlite3", path+"?_journal_mode=WAL&_foreign_keys=on&_busy_timeout=5000&_synchronous=NORMAL&_cache_size=-8000&_mmap_size=134217728")
+	// #2429: shared settings; adds _txlock=immediate (read-then-write
+	// transactions wait instead of failing with "database is locked").
+	db, err := sqlitedb.Open(path, sqlitedb.Options{MaxOpen: 4, MaxIdle: 2})
 	if err != nil {
 		log.Fatalf("open db: %v", err)
 	}
-	db.SetMaxOpenConns(4)
-	db.SetMaxIdleConns(2)
-	db.SetConnMaxLifetime(time.Hour)
 	// #737: actors.org_id, followers.org_id, delivered.event_id/org_id, and
 	// event_templates.org_id all reference IDs in calendar.db (the dansal API DB).
 	// SQLite cannot enforce cross-database foreign keys, so referential integrity
@@ -757,7 +762,7 @@ func ensureActor(db *sql.DB, orgID int, orgSlug string) (*ActorRecord, error) {
 		}
 		return a, nil
 	}
-	if err != sql.ErrNoRows {
+	if !errors.Is(err, sql.ErrNoRows) {
 		return nil, err
 	}
 
@@ -801,7 +806,7 @@ func ensureActorWithMove(cfg *Config, db *sql.DB, orgID int, orgSlug string) (*A
 		}
 		return a, nil
 	}
-	if err != sql.ErrNoRows {
+	if !errors.Is(err, sql.ErrNoRows) {
 		return nil, err
 	}
 
@@ -868,7 +873,7 @@ func resolveOrgSlugRedirect(db *sql.DB, slug string) (target string, gone bool) 
 	for range 16 {
 		var next string
 		err := db.QueryRow("SELECT new_slug FROM org_slug_redirects WHERE old_slug = ?", current).Scan(&next)
-		if err == sql.ErrNoRows {
+		if errors.Is(err, sql.ErrNoRows) {
 			break
 		}
 		if err != nil {
@@ -1045,6 +1050,9 @@ func getEventDeliveryHistory(db *sql.DB, eventID int) ([]deliveredRow, error) {
 
 		history = append(history, h)
 	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
 
 	return history, nil
 }
@@ -1155,6 +1163,9 @@ func listFollows(db *sql.DB, actorID int) ([]FollowRecord, error) {
 		}
 		fs = append(fs, f)
 	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
 	return fs, nil
 }
 
@@ -1189,6 +1200,9 @@ func listOrgActorSlugs(db *sql.DB) (map[int]string, error) {
 		}
 		m[orgID] = slug
 	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
 	return m, nil
 }
 
@@ -1216,14 +1230,72 @@ func getGeocodeCache(db *sql.DB, query string, maxAge time.Duration) (string, bo
 // (getGeocodeCache), so a row that was never looked up again stayed in the
 // table forever. Hourly, mirroring cmd/dansal's own startTokenCleanup.
 func startDataRetentionSweep(cfg *Config, db *sql.DB) {
-	go func() {
-		ticker := time.NewTicker(time.Hour)
-		defer ticker.Stop()
-		for range ticker.C {
-			sweepGeocodeCache(cfg, db)
-			sweepWatchlists(db)
-		}
-	}()
+	bg.Loop("data retention sweep", time.Hour, false, func(context.Context) {
+		sweepGeocodeCache(cfg, db)
+		sweepWatchlists(db)
+		sweepReverseGeocodeCache(db, time.Now())
+		sweepFederatedEvents(db, time.Now())
+		maintainWebDB(db, time.Now())
+	})
+}
+
+// federatedEventKeep is how long a federated event stays after it ended
+// (#2431): the list and the /federated-events/{id} redirect only show
+// upcoming ones, so nothing links to a row this old.
+const federatedEventKeep = 90 * 24 * time.Hour
+
+// sweepFederatedEvents deletes federated events that ended (or, without an
+// end, started) more than federatedEventKeep ago. A row whose times don't
+// parse stays.
+func sweepFederatedEvents(db *sql.DB, now time.Time) {
+	cutoff := now.Add(-federatedEventKeep).UTC().Format("2006-01-02 15:04:05")
+	res, err := db.Exec(`DELETE FROM federated_events
+		WHERE julianday(COALESCE(NULLIF(end_time, ''), start_time)) < julianday(?)`, cutoff)
+	if err != nil {
+		logging.Errorf("data retention sweep: federated_events: %v", err)
+	} else if n, _ := res.RowsAffected(); n > 0 {
+		logging.Debugf("data retention sweep: removed %d past federated event(s)", n)
+	}
+}
+
+// sweepReverseGeocodeCache deletes reverse lookups past the TTL they are
+// served for (#2431); before, a row never looked up again stayed forever.
+func sweepReverseGeocodeCache(db *sql.DB, now time.Time) {
+	cutoff := now.Add(-geocodeReverseCacheTTL).Unix()
+	res, err := db.Exec("DELETE FROM geocode_reverse_cache WHERE fetched_at < ?", cutoff)
+	if err != nil {
+		logging.Errorf("data retention sweep: geocode_reverse_cache: %v", err)
+	} else if n, _ := res.RowsAffected(); n > 0 {
+		logging.Debugf("data retention sweep: removed %d expired reverse geocode row(s)", n)
+	}
+}
+
+// webDBVacuumKey (site_settings) holds the unix time of the last VACUUM,
+// so the monthly one survives restarts.
+const (
+	webDBVacuumKey   = "webdb_vacuumed_at"
+	webDBVacuumEvery = 30 * 24 * time.Hour
+)
+
+// maintainWebDB runs the hourly PRAGMA optimize and, once a month, VACUUM
+// of web.db (#2429) — the API does both for calendar.db already.
+func maintainWebDB(db *sql.DB, now time.Time) {
+	if _, err := db.Exec("PRAGMA optimize"); err != nil {
+		logging.Errorf("web.db: PRAGMA optimize: %v", err)
+	}
+	last, _ := strconv.ParseInt(getSiteSetting(db, webDBVacuumKey), 10, 64)
+	if now.Sub(time.Unix(last, 0)) < webDBVacuumEvery {
+		return
+	}
+	start := time.Now()
+	if _, err := db.Exec("VACUUM"); err != nil {
+		logging.Errorf("web.db: VACUUM: %v", err)
+		return
+	}
+	if err := setSiteSetting(db, webDBVacuumKey, strconv.FormatInt(now.Unix(), 10)); err != nil {
+		logging.Errorf("web.db: record VACUUM: %v", err)
+	}
+	logging.Infof("web.db: VACUUM done in %s", time.Since(start).Round(time.Millisecond))
 }
 
 // sweepGeocodeCache deletes geocode_cache rows older than
@@ -1285,7 +1357,7 @@ func getSiteSetting(db *sql.DB, key string) string {
 	if err != nil {
 		// Missing key is expected; missing table happens on a brand-new DB
 		// before createTables has run. Anything else is worth logging.
-		if err != sql.ErrNoRows && !strings.Contains(err.Error(), "no such table") {
+		if !errors.Is(err, sql.ErrNoRows) && !sqlitedb.IsNoSuchTable(err) {
 			logging.Errorf("get site setting %s: %v", key, err)
 		}
 		return ""
@@ -1400,6 +1472,9 @@ func listFederatedEvents(db *sql.DB) ([]FederatedEvent, error) {
 		}
 		fes = append(fes, fe)
 	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
 	return fes, nil
 }
 
@@ -1443,6 +1518,9 @@ func listTemplates(db *sql.DB, userID int, orgIDs []int) ([]EventTemplate, error
 		}
 		ts = append(ts, t)
 	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
 	return ts, nil
 }
 
@@ -1465,6 +1543,9 @@ func listTemplatesBy(db *sql.DB, whereClause string, arg any) ([]EventTemplate, 
 			return nil, err
 		}
 		ts = append(ts, t)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
 	}
 	return ts, nil
 }
@@ -1564,6 +1645,9 @@ func listPinnedTemplateIDs(db *sql.DB, userID int) (map[int]bool, error) {
 			return nil, err
 		}
 		ids[id] = true
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
 	}
 	return ids, nil
 }

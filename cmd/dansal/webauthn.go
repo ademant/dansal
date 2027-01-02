@@ -7,13 +7,15 @@ import (
 	"database/sql"
 	"encoding/binary"
 	"encoding/json"
+	"errors"
 	"fmt"
-	"github.com/ademant/dansal/internal/logging"
 	"net/http"
 	"net/url"
 	"strings"
 	"sync"
 	"time"
+
+	"github.com/ademant/dansal/internal/logging"
 
 	"github.com/go-webauthn/webauthn/protocol"
 	"github.com/go-webauthn/webauthn/webauthn"
@@ -230,7 +232,7 @@ func loadWASession(sessionID string) ([]byte, error) {
 	err := db.QueryRow(
 		"DELETE FROM webauthn_sessions WHERE id=? RETURNING data, expires_at", sessionID,
 	).Scan(&data, &expiresAt)
-	if err == sql.ErrNoRows {
+	if errors.Is(err, sql.ErrNoRows) {
 		return nil, fmt.Errorf("session not found")
 	}
 	if err != nil {
@@ -554,7 +556,7 @@ func waLoginUser(identifier string) (*waUser, int, error) {
 		if user := loadWebAuthnUser(authUser.ID, authUser.Email); len(user.credentials) > 0 {
 			return user, authUser.ID, nil
 		}
-	} else if err != sql.ErrNoRows && err != errAmbiguousIdentifier {
+	} else if !errors.Is(err, sql.ErrNoRows) && err != errAmbiguousIdentifier {
 		return nil, 0, err
 	}
 	return placeholderWAUser(identifier), waNoSuchUser, nil

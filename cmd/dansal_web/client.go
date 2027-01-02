@@ -24,6 +24,33 @@ type cacheEntry[T any] struct {
 	val       T
 	fetchedAt time.Time
 	etag      string // ETag from the last successful response, for conditional GETs
+
+	// #2426: at most one refresh per entry. inflight is the running one;
+	// version counts invalidations, so a refresh that ran across one isn't
+	// stored as fresh; retryAfter holds off refreshes after an error while
+	// a stale value is served.
+	inflight   *cacheFlight[T]
+	version    uint64
+	retryAfter time.Time
+}
+
+// cacheFlight is one running refresh; done closes when val/err are set.
+type cacheFlight[T any] struct {
+	done chan struct{}
+	val  T
+	err  error
+}
+
+// cacheErrorBackoff: after a failed refresh with a stale value to serve,
+// the next one waits this long instead of hitting the API on every request.
+const cacheErrorBackoff = 5 * time.Second
+
+// invalidate marks entry stale and fences off a refresh still running
+// (it won't be stored as fresh). Call with mu held.
+func (e *cacheEntry[T]) invalidate() {
+	e.fetchedAt = time.Time{}
+	e.version++
+	e.retryAfter = time.Time{}
 }
 
 // EntityRedirect is returned by the API for a public resource that was merged
@@ -131,37 +158,70 @@ func setVisitorIP(req *http.Request) {
 	}
 }
 
-// cached fetches from cache when fresh; otherwise calls fetch and stores the result.
-// On fetch error, returns the previous stale value if one exists so a transient
-// API outage does not blank pages that were working moments before.
-// Concurrent cache misses may trigger multiple fetches (thundering-herd at small scale is fine).
-func cached[T any](mu *sync.Mutex, entry *cacheEntry[T], ttl time.Duration, fetch func() (T, error)) (T, error) {
+// cached fetches from cache when fresh; otherwise one refresh runs (#2426):
+// callers that have a stale value get it at once, the others wait for the
+// refresh. On a fetch error the stale value is served (and refreshes back
+// off for cacheErrorBackoff) so a transient API outage does not blank pages
+// that were working moments before.
+//
+// fetch gets a context detached from ctx's cancellation: the refresh is
+// shared, and the first caller leaving must not fail the others (do()
+// still bounds each call with fastCallTimeout).
+func cached[T any](ctx context.Context, mu *sync.Mutex, entry *cacheEntry[T], ttl time.Duration, fetch func(ctx context.Context) (T, error)) (T, error) {
 	mu.Lock()
-	if !entry.fetchedAt.IsZero() && time.Since(entry.fetchedAt) < ttl {
+	now := time.Now()
+	hasStale := !entry.fetchedAt.IsZero()
+	if hasStale && now.Sub(entry.fetchedAt) < ttl {
 		v := entry.val
 		mu.Unlock()
 		return v, nil
 	}
-	// Snapshot stale value before releasing the lock so we can fall back to it.
-	hasStale := !entry.fetchedAt.IsZero()
+	if f := entry.inflight; f != nil || (hasStale && now.Before(entry.retryAfter)) {
+		if hasStale {
+			v := entry.val
+			mu.Unlock()
+			return v, nil
+		}
+		mu.Unlock()
+		select {
+		case <-f.done:
+			return f.val, f.err
+		case <-ctx.Done():
+			var zero T
+			return zero, ctx.Err()
+		}
+	}
+	f := &cacheFlight[T]{done: make(chan struct{})}
+	entry.inflight = f
+	version := entry.version
 	var stale T
 	if hasStale {
 		stale = entry.val
 	}
 	mu.Unlock()
-	val, err := fetch()
-	if err != nil {
-		if hasStale {
-			return stale, nil // serve stale rather than an error; next request retries
-		}
-		var zero T
-		return zero, err
-	}
+
+	val, err := fetch(context.WithoutCancel(ctx))
+
 	mu.Lock()
-	etag := entry.etag // GetEvents' conditional-GET ETag survives a cache store
-	*entry = cacheEntry[T]{val: val, fetchedAt: time.Now(), etag: etag}
+	entry.inflight = nil
+	switch {
+	case err != nil && hasStale:
+		entry.retryAfter = time.Now().Add(cacheErrorBackoff)
+		val, err = stale, nil // serve stale rather than an error
+	case err != nil:
+	case entry.version != version:
+		// Invalidated while fetching: the answer may predate the change,
+		// so it isn't stored, and its ETag (set by the fetch) is dropped so
+		// the next conditional GET can't answer 304 with the old list.
+		entry.etag = ""
+	default:
+		etag := entry.etag // GetEvents' conditional-GET ETag survives a cache store
+		*entry = cacheEntry[T]{val: val, fetchedAt: time.Now(), etag: etag, version: entry.version}
+	}
+	f.val, f.err = val, err
 	mu.Unlock()
-	return val, nil
+	close(f.done)
+	return val, err
 }
 
 // cachedSlice is cached for lists. Every caller gets its own copy, so sorting,
@@ -169,39 +229,39 @@ func cached[T any](mu *sync.Mutex, entry *cacheEntry[T], ttl time.Duration, fetc
 // or another request (#2422). The copy is shallow: nested slices, maps and
 // pointers (Children, Tags, Location, ...) are still shared and read-only;
 // clone them before writing. All list caches must go through here.
-func cachedSlice[T any](mu *sync.Mutex, entry *cacheEntry[[]T], ttl time.Duration, fetch func() ([]T, error)) ([]T, error) {
-	val, err := cached(mu, entry, ttl, fetch)
+func cachedSlice[T any](ctx context.Context, mu *sync.Mutex, entry *cacheEntry[[]T], ttl time.Duration, fetch func(ctx context.Context) ([]T, error)) ([]T, error) {
+	val, err := cached(ctx, mu, entry, ttl, fetch)
 	return slices.Clone(val), err
 }
 
 func (c *DansalClient) invalidateOrgs() {
 	c.mu.Lock()
-	c.orgsCache.fetchedAt = time.Time{}
+	c.orgsCache.invalidate()
 	c.mu.Unlock()
 }
 
 func (c *DansalClient) invalidateMusicians() {
 	c.mu.Lock()
-	c.musiciansCache.fetchedAt = time.Time{}
+	c.musiciansCache.invalidate()
 	c.mu.Unlock()
 }
 
 func (c *DansalClient) invalidateDances() {
 	c.mu.Lock()
-	c.dancesCache.fetchedAt = time.Time{}
+	c.dancesCache.invalidate()
 	c.mu.Unlock()
 }
 
 func (c *DansalClient) invalidateLocations() {
 	c.mu.Lock()
-	c.locationsCache.fetchedAt = time.Time{}
+	c.locationsCache.invalidate()
 	c.mu.Unlock()
 }
 
 func (c *DansalClient) invalidateEvents() {
 	c.mu.Lock()
-	c.eventsCache.fetchedAt = time.Time{}
-	c.futureCache.fetchedAt = time.Time{}
+	c.eventsCache.invalidate()
+	c.futureCache.invalidate()
 	c.mu.Unlock()
 }
 
@@ -631,7 +691,7 @@ func getListAuthed[T any](ctx context.Context, c *DansalClient, token, path stri
 // list; otherwise the list is fetched page by page as pageAll does. paged
 // is false for endpoints without limit/offset (tags, dances).
 func cachedList[T any](ctx context.Context, c *DansalClient, entry *cacheEntry[[]T], ttl time.Duration, path string, paged bool) ([]T, error) {
-	return cachedSlice(&c.mu, entry, ttl, func() ([]T, error) {
+	return cachedSlice(ctx, &c.mu, entry, ttl, func(ctx context.Context) ([]T, error) {
 		c.mu.Lock()
 		etag := entry.etag
 		c.mu.Unlock()
@@ -772,7 +832,7 @@ type DansalInfo struct {
 }
 
 func (c *DansalClient) GetServiceInfo(ctx context.Context) (DansalInfo, error) {
-	return cached(&c.mu, &c.infoCache, 10*time.Minute, func() (DansalInfo, error) {
+	return cached(ctx, &c.mu, &c.infoCache, 10*time.Minute, func(ctx context.Context) (DansalInfo, error) {
 		var info DansalInfo
 		err := c.get(ctx, "/api/v1/info", &info)
 		if err == nil {

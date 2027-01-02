@@ -235,7 +235,7 @@ func requireIntPathValue(w http.ResponseWriter, r *http.Request, key, errMsg str
 // writes a 404 with msg for sql.ErrNoRows, a generic 500 (writeInternalError)
 // for any other error, and returns ok=true only when err is nil. Callers
 // should `return` immediately when this returns false. Consolidates the bulk
-// of the ~125 hand-written `if err == sql.ErrNoRows {...}; if err != nil
+// of the ~125 hand-written `if errors.Is(err, sql.ErrNoRows) {...}; if err != nil
 // {...}` pairs (#1508) — sites with extra branches (e.g. a 410 Gone check
 // ahead of the plain 404) keep their own handling, since that's distinct
 // tombstone semantics (#1433), not a not-found.

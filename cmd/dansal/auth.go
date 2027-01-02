@@ -5,13 +5,14 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"github.com/ademant/dansal/internal/logging"
 	"net"
 	"net/http"
 	"strconv"
 	"strings"
 	"sync"
 	"time"
+
+	"github.com/ademant/dansal/internal/logging"
 )
 
 type Token struct {
@@ -144,7 +145,7 @@ func resolveLoginUser(identifier string, requirePassword bool) (authUserRow, err
 	if err == nil {
 		return u, nil
 	}
-	if err != sql.ErrNoRows {
+	if !errors.Is(err, sql.ErrNoRows) {
 		return authUserRow{}, err
 	}
 
@@ -281,7 +282,7 @@ func validateToken(token, currentIP string) (int, string, int, error) {
 		sha256Hex(token),
 	).Scan(&userID, &userRole, &expiresAt, &tokenID, &ipPinned, &tokenIP)
 
-	if err == sql.ErrNoRows {
+	if errors.Is(err, sql.ErrNoRows) {
 		return 0, "", 0, fmt.Errorf("invalid token")
 	}
 	if err != nil {
@@ -399,7 +400,7 @@ func login(w http.ResponseWriter, r *http.Request) {
 
 	// Verify user credentials
 	authUser, err := resolveLoginUser(req.Email, true)
-	if err == sql.ErrNoRows || err == errAmbiguousIdentifier {
+	if errors.Is(err, sql.ErrNoRows) || err == errAmbiguousIdentifier {
 		checkPassword(req.Password, dummyPasswordHash())
 		refuse("invalid credentials")
 		return

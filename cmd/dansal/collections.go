@@ -474,7 +474,7 @@ func previewCollection(w http.ResponseWriter, r *http.Request) {
 	args := []any{now.Unix()}
 	applyCollectionFilter(f, now, &where, &args)
 	// The radius needs rooms' inherited coordinates: queryEvents resolves them.
-	events, err := queryEvents(db, eventListSelect+" "+where+" ORDER BY e.start_time ASC LIMIT 1000", args...)
+	events, err := queryEventsContext(r.Context(), db, eventListSelect+" "+where+" ORDER BY e.start_time ASC LIMIT 1000", args...)
 	if err != nil {
 		writeInternalError(w, err)
 		return

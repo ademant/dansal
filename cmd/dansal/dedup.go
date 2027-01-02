@@ -2,6 +2,7 @@ package main
 
 import (
 	"database/sql"
+	"errors"
 	"time"
 )
 
@@ -137,7 +138,7 @@ func findExistingEventTiers(q querier, title, url string, startTime *int64, loca
 				return e, TierUID, 0, nil
 			}
 			reused = e.ID
-		} else if err != sql.ErrNoRows {
+		} else if !errors.Is(err, sql.ErrNoRows) {
 			return ExistingEvent{}, TierNone, 0, err
 		}
 	}
@@ -158,7 +159,7 @@ func findExistingEventTiers(q querier, title, url string, startTime *int64, loca
 		if err == nil {
 			return e, TierURL, reused, nil
 		}
-		if err != sql.ErrNoRows {
+		if !errors.Is(err, sql.ErrNoRows) {
 			return ExistingEvent{}, TierNone, reused, err
 		}
 	}
@@ -183,7 +184,7 @@ func findExistingEventTiers(q querier, title, url string, startTime *int64, loca
 			}
 			return e, TierLocationReview, reused, nil
 		}
-		if err != sql.ErrNoRows {
+		if !errors.Is(err, sql.ErrNoRows) {
 			return ExistingEvent{}, TierNone, reused, err
 		}
 	}
@@ -198,7 +199,7 @@ func findExistingEventTiers(q querier, title, url string, startTime *int64, loca
 		if err == nil {
 			return e, TierTitle, reused, nil
 		}
-		if err != sql.ErrNoRows {
+		if !errors.Is(err, sql.ErrNoRows) {
 			return ExistingEvent{}, TierNone, reused, err
 		}
 	}

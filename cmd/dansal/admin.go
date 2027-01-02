@@ -6,8 +6,8 @@ import (
 	"context"
 	"database/sql"
 	"encoding/json"
+	"errors"
 	"fmt"
-	"github.com/ademant/dansal/internal/logging"
 	"io/fs"
 	"net"
 	"os"
@@ -17,6 +17,8 @@ import (
 	"strings"
 	"sync"
 	"time"
+
+	"github.com/ademant/dansal/internal/logging"
 )
 
 type adminRequest struct {
@@ -744,7 +746,7 @@ func adminSetRole(req adminRequest) adminResponse {
 	}
 	var userID int
 	err := db.QueryRow("UPDATE users SET role = ? WHERE email = ? RETURNING id", req.Role, req.Email).Scan(&userID)
-	if err == sql.ErrNoRows {
+	if errors.Is(err, sql.ErrNoRows) {
 		return adminResponse{OK: false, Error: "user not found"}
 	}
 	if err != nil {

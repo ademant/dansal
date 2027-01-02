@@ -4,11 +4,12 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
-	"github.com/ademant/dansal/internal/logging"
 	"net/http"
 	"os"
 	"path/filepath"
 	"time"
+
+	"github.com/ademant/dansal/internal/logging"
 )
 
 // contactPostImagesDir returns the storage directory for contact-post images.
@@ -205,7 +206,7 @@ func deleteContactPostImage(w http.ResponseWriter, r *http.Request) {
 	err := db.QueryRow(
 		"SELECT COALESCE(manage_token,''), expires_at FROM contact_posts WHERE id=?", postID,
 	).Scan(&storedToken, &expiresAt)
-	if err == sql.ErrNoRows {
+	if errors.Is(err, sql.ErrNoRows) {
 		writeError(w, "post not found", http.StatusNotFound)
 		return
 	}

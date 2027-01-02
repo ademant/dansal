@@ -3,12 +3,14 @@ package main
 import (
 	"database/sql"
 	"encoding/json"
+	"errors"
 	"fmt"
-	"github.com/ademant/dansal/internal/logging"
 	"net/http"
 	"strconv"
 	"strings"
 	"time"
+
+	"github.com/ademant/dansal/internal/logging"
 )
 
 // createMagicToken generates and stores a magic login token for userID, replacing any existing one.
@@ -158,7 +160,7 @@ func requestMagicLogin(w http.ResponseWriter, r *http.Request) {
 	// name, like password login; per channel also the verified Matrix ID or
 	// Telegram handle. Not found, ambiguous or unverified stays a silent 204.
 	userID, err := resolveMagicUser(strings.TrimSpace(req.Email), req.Channel)
-	if err == sql.ErrNoRows || err == errAmbiguousIdentifier {
+	if errors.Is(err, sql.ErrNoRows) || err == errAmbiguousIdentifier {
 		w.WriteHeader(http.StatusNoContent)
 		return
 	}
@@ -178,7 +180,7 @@ func requestMagicLogin(w http.ResponseWriter, r *http.Request) {
 		&matrixVerified, &matrixID)
 
 	// Anti-enumeration: silently succeed if user not found or channel not available.
-	if err == sql.ErrNoRows {
+	if errors.Is(err, sql.ErrNoRows) {
 		w.WriteHeader(http.StatusNoContent)
 		return
 	}

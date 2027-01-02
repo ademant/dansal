@@ -8,12 +8,15 @@ package webcommon
 import (
 	"context"
 	"database/sql"
+	"errors"
 	"fmt"
-	"github.com/ademant/dansal/internal/logging"
 	"net"
 	"net/http"
 	"strings"
 	"time"
+
+	"github.com/ademant/dansal/internal/logging"
+	"github.com/ademant/dansal/internal/sqlitedb"
 
 	"github.com/ademant/dansal/internal/websession"
 	"gopkg.in/yaml.v2"
@@ -128,7 +131,7 @@ func GetSiteSetting(db *sql.DB, key string) string {
 	var v string
 	err := db.QueryRow("SELECT value FROM site_settings WHERE key = ?", key).Scan(&v)
 	if err != nil {
-		if err != sql.ErrNoRows && !strings.Contains(err.Error(), "no such table") {
+		if !errors.Is(err, sql.ErrNoRows) && !sqlitedb.IsNoSuchTable(err) {
 			logging.Errorf("get site setting %s: %v", key, err)
 		}
 		return ""
@@ -240,7 +243,7 @@ func MigrateLegacyLangBlob(db *sql.DB, key string, langs []string) error {
 	var old string
 	err = conn.QueryRowContext(ctx, "SELECT value FROM site_settings WHERE key = ?", key).Scan(&old)
 	switch {
-	case err == sql.ErrNoRows, err != nil && strings.Contains(err.Error(), "no such table"):
+	case errors.Is(err, sql.ErrNoRows), sqlitedb.IsNoSuchTable(err):
 		return nil
 	case err != nil:
 		return fmt.Errorf("migrate %s: read: %w", key, err)

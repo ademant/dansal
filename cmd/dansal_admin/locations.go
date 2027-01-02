@@ -1,7 +1,6 @@
 package main
 
 import (
-	"database/sql"
 	"flag"
 	"fmt"
 	"os"
@@ -9,6 +8,7 @@ import (
 	"strings"
 	"text/tabwriter"
 
+	"github.com/ademant/dansal/internal/sqlitedb"
 	_ "github.com/mattn/go-sqlite3"
 )
 
@@ -62,7 +62,9 @@ func cmdFillLocationFields(args []string) {
 	apply := fs.Bool("apply", false, "write changes (default is dry-run)")
 	fs.Parse(args)
 
-	db, err := sql.Open("sqlite3", *dbPath+"?_foreign_keys=ON&_journal_mode=WAL&_busy_timeout=500")
+	// One connection: the lock probe's BEGIN and ROLLBACK below must run on
+	// the same one. #2429: shared settings (it waited only 500 ms).
+	db, err := sqlitedb.Open(*dbPath, sqlitedb.Options{MaxOpen: 1})
 	if err != nil {
 		die("open db: %v", err)
 	}

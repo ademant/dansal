@@ -4,8 +4,8 @@ import (
 	"context"
 	"database/sql"
 	"encoding/json"
+	"errors"
 	"fmt"
-	"github.com/ademant/dansal/internal/logging"
 	"html/template"
 	"io"
 	"net/http"
@@ -15,6 +15,9 @@ import (
 	"strconv"
 	"strings"
 	"time"
+
+	"github.com/ademant/dansal/internal/logging"
+	"github.com/ademant/dansal/internal/sqlitedb"
 
 	"github.com/ademant/dansal/internal/webcommon"
 	_ "github.com/mattn/go-sqlite3"
@@ -152,13 +155,12 @@ func openWebDB(path string) (*sql.DB, error) {
 	if path == "" {
 		return nil, nil
 	}
-	db, err := sql.Open("sqlite3", path+"?_busy_timeout=5000&_journal_mode=WAL&_foreign_keys=ON")
+	// #2429: the same settings as dansal-web's own pool (synchronous
+	// NORMAL and txlock immediate were missing here).
+	db, err := sqlitedb.Open(path, sqlitedb.Options{MaxOpen: 4, MaxIdle: 2})
 	if err != nil {
 		return nil, fmt.Errorf("open web db %s: %w", path, err)
 	}
-	db.SetMaxOpenConns(4)
-	db.SetMaxIdleConns(2)
-	db.SetConnMaxLifetime(time.Hour)
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
 	// Ping opens the file; reading the schema proves it is a SQLite database.
@@ -183,7 +185,7 @@ func getSiteSetting(db *sql.DB, key string) string {
 	if err != nil {
 		// Missing key is expected; missing table happens on a brand-new DB
 		// before dansal-web has created it. Anything else is worth logging.
-		if err != sql.ErrNoRows && !strings.Contains(err.Error(), "no such table") {
+		if !errors.Is(err, sql.ErrNoRows) && !sqlitedb.IsNoSuchTable(err) {
 			logging.Errorf("get site setting %s: %v", key, err)
 		}
 		return ""
@@ -722,7 +724,7 @@ func siteConfigLegalTextExportHandler(db *sql.DB) http.HandlerFunc {
 		for _, lang := range legalPageLangs {
 			var text string
 			err := db.QueryRow("SELECT value FROM site_settings WHERE key = ?", page+"_"+lang).Scan(&text)
-			if err != nil && err != sql.ErrNoRows {
+			if err != nil && !errors.Is(err, sql.ErrNoRows) {
 				logging.Errorf("export legal text %s/%s: %v", page, lang, err)
 				http.Error(w, "could not read legal document", http.StatusInternalServerError)
 				return

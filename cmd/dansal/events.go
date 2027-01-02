@@ -1,6 +1,7 @@
 package main
 
 import (
+	"context"
 	"database/sql"
 	"errors"
 	"fmt"
@@ -16,10 +17,16 @@ import (
 
 // querier is satisfied by both *sql.DB and *sql.Tx, allowing helpers to
 // participate in a caller-managed transaction without changing their signature.
+// querier is *sql.DB or *sql.Tx. #2420: the *Context methods let a read
+// stop with its request; writes that must finish and background work use
+// a context that outlives it (bg.Context, context.WithoutCancel).
 type querier interface {
 	QueryRow(query string, args ...any) *sql.Row
 	Query(query string, args ...any) (*sql.Rows, error)
 	Exec(query string, args ...any) (sql.Result, error)
+	QueryRowContext(ctx context.Context, query string, args ...any) *sql.Row
+	QueryContext(ctx context.Context, query string, args ...any) (*sql.Rows, error)
+	ExecContext(ctx context.Context, query string, args ...any) (sql.Result, error)
 }
 
 type Event struct {

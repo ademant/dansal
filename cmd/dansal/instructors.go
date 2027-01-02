@@ -3,6 +3,7 @@ package main
 import (
 	"database/sql"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"net/http"
 	"strconv"
@@ -199,7 +200,7 @@ func checkInstructorOwnership(w http.ResponseWriter, callerID int, callerRole, i
 		return true
 	}
 	var createdBy sql.NullInt64
-	if err := db.QueryRow("SELECT created_by_id FROM instructors WHERE id = ?", id).Scan(&createdBy); err == sql.ErrNoRows {
+	if err := db.QueryRow("SELECT created_by_id FROM instructors WHERE id = ?", id).Scan(&createdBy); errors.Is(err, sql.ErrNoRows) {
 		writeError(w, "Instructor not found", http.StatusNotFound)
 		return false
 	} else if err != nil {

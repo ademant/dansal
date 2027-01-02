@@ -40,7 +40,7 @@ func (c *DansalClient) OrgBySlug(ctx context.Context, slug string) (Organization
 	refresh := time.Since(c.orgsMissRefresh) >= orgsMissMinGap
 	if refresh {
 		c.orgsMissRefresh = time.Now()
-		c.orgsCache.fetchedAt = time.Time{}
+		c.orgsCache.invalidate()
 	}
 	c.mu.Unlock()
 	if !refresh {

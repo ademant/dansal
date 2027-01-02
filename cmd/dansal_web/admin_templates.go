@@ -9,6 +9,7 @@ import (
 	"strings"
 
 	"github.com/ademant/dansal/internal/logging"
+	"github.com/ademant/dansal/internal/sqlitedb"
 )
 
 // ── Event Templates ───────────────────────────────────────────────────────────
@@ -102,7 +103,7 @@ func adminTemplateSaveHandler(cfg *Config, db *sql.DB, client *DansalClient) htt
 			}
 		}
 		if _, err := saveEventAsTemplate(db, su.ID, orgID, name, ev); err != nil {
-			if strings.Contains(err.Error(), "UNIQUE constraint failed") {
+			if sqlitedb.IsUnique(err) {
 				if wantsJSON {
 					jsonResp(http.StatusConflict, false, "a template with that name already exists")
 				} else {

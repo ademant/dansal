@@ -114,6 +114,8 @@ Do **not** run `go build ./cmd/...` and install manually — always use `make bu
 - **API config**: read `conf()` (once, if several values must match), change only through `updateConf`; never modify a published `*Config`. Time zone: `instanceLoc()`. Limiters that a reload replaces: `liveLimiter` / `initLimiters` (#2414, `runtime_config.go`)
 - **Names of people** (`changed_by`, `updated_by`, suggester) only with a login: a handler answering anonymous requests passes its result through `hidePeople` (`personal_fields.go`, #2437)
 - **dansal-web routes/pages** (#2419, #2425): `buildHandler` (`routes.go`) registers area by area on `server` (cfg, tmpls, db, client, i18n; rebuilt on SIGHUP). New handlers: `func (s *server) xHandler() http.HandlerFunc`. Independent API calls of a page: `fetchParallel`; per-item loops: `fetchEach` (≤ `perItemParallel`); an optional list logs through `optionalList`, never `x, _ :=`
+- **SQLite access** (#2420, #2429): open every database with `sqlitedb.Open` (`internal/sqlitedb`: one DSN, WAL/NORMAL/txlock immediate/busy 5 s, `journal_size_limit` via connect hook; backup snapshot connections excepted). Lists: `sqlitedb.QueryAll` / `queryInts`, never a `rows.Next` loop without `rows.Err()`; `errors.Is(err, sql.ErrNoRows)`; `sqlitedb.IsUnique`/`IsForeignKey`/`IsNoSuchTable`, no message matching. Request reads pass `r.Context()` (`queryEventsContext`, `*Context` on `querier`)
+- **Background work** (#2420): `bg.Go(name, fn)` / `bg.Loop(name, every, immediate, fn)` (`internal/bg`): a panic is logged, not fatal; shutdown waits for them (`bg.Shutdown`) before the DB closes. New loops use it; a plain `go func` only for one-off sends
 - **Write routes** need an org check; `TestWriteRoutesKeepForeignData` calls each as a stranger (#2435). Transactions: `inTx`; inside, every read through `tx`
 - **DB migrations**: append a versioned `migrate(N, func(tx) error {…})` block plus safety net at the end of `migrateDB()` in `cmd/dansal/migrate.go`; also update `createTables()` for fresh installs (see the `db-migration` skill)
 - **Maps**: always use `attachTileLayer(map)` from `static/base.js` — never call `L.tileLayer` directly
@@ -291,6 +293,7 @@ The full `Event` struct (with all API fields) is never sent to the browser — `
 
 - Use `c.do(ctx, method, path, token, body, out, okStatus...)` for request + auth + status check + JSON decode in one call. Do **not** hand-roll `c.authed(...)` + status switch + `json.NewDecoder` blocks — the ~90 identical blocks were consolidated into `do`.
 - GET helpers: `c.get` (public), `c.getWithTotal` (captures `X-Total-Count`), `c.getWithTotalAuthed` (Bearer + `X-Total-Count`). Don't build per-endpoint GET helpers.
+- List caches (`cached`/`cachedSlice`/`cachedList`, #2426): one refresh per entry, stale served meanwhile; the fetch gets a detached ctx. Invalidate only with `entry.invalidate()` (bumps the version so a running refresh isn't stored), never by zeroing `fetchedAt`
 - `do` maps `404`→`errNotFound`, `403`→`errForbidden`, `410`→`errExpired`; compare with `errors.Is`.
 - Whole-table lists use `limit=1000` (the `apiListLimit` const). Raise the const rather than special-casing.
 - Keep `CreateLocation` as its manual block — it maps `409` to `LocationConflictError` (checked via `errors.As`). Keep `c.authed` only for endpoints needing custom status handling.

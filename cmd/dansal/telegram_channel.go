@@ -20,6 +20,7 @@ package main
 // the per-chat rate limit is simply found again on the next tick.
 
 import (
+	"context"
 	"crypto/sha256"
 	"database/sql"
 	"encoding/hex"
@@ -32,6 +33,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/ademant/dansal/internal/bg"
 	"github.com/ademant/dansal/internal/hashtags"
 	"github.com/ademant/dansal/internal/logging"
 )
@@ -555,10 +557,9 @@ func tgNote(chat string, err error) {
 // ── run ───────────────────────────────────────────────────────────────────
 
 func runTelegramChannels() {
-	for {
-		runTelegramOnce(time.Now())
-		time.Sleep(telegramTick)
-	}
+	// #2420: a panic in one pass is logged, the next pass runs; stops on
+	// shutdown.
+	bg.Loop("telegram channels", telegramTick, true, func(context.Context) { runTelegramOnce(time.Now()) })
 }
 
 // runTelegramOnce does one reconcile pass. Safe to call with nothing

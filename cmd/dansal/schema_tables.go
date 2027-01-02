@@ -536,7 +536,6 @@ func createTables() error {
 	CREATE INDEX IF NOT EXISTS idx_tokens_expires_at      ON tokens(expires_at);
 	CREATE INDEX IF NOT EXISTS idx_org_members_user_id    ON organization_members(user_id);
 	CREATE INDEX IF NOT EXISTS idx_location_organizations_org_id ON location_organizations(organization_id);
-	CREATE INDEX IF NOT EXISTS idx_location_organizations_location_id ON location_organizations(location_id);
 	CREATE INDEX IF NOT EXISTS idx_events_created_at ON events(created_at);
 	CREATE TABLE IF NOT EXISTS pending_registrations (
 		id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -642,7 +641,6 @@ func createTables() error {
 	CREATE INDEX IF NOT EXISTS idx_timetable_entries_musician_id     ON timetable_entries(musician_id);
 	CREATE INDEX IF NOT EXISTS idx_event_locations_location_id       ON event_locations(location_id);
 	CREATE INDEX IF NOT EXISTS idx_event_dances_dance_id             ON event_dances(dance_id);
-	CREATE INDEX IF NOT EXISTS idx_event_instructors_event_id        ON event_instructors(event_id);
 	CREATE INDEX IF NOT EXISTS idx_event_instructors_instructor_id   ON event_instructors(instructor_id);
 	CREATE INDEX IF NOT EXISTS idx_musicians_created_by_id           ON musicians(created_by_id);
 	CREATE INDEX IF NOT EXISTS idx_instructors_created_by_id         ON instructors(created_by_id);
@@ -650,7 +648,6 @@ func createTables() error {
 	CREATE INDEX IF NOT EXISTS idx_pending_registrations_org_id      ON pending_registrations(org_id);
 	CREATE INDEX IF NOT EXISTS idx_pending_registrations_user_id     ON pending_registrations(user_id);
 	CREATE INDEX IF NOT EXISTS idx_fetch_sources_organization_id     ON fetch_sources(organization_id);
-	CREATE INDEX IF NOT EXISTS idx_fetch_source_dances_source_id     ON fetch_source_dances(fetch_source_id);
 	CREATE INDEX IF NOT EXISTS idx_fetch_source_dances_dance_id      ON fetch_source_dances(dance_id);
 	CREATE INDEX IF NOT EXISTS idx_contact_posts_active              ON contact_posts(expires_at, created_at) WHERE email_verified=1;
 	CREATE TABLE IF NOT EXISTS tags (
@@ -806,6 +803,8 @@ func createTables() error {
 	db.Exec("INSERT OR IGNORE INTO schema_migrations(version) VALUES(77)")
 	db.Exec("INSERT OR IGNORE INTO schema_migrations(version) VALUES(78)")
 	db.Exec("INSERT OR IGNORE INTO schema_migrations(version) VALUES(79)")
+	db.Exec("INSERT OR IGNORE INTO schema_migrations(version) VALUES(80)")
+	ensureEventLookupIndexes(db) // #2431
 	db.Exec(`CREATE UNIQUE INDEX IF NOT EXISTS idx_users_display_name_unique
 		ON users(display_name COLLATE NOCASE)
 		WHERE display_name IS NOT NULL AND display_name != ''`)

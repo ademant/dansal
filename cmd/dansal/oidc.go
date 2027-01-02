@@ -4,8 +4,8 @@ import (
 	"context"
 	"database/sql"
 	"encoding/json"
+	"errors"
 	"fmt"
-	"github.com/ademant/dansal/internal/logging"
 	"io"
 	"net/http"
 	"net/url"
@@ -13,6 +13,8 @@ import (
 	"strings"
 	"sync"
 	"time"
+
+	"github.com/ademant/dansal/internal/logging"
 
 	oidc "github.com/coreos/go-oidc/v3/oidc"
 	"golang.org/x/oauth2"
@@ -507,7 +509,7 @@ func deleteOIDCProvider(w http.ResponseWriter, r *http.Request) {
 	if role != RoleAdmin {
 		var orgID sql.NullInt64
 		if err := db.QueryRow("SELECT org_id FROM oidc_providers WHERE id=?", id).Scan(&orgID); err != nil {
-			if err == sql.ErrNoRows {
+			if errors.Is(err, sql.ErrNoRows) {
 				writeError(w, "not found", http.StatusNotFound)
 				return
 			}
@@ -699,7 +701,7 @@ func loadAndConsumeOIDCFlow(flowID string) (oidcFlow, error) {
 	err := db.QueryRow(
 		"DELETE FROM oidc_flows WHERE id=? RETURNING provider_id, state, nonce, pkce_verifier, redirect_uri, invite_token, link_user_id, expires_at", flowID,
 	).Scan(&f.ProviderID, &f.State, &f.Nonce, &f.PKCEVerifier, &f.RedirectURI, &inviteToken, &linkUserID, &f.ExpiresAt)
-	if err == sql.ErrNoRows {
+	if errors.Is(err, sql.ErrNoRows) {
 		return oidcFlow{}, fmt.Errorf("flow not found")
 	}
 	if err != nil {
@@ -845,7 +847,7 @@ func identityUsableVia(p OIDCProvider, boundID sql.NullInt64) bool {
 		return true
 	}
 	bound, _, err := getOIDCProviderByID(int(boundID.Int64))
-	if err == sql.ErrNoRows {
+	if errors.Is(err, sql.ErrNoRows) {
 		return true
 	}
 	return err == nil && bound.OrgID == nil && bound.Kind == p.Kind
@@ -899,7 +901,7 @@ func oidcRedeemInvite(w http.ResponseWriter, r *http.Request, inviteToken string
 		writeError(w, "This identity is already linked to a dansal account — log in instead of using an invite", http.StatusConflict)
 		return
 	}
-	if err != sql.ErrNoRows {
+	if !errors.Is(err, sql.ErrNoRows) {
 		writeInternalError(w, err)
 		return
 	}
@@ -958,7 +960,7 @@ func oidcLinkIdentity(w http.ResponseWriter, r *http.Request, userID int, p OIDC
 	// One identity links to exactly one dansal account.
 	var existingUserID int
 	err := db.QueryRow("SELECT user_id FROM user_identities WHERE issuer_url=? AND subject=?", issuer, subject).Scan(&existingUserID)
-	if err != nil && err != sql.ErrNoRows {
+	if err != nil && !errors.Is(err, sql.ErrNoRows) {
 		writeInternalError(w, err)
 		return
 	}

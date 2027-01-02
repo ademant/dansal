@@ -87,10 +87,10 @@ func (c *DansalClient) getWeekEvents(ctx context.Context, weekEnd time.Time) ([]
 	c.mu.Lock()
 	if c.homeWeekPath != path { // new week: drop last week's entry
 		c.homeWeekPath = path
-		c.homeWeekCache = cacheEntry[[]Event]{}
+		c.homeWeekCache = cacheEntry[[]Event]{version: c.homeWeekCache.version + 1} // fences a running refresh
 	}
 	c.mu.Unlock()
-	return cachedSlice(&c.mu, &c.homeWeekCache, eventsTTL, func() ([]Event, error) {
+	return cachedSlice(ctx, &c.mu, &c.homeWeekCache, eventsTTL, func(ctx context.Context) ([]Event, error) {
 		c.mu.Lock()
 		etag := c.homeWeekCache.etag
 		c.mu.Unlock()

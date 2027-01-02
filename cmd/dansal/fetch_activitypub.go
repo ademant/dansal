@@ -84,7 +84,7 @@ func adminAPSourceEnsure(req adminRequest) adminResponse {
 	switch err := db.QueryRow("SELECT id FROM fetch_sources WHERE url = ?", req.URL).Scan(&id); {
 	case err == nil:
 		return adminResponse{OK: true, Data: map[string]any{"id": id, "created": false}}
-	case err != sql.ErrNoRows:
+	case !errors.Is(err, sql.ErrNoRows):
 		return adminResponse{OK: false, Error: err.Error()}
 	}
 	res, err := db.Exec("INSERT INTO fetch_sources (url, type, tags, organization_id, updated_by) VALUES (?, ?, '[]', ?, 'migration')",

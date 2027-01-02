@@ -16,7 +16,7 @@
   <tbody>
   {{range .Changes}}
     <tr>
-      <td><a href="{{.EditURL}}">{{.Name}}</a></td>
+      <td><a href="{{.EditURL}}">{{.Name}}</a>{{if .Disputed}} <a href="{{.EditURL}}#sec-history" class="disputed-mark">⚠ {{$.Strings.T "chg_disputed"}}</a>{{end}}</td>
       <td class="muted">{{if .ViaFetch}}{{$.Strings.T "recent_changes_via_fetch"}}{{else}}{{.ChangedBy}}{{end}}</td>
       <td class="muted">{{fmtUnix .ChangedAt}}</td>
     </tr>

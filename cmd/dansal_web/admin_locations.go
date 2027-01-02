@@ -436,6 +436,7 @@ func adminLocationEditPageHandler(cfg *Config, tmpls *Templates, client *DansalC
 
 		var history EntityChangeLog
 		loc.UpdatedBy, history = loadEditHistory(r.Context(), client, "locations", id, getSessionToken(r))
+		history.Notice = historyNotice(r)
 
 		title := i18n.T(r, "admin_edit")
 		flash := flashTake(r.URL.Query().Get("msg"))
@@ -539,6 +540,7 @@ func adminLocationSaveHandler(cfg *Config, tmpls *Templates, client *DansalClien
 			return
 		}
 		client.invalidateLocations()
+		resolveDisputesOnSave(r, client, "locations", id)
 		go notifyIndexNowPaths(cfg.publicBaseURL(), siteCfg.IndexNowKey(), []string{fmt.Sprintf("/location/%d", id)})
 		flashRedirect(w, r, fmt.Sprintf("/admin/locations/%d/edit", id), flashToken(nil), FlashMsg{LocationSaved: true})
 	}

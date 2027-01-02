@@ -347,14 +347,36 @@ var DANSAL_TILE_TOKEN="{{$.TileToken}}";
      details are missing (yellow). The wizard builds the same markup in JS. */}}
 {{define "fill-meter"}}{{with .F}}<div class="fill-indicator fill-{{.Level}}" data-fill-level="{{.Level}}"><meter class="fill-meter" min="0" max="100" value="{{.Percent}}" aria-label="{{$.S.T "fill_label"}}"></meter> <span class="fill-text">{{.Percent}}% · {{if eq .Level "green"}}{{$.S.T "fill_ok"}}{{else}}{{if eq .Level "red"}}{{$.S.T "fill_blocking"}}{{else}}{{$.S.T "fill_missing"}}{{end}} {{range $i, $k := .Notes}}{{if $i}}, {{end}}{{$.S.T $k}}{{end}}{{end}}</span></div>{{end}}{{end}}
 {{define "save-error-extra"}}{{with .D}} {{.}}{{end}}{{with .R}} <small class="form-error-ref">({{$.S.T "admin_save_error_ref"}}: {{.}})</small>{{end}}{{with .F}}<span hidden data-server-field="{{.}}" data-server-code="{{$.C}}" data-server-msg="{{if eq $.C "duplicate"}}{{$.S.T "form_field_duplicate"}}{{else if ne $.C "required"}}{{$.D}}{{end}}"></span>{{end}}{{end}}
-{{define "entity-history"}}{{$s := .S}}{{$kind := .L.Kind}}{{with .L}}
-<details class="entity-history" id="sec-history">
-  <summary>{{$s.T "chg_title"}}{{if .Total}} ({{.Total}}){{end}}</summary>
+{{/* #2439: open reports on an edit page. "disputed-line": the yellow mark
+     on the "last changed" line, (dict "L" .History "S" $.Strings).
+     "dispute-resolve": inside the edit form, asks whether this save fixes
+     each reported change; nothing is closed unless ticked. */}}
+{{define "disputed-line"}}{{$s := .S}}{{range .L.Open}}<span class="disputed-line"><span aria-hidden="true">⚠</span> {{$s.T "chg_disputed"}}: {{$s.TF "chg_disputed_change" (fmtUnix .ChangedAt) (or .ChangeUserName ($s.T "chg_deleted_user"))}} (<a href="#sec-history">{{$s.T "chg_title"}}</a>)</span>{{end}}{{end}}
+{{define "dispute-resolve"}}{{$s := .S}}{{with .L.Open}}<fieldset class="dispute-resolve"><legend><span aria-hidden="true">⚠</span> {{$s.T "chg_resolve_legend"}}</legend>
+{{range .}}<label><input type="checkbox" name="resolve_dispute" value="{{.ChangeID}}"> {{$s.TF "chg_resolve_on_save" (fmtUnix .ChangedAt) (or .ChangeUserName ($s.T "chg_deleted_user"))}}</label>{{end}}
+</fieldset>{{end}}{{end}}
+{{define "entity-history"}}{{$s := .S}}{{$kind := .L.Kind}}{{$eid := .L.ID}}{{with .L}}
+<details class="entity-history" id="sec-history"{{if or .Notice .Open}} open{{end}}>
+  <summary>{{$s.T "chg_title"}}{{if .Total}} ({{.Total}}){{end}}{{if .Open}} <span class="disputed-mark">⚠ {{$s.T "chg_disputed"}}</span>{{end}}</summary>
+  {{with .Notice}}<p class="eh-notice{{if or (eq . "unnotified") (eq . "failed")}} eh-notice-warn{{end}}" role="status">{{$s.T (print "chg_notice_" .)}}</p>{{end}}
   {{if .Entries}}
   <ol class="eh-list">
-  {{range .Entries}}
-    <li><div class="eh-head">{{fmtUnix .ChangedAt}} · {{if .System}}{{$s.T "chg_system"}}{{else if .UserName}}{{.UserName}}{{else}}{{$s.T "chg_deleted_user"}}{{end}}</div>
+  {{range .Entries}}{{$d := .Dispute}}
+    <li{{if and $d $d.Open}} class="eh-disputed"{{end}}><div class="eh-head">{{fmtUnix .ChangedAt}} · {{if .System}}{{$s.T "chg_system"}}{{else if .UserName}}{{.UserName}}{{else}}{{$s.T "chg_deleted_user"}}{{end}}{{if and $d $d.Open}} <span class="disputed-mark">⚠ {{$s.T "chg_disputed"}}</span>{{end}}</div>
       <ul class="eh-fields">{{range .Changes}}<li><strong>{{changeFieldLabel $s $kind .Field}}</strong>{{if changeHasValues .}}: <del>{{changeValue .Old}}</del> → <ins>{{changeValue .New}}</ins>{{end}}</li>{{end}}</ul>
+      {{with $d}}{{if .Open}}{{if .Message}}<blockquote class="eh-dispute-msg"><p class="eh-dispute-by">{{if .ReporterName}}{{$s.TF "chg_dispute_by" .ReporterName}}{{else}}{{$s.TF "chg_dispute_by" ($s.T "chg_deleted_user")}}{{end}} · {{fmtUnix .CreatedAt}}</p><p class="eh-dispute-text">{{.Message}}</p></blockquote>{{end}}
+      {{else}}<p class="eh-dispute-closed">{{$s.TF (print "chg_closed_" .Outcome) (or .ClosedByName ($s.T "chg_deleted_user"))}} · {{fmtUnix .ClosedAt}}</p>{{end}}{{end}}
+      {{if .CanClose}}<form method="post" action="/admin/{{$kind}}s/{{$eid}}/changes/{{.ID}}/dispute/close" class="eh-close">
+        <button type="submit" name="outcome" value="resolved" class="btn-secondary">{{$s.T "chg_close_resolved"}}</button>
+        <button type="submit" name="outcome" value="correct" class="btn-secondary">{{$s.T "chg_close_correct"}}</button>
+      </form>{{end}}
+      {{if .CanDispute}}<details class="eh-dispute"><summary>{{$s.T "chg_dispute_btn"}}</summary>
+        <form method="post" action="/admin/{{$kind}}s/{{$eid}}/changes/{{.ID}}/dispute" data-save-gate="create" data-form-name="change-dispute" data-form-ref="{{.ID}}">
+          <label for="dispute-msg-{{.ID}}">{{$s.T "chg_dispute_msg_label"}}</label>
+          <textarea id="dispute-msg-{{.ID}}" name="message" rows="3" maxlength="500" required></textarea>
+          <p class="hint">{{$s.T "chg_dispute_hint"}}</p>
+          <button type="submit">{{$s.T "chg_dispute_send"}}</button>
+        </form></details>{{end}}
     </li>
   {{end}}
   </ol>

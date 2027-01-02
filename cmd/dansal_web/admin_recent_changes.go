@@ -1,10 +1,13 @@
 package main
 
 import (
+	"fmt"
 	"net/http"
 	"net/url"
 	"sort"
 	"strconv"
+
+	"github.com/ademant/dansal/internal/logging"
 )
 
 // RecentChange is one row in the unified "recent changes" overview: the most
@@ -17,6 +20,7 @@ type RecentChange struct {
 	ChangedBy string
 	ChangedAt int64
 	ViaFetch  bool
+	Disputed  bool // #2439: an open report on a change of this entry
 }
 
 const recentChangesLimit = 50
@@ -123,6 +127,18 @@ func adminRecentChangesHandler(cfg *Config, tmpls *Templates, client *DansalClie
 					ChangedAt: inst.UpdatedAt,
 				})
 			}
+		}
+
+		if open, err := client.GetOpenDisputes(ctx, token, "", 0); err == nil {
+			disputed := map[string]bool{}
+			for _, d := range open {
+				disputed[fmt.Sprintf("/admin/%ss/%d/edit", d.EntityType, d.EntityID)] = true
+			}
+			for i := range changes {
+				changes[i].Disputed = disputed[changes[i].EditURL]
+			}
+		} else {
+			logging.Warnf("recent changes: open change reports: %v", err)
 		}
 
 		sort.Slice(changes, func(i, j int) bool { return changes[i].ChangedAt > changes[j].ChangedAt })

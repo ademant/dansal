@@ -42,7 +42,11 @@ func sweepRetentionData(now int64) {
 	// event's history grew unbounded.
 	db.Exec("DELETE FROM timetable_history WHERE changed_at < ?", retentionCutoff)
 	// #2438: venue/musician change log (editor names).
-	db.Exec("DELETE FROM entity_changes WHERE changed_at < ?", retentionCutoff)
+	// #2439: not while a report on the change is open; closed reports go
+	// after the same horizon.
+	db.Exec("DELETE FROM change_disputes WHERE closed_at < ?", retentionCutoff)
+	db.Exec(`DELETE FROM entity_changes WHERE changed_at < ?
+		AND id NOT IN (SELECT change_id FROM change_disputes WHERE closed_at IS NULL)`, retentionCutoff)
 }
 
 func startTokenCleanup() {

@@ -21,6 +21,7 @@ func createTables() error {
 		mastodon TEXT,
 		website TEXT,
 		telegram_chat_id TEXT,
+		lang TEXT NOT NULL DEFAULT '', -- #2439: language for notices
 		totp_secret TEXT,
 		totp_pending TEXT,
 		user_metadata TEXT,
@@ -808,7 +809,9 @@ func createTables() error {
 	db.Exec("INSERT OR IGNORE INTO schema_migrations(version) VALUES(79)")
 	db.Exec("INSERT OR IGNORE INTO schema_migrations(version) VALUES(80)")
 	db.Exec("INSERT OR IGNORE INTO schema_migrations(version) VALUES(81)")
-	db.Exec(entityChangesDDL)    // #2438
+	db.Exec(entityChangesDDL) // #2438
+	db.Exec("INSERT OR IGNORE INTO schema_migrations(version) VALUES(82)")
+	db.Exec(changeDisputesDDL)   // #2439
 	ensureEventLookupIndexes(db) // #2431
 	db.Exec(`CREATE UNIQUE INDEX IF NOT EXISTS idx_users_display_name_unique
 		ON users(display_name COLLATE NOCASE)

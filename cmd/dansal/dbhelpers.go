@@ -72,6 +72,13 @@ func deleteUserByID(exec querier, id any) error {
 	if _, err := exec.Exec("UPDATE entity_changes SET user_name='' WHERE user_id=?", id); err != nil {
 		return err
 	}
+	// #2439: the account's own reports go; its name leaves the ones it closed.
+	if err := execArgs(exec, []string{
+		"DELETE FROM change_disputes WHERE reporter_id=?",
+		"UPDATE change_disputes SET closed_by_name='' WHERE closed_by_id=?",
+	}, id); err != nil {
+		return err
+	}
 	_, err = exec.Exec("DELETE FROM users WHERE id=?", id)
 	return err
 }
@@ -198,4 +205,14 @@ func queryInts(ctx context.Context, q sqlitedb.Querier, query string, args ...an
 	return sqlitedb.QueryAll(ctx, q, func(rows *sql.Rows) (v int, err error) {
 		return v, rows.Scan(&v)
 	}, query, args...)
+}
+
+// execArgs runs each statement with the same arguments; stops at the first error.
+func execArgs(q querier, stmts []string, args ...any) error {
+	for _, s := range stmts {
+		if _, err := q.Exec(s, args...); err != nil {
+			return err
+		}
+	}
+	return nil
 }

@@ -106,6 +106,7 @@ var musicianEntity = adminEntity[Musician]{
 	editPageData: func(r *http.Request, client *DansalClient, id int, data any) any {
 		d := data.(AdminMusicianEditData)
 		d.Musician.UpdatedBy, d.History = loadEditHistory(r.Context(), client, "musicians", id, getSessionToken(r))
+		d.History.Notice = historyNotice(r)
 		return d
 	},
 	createFn: func(ctx context.Context, client *DansalClient, m Musician, token string) (Musician, error) {
@@ -122,6 +123,7 @@ var musicianEntity = adminEntity[Musician]{
 		return uploadMusicianFiles(cfg, client, r, created.ID)
 	},
 	afterSave: func(cfg *Config, client *DansalClient, r *http.Request, id int) FlashMsg {
+		resolveDisputesOnSave(r, client, "musicians", id)
 		return uploadMusicianFiles(cfg, client, r, id)
 	},
 	needDeadline: true,

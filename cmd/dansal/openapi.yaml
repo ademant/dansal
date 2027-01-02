@@ -6405,6 +6405,42 @@ paths:
           $ref: '#/components/responses/BadRequest'
         '401':
           $ref: '#/components/responses/Unauthorized'
+  /api/v1/change-disputes:
+    get:
+      operationId: listOpenChangeDisputes
+      summary: Open reports on changes
+      description: Signed-in callers (#2439), for the "disputed" marks. No message and no reporter; those
+        are in the entry's change list for callers who may edit it.
+      tags:
+      - locations
+      security:
+      - bearerAuth: []
+      parameters:
+      - in: query
+        name: entity_type
+        schema:
+          enum:
+          - location
+          - musician
+          type: string
+      - description: Only with entity_type.
+        in: query
+        name: entity_id
+        schema:
+          type: integer
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                items:
+                  $ref: '#/components/schemas/OpenDispute'
+                type: array
+          description: OK
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
   /api/v1/locations/{id}/changes:
     get:
       operationId: getLocationChanges
@@ -6438,6 +6474,105 @@ paths:
           $ref: '#/components/responses/Unauthorized'
         '404':
           $ref: '#/components/responses/NotFound'
+  /api/v1/locations/{id}/changes/{change_id}/dispute:
+    post:
+      operationId: disputeLocationChange
+      summary: Report a change as wrong
+      description: For callers who may edit the entry, not on their own change; one open report per change
+        (#2439). The person who made the change is notified (Telegram/Matrix, else email, in their language);
+        admins are not. `notified` is false when nobody could be told (deleted account, automatic change,
+        no channel) — the report is stored anyway.
+      tags:
+      - locations
+      security:
+      - bearerAuth: []
+      parameters:
+      - $ref: '#/components/parameters/path_id'
+      - in: path
+        name: change_id
+        required: true
+        schema:
+          type: integer
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              properties:
+                message:
+                  description: Plain text, 1–500 characters.
+                  type: string
+              required:
+              - message
+              type: object
+      responses:
+        '201':
+          content:
+            application/json:
+              schema:
+                properties:
+                  dispute:
+                    $ref: '#/components/schemas/ChangeDispute'
+                  notified:
+                    type: boolean
+                type: object
+          description: Created
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+  /api/v1/locations/{id}/changes/{change_id}/dispute/close:
+    post:
+      operationId: closeLocationChangeDispute
+      summary: Close the open report on a change
+      description: By a caller who may edit the entry, the person who made the change, or the reporter
+        (#2439). `resolved` = corrected, `correct` = the change stands. The other side is notified once.
+      tags:
+      - locations
+      security:
+      - bearerAuth: []
+      parameters:
+      - $ref: '#/components/parameters/path_id'
+      - in: path
+        name: change_id
+        required: true
+        schema:
+          type: integer
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              properties:
+                outcome:
+                  enum:
+                  - resolved
+                  - correct
+                  type: string
+              required:
+              - outcome
+              type: object
+      responses:
+        '204':
+          description: Closed
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
   /api/v1/locations/{id}/children:
     get:
       operationId: getLocationChildren
@@ -7683,6 +7818,105 @@ paths:
           $ref: '#/components/responses/Unauthorized'
         '404':
           $ref: '#/components/responses/NotFound'
+  /api/v1/musicians/{id}/changes/{change_id}/dispute:
+    post:
+      operationId: disputeMusicianChange
+      summary: Report a change as wrong
+      description: For callers who may edit the entry, not on their own change; one open report per change
+        (#2439). The person who made the change is notified (Telegram/Matrix, else email, in their language);
+        admins are not. `notified` is false when nobody could be told (deleted account, automatic change,
+        no channel) — the report is stored anyway.
+      tags:
+      - musicians
+      security:
+      - bearerAuth: []
+      parameters:
+      - $ref: '#/components/parameters/path_id'
+      - in: path
+        name: change_id
+        required: true
+        schema:
+          type: integer
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              properties:
+                message:
+                  description: Plain text, 1–500 characters.
+                  type: string
+              required:
+              - message
+              type: object
+      responses:
+        '201':
+          content:
+            application/json:
+              schema:
+                properties:
+                  dispute:
+                    $ref: '#/components/schemas/ChangeDispute'
+                  notified:
+                    type: boolean
+                type: object
+          description: Created
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+  /api/v1/musicians/{id}/changes/{change_id}/dispute/close:
+    post:
+      operationId: closeMusicianChangeDispute
+      summary: Close the open report on a change
+      description: By a caller who may edit the entry, the person who made the change, or the reporter
+        (#2439). `resolved` = corrected, `correct` = the change stands. The other side is notified once.
+      tags:
+      - musicians
+      security:
+      - bearerAuth: []
+      parameters:
+      - $ref: '#/components/parameters/path_id'
+      - in: path
+        name: change_id
+        required: true
+        schema:
+          type: integer
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              properties:
+                outcome:
+                  enum:
+                  - resolved
+                  - correct
+                  type: string
+              required:
+              - outcome
+              type: object
+      responses:
+        '204':
+          description: Closed
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
   /api/v1/musicians/{id}/merge-preview:
     get:
       operationId: getMusicianMergePreview
@@ -13344,6 +13578,14 @@ components:
           type: string
         system:
           type: boolean
+        dispute:
+          $ref: '#/components/schemas/ChangeDispute'
+        can_dispute:
+          description: The caller may report this change (#2439).
+          type: boolean
+        can_close:
+          description: The caller may close its open report.
+          type: boolean
         changes:
           items:
             properties:
@@ -13364,6 +13606,59 @@ components:
       - changed_at
       - user_name
       - changes
+      type: object
+    ChangeDispute:
+      description: A report on a change (#2439); open, else the newest closed one. `reporter_name` and
+        `message` only for callers who may edit the entry.
+      properties:
+        id:
+          type: integer
+        open:
+          type: boolean
+        created_at:
+          type: integer
+        reporter_name:
+          type: string
+        message:
+          type: string
+        closed_at:
+          type: integer
+        closed_by_name:
+          type: string
+        outcome:
+          enum:
+          - resolved
+          - correct
+          type: string
+      required:
+      - id
+      - open
+      - created_at
+      type: object
+    OpenDispute:
+      properties:
+        id:
+          type: integer
+        change_id:
+          type: integer
+        entity_type:
+          enum:
+          - location
+          - musician
+          type: string
+        entity_id:
+          type: integer
+        created_at:
+          type: integer
+        changed_at:
+          type: integer
+        change_user_name:
+          type: string
+      required:
+      - id
+      - change_id
+      - entity_type
+      - entity_id
       type: object
     OrgMergeField:
       description: orgMergeField is one row of the comparison the admin sees.

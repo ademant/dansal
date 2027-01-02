@@ -26,6 +26,7 @@ import (
 // gate passes. TestBlockedFormNamesCoverTemplates keeps it in step with the
 // gated forms in the templates.
 var blockedFormNames = map[string]bool{
+	"change-dispute":       true, // base.html entity-history (#2439)
 	"board-contact":        true, // board.html bgc-cf-{id}
 	"board-new-post":       true, // v2/board.html (#2288)
 	"board-post-form":      true,

@@ -471,3 +471,22 @@ footer{color:var(--fg-hint);font-size:.8rem;padding:.75rem 1rem;border-top:1px s
 .sub-tabs a{padding:.5rem .8rem;border-bottom:3px solid transparent;color:var(--fg-2);text-decoration:none;font-weight:600;font-size:.92rem}
 .sub-tabs a:hover{color:var(--heading)}
 .sub-tabs a[aria-current="page"]{border-bottom-color:var(--link,#1a6eb5);color:var(--heading)}
+
+/* #2439: disputed changes. Amber on the warn badge colours (AA in both
+   themes) plus an icon and a word, never colour alone (WCAG 1.4.1). */
+.disputed-mark,.disputed-line{display:inline-block;padding:.05rem .45rem;border-radius:3px;border:1px solid #d97706;background:var(--badge-warn-bg);color:var(--badge-warn-fg);font-weight:600;font-size:.85rem}
+a.disputed-mark{text-decoration:none}
+.disputed-line{display:block;margin:.35rem 0;font-weight:normal}
+.disputed-line a{color:inherit;text-decoration:underline}
+.entity-history li.eh-disputed{border-left:4px solid #d97706;padding-left:.5rem;background:var(--badge-warn-bg)}
+.eh-dispute-msg{margin:.4rem 0;padding:.3rem .6rem;border-left:3px solid #d97706}
+.eh-dispute-by{margin:0;font-size:.85rem}
+.eh-dispute-text{margin:.2rem 0 0;white-space:pre-wrap}
+.eh-dispute-closed{margin:.3rem 0;font-size:.85rem}
+.eh-close{display:flex;flex-wrap:wrap;gap:.4rem;margin:.3rem 0}
+.eh-dispute{margin:.3rem 0}
+.eh-dispute form{display:flex;flex-direction:column;gap:.3rem;max-width:36rem}
+.eh-notice{margin:.4rem 0;padding:.3rem .6rem;border-radius:3px;border:1px solid var(--border,#ccc)}
+.eh-notice-warn{border-color:#d97706;background:var(--badge-warn-bg);color:var(--badge-warn-fg)}
+.dispute-resolve{margin:1rem 0;border:1px solid #d97706;border-radius:4px;background:var(--badge-warn-bg);color:var(--badge-warn-fg)}
+.dispute-resolve label{display:block;margin:.25rem 0}
